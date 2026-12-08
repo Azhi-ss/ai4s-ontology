@@ -11,6 +11,7 @@ from workbench.meta_schema.models import OntologyBundle
 from workbench.qa_engine.graph_explorer import (
     _iter_terms,
     _resolve_evidence_list,
+    clean_source_note,
     is_placeholder_source,
 )
 from workbench.qa_engine.llm_config import RuntimeLlmConfig
@@ -122,12 +123,7 @@ def load_bundle_citations(
                 for ev in _resolve_evidence_list(term, doi_by_src)
                 if ev.get("source_id") not in placeholder_ids
             ]
-            raw_note = (term.source_note or "").strip()
-            clean_note = (
-                ""
-                if (not raw_note or raw_note in placeholder_ids or "骨架" in raw_note)
-                else raw_note
-            )
+            clean_note = clean_source_note(term.source_note, placeholder_ids)
             if not ev_list and not clean_note:
                 continue
             seen.add(code)

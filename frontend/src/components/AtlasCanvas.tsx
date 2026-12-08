@@ -22,6 +22,15 @@ const STAGE_LABELS: Record<StageFilterId, string> = {
 
 const KNOWN_STAGES = new Set<string>(['recipe', 'process', 'characterize', 'quality']);
 
+function escapeHtml(raw: string): string {
+  return raw
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 interface AtlasCanvasProps {
   bundle: OntologyBundle | null;
   domainId: string;
@@ -598,10 +607,10 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
             data?: { code?: string; name?: string; relationLabel?: string };
           };
           if (p.dataType === 'edge' && p.data) {
-            return `关系：${p.data.relationLabel ?? ''}`;
+            return `关系：${escapeHtml(p.data.relationLabel ?? '')}`;
           }
           if (p.data?.code) {
-            return `<strong>${p.data.name ?? ''}</strong><br/>${p.data.code}`;
+            return `<strong>${escapeHtml(p.data.name ?? '')}</strong><br/>${escapeHtml(p.data.code)}`;
           }
           return '';
         },

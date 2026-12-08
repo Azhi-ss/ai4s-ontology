@@ -284,6 +284,14 @@ def is_placeholder_source(src: Any) -> bool:
     return not doi and not url and not local_file and "骨架" in status
 
 
+def clean_source_note(raw_note: str | None, placeholder_ids: set[str]) -> str:
+    """Strip empty or placeholder source_note markers."""
+    s = (raw_note or "").strip()
+    if not s or s in placeholder_ids or "骨架" in s:
+        return ""
+    return s
+
+
 def find_relation_paths(
     bundle: OntologyBundle,
     start_code: str,

@@ -575,7 +575,7 @@ textarea::placeholder {
   padding: 4px;
   justify-content: flex-start;
   text-align: left;
-  min-height: 28px;
+  min-height: 32px;
 }
 
 .chat-session-select-btn:hover:not(:disabled) {
@@ -1089,7 +1089,7 @@ textarea::placeholder {
   height: 100vh;
   background-color: var(--bg-panel);
   border-left: var(--border-1);
-  box-shadow: -4px 0 16px rgba(0, 0, 0, 0.08);
+  box-shadow: var(--shadow-subtle);
   padding: var(--space-5);
   overflow-y: auto;
   display: flex;
@@ -1124,7 +1124,7 @@ textarea::placeholder {
   background-color: var(--bg-panel);
   border: var(--border-1);
   border-radius: var(--radius-panel);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+  box-shadow: var(--shadow-subtle);
   padding: var(--space-5);
   display: flex;
   flex-direction: column;
@@ -1301,11 +1301,10 @@ textarea::placeholder {
     max-height: 260px;
   }
   button,
-  .btn-link {
-    min-height: 44px;
-  }
+  .btn-link,
+  .chat-session-select-btn,
   .concept-chip {
-    min-height: 30px;
+    min-height: 44px;
   }
 }
 

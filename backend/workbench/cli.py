@@ -36,6 +36,7 @@ from workbench.plugin_host.bundle_importer import import_draft_from_path
 from workbench.qa_engine.graph_explorer import (
     _iter_terms,
     _resolve_evidence_list,
+    clean_source_note,
     find_relation_paths,
     is_placeholder_source,
     resolve_term_code,
@@ -154,13 +155,6 @@ def _load_literature_samples(dom_dir: Path) -> list[dict[str, Any]]:
                 }
             )
     return samples
-
-
-def _clean_source_note(raw_note: str, placeholder_ids: set[str]) -> str:
-    s = (raw_note or "").strip()
-    if not s or s in placeholder_ids or "骨架" in s:
-        return ""
-    return s
 
 
 def _handle_query_command(args: argparse.Namespace) -> int:
@@ -501,7 +495,7 @@ def _handle_query_command(args: argparse.Namespace) -> int:
             "module": term.module,
             "stages": stage_map.get(term.code, []),
             "definition": _clip_text(term.definition, 240, full),
-            "source_note": _clean_source_note(term.source_note, placeholder_ids),
+            "source_note": clean_source_note(term.source_note, placeholder_ids),
             "evidence": evs_resolved,
             "ancestors": ancestors,
             "connected_relations": connected_rels,

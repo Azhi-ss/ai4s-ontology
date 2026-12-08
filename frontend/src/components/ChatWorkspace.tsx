@@ -648,7 +648,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
                         data-testid={`btn-delete-session-${s.session_id}`}
                         aria-label={`删除会话 ${s.title}`}
                         onClick={() => void handleDeleteSession(s.session_id)}
-                        style={{ minHeight: '28px', padding: '2px 8px' }}
+                        style={{ padding: '2px 8px' }}
                       >
                         ×
                       </button>

@@ -267,17 +267,52 @@ class ScriptedOfflineChatProvider(fh_providers.Chat):
             ver = str(parsed.get("version") or self.version)
             dom_tag = f" ({dom})" if dom != self.domain_id else ""
             if parsed.get("paths") or parsed.get("schema_constraint_paths"):
-                path_rows = parsed.get("paths") or parsed.get("schema_constraint_paths") or []
-                p0 = path_rows[0]
-                chain = " → ".join(
-                    f"[{n['name']} · {n['code']}]" for n in p0.get("nodes", [])
-                )
-                heading = (
-                    f"**模式层允许关系路径（本体约束，不是事实，{p0['hops']} 跳）：**"
-                    if not parsed.get("paths")
-                    else f"**允许关系多跳路径（{p0['hops']} 跳）：**"
-                )
-                sections.append(f"{heading}\n{chain}")
+                recorded_rows = [
+                    p
+                    for p in (parsed.get("paths") or [])
+                    if p.get("layer") != "literature_sample"
+                ]
+                sample_rows = [
+                    p
+                    for p in (parsed.get("paths") or [])
+                    if p.get("layer") == "literature_sample"
+                ]
+                schema_rows = parsed.get("schema_constraint_paths") or []
+                for p0 in recorded_rows[:2]:
+                    chain = " → ".join(
+                        f"[{n['name']} · {n['code']}]" for n in p0.get("nodes", [])
+                    )
+                    heading = (
+                        f"**模式层允许关系路径（本体约束，不是事实，{p0['hops']} 跳）：**"
+                        if p0.get("layer") == "schema_constraint"
+                        else f"**已收录关联路径（{p0['hops']} 跳）：**"
+                    )
+                    sections.append(f"{heading}\n{chain}")
+                for s0 in sample_rows[:2]:
+                    ref_parts = [p for p in (s0.get("doi"), s0.get("location")) if p]
+                    ref_tag = f"（{' / '.join(ref_parts)}）" if ref_parts else ""
+                    sections.append(
+                        f"**文献样例（{s0.get('note') or '文献样例，不是本体断言'}）{ref_tag}：**\n{s0.get('summary') or ''}"
+                    )
+                for sc in schema_rows[:2]:
+                    chain = " → ".join(
+                        f"[{n['name']} · {n['code']}]" for n in sc.get("nodes", [])
+                    )
+                    sections.append(
+                        f"**模式层允许关系路径（本体约束，不是事实，{sc['hops']} 跳）：**\n{chain}"
+                    )
+            elif parsed.get("allowed_schema_relations"):
+                rel_lines = []
+                for rel in parsed["allowed_schema_relations"][:3]:
+                    src_txt = "、".join(rel.get("source") or [])
+                    tgt_txt = "、".join(rel.get("target") or [])
+                    rel_lines.append(
+                        f"- {rel.get('name')} ({rel.get('code')})：{src_txt} → {tgt_txt}"
+                    )
+                if rel_lines:
+                    sections.append(
+                        "**模式层允许关系（本体约束，不是事实）：**\n" + "\n".join(rel_lines)
+                    )
             elif parsed.get("found"):
                 ev = (parsed.get("evidence") or [{}])[0]
                 ref = format_evidence_ref(ev, parsed.get("source_note") or "")
