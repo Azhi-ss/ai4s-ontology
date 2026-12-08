@@ -11,7 +11,7 @@ import pytest
 
 from workbench.actor import ActorContext
 from workbench.governance.bootstrap import bootstrap_data_repo
-from workbench.governance.store import find_original_html_path, read_release_bundle
+from workbench.governance.store import read_release_bundle
 from workbench.meta_schema.converter import export_kg_ontology_1
 
 MATERIALS_DIR = Path("/Users/dp/.orca/bots/ontology-workbench/materials")
@@ -70,9 +70,8 @@ def test_bootstrap_from_materials_exact_parity_and_original_sha256(tmp_path: Pat
         original = json.loads(src_json.read_text(encoding="utf-8"))
         assert projected == original
 
-        copied_html = find_original_html_path(data_dir, domain_id)
-        assert copied_html is not None and copied_html.exists()
-        assert _sha256_file(copied_html) == _sha256_file(src_html)
+        assert not (data_dir / "domains" / domain_id / "exhibits-original").exists()
+        assert src_html.exists()
 
     # Verify idempotent re-run does not error or duplicate tags
     bootstrap_data_repo(MATERIALS_DIR, data_dir, actor)

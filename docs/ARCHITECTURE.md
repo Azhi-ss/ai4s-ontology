@@ -26,7 +26,6 @@
      │       ├── domain.json                  # {id, display_name, owner, head_version}
      │       ├── stage-mapping.json           # StageMappingSpec：域内 module / parent 子树 → 四共享工艺环节映射
      │       ├── maturity.json                # 四环节 MaturityAssessment（区分 seed_demo / rule_derived / owner_confirmed）
-     │       ├── exhibits-original/           # 原始展示 HTML 与发布版 ontology.json 逐字节只读备份（保留原 SHA-256）
      │       ├── history-audits/              # ZIP03 版本审计 v1..v4、1..18 轮 JSON 与正文到图谱真实样例.json
      │       ├── releases/
      │       │   └── <version>/               # 如 0.4 | 1.0.0+import.15 | 1.0.0+import.13 | 1.1.0
@@ -55,7 +54,7 @@ ontology-workbench/
 ├── backend/                                 # Python 3.11+ / FastAPI / Pydantic v2 / SQLite WAL + FTS5
 │   ├── pyproject.toml
 │   ├── workbench/
-│   │   ├── main.py                          # FastAPI 入口（挂载 API + 同源托管前端构建产物与原只读 HTML 入口）
+│   │   ├── main.py                          # FastAPI 入口（挂载 API + 同源托管前端构建产物，全站由结构化 OntologyBundle 原生渲染）
 │   │   ├── config.py                        # ONTOLOGY_DATA_DIR, WORKBENCH_OWNER, LLM API 可选配置
 │   │   ├── actor.py                         # ActorContext 依赖注入（免登录单 Owner 真实签名，预留 SSO 替换点）
 │   │   ├── meta_schema/                     # 模块 ①：元模型（Meta-Schema）、转换器与结构门禁
@@ -75,22 +74,27 @@ ontology-workbench/
 │   │   │   ├── static_fallback.py           # 一期兜底：缺 ZIP02 时显式标识挂载现成 LFP 议题示例（含正文到图谱真实样例证据）
 │   │   │   └── prompt_assembler.py          # 通用提示词组装底座（读取数据仓当前域 domain-rules.txt + 基线 Schema，预留二期异步 Worker）
 │   │   ├── qa_engine/                       # 模块 ④：独立解耦的检索与可追溯问答模块（严禁与 governance 混耦合）
-│   │   │   ├── graph_explorer.py            # 零模型标配：FTS5 全文检索（概念/指标/单位/DOI/引句）+ 多跳允许关系路径走查
-│   │   │   └── tbox_qa.py                   # 可选有据 TBox 问答（仅凭命中子图与 EvidenceAnchor 生成带 code/version/DOI 引用的回答；无据拒答；不引 bge 向量库）
+│   │   │   ├── fts_index.py                 # SQLite FTS5 trigram 索引管理
+│   │   │   ├── graph_explorer.py            # FTS5 全文检索 + 继承感知多跳允许关系路径走查
+│   │   │   ├── llm_config.py                # OpenAI 兼容模型配置加载与脱敏（严禁密钥泄露）
+│   │   │   ├── sandbox.py                   # 系统级 OS 沙箱（macOS Seatbelt / Linux Docker，禁网禁写禁读凭据）
+│   │   │   ├── sessions.py                  # 会话工作目录持久化（transcript.json / notes.md / 草稿导出）
+│   │   │   ├── freehand_harness.py          # FreeHand 极简单 bash ReAct 循环与 per-turn 计量（SSE + 离线回退）
+│   │   │   └── tbox_qa.py                   # 单轮有据 TBox 问答接口
 │   │   ├── api/                             # FastAPI 路由层（/api/v1/...）
-│   │   └── cli.py                           # CLI：bootstrap-data / import-draft / export-html / verify-gate
+│   │   └── cli.py                           # CLI：bootstrap-data / import-draft / export-html / verify-gate / query
 │   └── tests/                               # pytest 单元与契约测试（覆盖转换零丢失、门禁正反例、局部导入不误删、自动变基与冲突阻断、Git 打标）
 ├── frontend/                                # React 18/19 + Vite + TypeScript + ECharts 5.6
 │   ├── package.json
 │   └── src/
 │       ├── pages/ / components/
-│       │   ├── DomainShell.tsx              # 顶部领域切换（钢/铝/LFP/动态域）、当前发布版 version 条、原始 HTML 直开对照入口、离线 HTML 下载按钮
+│       │   ├── DomainShell.tsx              # 顶部领域切换（钢/铝/LFP/动态域）、当前发布版 version 条、离线 HTML 导出按钮
 │       │   ├── AtlasCanvas.tsx              # 原生数据驱动 Atlas 主界面（分类继承树、模块/四环节双维筛选、ECharts 关系图、详情与原文引句面板、软废弃折叠开关、节点一键提改）
 │       │   ├── MaturityView.tsx             # 成熟度抽屉 + 3×4 全域成熟度矩阵视图（显示等级/待评估、seed_demo 标识、alu×quality 空态演示；点格子联动过滤 Atlas 节点）
 │       │   ├── GapDrawer.tsx                # 缺口候选与补全建议抽屉（区分候选缺证/来源未随包/historical_unconfirmed/owner_confirmed；定位图谱节点并一键转提改）
 │       │   ├── TopicDraftStudio.tsx         # 议题结果阅读与草稿导入页（LFP V0.1 示例路径走查 + 上传/导入外部 Skill 草稿包并选 subgraph_upsert / full_snapshot）
 │       │   ├── ReviewReleaseCenter.tsx      # 审阅与版本演进中心（待审草稿/提案、结构门禁报告、图谱与字段级红绿 Diff、单 Owner 批/驳、自动变基、确认版本号发版、Git Tag 版本时间线）
-│       │   └── QaExplorerDrawer.tsx         # 多跳关系走查（如 工序→检测→指标）+ 证据检索 + 可选有据 TBox 问答面板
+│       │   └── ChatWorkspace.tsx            # 一级独立三栏「智能问答」工作区（会话管理、FreeHand 单 bash 沙箱 SSE 流式对话与计量、概念证据卡片联动图谱定位）
 ├── e2e/                                     # Playwright 端到端全链路验收测试
 │   ├── playwright.config.ts
 │   └── workbench.spec.ts
@@ -106,7 +110,7 @@ ontology-workbench/
 - **钢铁**：`version = "0.4"`（保留发布版 `sha256`），合并 `钢铁工艺本体/工作台发布版/ontology.json`（112 实体 / 130 关系 / 110 属性 / 73 指标 = 425 条）与 `钢铁本体结构关系图.html` `#ontology-data`（352 条的 `module`、`why_needed`、`emmo_refs`）。
 - **铝合金**：`version = "1.0.0+import.15"`，合并 `工作台发布版/ontology.json`（156 / 40 / 34 / 36 = 266 条）与 `导出包/` + `本体展示.html` `#ontology-data`（266 条零偏差对齐的 `module`、`why_needed`、`evidence`、57 条 `sources[]` 以及 `工作台发布版/抽取规则.txt` / `导出包/domain-rules.txt`）。
 - **磷酸铁锂（LFP）**：`version = "1.0.0+import.13"`，合并 `工作台发布版/ontology.json`（159 / 40 / 34 / 41 = 274 条）与 `导出包/` + `本体展示.html` `#ontology-data`（274 条零偏差对齐的 `module`、`why_needed`、`evidence`、62 条 `sources[]` 及 `domain-rules.txt`）。
-- **反向投影不变量**：从初始 `OntologyBundle` 导出的 `kg-ontology-1` 在语义核心（全部 `code`、`name`、`parent`、`source`、`target`、`owners`、`datatype`、`units`、`version`、`sha256`）上与原 `工作台发布版/ontology.json` 100% 一致；三份原始 HTML 原件逐字节复制到 `exhibits-original/` 且 SHA-256 完全不变，提供 `/api/v1/domains/{domain}/original-html` 只读直开。
+- **反向投影不变量**：从初始 `OntologyBundle` 导出的 `kg-ontology-1` 在语义核心（全部 `code`、`name`、`parent`、`source`、`target`、`owners`、`datatype`、`units`、`version`、`sha256`）上与原 `工作台发布版/ontology.json` 100% 一致；平台全站 100% 基于结构化 `OntologyBundle` 原生渲染，不在数据仓保存旧静态 HTML 副本，也不对外暴露 `/original-html` 旧文档托管接口；`materials/` 原件保持只读零改动。
 
 ### 3.2 `StructuralGate` 六条确定性门禁（ADR 0004, 0006, 0010）
 任何 `OntologyPatch` 在预检、变基及发版前必须执行以下检验并生成结构化报告（含 `errors[]` 阻断发版、`warnings[]` 提示确认）：
@@ -125,12 +129,12 @@ ontology-workbench/
 
 ## 4. 前端视觉与 Playwright E2E 验收及 GitHub 交付门禁
 
-1. **前端视觉品位**：在编写前端组件与样式前，**必须先按 `frontend-taste-inject` 技能运行 `python3 ~/.gemini/config/skills/frontend-taste-inject/scripts/inject.py` 读取船长的个人设计偏好**，结合工业级高密度本体图谱工作台的清晰可读性落地 UI（严禁粗糙简陋的默认毛坯表单）。
+1. **前端视觉品位**：全站采用克制雅致的**青绿＋古铜学术图册风**（宣纸底 `#f4f1ea`、暖白面板 `#fffcf6`、深墨文字 `#263b3a`、青松绿强调 `#296b68`、古铜点缀 `#b57750`、`1px solid #dddcd2` 细线框、宋体衬线标题与 Georgia 统计数字），严禁卡通硬阴影或杂乱装饰。
 2. **Playwright E2E 全链路测试（`e2e/workbench.spec.ts`）必须真实起前后端服务跑通**：
-   - **E2E-01 三域加载与原件无损**：切换钢（`0.4`）、铝（`1.0.0+import.15`）、LFP（`1.0.0+import.13`），验证原生 Atlas 分类树、ECharts 图谱渲染、节点点击查看原文引句 `evidence` 与 `domain-rules.txt`；验证原始 HTML 独立直开入口返回 200 且文件 SHA-256 与 `materials/` 原件完全一致。
+   - **E2E-01 三域加载与学术图册风、旧静态 HTML 移除验证**：切换钢（`0.4`）、铝（`1.0.0+import.15`）、LFP（`1.0.0+import.13`），验证原生 Atlas 分类树、ECharts 图谱渲染、节点点击查看原文引句 `evidence` 与 `domain-rules.txt`；验证学术图册风计算样式生效、界面无 `link-original-html` 且 `/api/v1/domains/{domain}/original-html` 返回 404、`materials/` 原件 SHA-256 100% 不变。
    - **E2E-02 成熟度视图与空态联动**：打开当前域四环节抽屉与 3×4 全域成熟度视图，验证 `seed_demo` 占位标识及 `铝合金 × 质量控制` 的 `0` 级空态演示声明；点击 `LFP × 表征与检测` 联动过滤 Atlas 画布节点。
    - **E2E-03 缺口候选与节点提改**：打开缺口抽屉，核对三类事实缺口（含 `historical_unconfirmed` 标识），从缺口或具体图谱节点发起一条 `ChangeProposal`。
-   - **E2E-04 LFP V0.1 议题结果与多跳路径走查**：打开 LFP 示例议题页，验证 `V0.1 / draft_for_audit` 与发布版 `1.0.0+import.13` 分离显示及降级声明；在多跳检索面板走通一条「工序 → 检测活动 → 检测结果/指标」路径并检索原文引句。
+   - **E2E-04 LFP V0.1 议题结果与一级「智能问答」FreeHand + Seatbelt 沙箱联动**：打开 LFP 示例议题页，验证 `V0.1 / draft_for_audit` 与发布版 `1.0.0+import.13` 分离显示及降级声明；从图谱节点点击「就该节点提问」进入一级三栏「智能问答」页，验证「沙箱已启用 (seatbelt)」、单 `bash` 工具调用轨迹（命令行与 `exit 0`）、计量条、右栏概念证据卡片「在图谱中定位」回跳 `本体图谱`，以及多会话新建/切换与严格有据拒答。
    - **E2E-05 草稿包导入、`StructuralGate` 拦截与单 Owner 批驳发版 + Git Tag + 离线 HTML 导出**：
      - 导入一份故意带环路或断链的坏补丁，验证 `StructuralGate` 准确报错并阻断发版；
      - 导入一份合法的 `subgraph_upsert` 增量草稿包（例如在测试数据仓副本中为 LFP 拆分颗粒层级或补充候选转正式条目），验证未提及的其余 150+ 实体未被误删、红绿 Diff 正确展示；

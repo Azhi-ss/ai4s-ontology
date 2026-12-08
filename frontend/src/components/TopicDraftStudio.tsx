@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { apiClient } from '../api/client';
+import { apiClient, getExportDraftHtmlUrl } from '../api/client';
 import type {
   DraftDetailResponse,
   DraftSummary,
@@ -217,8 +217,8 @@ export const TopicDraftStudio: React.FC<TopicDraftStudioProps> = ({
         <span className="tag mono">基线版本：{headVersion}</span>
       </div>
 
-      {/* Existing Asset / LFP V0.1 Demo Banner */}
-      {(demoDraft || domainId === 'lfp') && (
+      {/* Existing Asset Demo Banner (rendered dynamically for any domain with an existing_asset draft) */}
+      {demoDraft && (
         <article className="inner-box stack-md" data-testid="lfp-demo-banner">
           <div className="banner banner-warning">
             <div className="row-wrap">
@@ -228,7 +228,7 @@ export const TopicDraftStudio: React.FC<TopicDraftStudioProps> = ({
               <span className="tag tag-selected mono">
                 {demoDraft?.draft_label ?? 'V0.1'} / {demoDraft?.status ?? 'draft_for_audit'}
               </span>
-              <span className="tag tag-pink">
+              <span className="tag tag-copper">
                 {demoDraft?.degradation_notice || '现成资产展示／非本轮自动抽取'}
               </span>
             </div>
@@ -296,6 +296,12 @@ export const TopicDraftStudio: React.FC<TopicDraftStudioProps> = ({
                   >
                     在审阅中心查看该草稿门禁与补丁
                   </button>
+                  <a
+                    className="btn-link"
+                    href={getExportDraftHtmlUrl(domainId, demoDraft.draft_id)}
+                  >
+                    导出草稿离线 HTML
+                  </a>
                 </div>
               )}
             </>
@@ -453,12 +459,20 @@ export const TopicDraftStudio: React.FC<TopicDraftStudioProps> = ({
                   {lastImported.patch.entries.length} 项
                 </span>
               </div>
-              <button
-                type="button"
-                onClick={() => onOpenReviewForDraft(lastImported.draft.draft_id)}
-              >
-                前往审阅与发版
-              </button>
+              <div className="row-wrap">
+                <button
+                  type="button"
+                  onClick={() => onOpenReviewForDraft(lastImported.draft.draft_id)}
+                >
+                  前往审阅与发版
+                </button>
+                <a
+                  className="btn-link"
+                  href={getExportDraftHtmlUrl(domainId, lastImported.draft.draft_id)}
+                >
+                  导出草稿离线 HTML
+                </a>
+              </div>
             </div>
           )}
 

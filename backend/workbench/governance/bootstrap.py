@@ -441,14 +441,10 @@ def bootstrap_data_repo(
         if did == "lfp":
             lfp_bundle = bundle
 
-        # Copy byte-for-byte original HTML and release ontology.json into exhibits-original/
+        # Purge any legacy static HTML exhibit copies so the data repo stays purely structured JSON/rules
         exhibits_dir = ddir / "exhibits-original"
-        exhibits_dir.mkdir(parents=True, exist_ok=True)
-        copied_html = exhibits_dir / html_src.name
-        _copy_if_changed(html_src, copied_html)
-        if _sha256_file(html_src) != _sha256_file(copied_html):
-            raise AssertionError(f"{did}: original HTML SHA-256 mismatch after copy")
-        _copy_if_changed(cfg["release_json"], exhibits_dir / "ontology.json")
+        if exhibits_dir.exists():
+            shutil.rmtree(exhibits_dir)
 
         # Copy history-audits/*.json
         audits_dst = ddir / "history-audits"
@@ -461,13 +457,13 @@ def bootstrap_data_repo(
                 cfg["samples_json"], audits_dst / cfg["samples_json"].name
             )
 
-        # Write release snapshot if not yet present (idempotent)
+        # Write or refresh release snapshot (idempotent; always keep atlas.html styling current)
         rdir = release_dir(data_dir, did, bundle.version)
+        atlas_html = compile_offline_atlas_html(
+            bundle, echarts_js_path=echarts_bundle_path
+        )
         if not (rdir / "bundle.json").exists():
             kg_proj = export_kg_ontology_1(bundle)
-            atlas_html = compile_offline_atlas_html(
-                bundle, echarts_js_path=echarts_bundle_path
-            )
             manifest = {
                 "domain_id": did,
                 "version": bundle.version,
@@ -479,7 +475,6 @@ def bootstrap_data_repo(
                 "released_by_email": actor.email,
                 "released_at": utc_now_iso(),
                 "source": "bootstrap-data",
-                "original_html_sha256": _sha256_file(copied_html),
             }
             write_release_snapshot(
                 data_dir=data_dir,
@@ -491,6 +486,10 @@ def bootstrap_data_repo(
                 atlas_html=atlas_html,
                 manifest=manifest,
             )
+        else:
+            atlas_path = rdir / "atlas.html"
+            if not atlas_path.exists() or atlas_path.read_text(encoding="utf-8") != atlas_html:
+                atlas_path.write_text(atlas_html, encoding="utf-8")
 
         sync_registry_for_domain(
             data_dir=data_dir,
@@ -535,7 +534,7 @@ def bootstrap_data_repo(
                 "domain_id": did,
                 "version": bundle.version,
                 "total_terms": cfg["expected_total"],
-                "original_html_sha256": _sha256_file(copied_html),
+                "package_sha256": bundle.sha256,
             }
         )
 

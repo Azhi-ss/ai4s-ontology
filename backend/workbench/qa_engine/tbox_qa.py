@@ -31,25 +31,30 @@ _STOP_WORDS = {
 }
 
 _TOKEN_RE = re.compile(r"[A-Za-z0-9_./-]+|[\u4e00-\u9fff]{2,}")
+_CITATION_TAG_RE = re.compile(r"\[[^\]]+@[^\]]+\|[^\]]+\]")
+_LLM_REFUSAL_MARKERS = ("拒答", "无法回答", "证据不足", "未检索到", "没有足够证据")
 
 
 def _extract_question_candidates(
     bundle: OntologyBundle, question: str
 ) -> list[str]:
-    """Identify matching ontology term names/codes/DOIs and informative query tokens."""
+    """Identify matching active ontology term names/codes/DOIs and informative query tokens."""
     q = (question or "").strip()
     if not q:
         return []
     q_lower = q.lower()
     candidates: list[str] = []
 
-    # 1. Exact ontology term name / code / source DOI mentions in question (longest first)
-    all_terms = (
-        list(bundle.entity_types)
-        + list(bundle.relation_types)
-        + list(bundle.properties)
-        + list(bundle.parameter_catalog)
-    )
+    all_terms = [
+        t
+        for t in (
+            list(bundle.entity_types)
+            + list(bundle.relation_types)
+            + list(bundle.properties)
+            + list(bundle.parameter_catalog)
+        )
+        if t.lifecycle_status != "deprecated"
+    ]
     all_terms.sort(key=lambda t: len(t.name), reverse=True)
     for term in all_terms:
         if len(term.code) >= 3 and term.code.lower() in q_lower:
@@ -61,7 +66,6 @@ def _extract_question_candidates(
         if src.doi and src.doi.lower() in q_lower:
             candidates.append(src.doi)
 
-    # 2. Extract raw alphanumeric tokens and non-stopword Chinese chunks
     for tok in _TOKEN_RE.findall(q):
         if tok in _STOP_WORDS:
             continue
@@ -69,6 +73,11 @@ def _extract_question_candidates(
             candidates.append(tok)
 
     return candidates[:8]
+
+
+def _has_verifiable_evidence(hit: dict[str, Any]) -> bool:
+    """Return True only when the matched term has at least one EvidenceAnchor or non-empty source_note."""
+    return bool(hit.get("evidence")) or bool((hit.get("source_note") or "").strip())
 
 
 def _format_citation(
@@ -80,19 +89,18 @@ def _format_citation(
         doi = ev.get("doi")
         ref = f"{src}/{doi}" if doi else src
         return f"[{code} @ {version} | {ref}]"
-    note = (source_note or "metadata").strip()
+    note = source_note.strip()
     return f"[{code} @ {version} | {note}]"
 
 
 def _deterministic_synthesis(
     bundle: OntologyBundle,
-    question: str,
     hits: list[dict[str, Any]],
     paths: list[dict[str, Any]],
 ) -> tuple[str, list[dict[str, Any]]]:
     citations: list[dict[str, Any]] = []
     lines: list[str] = [
-        f"基于领域本体 **{bundle.domain_name} ({bundle.domain_id} @ {bundle.version})** 检索到 {len(hits)} 项匹配词项："
+        f"基于领域本体 **{bundle.domain_name} ({bundle.domain_id} @ {bundle.version})** 检索到 {len(hits)} 项有据词项："
     ]
 
     for hit in hits[:6]:
@@ -110,6 +118,7 @@ def _deterministic_synthesis(
                 "version": bundle.version,
                 "source_id": ev_first.get("source_id"),
                 "doi": ev_first.get("doi"),
+                "location": ev_first.get("location", ""),
                 "quote": ev_first.get("quote", ""),
                 "citation_tag": cite,
             }
@@ -140,8 +149,9 @@ def answer_tbox_question(
     bundle: OntologyBundle,
     question: str,
     llm_config: dict[str, Any] | None = None,
+    stage_assignments: dict[str, list[str]] | None = None,
 ) -> dict[str, Any]:
-    """Answer a TBox question strictly grounded in retrieved subgraph & EvidenceAnchors, refusing when unsupported."""
+    """Answer a TBox question strictly grounded in active terms with EvidenceAnchors/source_note, refusing otherwise."""
     q = (question or "").strip()
     if not q:
         return {
@@ -159,20 +169,19 @@ def answer_tbox_question(
     candidates = _extract_question_candidates(bundle, q)
     hits_by_code: dict[str, dict[str, Any]] = {}
 
-    # Try full question first, then extracted candidates
     for q_part in [q, *candidates]:
-        for hit in search_tbox(sqlite_path, bundle, q_part, limit=8):
+        for hit in search_tbox(sqlite_path, bundle, q_part, limit=8, include_deprecated=False):
             code = hit["code"]
             if code not in hits_by_code or hit["score"] > hits_by_code[code]["score"]:
                 hits_by_code[code] = hit
 
-    hits = sorted(
+    all_hits = sorted(
         hits_by_code.values(),
         key=lambda h: (-float(h["score"]), h["name"]),
     )[:10]
+    grounded_hits = [h for h in all_hits if _has_verifiable_evidence(h)]
 
-    # Strict refusal when zero matching terms or evidence exist
-    if not hits:
+    if not grounded_hits:
         return {
             "question": q,
             "domain_id": bundle.domain_id,
@@ -181,16 +190,15 @@ def answer_tbox_question(
             "mode": "refused_no_evidence",
             "answer": (
                 f"拒答：当前本体发布版 {bundle.domain_name} ({bundle.domain_id} @ {bundle.version}) "
-                f"中未检索到与问题「{q}」匹配的受控概念、指标或文献证据锚点，不作无据推断。"
+                f"中未检索到与问题「{q}」匹配且附带 EvidenceAnchor/来源依据的受控词项，不作无据作答。"
             ),
             "citations": [],
             "matched_terms": [],
             "paths": [],
         }
 
-    # Collect deterministic relation paths between top entity hits (or to parameter)
     paths: list[dict[str, Any]] = []
-    entity_hits = [h for h in hits if h["kind"] == "entity"]
+    entity_hits = [h for h in grounded_hits if h["kind"] == "entity"]
     if len(entity_hits) >= 2:
         paths = find_relation_paths(
             bundle,
@@ -198,9 +206,10 @@ def answer_tbox_question(
             target_code=entity_hits[1]["code"],
             max_hops=4,
             max_results=3,
+            stage_assignments=stage_assignments,
         )
     elif len(entity_hits) == 1:
-        param_hits = [h for h in hits if h["kind"] == "parameter"]
+        param_hits = [h for h in grounded_hits if h["kind"] == "parameter"]
         paths = find_relation_paths(
             bundle,
             entity_hits[0]["code"],
@@ -208,10 +217,12 @@ def answer_tbox_question(
             target_stage_or_kind="parameter" if not param_hits else None,
             max_hops=5,
             max_results=3,
+            stage_assignments=stage_assignments,
         )
 
-    answer_text, citations = _deterministic_synthesis(bundle, q, hits, paths)
+    answer_text, citations = _deterministic_synthesis(bundle, grounded_hits, paths)
     mode = "deterministic_citation_synthesis"
+    refused = False
 
     cfg = llm_config or {}
     api_key = (cfg.get("llm_api_key") or "").strip()
@@ -235,7 +246,7 @@ def answer_tbox_question(
                             "role": "system",
                             "content": (
                                 "你是行业本体（TBox）证据问答助手。只能依据给定的检索结果、允许关系路径和原文引句回答问题，"
-                                "每个结论必须保留 [code @ version | source_id/DOI] 格式引用；若给定证据不足以回答，必须明确拒答。"
+                                "每个结论必须保留 [code @ version | source_id/DOI] 格式引用；若给定证据不足以回答，必须以“拒答：”开头明确拒答。"
                             ),
                         },
                         {
@@ -255,20 +266,28 @@ def answer_tbox_question(
                 .strip()
             )
             if llm_reply:
-                answer_text = llm_reply
-                mode = "llm_citation_synthesis"
+                has_cites = bool(_CITATION_TAG_RE.search(llm_reply))
+                starts_refusal = llm_reply.startswith("拒答")
+                mentions_refusal = any(m in llm_reply for m in _LLM_REFUSAL_MARKERS)
+                if starts_refusal or (mentions_refusal and not has_cites):
+                    refused = True
+                    mode = "llm_refused_insufficient_evidence"
+                    answer_text = llm_reply
+                    citations = []
+                else:
+                    answer_text = llm_reply
+                    mode = "llm_citation_synthesis"
         except Exception:
-            # Keep deterministic citation synthesis if external LLM call fails
             mode = "deterministic_citation_synthesis"
 
     return {
         "question": q,
         "domain_id": bundle.domain_id,
         "version": bundle.version,
-        "refused": False,
+        "refused": refused,
         "mode": mode,
         "answer": answer_text,
         "citations": citations,
-        "matched_terms": hits,
+        "matched_terms": grounded_hits,
         "paths": paths,
     }

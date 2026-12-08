@@ -159,7 +159,7 @@ export const GapDrawer: React.FC<GapDrawerProps> = ({
               onClick={() => setFilterType(typeKey)}
             >
               <span>{GAP_TYPE_LABELS[typeKey]}</span>
-              <span className="tag">{countsByType[typeKey]}</span>
+              <span className="tag stat-num">{countsByType[typeKey]}</span>
             </button>
           ))}
         </div>

@@ -12,6 +12,7 @@ from workbench.meta_schema.models import (
     OntologyBundle,
     ProcessStageId,
     StageMappingSpec,
+    classify_term_adoption,
 )
 
 ALL_STAGES: tuple[ProcessStageId, ...] = ("recipe", "process", "characterize", "quality")
@@ -102,47 +103,26 @@ def resolve_term_stages(
             propagated.update(entity_stage_sets.get(ecode, set()))
         return propagated
 
-    for rel in bundle.relation_types:
-        matched = _match_direct_rules(rel, spec)
-        matched.update(_propagate_from_entities([*rel.source, *rel.target]))
-        ordered = _sort_stages(matched)
-        term_stages[rel.code] = ordered
-        if (
-            rel.code in shared_codes_cfg
-            or len(matched) == 0
-            or len(matched) == len(ALL_STAGES)
-        ):
-            shared_foundation_codes.add(rel.code)
-        for st in ordered:
-            by_stage[st].append(rel.code)
+    def _assign_dependent_collection(
+        items: list[Any], related_fn: Any
+    ) -> None:
+        for item in items:
+            matched = _match_direct_rules(item, spec)
+            matched.update(_propagate_from_entities(related_fn(item)))
+            ordered = _sort_stages(matched)
+            term_stages[item.code] = ordered
+            if (
+                item.code in shared_codes_cfg
+                or len(matched) == 0
+                or len(matched) == len(ALL_STAGES)
+            ):
+                shared_foundation_codes.add(item.code)
+            for st in ordered:
+                by_stage[st].append(item.code)
 
-    for prop in bundle.properties:
-        matched = _match_direct_rules(prop, spec)
-        matched.update(_propagate_from_entities(prop.owners))
-        ordered = _sort_stages(matched)
-        term_stages[prop.code] = ordered
-        if (
-            prop.code in shared_codes_cfg
-            or len(matched) == 0
-            or len(matched) == len(ALL_STAGES)
-        ):
-            shared_foundation_codes.add(prop.code)
-        for st in ordered:
-            by_stage[st].append(prop.code)
-
-    for param in bundle.parameter_catalog:
-        matched = _match_direct_rules(param, spec)
-        matched.update(_propagate_from_entities(param.owners))
-        ordered = _sort_stages(matched)
-        term_stages[param.code] = ordered
-        if (
-            param.code in shared_codes_cfg
-            or len(matched) == 0
-            or len(matched) == len(ALL_STAGES)
-        ):
-            shared_foundation_codes.add(param.code)
-        for st in ordered:
-            by_stage[st].append(param.code)
+    _assign_dependent_collection(bundle.relation_types, lambda r: [*r.source, *r.target])
+    _assign_dependent_collection(bundle.properties, lambda p: p.owners)
+    _assign_dependent_collection(bundle.parameter_catalog, lambda p: p.owners)
 
     return {
         "domain_id": bundle.domain_id,
@@ -193,11 +173,9 @@ def extract_factual_gaps(
         for term in items:
             if term.lifecycle_status == "deprecated":
                 continue
-            status_text = f"{term.audit_status} {term.adoption_status}".strip()
-            is_candidate = "候选" in status_text or "candidate" in status_text.lower()
-            is_project_skeleton = (
-                "项目公共语义骨架" in status_text or "项目设计" in status_text
-            )
+            category = classify_term_adoption(term)
+            is_candidate = category == "candidate"
+            is_project_skeleton = category == "skeleton"
             missing_quote = not term.evidence and not (term.source_note or "").strip()
 
             if is_candidate or (not is_project_skeleton and missing_quote):

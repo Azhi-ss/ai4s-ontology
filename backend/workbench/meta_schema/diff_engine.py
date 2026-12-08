@@ -194,6 +194,7 @@ def compute_patch(
             )
 
     pending_deprecations: list[str] = []
+    unmatched_baseline_codes: list[str] = []
     if draft.import_mode == "full_snapshot":
         for kind, baseline_term in iter_bundle_terms(baseline):
             if baseline_term.lifecycle_status == "deprecated":
@@ -211,12 +212,19 @@ def compute_patch(
             _k, collection, idx, term = found
             if term.lifecycle_status == "deprecated":
                 continue
+            unmatched_baseline_codes.append(code)
+            decision = draft.deprecation_decisions.get(code)
+            if decision == "retain":
+                # Domain Owner explicitly chose to keep this baseline term active
+                continue
             before_dict = term.model_dump()
             updated = term.model_copy(deep=True)
             updated.lifecycle_status = "deprecated"
             after_dict = updated.model_dump()
             collection[idx] = updated
-            pending_deprecations.append(code)
+            if decision != "deprecate":
+                # Unconfirmed item remains in pending_deprecations until owner decides
+                pending_deprecations.append(code)
             entries.append(
                 PatchEntry(
                     kind=kind,
@@ -260,6 +268,7 @@ def compute_patch(
         added_sources=added_sources,
         updated_domain_rules=updated_domain_rules,
         pending_deprecations=pending_deprecations,
+        unmatched_baseline_codes=unmatched_baseline_codes,
     )
     return patch, merged
 

@@ -27,6 +27,16 @@ class TopicSpec(BaseModel):
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
+class DraftImportOptions(BaseModel):
+    """Bundled options controlling draft import semantics and metadata overrides."""
+
+    import_mode: Literal["subgraph_upsert", "full_snapshot"] | None = None
+    draft_id: str | None = None
+    title: str | None = None
+    draft_label: str | None = None
+    baseline_version: str | None = None
+
+
 class PluginImportResult(BaseModel):
     """Output contract returned after importing and gating a TopicDraftBundle."""
 

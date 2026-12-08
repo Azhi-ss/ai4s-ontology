@@ -186,6 +186,7 @@ export interface OntologyPatch {
   added_sources: SourceRecord[];
   updated_domain_rules?: string | null;
   pending_deprecations: string[];
+  unmatched_baseline_codes?: string[];
 }
 
 export interface GateIssue {
@@ -236,6 +237,7 @@ export interface TopicDraftBundle {
   created_at: string;
   upserts: Record<string, Array<Record<string, unknown>>>;
   deprecate: Array<Record<string, string | null>>;
+  deprecation_decisions?: Record<string, 'deprecate' | 'retain'>;
   explicit_deletes: string[];
   sources: SourceRecord[];
   text_samples: TextToGraphSample[];
@@ -350,6 +352,104 @@ export interface QaAskResponse {
     nodes?: Array<Record<string, unknown>>;
     edges?: Array<Record<string, unknown>>;
   };
+}
+
+export interface SandboxStatus {
+  available: boolean;
+  backend: string;
+  label: string;
+}
+
+export interface AgentCandidateModel {
+  id: string;
+  provider_id: string;
+  provider_name: string;
+  model: string;
+  label: string;
+  base_url: string;
+  context_window?: number;
+  pricing_known?: boolean;
+}
+
+export interface AgentConfigStatus {
+  online: boolean;
+  mode: string;
+  source: string;
+  provider_id?: string | null;
+  base_url?: string | null;
+  model: string;
+  has_api_key?: boolean;
+  context_window?: number;
+  pricing_known?: boolean;
+  sandbox?: SandboxStatus;
+  candidate_models: AgentCandidateModel[];
+}
+
+export interface AgentBashStep {
+  id: string;
+  tool: string;
+  command: string;
+  status: 'running' | 'done';
+  exit_code?: number;
+  output?: string;
+  truncated?: boolean;
+  duration_ms?: number;
+}
+
+export interface AgentCitation {
+  code: string;
+  name: string;
+  kind?: string;
+  domain_id?: string;
+  version: string;
+  definition?: string;
+  source_id?: string;
+  doi?: string | null;
+  location?: string;
+  quote?: string;
+  source_note?: string;
+}
+
+export interface AgentTurnMetrics {
+  tokens_in: number;
+  tokens_out: number;
+  context_used_pct: number;
+  context_window: number;
+  elapsed_sec: number;
+  bash_calls: number;
+  estimated_cost_usd?: number | null;
+}
+
+export interface AgentChatMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  tools?: AgentBashStep[];
+  citations?: AgentCitation[];
+  metrics?: AgentTurnMetrics | null;
+  draft_files?: string[];
+  refused?: boolean;
+  mode?: string;
+  model?: string;
+  streaming?: boolean;
+  error?: string;
+}
+
+export interface AgentSessionSummary {
+  session_id: string;
+  title: string;
+  domain_id: string;
+  version: string;
+  created_at: string;
+  updated_at: string;
+  last_context_pct?: number;
+  message_count?: number;
+  draft_files?: string[];
+}
+
+export interface AgentSessionDetail extends AgentSessionSummary {
+  messages: AgentChatMessage[];
+  notes?: string;
 }
 
 export type UnifiedTermItem =

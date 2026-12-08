@@ -16,7 +16,7 @@ function sha256File(filePath: string): string {
 }
 
 test.describe.serial('Ontology Workbench End-to-End Verification (E2E-01 to E2E-05)', () => {
-  test('E2E-01: Three domains load, evidence & domain-rules inspectable, original HTML SHA-256 immutable, zero horizontal overflow', async ({
+  test('E2E-01: Three domains load, academic atlas theme active, legacy static HTML removed & zero horizontal overflow', async ({
     page,
     request,
   }) => {
@@ -38,6 +38,24 @@ test.describe.serial('Ontology Workbench End-to-End Verification (E2E-01 to E2E-
     await page.getByTestId('domain-tab-lfp').click();
     await expect(page.getByTestId('version-selector')).toHaveValue('1.0.0+import.13');
 
+    // Verify Celadon + Antique Copper Academic Atlas theme (zero Comic styling)
+    await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(244, 241, 234)');
+    await expect(page.locator('body')).toHaveCSS('background-image', 'none');
+    await expect(page.locator('body')).toHaveCSS('color', 'rgb(38, 59, 58)');
+    await expect(page.getByTestId('nav-atlas')).toHaveCSS('background-color', 'rgb(41, 107, 104)');
+    await expect(page.getByTestId('nav-atlas')).toHaveCSS('color', 'rgb(255, 255, 255)');
+    await expect(page.locator('.shell-header')).toHaveCSS('border-top-width', '1px');
+    const themeCheck = await page.evaluate(() => {
+      const headerEl = document.querySelector('.shell-header');
+      const titleEl = document.querySelector('.brand-title');
+      return {
+        headerShadow: headerEl ? window.getComputedStyle(headerEl).boxShadow : '',
+        titleFont: titleEl ? window.getComputedStyle(titleEl).fontFamily : '',
+      };
+    });
+    expect(themeCheck.headerShadow).not.toContain('rgb(41, 36, 61)');
+    expect(themeCheck.titleFont).not.toMatch(/ui-rounded/i);
+
     // Search & click node with real evidence quotes (喷雾干燥 E28ec1092f3)
     await page.getByTestId('atlas-search-input').fill('喷雾干燥');
     await page.getByTestId('atlas-tree').getByText('喷雾干燥', { exact: true }).first().click();
@@ -54,18 +72,19 @@ test.describe.serial('Ontology Workbench End-to-End Verification (E2E-01 to E2E-
     await rulesDialog.getByRole('button', { name: '关闭' }).click();
     await expect(rulesDialog).toBeHidden();
 
-    // Verify original-html endpoint returns HTTP 200 and exact byte-for-byte SHA-256 parity
-    const originalTargets: Array<[string, string]> = [
-      ['steel', path.join(MATERIALS_DIR, 'yongxin-03/钢铁工艺本体/钢铁本体结构关系图.html')],
-      ['alu', path.join(MATERIALS_DIR, 'yongxin-03/铝合金工艺本体/导出包/本体展示.html')],
-      ['lfp', path.join(MATERIALS_DIR, 'yongxin-03/磷酸铁锂工艺本体/导出包/本体展示.html')],
-    ];
-    for (const [domainId, srcFile] of originalTargets) {
-      const resp = await request.get(`/api/v1/domains/${domainId}/original-html`);
-      expect(resp.status()).toBe(200);
-      const bodyBuf = await resp.body();
-      expect(sha256Buffer(bodyBuf)).toBe(sha256File(srcFile));
+    // Verify legacy static HTML exhibit UI link & route are removed, data-repo copies absent, materials/ SHA-256 intact
+    await expect(page.getByTestId('link-original-html')).toHaveCount(0);
+    for (const domainId of ['steel', 'alu', 'lfp']) {
+      const removedResp = await request.get(`/api/v1/domains/${domainId}/original-html`);
+      expect(removedResp.status()).toBe(404);
+      expect(fs.existsSync(path.join(E2E_DATA_DIR, 'domains', domainId, 'exhibits-original'))).toBe(
+        false,
+      );
     }
+    execFileSync('shasum', ['-a', '256', '-c', 'MANIFEST.sha256'], {
+      cwd: MATERIALS_DIR,
+      stdio: 'ignore',
+    });
 
     // Verify no horizontal overflow at 1440px and 390px
     const overflowDesktop = await page.evaluate(
@@ -160,7 +179,7 @@ test.describe.serial('Ontology Workbench End-to-End Verification (E2E-01 to E2E-
     await expect(propList).toContainText('细化喷雾干燥热风温度参数绑定');
   });
 
-  test('E2E-04: LFP V0.1 demo topic separation and multi-hop path walk + FTS5 search + citation-bound QA', async ({
+  test('E2E-04: LFP V0.1 demo topic separation and Primary FreeHand Chatbot Page + Seatbelt sandbox', async ({
     page,
   }) => {
     await page.goto('/');
@@ -175,48 +194,54 @@ test.describe.serial('Ontology Workbench End-to-End Verification (E2E-01 to E2E-
     await expect(demoBanner).toContainText('draft_for_audit');
     await expect(demoBanner).toContainText('现成资产展示');
     await expect(demoBanner).toContainText('10.3390/esa3030014');
-    // Published version selector remains 1.0.0+import.13
     await expect(page.getByTestId('version-selector')).toHaveValue('1.0.0+import.13');
 
-    // Open QA Drawer -> multi-hop path walk:
-    // 1) 工序 -> 工艺执行 -> 批次 -> 检测活动
-    await page.getByTestId('btn-qa-drawer').click();
-    const qaDrawer = page.getByTestId('qa-drawer');
-    await expect(qaDrawer).toBeVisible();
+    // From Atlas node -> "就该节点提问" jumps straight to primary nav-chat page
+    await page.getByTestId('nav-atlas').click();
+    await page.getByTestId('atlas-search-input').fill('喷雾干燥');
+    await page.getByTestId('atlas-tree').getByText('喷雾干燥', { exact: true }).first().click();
+    await page.getByTestId('btn-ask-from-node').click();
 
-    await page.getByTestId('qa-tab-paths').click();
-    await page.getByTestId('qa-start-input').fill('喷雾干燥');
-    await page.getByTestId('qa-target-input').fill('检测活动');
-    await page.getByTestId('btn-run-path-walk').click();
-    const pathsResult = page.getByTestId('qa-paths-result');
-    await expect(pathsResult).toContainText('喷雾干燥');
-    await expect(pathsResult).toContainText('检测活动');
+    await expect(page.getByTestId('nav-chat')).toHaveClass(/is-active/);
+    await expect(page.getByTestId('agent-sandbox-status')).toContainText('沙箱已启用');
+    await expect(page.getByTestId('agent-sandbox-status')).toContainText(/seatbelt/i);
+    await expect(page.getByTestId('chat-session-sidebar')).toBeVisible();
+    await expect(page.getByTestId('chat-main-stream')).toBeVisible();
+    await expect(page.getByTestId('chat-evidence-sidebar')).toBeVisible();
+    await expect(page.getByTestId('agent-chat-input')).toHaveValue(/喷雾干燥/);
 
-    // 2) 工序 -> 检测结果 -> 指标 (水分)
-    await page.getByTestId('qa-target-input').fill('水分');
-    await page.getByTestId('btn-run-path-walk').click();
-    await expect(pathsResult).toContainText('检测结果');
-    await expect(pathsResult).toContainText('水分');
+    // Turn 1: Ask natural-language multi-hop path & evidence query
+    await page
+      .getByTestId('agent-chat-input')
+      .fill('喷雾干燥到水分测定有哪些允许关系路径？引用了哪些论文依据？');
+    await page.getByTestId('btn-agent-send').click();
 
-    // FTS5 search by DOI & CJK quote
-    await page.getByTestId('qa-tab-search').click();
-    await page.getByTestId('qa-search-input').fill('10.3390/esa3030014');
-    await page.getByTestId('btn-run-qa-search').click();
-    await expect(page.getByTestId('qa-search-result')).toContainText('喷雾干燥');
+    await expect(page.getByTestId('agent-msg-user').first()).toContainText('喷雾干燥到水分测定');
+    await expect(page.getByTestId('agent-tool-trace').first()).toBeVisible();
+    await page.getByTestId('agent-tool-trace').first().locator('summary').click();
+    await expect(page.getByTestId('agent-tool-trace-details').first()).toContainText(
+      'workbench.cli query',
+    );
+    await expect(page.getByTestId('agent-tool-trace-details').first()).toContainText('exit 0');
+    await expect(page.getByTestId('agent-answer-body').first()).toContainText('E28ec1092f3');
+    await expect(page.getByTestId('agent-turn-metrics').first()).toContainText('tokens');
+    await expect(page.getByTestId('agent-turn-metrics').first()).toContainText('bash');
+    await expect(page.getByTestId('chat-evidence-sidebar')).toContainText('1.0.0+import.13');
 
-    // Citation-bound TBox QA: grounded answer & strict refusal
-    await page.getByTestId('qa-tab-ask').click();
-    await page.getByTestId('qa-ask-input').fill('喷雾干燥在10.3390/esa3030014中有什么依据？');
-    await page.getByTestId('btn-run-qa-ask').click();
-    const askResult = page.getByTestId('qa-ask-result');
-    await expect(askResult).toContainText('有据作答');
-    await expect(askResult).toContainText('E28ec1092f3');
-    await expect(askResult).toContainText('1.0.0+import.13');
+    // Click right-column "在图谱中定位" -> navigates to Atlas and highlights E28ec1092f3
+    await page.getByTestId('btn-locate-in-atlas-E28ec1092f3').click();
+    await expect(page.getByTestId('nav-atlas')).toHaveClass(/is-active/);
+    await expect(page.getByTestId('atlas-detail-panel')).toContainText('喷雾干燥');
 
-    await page.getByTestId('qa-ask-input').fill('暗物质超光速反应釜参数是什么？');
-    await page.getByTestId('btn-run-qa-ask').click();
-    await expect(askResult).toContainText('拒答');
-    await qaDrawer.getByRole('button', { name: '关闭抽屉' }).click();
+    // Return to nav-chat, verify session persisted, create new session & verify strict refusal
+    await page.getByTestId('nav-chat').click();
+    await expect(page.getByTestId('agent-msg-user').first()).toContainText('喷雾干燥到水分测定');
+    await page.getByTestId('btn-new-session').click();
+    await expect(page.getByTestId('agent-message-list')).not.toContainText('喷雾干燥到水分测定');
+
+    await page.getByTestId('agent-chat-input').fill('暗物质超光速反应釜参数是什么？');
+    await page.getByTestId('btn-agent-send').click();
+    await expect(page.getByTestId('agent-msg-assistant').first()).toContainText('拒答');
   });
 
   test('E2E-05: Draft import, StructuralGate block & reject, subgraph_upsert release + Git tag + offline HTML render', async ({
@@ -321,7 +346,28 @@ test.describe.serial('Ontology Workbench End-to-End Verification (E2E-01 to E2E-
     await expect(page.getByTestId('structural-gate-report')).toContainText('门禁通过');
     await expect(page.getByTestId('patch-diff-viewer')).toContainText('新增 1');
     await expect(page.getByTestId('patch-diff-viewer')).toContainText('EnanoPrimary01');
+    await expect(page.getByTestId('patch-diff-graph').locator('canvas')).toBeVisible();
     await expect(page.getByTestId('release-version-input')).toHaveValue('1.0.0+import.14');
+
+    // Download draft offline HTML & verify zero external links
+    const [draftDownload] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByTestId('btn-export-draft-html').click(),
+    ]);
+    const draftHtmlPath = testInfo.outputPath('lfp-draft-e2e-good-nano-grain.html');
+    await draftDownload.saveAs(draftHtmlPath);
+    const draftHtmlContent = fs.readFileSync(draftHtmlPath, 'utf-8');
+    expect(draftHtmlContent).toContain('纳米一次晶粒');
+    expect(draftHtmlContent).not.toMatch(/<script[^>]+src=["']https?:\/\//i);
+    expect(draftHtmlContent).not.toMatch(/<link[^>]+href=["']https?:\/\//i);
+
+    // Preview red/green Diff in AtlasCanvas & exit back to ReviewReleaseCenter
+    await page.getByTestId('btn-preview-diff-atlas').click();
+    await expect(page.getByTestId('atlas-diff-banner')).toContainText('LFP 一次颗粒细化');
+    await page.getByRole('button', { name: '退出红绿 Diff 预览' }).click();
+    await expect(page.getByTestId('atlas-diff-banner')).toHaveCount(0);
+    await page.getByTestId('nav-releases').click();
+    await page.getByTestId('draft-list-item-e2e-good-nano-grain').click();
 
     // Verify subgraph_upsert preserved all 159 baseline entities (159 + 1 = 160)
     const detailApi = await request.get('/api/v1/domains/lfp/drafts/e2e-good-nano-grain');
@@ -333,6 +379,7 @@ test.describe.serial('Ontology Workbench End-to-End Verification (E2E-01 to E2E-
     await page.getByTestId('btn-approve-release').click();
     await expect(page.getByTestId('version-selector')).toHaveValue('1.0.0+import.14');
     await expect(page.getByTestId('git-release-timeline')).toContainText('lfp/1.0.0+import.14');
+    await expect(page.getByTestId('git-release-timeline')).toContainText('draft:e2e-good-nano-grain');
 
     const releaseDir = path.join(E2E_DATA_DIR, 'domains/lfp/releases/1.0.0+import.14');
     for (const fileName of [

@@ -21,7 +21,7 @@ from workbench.meta_schema.models import (
     SourceRecord,
     TopicDraftBundle,
 )
-from workbench.plugin_host.contract import PluginImportResult
+from workbench.plugin_host.contract import DraftImportOptions, PluginImportResult
 
 
 def _bundle_to_upserts(bundle: OntologyBundle) -> dict[str, list[dict[str, Any]]]:
@@ -235,31 +235,12 @@ def _extract_safe_zip(zip_bytes: bytes, dest_dir: Path) -> None:
                 target.write_bytes(zf.read(info.filename))
 
 
-def import_draft_from_payload(
+def _finalize_import(
     data_dir: Path,
     domain_id: str,
-    payload: dict[str, Any],
+    draft: TopicDraftBundle,
     actor: ActorContext,
-    import_mode: Literal["subgraph_upsert", "full_snapshot"] | None = None,
-    draft_id: str | None = None,
-    title: str | None = None,
-    draft_label: str | None = None,
 ) -> PluginImportResult:
-    """Import a JSON payload into a domain's drafts/ and run StructuralGate."""
-    meta = read_domain_meta(data_dir, domain_id)
-    baseline_ver = str(payload.get("baseline_version") or meta["head_version"])
-    baseline = read_release_bundle(data_dir, domain_id, baseline_ver)
-
-    draft = build_draft_from_raw_payload(
-        payload,
-        domain_id=domain_id,
-        baseline=baseline,
-        actor=actor,
-        import_mode=import_mode,
-        draft_id=draft_id,
-        title=title,
-        draft_label=draft_label,
-    )
     saved_draft, patch, gate_report, merged = submit_or_update_draft(
         data_dir, domain_id, draft, actor
     )
@@ -274,6 +255,67 @@ def import_draft_from_payload(
             "parameter_catalog": len(merged.parameter_catalog),
         },
     )
+
+
+def _import_zip_bytes(
+    content: bytes,
+    domain_id: str,
+    baseline: OntologyBundle,
+    actor: ActorContext,
+    opts: DraftImportOptions,
+) -> TopicDraftBundle:
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        tmp_path = Path(tmpdir)
+        _extract_safe_zip(content, tmp_path)
+        return _import_from_directory(
+            tmp_path,
+            domain_id=domain_id,
+            baseline=baseline,
+            actor=actor,
+            import_mode=opts.import_mode,
+            draft_id=opts.draft_id,
+            title=opts.title,
+            draft_label=opts.draft_label,
+        )
+
+
+def import_draft_from_payload(
+    data_dir: Path,
+    domain_id: str,
+    payload: dict[str, Any],
+    actor: ActorContext,
+    import_mode: Literal["subgraph_upsert", "full_snapshot"] | None = None,
+    draft_id: str | None = None,
+    title: str | None = None,
+    draft_label: str | None = None,
+    options: DraftImportOptions | None = None,
+) -> PluginImportResult:
+    """Import a JSON payload into a domain's drafts/ and run StructuralGate."""
+    opts = options or DraftImportOptions(
+        import_mode=import_mode,
+        draft_id=draft_id,
+        title=title,
+        draft_label=draft_label,
+    )
+    meta = read_domain_meta(data_dir, domain_id)
+    baseline_ver = str(
+        payload.get("baseline_version") or opts.baseline_version or meta["head_version"]
+    )
+    baseline = read_release_bundle(data_dir, domain_id, baseline_ver)
+
+    draft = build_draft_from_raw_payload(
+        payload,
+        domain_id=domain_id,
+        baseline=baseline,
+        actor=actor,
+        import_mode=opts.import_mode,
+        draft_id=opts.draft_id,
+        title=opts.title,
+        draft_label=opts.draft_label,
+    )
+    return _finalize_import(data_dir, domain_id, draft, actor)
 
 
 def import_draft_from_path(
@@ -285,15 +327,22 @@ def import_draft_from_path(
     draft_id: str | None = None,
     title: str | None = None,
     draft_label: str | None = None,
+    options: DraftImportOptions | None = None,
 ) -> PluginImportResult:
     """Import a TopicDraftBundle from a local JSON file, ZIP archive, or export directory."""
-    import tempfile
-
     if not source_path.exists():
         raise FileNotFoundError(f"Import source does not exist: {source_path}")
 
+    opts = options or DraftImportOptions(
+        import_mode=import_mode,
+        draft_id=draft_id,
+        title=title,
+        draft_label=draft_label,
+    )
     meta = read_domain_meta(data_dir, domain_id)
-    baseline = read_release_bundle(data_dir, domain_id, str(meta["head_version"]))
+    baseline = read_release_bundle(
+        data_dir, domain_id, str(opts.baseline_version or meta["head_version"])
+    )
 
     if source_path.is_dir():
         draft = _import_from_directory(
@@ -301,25 +350,19 @@ def import_draft_from_path(
             domain_id=domain_id,
             baseline=baseline,
             actor=actor,
-            import_mode=import_mode,
-            draft_id=draft_id,
-            title=title,
-            draft_label=draft_label,
+            import_mode=opts.import_mode,
+            draft_id=opts.draft_id,
+            title=opts.title,
+            draft_label=opts.draft_label,
         )
     elif source_path.suffix.lower() == ".zip":
-        with tempfile.TemporaryDirectory() as tmpdir:
-            tmp_path = Path(tmpdir)
-            _extract_safe_zip(source_path.read_bytes(), tmp_path)
-            draft = _import_from_directory(
-                tmp_path,
-                domain_id=domain_id,
-                baseline=baseline,
-                actor=actor,
-                import_mode=import_mode,
-                draft_id=draft_id,
-                title=title,
-                draft_label=draft_label,
-            )
+        draft = _import_zip_bytes(
+            source_path.read_bytes(),
+            domain_id=domain_id,
+            baseline=baseline,
+            actor=actor,
+            opts=opts,
+        )
     else:
         raw = json.loads(source_path.read_text(encoding="utf-8"))
         if raw.get("baseline_version") and raw["baseline_version"] != baseline.version:
@@ -329,26 +372,13 @@ def import_draft_from_path(
             domain_id=domain_id,
             baseline=baseline,
             actor=actor,
-            import_mode=import_mode,
-            draft_id=draft_id,
-            title=title,
-            draft_label=draft_label,
+            import_mode=opts.import_mode,
+            draft_id=opts.draft_id,
+            title=opts.title,
+            draft_label=opts.draft_label,
         )
 
-    saved_draft, patch, gate_report, merged = submit_or_update_draft(
-        data_dir, domain_id, draft, actor
-    )
-    return PluginImportResult(
-        draft=saved_draft,
-        patch=patch,
-        gate_report=gate_report,
-        merged_counts={
-            "entity_types": len(merged.entity_types),
-            "relation_types": len(merged.relation_types),
-            "properties": len(merged.properties),
-            "parameter_catalog": len(merged.parameter_catalog),
-        },
-    )
+    return _finalize_import(data_dir, domain_id, draft, actor)
 
 
 def import_draft_from_bytes(
@@ -361,40 +391,28 @@ def import_draft_from_bytes(
     draft_id: str | None = None,
     title: str | None = None,
     draft_label: str | None = None,
+    options: DraftImportOptions | None = None,
 ) -> PluginImportResult:
     """Import an uploaded JSON or ZIP draft payload into a domain."""
-    import tempfile
-
+    opts = options or DraftImportOptions(
+        import_mode=import_mode,
+        draft_id=draft_id,
+        title=title,
+        draft_label=draft_label,
+    )
     if filename.lower().endswith(".zip"):
         meta = read_domain_meta(data_dir, domain_id)
-        baseline = read_release_bundle(data_dir, domain_id, str(meta["head_version"]))
-        with tempfile.TemporaryDirectory() as tmpdir:
-            tmp_path = Path(tmpdir)
-            _extract_safe_zip(content, tmp_path)
-            draft = _import_from_directory(
-                tmp_path,
-                domain_id=domain_id,
-                baseline=baseline,
-                actor=actor,
-                import_mode=import_mode,
-                draft_id=draft_id,
-                title=title,
-                draft_label=draft_label,
-            )
-        saved_draft, patch, gate_report, merged = submit_or_update_draft(
-            data_dir, domain_id, draft, actor
+        baseline = read_release_bundle(
+            data_dir, domain_id, str(opts.baseline_version or meta["head_version"])
         )
-        return PluginImportResult(
-            draft=saved_draft,
-            patch=patch,
-            gate_report=gate_report,
-            merged_counts={
-                "entity_types": len(merged.entity_types),
-                "relation_types": len(merged.relation_types),
-                "properties": len(merged.properties),
-                "parameter_catalog": len(merged.parameter_catalog),
-            },
+        draft = _import_zip_bytes(
+            content,
+            domain_id=domain_id,
+            baseline=baseline,
+            actor=actor,
+            opts=opts,
         )
+        return _finalize_import(data_dir, domain_id, draft, actor)
 
     payload = json.loads(content.decode("utf-8"))
     return import_draft_from_payload(
@@ -402,8 +420,5 @@ def import_draft_from_bytes(
         domain_id=domain_id,
         payload=payload,
         actor=actor,
-        import_mode=import_mode,
-        draft_id=draft_id,
-        title=title,
-        draft_label=draft_label,
+        options=opts,
     )

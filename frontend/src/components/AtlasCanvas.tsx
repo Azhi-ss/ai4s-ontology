@@ -3,6 +3,7 @@ import * as echarts from 'echarts';
 import type {
   EntityType,
   OntologyBundle,
+  PatchEntry,
   ProcessStageId,
   SourceRecord,
   StageFilterId,
@@ -28,6 +29,10 @@ interface AtlasCanvasProps {
   selectedCode: string | null;
   onSelectCode: (code: string) => void;
   onProposeFromNode: (term: UnifiedTermItem, stages: ProcessStageId[]) => void;
+  onAskFromNode?: (term: UnifiedTermItem) => void;
+  diffEntries?: PatchEntry[];
+  diffTitle?: string | null;
+  onClearDiffPreview?: () => void;
   loading: boolean;
   error: string | null;
 }
@@ -79,6 +84,10 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
   selectedCode,
   onSelectCode,
   onProposeFromNode,
+  onAskFromNode,
+  diffEntries = [],
+  diffTitle = null,
+  onClearDiffPreview,
   loading,
   error,
 }) => {
@@ -93,7 +102,7 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
 
   useEffect(() => {
     setGraphCenterOverride(null);
-  }, [bundle?.domain_id, bundle?.version]);
+  }, [bundle?.domain_id, bundle?.version, selectedCode]);
 
   const codeToStages = useMemo(
     () => buildCodeToStagesMap(stageAssignments),
@@ -268,6 +277,14 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
     collapsedCodes,
   ]);
 
+  const diffOpByCode = useMemo(() => {
+    const map = new Map<string, PatchEntry['op']>();
+    for (const entry of diffEntries) {
+      map.set(entry.code, entry.op);
+    }
+    return map;
+  }, [diffEntries]);
+
   const activeTerm = useMemo<UnifiedTermItem | null>(() => {
     if (!bundle) return null;
     if (selectedCode && termByCode.has(selectedCode)) {
@@ -322,6 +339,9 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
 
     if (focusCandidate) {
       addCode(focusCandidate);
+      for (const entry of diffEntries) {
+        addCode(entry.code);
+      }
       const focusTerm = termByCode.get(focusCandidate);
 
       // If focus is an entity, walk ancestors (up to 3 hops) + direct children + siblings
@@ -404,12 +424,40 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
       const term = termByCode.get(code)!;
       const isFocus = code === activeTerm?.code;
       const isDeprecated = term.lifecycle_status === 'deprecated';
-      let fill = '#dff5ff';
-      if (isDeprecated) fill = '#ffe1ec';
-      else if (isFocus) fill = '#ffd166';
-      else if (term.kind === 'relation') fill = '#f5edff';
-      else if (term.kind === 'parameter') fill = '#c9f6df';
-      else if (term.kind === 'attribute') fill = '#fff0b8';
+      const diffOp = diffOpByCode.get(code);
+
+      let fill = '#4d8d87';
+      let borderColor = '#fffcf6';
+      let borderWidth = isFocus ? 3 : 1.5;
+      let labelPrefix = '';
+      if (diffOp === 'add') {
+        fill = '#d9ece7';
+        borderColor = '#296b68';
+        borderWidth = 2.5;
+        labelPrefix = '[+新增] ';
+      } else if (diffOp === 'modify') {
+        fill = '#f5e6d8';
+        borderColor = '#b57750';
+        borderWidth = 2.5;
+        labelPrefix = '[~修改] ';
+      } else if (diffOp === 'deprecate' || diffOp === 'delete') {
+        fill = '#f4e1df';
+        borderColor = '#9e3f3a';
+        borderWidth = 2.5;
+        labelPrefix = '[-废弃] ';
+      } else if (isDeprecated) {
+        fill = '#aeb7b5';
+      } else if (term.kind === 'relation') {
+        fill = '#bd865b';
+      } else if (term.kind === 'parameter') {
+        fill = '#5c7a99';
+      } else if (term.kind === 'attribute') {
+        fill = '#8588aa';
+      }
+
+      if (isFocus && !diffOp) {
+        borderColor = '#b57750';
+      }
 
       return {
         id: code,
@@ -417,41 +465,60 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
         name: term.name,
         kind: term.kind,
         module: term.module ?? '',
-        symbolSize: isFocus ? 44 : term.kind === 'entity' ? 32 : 26,
+        symbolSize: diffOp || isFocus ? 38 : term.kind === 'entity' ? 28 : 22,
         itemStyle: {
           color: fill,
-          borderColor: '#29243d',
-          borderWidth: isFocus ? 2.5 : 1.5,
+          borderColor,
+          borderWidth,
+          borderType: diffOp === 'deprecate' || diffOp === 'delete' ? ('dashed' as const) : ('solid' as const),
         },
         label: {
           show: true,
-          color: '#29243d',
-          fontWeight: isFocus ? 800 : 600,
-          fontSize: isFocus ? 12 : 11,
-          formatter: () => (term.name.length > 14 ? `${term.name.slice(0, 14)}…` : term.name),
+          position: 'right' as const,
+          color: '#263b3a',
+          fontWeight: diffOp || isFocus ? 700 : 500,
+          fontSize: diffOp || isFocus ? 12 : 11,
+          formatter: () => {
+            const raw = `${labelPrefix}${term.name}`;
+            return raw.length > 18 ? `${raw.slice(0, 18)}…` : raw;
+          },
         },
       };
     });
 
     return {
       nodes,
-      links: edges.map((e) => ({
-        source: e.source,
-        target: e.target,
-        relationLabel: e.label,
-        lineStyle: {
-          color: e.kind === 'inherit' ? '#6c5ce7' : '#29243d',
-          width: e.kind === 'rel' ? 2 : 1.5,
-          type: e.kind === 'inherit' ? ('dashed' as const) : ('solid' as const),
-          curveness: 0.12,
-        },
-        label: {
-          show: true,
-          formatter: e.label,
-          fontSize: 10,
-          color: '#514a6b',
-        },
-      })),
+      links: edges.map((e) => {
+        const srcOp = diffOpByCode.get(e.source);
+        const tgtOp = diffOpByCode.get(e.target);
+        const edgeColor =
+          srcOp === 'add' || tgtOp === 'add'
+            ? '#296b68'
+            : srcOp === 'deprecate' || tgtOp === 'deprecate' || srcOp === 'delete' || tgtOp === 'delete'
+              ? '#9e3f3a'
+              : srcOp === 'modify' || tgtOp === 'modify'
+                ? '#b57750'
+                : e.kind === 'inherit'
+                  ? '#4d8d87'
+                  : '#8b8578';
+        return {
+          source: e.source,
+          target: e.target,
+          relationLabel: e.label,
+          lineStyle: {
+            color: edgeColor,
+            width: srcOp || tgtOp || e.kind === 'rel' ? 2 : 1.4,
+            type: e.kind === 'inherit' ? ('dashed' as const) : ('solid' as const),
+            curveness: 0.12,
+          },
+          label: {
+            show: true,
+            formatter: e.label,
+            fontSize: 10,
+            color: '#74817c',
+          },
+        };
+      }),
       focusCode: focusCandidate,
       totalNodes: allTerms.length,
     };
@@ -463,6 +530,8 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
     showDeprecated,
     filteredEntities,
     allTerms.length,
+    diffEntries,
+    diffOpByCode,
   ]);
 
   useEffect(() => {
@@ -478,11 +547,11 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
       animationDuration: 180,
       tooltip: {
         trigger: 'item',
-        backgroundColor: '#fffdf7',
-        borderColor: '#29243d',
-        borderWidth: 1.5,
+        backgroundColor: '#fffcf6',
+        borderColor: '#dddcd2',
+        borderWidth: 1,
         textStyle: {
-          color: '#29243d',
+          color: '#263b3a',
           fontSize: 12,
         },
         formatter: (params: unknown) => {
@@ -603,6 +672,21 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
 
   return (
     <section className="panel atlas-workspace" aria-label="本体图谱主画布">
+      {diffEntries.length > 0 && (
+        <div className="banner banner-warning" data-testid="atlas-diff-banner">
+          <div className="row-wrap">
+            <strong>图谱红绿 Diff 预览：{diffTitle || '草稿补丁'}</strong>
+            <span className="tag tag-success">绿框=新增</span>
+            <span className="tag tag-warning">黄框=修改</span>
+            <span className="tag tag-error">粉虚框=软废弃</span>
+          </div>
+          {onClearDiffPreview && (
+            <button type="button" onClick={onClearDiffPreview}>
+              退出红绿 Diff 预览
+            </button>
+          )}
+        </div>
+      )}
       <div className="atlas-toolbar">
         <div className="atlas-search-group">
           <input
@@ -648,7 +732,7 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
                   onClick={() => onStageFilterChange(stageId)}
                 >
                   <span>{STAGE_LABELS[stageId]}</span>
-                  <span className="tag">{count}</span>
+                  <span className="tag stat-num">{count}</span>
                 </button>
               );
             },
@@ -861,14 +945,25 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
                   </h2>
                   <p className="meta-text mono wrap-anywhere">{activeTerm.code}</p>
                 </div>
-                <button
-                  type="button"
-                  className="btn-primary"
-                  data-testid="btn-propose-from-node"
-                  onClick={() => onProposeFromNode(activeTerm, activeStages)}
-                >
-                  针对节点提改
-                </button>
+                <div className="row-wrap">
+                  {onAskFromNode && (
+                    <button
+                      type="button"
+                      data-testid="btn-ask-from-node"
+                      onClick={() => onAskFromNode(activeTerm)}
+                    >
+                      就该节点提问
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    data-testid="btn-propose-from-node"
+                    onClick={() => onProposeFromNode(activeTerm, activeStages)}
+                  >
+                    针对节点提改
+                  </button>
+                </div>
               </div>
 
               <div className="row-wrap">
@@ -1019,7 +1114,7 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
                   <div className="subtle-box">
                     <p className="meta-text">
                       {activeTerm.source_note
-                        ? `来源备注：${activeTerm.source_note}`
+                        ? `来源出处摘记：${activeTerm.source_note}`
                         : '暂无绑定到来源文献的连续原文引句。'}
                     </p>
                   </div>

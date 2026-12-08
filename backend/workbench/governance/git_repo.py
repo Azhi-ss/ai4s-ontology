@@ -64,6 +64,26 @@ def ensure_data_git_repo(data_dir: Path, actor: ActorContext) -> None:
     _run_git(data_dir, ["config", "user.email", actor.email], actor=actor)
 
 
+def commit_paths_if_dirty(
+    data_dir: Path,
+    rel_paths: list[str],
+    message: str,
+    actor: ActorContext,
+) -> str | None:
+    """Stage and commit ONLY the specified relative paths if they have modifications; return commit SHA."""
+    ensure_data_git_repo(data_dir, actor)
+    existing = [p for p in rel_paths if (data_dir / p).exists()]
+    if not existing:
+        return None
+    _run_git(data_dir, ["add", "--", *existing], actor=actor)
+    diff_check = _run_git(data_dir, ["diff", "--cached", "--quiet"], actor=actor, check=False)
+    if diff_check.returncode == 0:
+        return None
+    _run_git(data_dir, ["commit", "-m", message], actor=actor)
+    rev = _run_git(data_dir, ["rev-parse", "HEAD"], actor=actor)
+    return rev.stdout.strip()
+
+
 def commit_all_if_dirty(
     data_dir: Path,
     message: str,

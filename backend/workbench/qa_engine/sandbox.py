@@ -1,0 +1,244 @@
+"""System-level OS sandbox (macOS Seatbelt / Linux Docker) for FreeHand bash execution."""
+
+from __future__ import annotations
+
+import os
+import platform
+import shutil
+import subprocess
+import time
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+MAX_BASH_OUTPUT_BYTES = 16384
+DEFAULT_BASH_TIMEOUT_SEC = 20.0
+
+
+@dataclass(frozen=True)
+class SandboxStatus:
+    """Public sandbox runtime availability state."""
+
+    available: bool
+    backend: str
+    label: str
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "available": self.available,
+            "backend": self.backend,
+            "label": self.label,
+        }
+
+
+@dataclass(frozen=True)
+class SandboxExecResult:
+    """Result from one sandboxed bash execution."""
+
+    exit_code: int
+    output: str
+    truncated: bool
+    duration_ms: int
+    backend: str
+
+
+def detect_sandbox_status() -> SandboxStatus:
+    """Detect mandatory sandbox backend; never falls back to unsandboxed host shell."""
+    pref = (os.environ.get("WORKBENCH_SANDBOX") or "").strip().lower()
+    sys_name = platform.system().lower()
+
+    if pref == "docker":
+        if shutil.which("docker"):
+            return SandboxStatus(True, "docker", "Docker 已启用")
+        return SandboxStatus(False, "unavailable", "沙箱不可用 (docker missing)")
+
+    if pref == "seatbelt" or (not pref and sys_name == "darwin"):
+        if Path("/usr/bin/sandbox-exec").is_file():
+            return SandboxStatus(True, "seatbelt", "Seatbelt 已启用")
+        return SandboxStatus(False, "unavailable", "沙箱不可用 (sandbox-exec missing)")
+
+    if sys_name == "linux" and shutil.which("docker"):
+        return SandboxStatus(True, "docker", "Docker 已启用")
+
+    return SandboxStatus(False, "unavailable", "沙箱不可用")
+
+
+def _truncate_utf8(raw_text: str, max_bytes: int = MAX_BASH_OUTPUT_BYTES) -> tuple[str, bool]:
+    encoded = raw_text.encode("utf-8", errors="replace")
+    if len(encoded) <= max_bytes:
+        return raw_text, False
+    sliced = encoded[:max_bytes].decode("utf-8", errors="ignore")
+    notice = (
+        "\n...[输出已截断至 16KB；请改用 head / jq / rg / workbench.cli query 精确切片]..."
+    )
+    return sliced + notice, True
+
+
+def _build_clean_env(data_dir: Path, repo_root: Path, session_dir: Path) -> dict[str, str]:
+    sess_real = session_dir.resolve()
+    tmp_dir = sess_real / ".tmp"
+    tmp_dir.mkdir(parents=True, exist_ok=True)
+    venv_bin = (repo_root.resolve() / "backend" / ".venv" / "bin")
+    return {
+        "PATH": f"{venv_bin}:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
+        "HOME": str(sess_real),
+        "TMPDIR": str(tmp_dir),
+        "LANG": "en_US.UTF-8",
+        "LC_ALL": "en_US.UTF-8",
+        "ONTOLOGY_DATA_DIR": str(data_dir.resolve()),
+        "PYTHONPATH": str((repo_root.resolve() / "backend")),
+    }
+
+
+def _build_seatbelt_profile(
+    data_dir: Path, repo_root: Path, session_dir: Path
+) -> str:
+    home_dir = Path.home().resolve()
+    data_real = data_dir.resolve()
+    repo_real = repo_root.resolve()
+    sess_real = session_dir.resolve()
+    venv_py = repo_real / "backend" / ".venv" / "bin" / "python"
+    py_real_dir = venv_py.resolve().parents[1] if venv_py.exists() else venv_py.parent
+
+    return f"""(version 1)
+(deny default)
+(allow process*)
+(allow signal (target self))
+(allow sysctl-read)
+(allow mach-lookup)
+(allow file-read*)
+(deny file-read*
+  (subpath "{home_dir}")
+)
+(allow file-read-metadata
+  (subpath "{home_dir}")
+)
+(allow file-read*
+  (subpath "{py_real_dir}")
+  (subpath "{repo_real}")
+  (subpath "{data_real}")
+)
+(deny file-read*
+  (literal "{data_real}/.workbench/llm_config.json")
+  (subpath "{data_real}/.workbench/sessions")
+)
+(allow file-read*
+  (subpath "{sess_real}")
+)
+(allow file-write*
+  (literal "/dev/null")
+  (subpath "{sess_real}")
+)
+(deny file-write*
+  (subpath "{data_real}/.git")
+  (subpath "{repo_real}")
+)
+"""
+
+
+def run_sandboxed_bash(
+    command: str,
+    *,
+    data_dir: Path,
+    repo_root: Path,
+    session_dir: Path,
+    timeout_sec: float = DEFAULT_BASH_TIMEOUT_SEC,
+    max_output_bytes: int = MAX_BASH_OUTPUT_BYTES,
+) -> SandboxExecResult:
+    """Execute bash inside OS sandbox (Seatbelt or Docker); refuse when unavailable."""
+    status = detect_sandbox_status()
+    if not status.available:
+        return SandboxExecResult(
+            exit_code=126,
+            output="Sandbox unavailable: refusing unsandboxed bash execution.",
+            truncated=False,
+            duration_ms=0,
+            backend="unavailable",
+        )
+
+    session_dir.mkdir(parents=True, exist_ok=True)
+    sess_real = session_dir.resolve()
+    data_real = data_dir.resolve()
+    repo_real = repo_root.resolve()
+    clean_env = _build_clean_env(data_real, repo_real, sess_real)
+    started = time.monotonic()
+
+    if status.backend == "seatbelt":
+        profile = _build_seatbelt_profile(data_real, repo_real, sess_real)
+        argv = ["/usr/bin/sandbox-exec", "-p", profile, "/bin/bash", "-c", command]
+        cwd = str(sess_real)
+        exec_env = clean_env
+    else:
+        argv = [
+            "docker",
+            "run",
+            "--rm",
+            "--network",
+            "none",
+            "--read-only",
+            "--cpus=1",
+            "--memory=512m",
+            "--pids-limit=64",
+            "-v",
+            f"{data_real}:/data:ro",
+            "-v",
+            f"{repo_real}:/app:ro",
+            "-v",
+            f"{sess_real}:/session:rw",
+            "--tmpfs",
+            "/tmp:rw,noexec,nosuid,size=64m",
+            "-e",
+            "ONTOLOGY_DATA_DIR=/data",
+            "-e",
+            "PYTHONPATH=/app/backend",
+            "-e",
+            "HOME=/session",
+            "-w",
+            "/session",
+            os.environ.get("WORKBENCH_SANDBOX_IMAGE", "python:3.12-slim"),
+            "/bin/bash",
+            "-c",
+            command,
+        ]
+        cwd = str(sess_real)
+        exec_env = {"PATH": clean_env["PATH"], "LANG": "en_US.UTF-8"}
+
+    try:
+        proc = subprocess.run(
+            argv,
+            cwd=cwd,
+            env=exec_env,
+            capture_output=True,
+            text=True,
+            timeout=timeout_sec,
+        )
+        combined = proc.stdout or ""
+        if proc.stderr:
+            combined = f"{combined}\n{proc.stderr}".strip() if combined else proc.stderr
+        clipped, was_trunc = _truncate_utf8(combined.strip(), max_output_bytes)
+        elapsed_ms = int((time.monotonic() - started) * 1000)
+        return SandboxExecResult(
+            exit_code=proc.returncode,
+            output=clipped,
+            truncated=was_trunc,
+            duration_ms=elapsed_ms,
+            backend=status.backend,
+        )
+    except subprocess.TimeoutExpired as exc:
+        out_raw = ""
+        if isinstance(exc.stdout, bytes):
+            out_raw = exc.stdout.decode("utf-8", errors="replace")
+        elif isinstance(exc.stdout, str):
+            out_raw = exc.stdout
+        clipped, _ = _truncate_utf8(
+            f"{out_raw}\n[Command timed out after {timeout_sec}s]".strip(),
+            max_output_bytes,
+        )
+        elapsed_ms = int((time.monotonic() - started) * 1000)
+        return SandboxExecResult(
+            exit_code=124,
+            output=clipped,
+            truncated=True,
+            duration_ms=elapsed_ms,
+            backend=status.backend,
+        )

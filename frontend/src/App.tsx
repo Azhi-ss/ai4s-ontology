@@ -1,10 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { apiClient } from './api/client';
 import { AtlasCanvas } from './components/AtlasCanvas';
+import { ChatWorkspace } from './components/ChatWorkspace';
 import { DomainShell, type NavTabId } from './components/DomainShell';
 import { GapDrawer } from './components/GapDrawer';
 import { DomainMaturityDrawer, MaturityMatrixView } from './components/MaturityView';
-import { QaExplorerDrawer } from './components/QaExplorerDrawer';
 import { ReviewReleaseCenter } from './components/ReviewReleaseCenter';
 import { TopicDraftStudio } from './components/TopicDraftStudio';
 import type {
@@ -17,6 +17,8 @@ import type {
   DraftSummary,
   GapCandidate,
   MaturityMatrixResponse,
+  OntologyBundle,
+  PatchEntry,
   ProcessStageId,
   ReleasesResponse,
   StageFilterId,
@@ -61,12 +63,17 @@ export const App: React.FC = () => {
   const [drafts, setDrafts] = useState<DraftSummary[]>([]);
   const [releasesData, setReleasesData] = useState<ReleasesResponse | null>(null);
   const [selectedDraftId, setSelectedDraftId] = useState<string | null>(null);
+  const [diffPreview, setDiffPreview] = useState<{
+    domainId: string;
+    title: string;
+    bundle: OntologyBundle;
+    entries: PatchEntry[];
+  } | null>(null);
 
-  // Drawers & Modals
+  // Drawers & Modals & Chat Prefill
   const [maturityDrawerOpen, setMaturityDrawerOpen] = useState(false);
   const [gapDrawerOpen, setGapDrawerOpen] = useState(false);
-  const [qaDrawerOpen, setQaDrawerOpen] = useState(false);
-  const [qaInitialTab, setQaInitialTab] = useState<'paths' | 'search' | 'ask'>('paths');
+  const [chatInitialPrompt, setChatInitialPrompt] = useState<string>('');
 
   // Domain Rules Modal
   const [rulesModalOpen, setRulesModalOpen] = useState(false);
@@ -169,6 +176,7 @@ export const App: React.FC = () => {
     if (!selectedDomainId) return;
     setSelectedCode(null);
     setSelectedDraftId(null);
+    setDiffPreview(null);
     refreshDomainCollections(selectedDomainId);
   }, [selectedDomainId, refreshDomainCollections]);
 
@@ -333,10 +341,6 @@ export const App: React.FC = () => {
         onChangeNav={setActiveNav}
         onOpenMaturityDrawer={() => setMaturityDrawerOpen(true)}
         onOpenGapDrawer={() => setGapDrawerOpen(true)}
-        onOpenQaDrawer={() => {
-          setQaInitialTab('paths');
-          setQaDrawerOpen(true);
-        }}
         onOpenDomainRules={handleOpenDomainRules}
       />
 
@@ -361,7 +365,11 @@ export const App: React.FC = () => {
       <main>
         {activeNav === 'atlas' && (
           <AtlasCanvas
-            bundle={bundleData?.bundle ?? null}
+            bundle={
+              diffPreview && diffPreview.domainId === selectedDomainId
+                ? diffPreview.bundle
+                : bundleData?.bundle ?? null
+            }
             stageAssignments={bundleData?.stage_assignments ?? {}}
             stageCounts={bundleData?.stage_counts ?? {}}
             stageFilter={stageFilter}
@@ -369,8 +377,48 @@ export const App: React.FC = () => {
             selectedCode={selectedCode}
             onSelectCode={(code) => setSelectedCode(code)}
             onProposeFromNode={handleProposeFromNode}
+            onAskFromNode={(term) => {
+              setChatInitialPrompt(
+                `解释「${term.name}」(${term.code}) 的本体定义、所属工艺环节、允许关系与文献依据（给出具体引句与 DOI）。`,
+              );
+              setActiveNav('chat');
+            }}
+            diffEntries={
+              diffPreview && diffPreview.domainId === selectedDomainId
+                ? diffPreview.entries
+                : []
+            }
+            diffTitle={
+              diffPreview && diffPreview.domainId === selectedDomainId
+                ? diffPreview.title
+                : null
+            }
+            onClearDiffPreview={() => setDiffPreview(null)}
             loading={bundleLoading}
             error={bundleError}
+          />
+        )}
+
+        {activeNav === 'chat' && (
+          <ChatWorkspace
+            domainId={selectedDomainId}
+            domainName={domainName}
+            version={selectedVersion}
+            bundle={bundleData?.bundle ?? null}
+            initialPrompt={chatInitialPrompt}
+            onClearInitialPrompt={() => setChatInitialPrompt('')}
+            onLocateInAtlas={(code, targetDomainId) => {
+              if (targetDomainId && targetDomainId !== selectedDomainId) {
+                handleSelectDomain(targetDomainId);
+              }
+              setStageFilter('all');
+              setSelectedCode(code);
+              setActiveNav('atlas');
+            }}
+            onDraftImported={async (draftId) => {
+              await refreshDomainCollections(selectedDomainId);
+              setSelectedDraftId(draftId);
+            }}
           />
         )}
 
@@ -392,8 +440,8 @@ export const App: React.FC = () => {
             selectedVersion={selectedVersion}
             drafts={drafts}
             onOpenQaPaths={() => {
-              setQaInitialTab('paths');
-              setQaDrawerOpen(true);
+              setChatInitialPrompt('喷雾干燥到水分测定有哪些允许关系路径？引用了哪些文献依据？');
+              setActiveNav('chat');
             }}
             onDraftImported={handleDraftImported}
             onOpenReviewForDraft={handleOpenReviewForDraft}
@@ -412,6 +460,16 @@ export const App: React.FC = () => {
             onSelectDraftId={(id) => setSelectedDraftId(id)}
             onLocateNode={(code) => {
               setSelectedCode(code);
+              setActiveNav('atlas');
+            }}
+            onPreviewDiffInAtlas={(title, previewBundle, entries) => {
+              setDiffPreview({
+                domainId: selectedDomainId,
+                title,
+                bundle: previewBundle,
+                entries,
+              });
+              if (entries[0]?.code) setSelectedCode(entries[0].code);
               setActiveNav('atlas');
             }}
             onDraftsChanged={() => refreshDomainCollections(selectedDomainId)}
@@ -448,21 +506,6 @@ export const App: React.FC = () => {
         }}
         onConvertGapToProposal={handleConvertGapToProposal}
         onGapsChanged={() => refreshDomainCollections(selectedDomainId)}
-      />
-
-      <QaExplorerDrawer
-        open={qaDrawerOpen}
-        domainId={selectedDomainId}
-        domainName={domainName}
-        version={selectedVersion}
-        bundle={bundleData?.bundle ?? null}
-        initialTab={qaInitialTab}
-        initialStartCode={selectedCode ?? ''}
-        onClose={() => setQaDrawerOpen(false)}
-        onLocateNode={(code) => {
-          setSelectedCode(code);
-          setActiveNav('atlas');
-        }}
       />
 
       {/* Domain Extraction Rules Modal */}

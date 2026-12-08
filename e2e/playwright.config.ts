@@ -33,6 +33,7 @@ export default defineConfig({
     env: {
       ...process.env,
       ONTOLOGY_DATA_DIR: e2eDataDir,
+      ONTOLOGY_LLM_OFFLINE: '1',
       WORKBENCH_OWNER: 'dp',
       WORKBENCH_OWNER_EMAIL: 'dp@dpdeMacBook-Pro-5.local',
     },

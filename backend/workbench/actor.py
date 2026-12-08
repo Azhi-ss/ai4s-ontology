@@ -21,7 +21,11 @@ def get_actor_context(
     x_actor_email: str | None = Header(default=None, alias="X-Actor-Email"),
     settings: WorkbenchSettings = Depends(get_settings),
 ) -> ActorContext:
-    """Resolve the acting Domain Owner from headers or platform owner settings."""
-    name = (x_actor_name or "").strip() or settings.owner_name
-    email = (x_actor_email or "").strip() or settings.owner_email
+    """Resolve the acting Domain Owner strictly from server configuration unless trusted SSO proxy is enabled."""
+    if settings.trust_actor_headers:
+        name = (x_actor_name or "").strip() or settings.owner_name
+        email = (x_actor_email or "").strip() or settings.owner_email
+    else:
+        name = settings.owner_name
+        email = settings.owner_email
     return ActorContext(name=name, email=email, role="domain_owner")

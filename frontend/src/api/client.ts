@@ -1,4 +1,10 @@
 import type {
+  AgentBashStep,
+  AgentCitation,
+  AgentConfigStatus,
+  AgentSessionDetail,
+  AgentSessionSummary,
+  AgentTurnMetrics,
   BundleResponse,
   ChangeProposal,
   DomainRulesResponse,
@@ -55,12 +61,12 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   return (await response.json()) as T;
 }
 
-export function getOriginalHtmlUrl(domainId: string): string {
-  return `${API_BASE}/domains/${encodeURIComponent(domainId)}/original-html`;
-}
-
 export function getExportHtmlUrl(domainId: string, version: string): string {
   return `${API_BASE}/domains/${encodeURIComponent(domainId)}/export-html?version=${encodeURIComponent(version)}`;
+}
+
+export function getExportDraftHtmlUrl(domainId: string, draftId: string): string {
+  return `${API_BASE}/domains/${encodeURIComponent(domainId)}/export-html?draft_id=${encodeURIComponent(draftId)}`;
 }
 
 export const apiClient = {
@@ -234,6 +240,21 @@ export const apiClient = {
     );
   },
 
+  updateDraftDeprecations(
+    domainId: string,
+    draftId: string,
+    decisions: Record<string, 'deprecate' | 'retain'>,
+  ) {
+    return requestJson<DraftDetailResponse>(
+      `${API_BASE}/domains/${encodeURIComponent(domainId)}/drafts/${encodeURIComponent(draftId)}/deprecations`,
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ decisions }),
+      },
+    );
+  },
+
   rejectDraft(domainId: string, draftId: string, comment: string) {
     return requestJson<Record<string, unknown>>(
       `${API_BASE}/domains/${encodeURIComponent(domainId)}/drafts/${encodeURIComponent(draftId)}/reject`,
@@ -303,4 +324,176 @@ export const apiClient = {
       },
     );
   },
+
+  getAgentConfig() {
+    return requestJson<AgentConfigStatus>(`${API_BASE}/agent/config`);
+  },
+
+  updateAgentConfig(payload: {
+    mode: string;
+    provider_id?: string | null;
+    model?: string | null;
+    base_url?: string | null;
+    api_key?: string | null;
+  }) {
+    return requestJson<AgentConfigStatus>(`${API_BASE}/agent/config`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+  },
+
+  listAgentSessions(domainId?: string) {
+    const qs = domainId ? `?domain_id=${encodeURIComponent(domainId)}` : '';
+    return requestJson<{ sessions: AgentSessionSummary[] }>(`${API_BASE}/agent/sessions${qs}`);
+  },
+
+  createAgentSession(payload: { domain_id: string; version?: string; title?: string }) {
+    return requestJson<{ session: AgentSessionDetail }>(`${API_BASE}/agent/sessions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+  },
+
+  getAgentSession(sessionId: string) {
+    return requestJson<{ session: AgentSessionDetail }>(
+      `${API_BASE}/agent/sessions/${encodeURIComponent(sessionId)}`,
+    );
+  },
+
+  deleteAgentSession(sessionId: string) {
+    return requestJson<{ deleted: boolean; session_id: string }>(
+      `${API_BASE}/agent/sessions/${encodeURIComponent(sessionId)}`,
+      { method: 'DELETE' },
+    );
+  },
+
+  importSessionDraft(
+    sessionId: string,
+    payload: { domain_id: string; filename: string; import_mode?: string; title?: string },
+  ) {
+    return requestJson<DraftDetailResponse>(
+      `${API_BASE}/agent/sessions/${encodeURIComponent(sessionId)}/import-draft`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      },
+    );
+  },
 };
+
+export interface AgentStreamCallbacks {
+  onMeta?: (meta: Record<string, unknown>) => void;
+  onToolStart?: (step: AgentBashStep) => void;
+  onToolEnd?: (step: AgentBashStep) => void;
+  onDelta?: (text: string) => void;
+  onCitations?: (citations: AgentCitation[], draftFiles: string[]) => void;
+  onMetrics?: (metrics: AgentTurnMetrics) => void;
+  onDone?: (done: { session_id?: string; mode?: string; refused?: boolean; model?: string }) => void;
+}
+
+export async function streamAgentChat(
+  domainId: string,
+  payload: {
+    messages: Array<{ role: 'user' | 'assistant'; content: string }>;
+    version: string;
+    session_id?: string;
+    force_offline?: boolean;
+  },
+  callbacks: AgentStreamCallbacks,
+  signal?: AbortSignal,
+): Promise<void> {
+  const response = await fetch(
+    `${API_BASE}/domains/${encodeURIComponent(domainId)}/agent/chat`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal,
+    },
+  );
+  if (!response.ok || !response.body) {
+    const errText = await response.text().catch(() => '');
+    throw new Error(errText || `Agent 流式请求失败 (${response.status})`);
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder('utf-8');
+  let buffer = '';
+
+  const dispatchBlock = (block: string) => {
+    const lines = block.split(/\r?\n/);
+    let eventType = 'message';
+    const dataParts: string[] = [];
+    for (const line of lines) {
+      if (line.startsWith('event:')) {
+        eventType = line.slice(6).trim();
+      } else if (line.startsWith('data:')) {
+        dataParts.push(line.slice(5).trim());
+      }
+    }
+    if (dataParts.length === 0) return;
+    let parsed: Record<string, unknown>;
+    try {
+      parsed = JSON.parse(dataParts.join('\n')) as Record<string, unknown>;
+    } catch {
+      return;
+    }
+
+    if (eventType === 'meta') {
+      callbacks.onMeta?.(parsed);
+    } else if (eventType === 'tool_start') {
+      callbacks.onToolStart?.({
+        id: String(parsed.id ?? ''),
+        tool: String(parsed.tool ?? 'bash'),
+        command: String(parsed.command ?? ''),
+        status: 'running',
+      });
+    } else if (eventType === 'tool_end') {
+      callbacks.onToolEnd?.({
+        id: String(parsed.id ?? ''),
+        tool: String(parsed.tool ?? 'bash'),
+        command: String(parsed.command ?? ''),
+        status: 'done',
+        exit_code: typeof parsed.exit_code === 'number' ? parsed.exit_code : Number(parsed.exit_code ?? 0),
+        output: String(parsed.output ?? ''),
+        truncated: Boolean(parsed.truncated),
+        duration_ms: typeof parsed.duration_ms === 'number' ? parsed.duration_ms : undefined,
+      });
+    } else if (eventType === 'delta') {
+      callbacks.onDelta?.(String(parsed.text ?? ''));
+    } else if (eventType === 'citations') {
+      callbacks.onCitations?.(
+        Array.isArray(parsed.citations) ? (parsed.citations as AgentCitation[]) : [],
+        Array.isArray(parsed.draft_files) ? (parsed.draft_files as string[]) : [],
+      );
+    } else if (eventType === 'metrics') {
+      callbacks.onMetrics?.(parsed as unknown as AgentTurnMetrics);
+    } else if (eventType === 'done') {
+      callbacks.onDone?.({
+        session_id: typeof parsed.session_id === 'string' ? parsed.session_id : undefined,
+        mode: typeof parsed.mode === 'string' ? parsed.mode : undefined,
+        refused: Boolean(parsed.refused),
+        model: typeof parsed.model === 'string' ? parsed.model : undefined,
+      });
+    }
+  };
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (value) {
+      buffer += decoder.decode(value, { stream: true });
+      const blocks = buffer.split(/\n\n/);
+      buffer = blocks.pop() ?? '';
+      for (const blk of blocks) {
+        if (blk.trim()) dispatchBlock(blk);
+      }
+    }
+    if (done) {
+      if (buffer.trim()) dispatchBlock(buffer);
+      break;
+    }
+  }
+}

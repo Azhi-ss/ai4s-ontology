@@ -218,6 +218,51 @@ def test_gate_r1_duplicate_code_and_immutable_history(ceramics_bundle: OntologyB
     assert report2.passed is False
     assert any(e.rule_id == "R1_GLOBAL_CODE_UNIQUENESS" and e.code == "CeramicMaterial" for e in report2.errors)
 
+    # Duplicate IRI across two distinct codes -> error
+    bad_dup_iri = ceramics_bundle.model_copy(deep=True)
+    bad_dup_iri.entity_types[1].iri = bad_dup_iri.entity_types[0].iri
+    report_dup_iri = evaluate_structural_gate(None, patch, bad_dup_iri)
+    assert report_dup_iri.passed is False
+    assert any(
+        e.rule_id == "R1_GLOBAL_CODE_UNIQUENESS" and "IRI" in e.message
+        for e in report_dup_iri.errors
+    )
+
+    # Cross-code historical IRI reuse -> error
+    bad_hist_iri = ceramics_bundle.model_copy(deep=True)
+    bad_hist_iri.entity_types.append(
+        bad_hist_iri.entity_types[0].model_copy(
+            update={"code": "BrandNewAlias", "iri": "urn:ceramics:demo:ArchivedCode"}
+        )
+    )
+    hist_cross = {"ArchivedCode": ("entity", "urn:ceramics:demo:ArchivedCode")}
+    report_hist_iri = evaluate_structural_gate(None, patch, bad_hist_iri, historical_codes=hist_cross)
+    assert report_hist_iri.passed is False
+    assert any(
+        e.rule_id == "R1_GLOBAL_CODE_UNIQUENESS" and e.code == "BrandNewAlias"
+        for e in report_hist_iri.errors
+    )
+
+    # Reusing a deleted historical code -> error
+    bad_deleted_code = ceramics_bundle.model_copy(deep=True)
+    bad_deleted_code.entity_types.append(
+        bad_deleted_code.entity_types[0].model_copy(
+            update={"code": "DeletedOldCode", "iri": "urn:ceramics:demo:DeletedOldCode"}
+        )
+    )
+    bad_deleted_code.entity_types = [
+        e for e in bad_deleted_code.entity_types if e.code != "CeramicMaterial"
+    ]
+    hist_deleted = {"DeletedOldCode": ("entity", "urn:ceramics:demo:DeletedOldCode")}
+    report_deleted_code = evaluate_structural_gate(
+        ceramics_bundle, patch, bad_deleted_code, historical_codes=hist_deleted
+    )
+    assert report_deleted_code.passed is False
+    assert any(
+        e.rule_id == "R1_GLOBAL_CODE_UNIQUENESS" and e.code == "DeletedOldCode"
+        for e in report_deleted_code.errors
+    )
+
 
 def test_gate_r2_broken_references(ceramics_bundle: OntologyBundle) -> None:
     bad = ceramics_bundle.model_copy(deep=True)
@@ -270,7 +315,17 @@ def test_gate_r4_endpoint_and_value_constraints(ceramics_bundle: OntologyBundle)
     r4_errors = [e for e in report.errors if e.rule_id == "R4_ENDPOINT_AND_VALUE_CONSTRAINTS"]
     assert len(r4_errors) == 3
 
-    # Wildcard (>=10 entities, 100% coverage -> error; >80% -> warning)
+    # Wildcard (>=2 entities, 100% coverage -> error even on small ontologies; >80% on >=10 -> warning)
+    small_wide = ceramics_bundle.model_copy(deep=True)
+    assert len(small_wide.entity_types) == 6
+    small_wide.relation_types[0].source = [e.code for e in small_wide.entity_types]  # 100% on 6 entities -> error
+    report_small_wide = evaluate_structural_gate(None, patch, small_wide)
+    assert report_small_wide.passed is False
+    assert any(
+        e.rule_id == "R4_ENDPOINT_AND_VALUE_CONSTRAINTS" and "100%" in e.message
+        for e in report_small_wide.errors
+    )
+
     wide = ceramics_bundle.model_copy(deep=True)
     for i in range(4):
         wide.entity_types.append(
@@ -307,6 +362,16 @@ def test_gate_r5_evidence_completeness(ceramics_bundle: OntologyBundle) -> None:
                     "evidence": [],
                 },
                 {
+                    "code": "ConfirmedUnverifiedNoEv",
+                    "name": "未独立核验正式词",
+                    "definition": "使用真实发布状态串但无证据的词条也必须按 formal 阻断。",
+                    "parent": "CeramicMaterial",
+                    "iri": "urn:ceramics:demo:ConfirmedUnverifiedNoEv",
+                    "source_note": "",
+                    "adoption_status": "用户已确认并发布；来源声明未独立核验",
+                    "evidence": [],
+                },
+                {
                     "code": "CandidateNoEv",
                     "name": "无证候选词",
                     "definition": "允许仅作警告的候选词条",
@@ -323,6 +388,10 @@ def test_gate_r5_evidence_completeness(ceramics_bundle: OntologyBundle) -> None:
     report = evaluate_structural_gate(ceramics_bundle, patch, merged)
     assert report.passed is False
     assert any(e.rule_id == "R5_EVIDENCE_COMPLETENESS" and e.code == "FormalNoEv" for e in report.errors)
+    assert any(
+        e.rule_id == "R5_EVIDENCE_COMPLETENESS" and e.code == "ConfirmedUnverifiedNoEv"
+        for e in report.errors
+    )
     assert any(w.rule_id == "R5_EVIDENCE_COMPLETENESS" and w.code == "CandidateNoEv" for w in report.warnings)
 
 
@@ -419,11 +488,37 @@ def test_full_snapshot_marks_missing_active_items_pending_deprecation(
         },
     )
     patch, merged = compute_patch(ceramics_bundle, draft)
-    # 12 baseline items - 2 upserted = 10 pending deprecations
+    # 12 baseline items - 2 upserted = 10 pending deprecations; R6 blocks while unresolved
     assert len(patch.pending_deprecations) == 10
+    assert len(patch.unmatched_baseline_codes) == 10
     assert "SinteredBody" in patch.pending_deprecations
     sintered = next(e for e in merged.entity_types if e.code == "SinteredBody")
     assert sintered.lifecycle_status == "deprecated"
+
+    unresolved_report = evaluate_structural_gate(ceramics_bundle, patch, merged)
+    assert unresolved_report.passed is False
+    assert any(
+        e.rule_id == "R6_SOFT_DEPRECATION_ISOLATION" and "pending_deprecations" in e.message
+        or "待处理" in e.message
+        or e.code in patch.pending_deprecations
+        for e in unresolved_report.errors
+    )
+
+    # Resolve pending_deprecations via explicit per-item deprecation_decisions:
+    # retain referenced items, deprecate isolated leaf parameter RelativeDensity -> clears pending_deprecations & passes Gate
+    retain_codes = [c for c in patch.unmatched_baseline_codes if c != "RelativeDensity"]
+    decisions = {c: "retain" for c in retain_codes}
+    decisions["RelativeDensity"] = "deprecate"
+    resolved_draft = draft.model_copy(update={"deprecation_decisions": decisions})
+    resolved_patch, resolved_merged = compute_patch(ceramics_bundle, resolved_draft)
+    assert resolved_patch.pending_deprecations == []
+    assert resolved_patch.unmatched_baseline_codes == patch.unmatched_baseline_codes
+    resolved_param = next(p for p in resolved_merged.parameter_catalog if p.code == "RelativeDensity")
+    assert resolved_param.lifecycle_status == "deprecated"
+    retained_sintered = next(e for e in resolved_merged.entity_types if e.code == "SinteredBody")
+    assert retained_sintered.lifecycle_status == "active"
+    resolved_report = evaluate_structural_gate(ceramics_bundle, resolved_patch, resolved_merged)
+    assert resolved_report.passed is True
 
 
 def test_rebase_success_and_field_level_conflict(ceramics_bundle: OntologyBundle) -> None:
@@ -525,9 +620,10 @@ def test_compile_offline_atlas_html_zero_external_links(ceramics_bundle: Ontolog
     assert not re.search(r"<link[^>]+href\s*=\s*['\"]https?://", html_out, re.IGNORECASE)
     assert "@import url(" not in html_out.lower()
 
-    # Aesthetic tokens & metadata
-    assert "#fff5df" in html_out
-    assert "#29243d" in html_out
+    # Aesthetic tokens & metadata (Academic celadon + antique copper)
+    assert "#f4f1ea" in html_out
+    assert "#263b3a" in html_out
+    assert "#fff5df" not in html_out
     assert ceramics_bundle.version in html_out
     assert ceramics_bundle.sha256 in html_out
     if echarts_path.is_file():

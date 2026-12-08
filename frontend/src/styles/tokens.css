@@ -1,36 +1,55 @@
-/* Personal Frontend Taste & Comic Style Tokens (DESIGN.md v2.1) */
+/* Academic Celadon & Antique Copper Atlas Design System */
 :root {
+  /* Core Academic Atlas Tokens */
+  --paper: #f4f1ea;
+  --panel: #fffcf6;
+  --raised: #ffffff;
+  --line: #dddcd2;
+  --ink: #263b3a;
+  --muted: #74817c;
+  --teal: #296b68;
+  --teal-hover: #edf3ed;
+  --copper: #b57750;
+  --graph-entity: #4d8d87;
+  --graph-relation: #bd865b;
+  --graph-attribute: #8588aa;
+  --graph-parameter: #5c7a99;
+  --font-serif: "Songti SC", "Noto Serif CJK SC", "SimSun", serif;
+  --font-num: Georgia, serif;
+
   /* Backgrounds */
-  --design-bg-canvas: #fff5df;
-  --design-bg-surface: #fffdf7;
-  --design-bg-raised: #ffffff;
-  --design-bg-subtle: #f5edff;
-  --design-bg-selected: #ffe998;
-  --design-bg-highlight: #ffd166;
-  --design-bg-hover: #dff5ff;
+  --design-bg-canvas: var(--paper);
+  --design-bg-surface: var(--panel);
+  --design-bg-raised: var(--raised);
+  --design-bg-subtle: #efece4;
+  --design-bg-hover: var(--teal-hover);
+  --design-bg-selected: #e2ece9;
+  --design-bg-highlight: var(--teal);
 
   /* Text */
-  --design-text-primary: #29243d;
-  --design-text-secondary: #514a6b;
-  --design-text-tertiary: #6c6482;
-  --design-text-disabled: #998faa;
+  --design-text-primary: var(--ink);
+  --design-text-secondary: #4e615e;
+  --design-text-tertiary: var(--muted);
+  --design-text-disabled: #9ba6a2;
 
   /* Brand & Ink */
-  --design-brand-ink: #29243d;
-  --design-brand-accent: #6c5ce7;
-  --design-brand-playful: #ff8fa3;
-  --design-brand-mint: #2ec4a0;
+  --design-brand-ink: var(--ink);
+  --design-brand-accent: var(--teal);
+  --design-brand-copper: var(--copper);
+  --design-brand-mint: #4d8d87;
 
   /* Semantics */
-  --design-semantic-success: #087f5b;
-  --design-semantic-success-bg: #c9f6df;
-  --design-semantic-warning: #8a5300;
-  --design-semantic-warning-bg: #fff0b8;
-  --design-semantic-error: #bc365f;
-  --design-semantic-error-bg: #ffe1ec;
+  --design-semantic-success: #246353;
+  --design-semantic-success-bg: #e2f0ec;
+  --design-semantic-warning: #8f5630;
+  --design-semantic-warning-bg: #f6ebe1;
+  --design-semantic-error: #9e3f3a;
+  --design-semantic-error-bg: #f5e5e3;
 
   /* Typography */
-  --design-font-sans: ui-rounded, 'Arial Rounded MT Bold', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+  --design-font-sans: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --design-font-serif: var(--font-serif);
+  --design-font-num: var(--font-num);
   --design-font-mono: SFMono-Regular, Cascadia Code, Consolas, monospace;
 
   /* Spacing (4px baseline) */
@@ -44,30 +63,26 @@
   --design-space-10: 40px;
   --design-space-12: 48px;
 
-  /* Radii (strictly decreasing: panel 18px -> inner 12px -> control 10px) */
-  --design-radius-xs: 6px;
-  --design-radius-control: 10px;
-  --design-radius-inner: 12px;
-  --design-radius-panel: 18px;
+  /* Radii */
+  --design-radius-xs: 4px;
+  --design-radius-control: 6px;
+  --design-radius-inner: 8px;
+  --design-radius-panel: 10px;
   --design-radius-pill: 999px;
 
-  /* Borders & Hard Shadows */
-  --design-border-control: 1.5px solid var(--design-brand-ink);
-  --design-border-panel: 2px solid var(--design-brand-ink);
-  --design-border-dashed: 1.5px dashed rgba(108, 92, 231, 0.45);
-  --design-shadow-control: 2px 2px 0 var(--design-brand-ink);
-  --design-shadow-control-hover: 3px 3px 0 var(--design-brand-ink);
-  --design-shadow-control-active: 1px 1px 0 var(--design-brand-ink);
-  --design-shadow-panel: 6px 6px 0 var(--design-brand-ink);
+  /* Borders & Subtle Elevation */
+  --design-border-control: 1px solid var(--line);
+  --design-border-panel: 1px solid var(--line);
+  --design-border-dashed: 1px dashed #cfcdc2;
+  --design-shadow-control: none;
+  --design-shadow-control-hover: none;
+  --design-shadow-control-active: none;
+  --design-shadow-panel: 0 1px 4px rgba(38, 59, 58, 0.04);
 
   /* Motion */
   --design-motion-fast: 120ms;
   --design-motion-normal: 160ms;
   --design-motion-expand: 180ms;
   --design-motion-collapse: 140ms;
-  --design-motion-highlight: 800ms;
-
-  /* Halftone canvas texture */
-  --design-halftone-dot: rgba(108, 92, 231, 0.09);
-  --design-halftone-size: 18px;
+  --design-motion-highlight: 600ms;
 }

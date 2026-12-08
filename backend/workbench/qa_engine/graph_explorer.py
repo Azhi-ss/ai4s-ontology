@@ -1,52 +1,33 @@
-"""Deterministic FTS5 + substring TBox search and inheritance-aware multi-hop path explorer."""
+"""Domain-agnostic FTS5 + substring TBox search and inheritance-aware multi-hop path explorer."""
 
 from __future__ import annotations
 
 import re
-import sqlite3
 from collections import deque
 from pathlib import Path
 from typing import Any
 
 from workbench.meta_schema.models import BaseOntologyTerm, OntologyBundle, TermKind
+from workbench.qa_engine.fts_index import query_fts_codes
 
 _TOKEN_RE = re.compile(r"[A-Za-z0-9_./-]+|[\u4e00-\u9fff]+")
-
-_TEST_ACTIVITY_KEYWORDS = (
-    "检测",
-    "测试",
-    "表征",
-    "分析",
-    "观察",
-    "光谱",
-    "衍射",
-    "电镜",
-    "充放电",
-    "characterisation",
-    "inspection",
-)
-
-_STEM_GROUPS: tuple[tuple[str, ...], ...] = (
-    ("粒度", "粒径", "d50", "d10", "d90", "激光"),
-    ("比表面积", "bet"),
-    ("水分", "干燥", "含水"),
-    ("振实密度", "压实密度", "密度"),
-    ("拉曼", "raman", "d峰", "g峰", "id/ig"),
-    ("充放电", "容量", "倍率", "电化学", "循环"),
-    ("碳包覆", "碳含量", "包覆层", "tem", "透射电镜"),
-    ("xrd", "物相", "晶相", "衍射"),
-    ("磁性异物", "杂质", "icp", "质量分数"),
-    ("黏度", "粘度", "固含量", "流变", "浆料"),
-    ("砂磨", "研磨", "进料", "转速", "温度", "时间"),
-)
+_STAGE_IDS = {"recipe", "process", "characterize", "quality"}
 
 
-def _iter_terms(bundle: OntologyBundle) -> list[tuple[TermKind, BaseOntologyTerm]]:
+def _iter_terms(
+    bundle: OntologyBundle, include_deprecated: bool = False
+) -> list[tuple[TermKind, BaseOntologyTerm]]:
     items: list[tuple[TermKind, BaseOntologyTerm]] = []
-    items.extend(("entity", e) for e in bundle.entity_types)
-    items.extend(("relation", r) for r in bundle.relation_types)
-    items.extend(("attribute", p) for p in bundle.properties)
-    items.extend(("parameter", p) for p in bundle.parameter_catalog)
+    for kind, collection in (
+        ("entity", bundle.entity_types),
+        ("relation", bundle.relation_types),
+        ("attribute", bundle.properties),
+        ("parameter", bundle.parameter_catalog),
+    ):
+        for term in collection:
+            if not include_deprecated and term.lifecycle_status == "deprecated":
+                continue
+            items.append((kind, term))
     return items
 
 
@@ -97,67 +78,29 @@ def _term_to_search_hit(
     }
 
 
-def _fts5_trigram_query(
-    sqlite_path: Path, domain_id: str, query_text: str, limit: int
-) -> list[str]:
-    """Safely query SQLite FTS5 trigram index using double-quoted phrases."""
-    if not sqlite_path.exists():
-        return []
-    tokens = [t.strip() for t in query_text.split() if len(t.strip()) >= 3]
-    if not tokens:
-        if len(query_text.strip()) >= 3:
-            tokens = [query_text.strip()]
-        else:
-            return []
-    match_expr = " AND ".join('"' + tok.replace('"', '""') + '"' for tok in tokens)
-    try:
-        conn = sqlite3.connect(f"file:{sqlite_path}?mode=ro", uri=True, timeout=10.0)
-    except sqlite3.Error:
-        try:
-            conn = sqlite3.connect(str(sqlite_path), timeout=10.0)
-        except sqlite3.Error:
-            return []
-
-    try:
-        rows = conn.execute(
-            """
-            SELECT code
-            FROM fts_terms
-            WHERE domain_id = ? AND fts_terms MATCH ?
-            ORDER BY bm25(fts_terms)
-            LIMIT ?
-            """,
-            (domain_id, match_expr, limit),
-        ).fetchall()
-        return [str(r[0]) for r in rows]
-    except sqlite3.Error:
-        return []
-    finally:
-        conn.close()
-
-
 def search_tbox(
     sqlite_path: Path | None,
     bundle: OntologyBundle,
     query: str,
     limit: int = 30,
+    include_deprecated: bool = False,
 ) -> list[dict[str, Any]]:
-    """Search TBox terms using FTS5 trigram (>=3 chars) plus case-insensitive substring fallback."""
+    """Search active TBox terms using FTS5 trigram (>=3 chars) plus case-insensitive substring fallback."""
     q = (query or "").strip()
     if not q:
         return []
 
     source_doi_by_id = {s.id: s.doi for s in bundle.sources if s.doi}
     source_name_by_id = {s.id: s.name for s in bundle.sources}
+    active_terms = _iter_terms(bundle, include_deprecated=include_deprecated)
     term_lookup: dict[str, tuple[TermKind, BaseOntologyTerm]] = {
-        term.code: (kind, term) for kind, term in _iter_terms(bundle)
+        term.code: (kind, term) for kind, term in active_terms
     }
 
     hits_by_code: dict[str, dict[str, Any]] = {}
 
-    # 1. Try SQLite FTS5 trigram when query contains >= 3-char segment
     if sqlite_path is not None and len(q) >= 3:
-        fts_codes = _fts5_trigram_query(sqlite_path, bundle.domain_id, q, limit)
+        fts_codes = query_fts_codes(sqlite_path, bundle.domain_id, q, limit)
         for rank, code in enumerate(fts_codes):
             pair = term_lookup.get(code)
             if not pair:
@@ -171,7 +114,6 @@ def search_tbox(
                 score=100.0 - rank,
             )
 
-    # 2. Substring fallback & ranking boost (essential for 1-2 char CJK terms like '砂磨', '水分')
     q_lower = q.lower()
     raw_parts = [p.lower() for p in _TOKEN_RE.findall(q) if len(p) >= 2]
     search_needles = [q_lower]
@@ -179,7 +121,7 @@ def search_tbox(
         if p not in search_needles:
             search_needles.append(p)
 
-    for kind, term in _iter_terms(bundle):
+    for kind, term in active_terms:
         matched_fields: list[str] = []
         score = 0.0
 
@@ -232,7 +174,6 @@ def search_tbox(
             matched_fields.append("units_or_datatype")
             score += 50.0
 
-        # If full phrase didn't match directly, check sub-tokens only when multiple tokens exist
         if not matched_fields and len(search_needles) > 1:
             token_hits = 0
             for tok in search_needles[1:]:
@@ -260,54 +201,75 @@ def search_tbox(
     return results[:limit]
 
 
-def _resolve_node_code(bundle: OntologyBundle, query: str) -> str | None:
+def resolve_term_code(
+    bundle: OntologyBundle,
+    query: str,
+    sqlite_path: Path | None = None,
+) -> str | None:
+    """Resolve a natural-language term name, alias, or exact code to an active term code."""
     q = (query or "").strip()
     if not q:
         return None
-    for _, term in _iter_terms(bundle):
+    active = _iter_terms(bundle, include_deprecated=False)
+    for _, term in active:
         if term.code == q:
             return term.code
     q_low = q.lower()
-    for _, term in _iter_terms(bundle):
+    for _, term in active:
         if term.name.lower() == q_low:
             return term.code
-    for _, term in _iter_terms(bundle):
-        if q_low in term.name.lower():
-            return term.code
+    # Check partial match where query is a substring of term.name
+    sub_matches = [term for _, term in active if q_low in term.name.lower()]
+    if sub_matches:
+        sub_matches.sort(key=lambda t: (len(t.name), t.code))
+        return sub_matches[0].code
+    # Check reverse containment where an active term's name (>=2 chars) appears inside query
+    rev_matches = [
+        term
+        for _, term in active
+        if len(term.name) >= 2 and term.name.lower() in q_low
+    ]
+    if rev_matches:
+        rev_matches.sort(key=lambda t: (-len(t.name), t.code))
+        return rev_matches[0].code
+    hits = search_tbox(sqlite_path, bundle, q, limit=1, include_deprecated=False)
+    if hits:
+        return str(hits[0]["code"])
     return None
+
+
+def _resolve_node_code(bundle: OntologyBundle, query: str) -> str | None:
+    return resolve_term_code(bundle, query)
 
 
 def _matches_stage_or_kind(
     node_code: str,
     node_info: dict[str, Any],
     target_stage_or_kind: str,
+    stage_assignments: dict[str, list[str]] | None = None,
 ) -> bool:
     t = target_stage_or_kind.strip().lower()
     kind = str(node_info.get("kind", "")).lower()
     name = str(node_info.get("name", "")).lower()
-    module = str(node_info.get("module") or "").lower()
 
     if t in {"parameter", "indicator", "指标", "参数"}:
         return kind == "parameter"
     if t in {"entity", "relation", "attribute"}:
         return kind == t
-    if t == "characterize":
-        return kind == "parameter" or module in {"检测", "指标", "参数计量", "量值与测量"} or any(
-            kw in name for kw in ("检测", "指标", "样品", "表征")
-        )
-    if t == "process":
-        return module in {"工序", "设备", "工艺执行", "工艺设备"} or any(
-            kw in name for kw in ("工序", "工艺", "设备", "烧结", "砂磨", "干燥", "轧制")
-        )
-    if t == "recipe":
-        return module in {"材料", "实验与计算", "工艺物料"} or any(
-            kw in name for kw in ("原料", "配方", "配料", "前驱体", "浆料")
-        )
-    if t == "quality":
-        return module in {"质量", "质量与评级", "检验验收"} or any(
-            kw in name for kw in ("质量", "合格", "不合格", "放行", "偏差", "检验")
-        )
+    if t in _STAGE_IDS and stage_assignments is not None:
+        return t in (stage_assignments.get(node_code) or [])
     return t in name or t == node_code.lower()
+
+
+def _shared_cjk_or_ascii_overlap(name_a: str, name_b: str) -> bool:
+    """Generic morphological overlap check (>=2 char shared substring) with zero hardcoded domain words."""
+    a = re.sub(r"[\s()（）\-_/]+", "", name_a.lower())
+    b = re.sub(r"[\s()（）\-_/]+", "", name_b.lower())
+    if len(a) < 2 or len(b) < 2:
+        return False
+    bigrams_a = {a[i : i + 2] for i in range(len(a) - 1)}
+    bigrams_b = {b[i : i + 2] for i in range(len(b) - 1)}
+    return bool(bigrams_a & bigrams_b)
 
 
 def find_relation_paths(
@@ -317,17 +279,16 @@ def find_relation_paths(
     target_stage_or_kind: str | None = None,
     max_hops: int = 5,
     max_results: int = 12,
+    stage_assignments: dict[str, list[str]] | None = None,
 ) -> list[dict[str, Any]]:
-    """Inheritance-aware BFS walking forward/reverse relations and deterministic indicator_binding edges."""
+    """Domain-agnostic BFS over allowed relation endpoints, class hierarchy, declared owners, and shared source citations."""
     start_resolved = _resolve_node_code(bundle, start_code)
     if not start_resolved:
         return []
     target_resolved = _resolve_node_code(bundle, target_code) if target_code else None
 
     nodes_info: dict[str, dict[str, Any]] = {}
-    for kind, term in _iter_terms(bundle):
-        if term.lifecycle_status == "deprecated":
-            continue
+    for kind, term in _iter_terms(bundle, include_deprecated=False):
         nodes_info[term.code] = {
             "code": term.code,
             "name": term.name,
@@ -337,7 +298,6 @@ def find_relation_paths(
     if start_resolved not in nodes_info:
         return []
 
-    # Build entity ancestor closure (cycle-safe)
     parent_map = {
         e.code: e.parent
         for e in bundle.entity_types
@@ -354,7 +314,6 @@ def find_relation_paths(
             curr = parent_map.get(curr)
         ancestors[code] = chain
 
-    # Build adjacency list: node_code -> list of edge dicts
     adj: dict[str, list[dict[str, Any]]] = {c: [] for c in nodes_info}
 
     def _add_edge(
@@ -382,7 +341,7 @@ def find_relation_paths(
             }
         )
 
-    # 1. Relation endpoints (inheritance-aware for entities)
+    # 1. Allowed relation endpoints (inheritance-aware)
     active_relations = [
         r for r in bundle.relation_types if r.lifecycle_status != "deprecated"
     ]
@@ -392,13 +351,10 @@ def find_relation_paths(
         anc_set = set(ancestors.get(code, [code]))
         for rel in active_relations:
             ev_refs = [ev.source_id for ev in rel.evidence if ev.source_id]
-            # Forward: source matches code or ancestor of code
             if any(s in anc_set for s in rel.source):
-                # Prefer direct match priority 1 over inherited priority 2
                 prio = 1 if code in rel.source else 2
                 for tgt in rel.target:
                     _add_edge(code, tgt, rel.code, rel.name, "forward", prio, ev_refs)
-            # Reverse: target matches code or ancestor of code
             if any(t in anc_set for t in rel.target):
                 prio = 2 if code in rel.target else 3
                 for src in rel.source:
@@ -412,96 +368,124 @@ def find_relation_paths(
                         ev_refs,
                     )
 
-    # 2. Deterministic indicator_binding edges linking 检测活动 / 检测结果 / owners -> parameter_catalog
-    test_entities = [
-        e
-        for e in bundle.entity_types
-        if e.lifecycle_status != "deprecated"
-        and (
-            e.code in {"E43b6c32fad", "E1554a82299", "CharacterisationExecution"}
-            or any(kw in e.name.lower() for kw in _TEST_ACTIVITY_KEYWORDS)
-            or "检测结果" in e.name
-        )
+    # 2. Pure TBox class hierarchy edges (subClassOf / hasSubClass)
+    for ent in bundle.entity_types:
+        if ent.lifecycle_status == "deprecated" or not ent.parent:
+            continue
+        if ent.parent in nodes_info:
+            _add_edge(ent.code, ent.parent, "subClassOf", "继承父类", "hierarchy", 3, [])
+            _add_edge(ent.parent, ent.code, "hasSubClass", "包含子类", "hierarchy", 3, [])
+
+    # 3. Declared property/parameter owner bindings + verifiable shared-source provenance
+    non_design_source_ids = {
+        s.id for s in bundle.sources if s.kind != "project_design"
+    }
+    active_entities = [
+        e for e in bundle.entity_types if e.lifecycle_status != "deprecated"
     ]
-    result_entity_codes = [
-        e.code
-        for e in test_entities
-        if "检测结果" in e.name or e.code == "E1554a82299"
-    ]
+
+    for prop in bundle.properties:
+        if prop.lifecycle_status == "deprecated":
+            continue
+        ev_refs = sorted({ev.source_id for ev in prop.evidence if ev.source_id})
+        for owner in prop.owners:
+            _add_edge(owner, prop.code, "declared_owner", "具有属性", "attribute", 1, ev_refs)
 
     for param in bundle.parameter_catalog:
         if param.lifecycle_status == "deprecated":
             continue
-        param_sources = {ev.source_id for ev in param.evidence if ev.source_id}
-        param_text = f"{param.code} {param.name} {param.definition}".lower()
-
-        # Explicit owners
+        param_sources = {
+            ev.source_id
+            for ev in param.evidence
+            if ev.source_id and (not non_design_source_ids or ev.source_id in non_design_source_ids)
+        }
         for owner in param.owners:
             _add_edge(
                 owner,
                 param.code,
-                "indicator_binding",
-                "indicator_binding",
+                "declared_owner",
+                "关联指标",
                 "indicator",
                 1,
                 sorted(param_sources),
             )
+        if not param.owners and param_sources:
+            for ent in active_entities:
+                ent_sources = {
+                    ev.source_id
+                    for ev in ent.evidence
+                    if ev.source_id and (not non_design_source_ids or ev.source_id in non_design_source_ids)
+                }
+                shared = sorted(param_sources & ent_sources)
+                if shared and _shared_cjk_or_ascii_overlap(ent.name, param.name):
+                    _add_edge(
+                        ent.code,
+                        param.code,
+                        "shared_source_provenance",
+                        "同源文献指标关联",
+                        "indicator",
+                        2,
+                        shared,
+                    )
 
-        # Shared evidence source_id or stem matching with test/result entities
-        matched_specific = False
-        for ent in test_entities:
-            ent_sources = {ev.source_id for ev in ent.evidence if ev.source_id}
-            shared = sorted(param_sources & ent_sources)
-            ent_text = f"{ent.code} {ent.name} {ent.definition}".lower()
-            stem_hit = any(
-                any(s in ent_text for s in grp) and any(s in param_text for s in grp)
-                for grp in _STEM_GROUPS
-            )
-            if shared or stem_hit:
-                matched_specific = True
-                _add_edge(
-                    ent.code,
-                    param.code,
-                    "indicator_binding",
-                    "indicator_binding",
-                    "indicator",
-                    1 if shared else 2,
-                    shared or sorted(param_sources),
-                )
-
-        # Connect generic 检测结果 node(s) so walk to 指标 works even when parameter lacks owners
-        for rcode in result_entity_codes:
-            _add_edge(
-                rcode,
-                param.code,
-                "indicator_binding",
-                "indicator_binding",
-                "indicator",
-                3 if matched_specific else 2,
-                sorted(param_sources),
-            )
-
-    # Sort outgoing edges deterministically by priority then target name
     for code in adj:
         adj[code].sort(
             key=lambda e: (e["priority"], e["to_name"], e["relation_code"], e["to_code"])
         )
 
-    # 3. BFS
+    # 4. Compute exact backward-reachability cone when target is specified so BFS runs in <5ms with zero missed paths
+    rev_dist: dict[str, int] | None = None
+    if target_resolved is not None or target_stage_or_kind:
+        rev_adj: dict[str, list[str]] = {c: [] for c in nodes_info}
+        for u, edges_out in adj.items():
+            for edge in edges_out:
+                rev_adj[edge["to_code"]].append(u)
+        rev_dist = {}
+        rev_q: deque[str] = deque()
+        if target_resolved is not None:
+            if target_resolved in nodes_info:
+                rev_dist[target_resolved] = 0
+                rev_q.append(target_resolved)
+        else:
+            for code, info in nodes_info.items():
+                if _matches_stage_or_kind(
+                    code, info, str(target_stage_or_kind), stage_assignments=stage_assignments
+                ):
+                    rev_dist[code] = 0
+                    rev_q.append(code)
+        while rev_q:
+            v = rev_q.popleft()
+            d = rev_dist[v]
+            if d >= max_hops:
+                continue
+            for prev_node in rev_adj.get(v, []):
+                if prev_node not in rev_dist:
+                    rev_dist[prev_node] = d + 1
+                    rev_q.append(prev_node)
+        if start_resolved not in rev_dist:
+            return []
+
+    # 5. Forward BFS pruned by backward-reachability cone & hierarchy ping-pong guard
     results: list[dict[str, Any]] = []
     seen_signatures: set[tuple[str, ...]] = set()
     queue: deque[tuple[str, list[dict[str, Any]], set[str]]] = deque()
     queue.append((start_resolved, [], {start_resolved}))
+    expansions = 0
+    max_expansions = 12000
 
-    while queue and len(results) < max_results * 3:
+    while queue and len(results) < max_results * 4 and expansions < max_expansions:
         curr, path_edges, visited = queue.popleft()
+        expansions += 1
         if path_edges:
             is_match = False
             if target_resolved is not None:
                 is_match = curr == target_resolved
             elif target_stage_or_kind:
                 is_match = _matches_stage_or_kind(
-                    curr, nodes_info[curr], target_stage_or_kind
+                    curr,
+                    nodes_info[curr],
+                    target_stage_or_kind,
+                    stage_assignments=stage_assignments,
                 )
             else:
                 is_match = True
@@ -537,13 +521,25 @@ def find_relation_paths(
         if len(path_edges) >= max_hops:
             continue
 
+        last_edge = path_edges[-1] if path_edges else None
+        next_depth = len(path_edges) + 1
         for edge in adj.get(curr, []):
             nxt = edge["to_code"]
             if nxt in visited:
                 continue
+            if rev_dist is not None:
+                rem = rev_dist.get(nxt)
+                if rem is None or next_depth + rem > max_hops:
+                    continue
+            if (
+                last_edge is not None
+                and last_edge["direction"] == "hierarchy"
+                and edge["direction"] == "hierarchy"
+                and last_edge["relation_code"] != edge["relation_code"]
+            ):
+                continue
             queue.append((nxt, [*path_edges, edge], {*visited, nxt}))
 
-    # Rank: prefer shortest hops, then lower total edge priority, then parameter endpoints when exploring
     results.sort(
         key=lambda p: (
             p["hops"],

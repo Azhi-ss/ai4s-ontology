@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ast
 import json
+import re
 import subprocess
 from pathlib import Path
 
@@ -244,7 +245,7 @@ def _make_synthetic_lfp_bundle(version: str = "1.0.0+import.13") -> OntologyBund
             name="水分",
             definition="粉体或干燥后物料的残余水分含量",
             units=["%", "mg/kg"],
-            owners=[],
+            owners=["E1554a82299"],
             iri="urn:test:moisture",
             module="指标",
             audit_status="正式采用；标准原页连续原文支持",
@@ -425,9 +426,20 @@ def test_dynamic_fourth_domain_discovery_in_maturity_matrix(tmp_path: Path, monk
 def test_gaps_proposals_and_draft_lifecycle_with_git_tag(tmp_path: Path, monkeypatch) -> None:
     data_dir, _actor = _setup_temp_data_repo(tmp_path)
     monkeypatch.setenv("ONTOLOGY_DATA_DIR", str(data_dir))
-    app = create_app(WorkbenchSettings(data_dir=data_dir))
+    monkeypatch.setenv("WORKBENCH_OWNER", "alice-owner")
+    monkeypatch.setenv("WORKBENCH_OWNER_EMAIL", "alice@example.com")
+    monkeypatch.setenv("WORKBENCH_TRUST_ACTOR_HEADERS", "false")
+    app = create_app(
+        WorkbenchSettings(
+            data_dir=data_dir,
+            owner_name="alice-owner",
+            owner_email="alice@example.com",
+            trust_actor_headers=False,
+        )
+    )
     client = TestClient(app)
     headers = {"X-Actor-Name": "alice-owner", "X-Actor-Email": "alice@example.com"}
+    spoof_headers = {"X-Actor-Name": "spoofed-attacker", "X-Actor-Email": "evil@example.com"}
 
     # 1. Gaps extraction covers 3 factual sources
     gaps_resp = client.get("/api/v1/domains/lfp/gaps")
@@ -486,11 +498,12 @@ def test_gaps_proposals_and_draft_lifecycle_with_git_tag(tmp_path: Path, monkeyp
     assert rej_import.status_code == 201
     rej_resp = client.post(
         "/api/v1/domains/lfp/drafts/draft-to-reject/reject",
-        headers=headers,
+        headers=spoof_headers,
         json={"comment": "命名不规范，驳回重提"},
     )
     assert rej_resp.status_code == 200
     assert rej_resp.json()["draft"]["status"] == "rejected"
+    # trust_actor_headers=false must ignore spoofed X-Actor-Name and use server owner identity
     assert rej_resp.json()["draft"]["reviewed_by"] == "alice-owner"
 
     # 4. Bad draft blocked by StructuralGate (422)
@@ -558,15 +571,66 @@ def test_gaps_proposals_and_draft_lifecycle_with_git_tag(tmp_path: Path, monkeyp
     assert good_import.status_code == 201
     assert good_import.json()["gate_report"]["passed"] is True
 
+    # Create an unrelated dirty draft artifact in data_dir to verify commit_paths_if_dirty isolation
+    unrelated_dirty = data_dir / "domains" / "lfp" / "drafts" / "unrelated-dirty.txt"
+    unrelated_dirty.write_text("do-not-commit-on-unrelated-release\n", encoding="utf-8")
+
     rel_resp = client.post(
         "/api/v1/domains/lfp/drafts/draft-good-01/approve-release",
-        headers=headers,
+        headers=spoof_headers,
         json={"review_comment": "准予发版"},
     )
     assert rel_resp.status_code == 200
     rel_data = rel_resp.json()
     assert rel_data["version"] == "1.0.0+import.14"
     assert rel_data["tag"] == "lfp/1.0.0+import.14"
+
+    # Unrelated dirty file must remain untracked rather than swept by git add -A
+    status_out = subprocess.check_output(
+        ["git", "status", "--porcelain"], cwd=str(data_dir), text=True
+    )
+    assert "unrelated-dirty.txt" in status_out
+    unrelated_dirty.unlink()
+
+    # PATCH /drafts/{draft_id}/deprecations resolves full_snapshot pending_deprecations
+    current_bundle_json = json.loads(
+        (domain_dir(data_dir, "lfp") / "releases" / "1.0.0+import.14" / "bundle.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    first_entity = current_bundle_json["entity_types"][0]
+    full_import = client.post(
+        "/api/v1/domains/lfp/drafts/import",
+        headers=headers,
+        json={
+            "draft_id": "draft-full-reconcile",
+            "title": "全量快照待对账",
+            "baseline_version": "1.0.0+import.14",
+            "import_mode": "full_snapshot",
+            "upserts": {"entity_types": [first_entity]},
+        },
+    )
+    assert full_import.status_code == 201
+    full_payload = full_import.json()
+    unmatched = full_payload["patch"]["unmatched_baseline_codes"]
+    assert len(unmatched) > 0
+    assert full_payload["gate_report"]["passed"] is False
+
+    patch_dep = client.patch(
+        "/api/v1/domains/lfp/drafts/draft-full-reconcile/deprecations",
+        headers=headers,
+        json={"decisions": {code: "retain" for code in unmatched}},
+    )
+    assert patch_dep.status_code == 200
+    dep_data = patch_dep.json()
+    assert dep_data["patch"]["pending_deprecations"] == []
+    assert dep_data["gate_report"]["passed"] is True
+    # Reject the temporary reconcile draft before continuing stale-baseline rebase test
+    client.post(
+        "/api/v1/domains/lfp/drafts/draft-full-reconcile/reject",
+        headers=headers,
+        json={"comment": "清理测试对账草稿"},
+    )
 
     rel_path = domain_dir(data_dir, "lfp") / "releases" / "1.0.0+import.14"
     for fname in ("bundle.json", "ontology.json", "domain-rules.txt", "atlas.html", "manifest.json"):
@@ -637,10 +701,25 @@ def test_gaps_proposals_and_draft_lifecycle_with_git_tag(tmp_path: Path, monkeyp
     assert rebased_release.json()["version"] == "1.0.0+import.15"
 
     # 7. HTTP search, path explorer, QA, and maturity update endpoints
-    mat_put = client.put(
+    # Invalid source_kind or missing evidence_refs for owner_confirmed must fail with HTTP 422
+    bad_mat_kind = client.put(
         "/api/v1/domains/lfp/maturity/quality",
         headers=headers,
-        json={"level": 2, "source_kind": "owner_confirmed", "note": "已人工核验"},
+        json={"level": 2, "source_kind": "rule_derived", "note": "非法来源", "evidence_refs": ["S0"]},
+    )
+    assert bad_mat_kind.status_code == 422
+
+    bad_mat_ev = client.put(
+        "/api/v1/domains/lfp/maturity/quality",
+        headers=headers,
+        json={"level": 2, "source_kind": "owner_confirmed", "note": "缺少证据", "evidence_refs": []},
+    )
+    assert bad_mat_ev.status_code == 422
+
+    mat_put = client.put(
+        "/api/v1/domains/lfp/maturity/quality",
+        headers=spoof_headers,
+        json={"level": 2, "source_kind": "owner_confirmed", "note": "已人工核验", "evidence_refs": ["S0"]},
     )
     assert mat_put.status_code == 200
     assert mat_put.json()["cell"]["updated_by"] == "alice-owner"
@@ -669,8 +748,18 @@ def test_qa_engine_never_imports_governance_ast() -> None:
     py_files = sorted(qa_dir.glob("*.py"))
     assert py_files, "Expected Python files in qa_engine/"
 
+    forbidden_literals = (
+        "E43b6c32fad",
+        "E1554a82299",
+        "_STEM_GROUPS",
+        "lfp",
+        "alu",
+        "steel",
+    )
+
     for py_file in py_files:
-        tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
+        src = py_file.read_text(encoding="utf-8")
+        tree = ast.parse(src, filename=str(py_file))
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
                 for alias in node.names:
@@ -682,12 +771,56 @@ def test_qa_engine_never_imports_governance_ast() -> None:
                 assert "governance" not in mod, (
                     f"{py_file.name} imports from forbidden module {mod}"
                 )
+            elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+                for forbidden in forbidden_literals:
+                    assert forbidden not in node.value, (
+                        f"{py_file.name} contains forbidden domain literal {forbidden!r}"
+                    )
 
 
-def test_fts5_search_paths_and_tbox_qa(tmp_path: Path) -> None:
+def test_fts5_search_paths_and_tbox_qa(tmp_path: Path, monkeypatch) -> None:
     data_dir, _ = _setup_temp_data_repo(tmp_path)
     sqlite_path = get_sqlite_path(data_dir)
     bundle = _make_synthetic_lfp_bundle()
+
+    # Add a deprecated term and an ungrounded term (no evidence & no source_note)
+    bundle_ext = bundle.model_copy(deep=True)
+    bundle_ext.entity_types.append(
+        EntityType(
+            code="Edepr999",
+            name="已废弃试验窑",
+            definition="旧版废弃实体",
+            parent="E167b10abc6",
+            iri="urn:test:Edepr999",
+            lifecycle_status="deprecated",
+            audit_status="已废弃",
+            source_note="OLD §1",
+        )
+    )
+    bundle_ext.entity_types.append(
+        EntityType(
+            code="Eunground01",
+            name="无据悬浮词项",
+            definition="没有任何证据锚点和来源摘记",
+            parent="E167b10abc6",
+            iri="urn:test:Eunground01",
+            audit_status="候选",
+            source_note="",
+            evidence=[],
+        )
+    )
+    rebuild_fts_index(data_dir, "lfp", bundle_ext)
+
+    # Deprecated term must be excluded from FTS5 search and QA
+    assert not any(h["code"] == "Edepr999" for h in search_tbox(sqlite_path, bundle_ext, "已废弃试验窑"))
+    qa_dep = answer_tbox_question(sqlite_path, bundle_ext, "已废弃试验窑有什么依据？")
+    assert qa_dep["refused"] is True
+
+    # Ungrounded term (no evidence / source_note) must trigger strict refusal without '| metadata]'
+    qa_unground = answer_tbox_question(sqlite_path, bundle_ext, "无据悬浮词项是什么？")
+    assert qa_unground["refused"] is True
+    assert qa_unground["mode"] == "refused_no_evidence"
+    assert "| metadata]" not in qa_unground["answer"]
 
     # FTS5 trigram DOI lookup
     doi_hits = search_tbox(sqlite_path, bundle, "10.3390/esa3030014")
@@ -718,11 +851,91 @@ def test_fts5_search_paths_and_tbox_qa(tmp_path: Path) -> None:
     assert "[E28ec1092f3 @ 1.0.0+import.13 |" in qa_ok["answer"]
     assert qa_ok["citations"]
 
+    # LLM mock returning refusal must set refused=True
+    class _MockResp:
+        def raise_for_status(self) -> None:
+            return None
+
+        def json(self) -> dict:
+            return {
+                "choices": [
+                    {
+                        "message": {
+                            "content": "证据不足，无法回答该问题。"
+                        }
+                    }
+                ]
+            }
+
+    import httpx
+
+    monkeypatch.setattr(httpx, "post", lambda *args, **kwargs: _MockResp())
+    qa_llm_refuse = answer_tbox_question(
+        sqlite_path,
+        bundle,
+        "喷雾干燥在10.3390/esa3030014中有什么依据？",
+        llm_config={
+            "llm_base_url": "http://mock-llm.local/v1",
+            "llm_api_key": "sk-test",
+            "llm_model": "test-model",
+        },
+    )
+    assert qa_llm_refuse["refused"] is True
+    assert qa_llm_refuse["mode"] == "llm_refused_insufficient_evidence"
+
     # TBox QA strict refusal when zero evidence matches
     qa_refuse = answer_tbox_question(sqlite_path, bundle, "量子瞬移反应釜如何测定暗物质浓度？")
     assert qa_refuse["refused"] is True
     assert qa_refuse["mode"] == "refused_no_evidence"
     assert qa_refuse["citations"] == []
+
+
+def test_cli_export_draft_html(tmp_path: Path) -> None:
+    from workbench import cli
+    from workbench.governance.store import write_draft_artifacts
+    from workbench.meta_schema.models import TopicDraftBundle
+
+    data_dir, _ = _setup_temp_data_repo(tmp_path)
+    draft = TopicDraftBundle(
+        draft_id="draft-cli-html",
+        domain_id="lfp",
+        title="CLI 草稿 HTML 导出",
+        baseline_version="1.0.0+import.13",
+        import_mode="subgraph_upsert",
+        upserts={
+            "entity_types": [
+                {
+                    "code": "Ecli001",
+                    "name": "命令行测试词",
+                    "parent": "E167b10abc6",
+                    "iri": "urn:test:Ecli001",
+                    "audit_status": "正式采用",
+                    "source_note": "S0 §1",
+                }
+            ]
+        },
+    )
+    write_draft_artifacts(data_dir, "lfp", draft)
+    out_html = tmp_path / "draft_atlas.html"
+    rc = cli.main(
+        [
+            "export-html",
+            "--data-dir",
+            str(data_dir),
+            "--domain",
+            "lfp",
+            "--draft",
+            "draft-cli-html",
+            "--output",
+            str(out_html),
+        ]
+    )
+    assert rc == 0
+    html_text = out_html.read_text(encoding="utf-8")
+    assert "命令行测试词" in html_text
+    assert not re.search(r"<script[^>]+src\s*=", html_text, re.IGNORECASE)
+    assert not re.search(r"<link[^>]+href\s*=\s*['\"]https?://", html_text, re.IGNORECASE)
+    assert "@import url(" not in html_text.lower()
 
 
 def test_stage_mapping_and_prompt_assembler() -> None:
@@ -737,3 +950,285 @@ def test_stage_mapping_and_prompt_assembler() -> None:
     assert "磷酸铁锂" in prompt
     assert "数值角色区分设定值与实测值" in prompt
     assert "E28ec1092f3" in prompt
+
+
+def test_seatbelt_sandbox_escape_prevention(tmp_path: Path) -> None:
+    import platform
+    from workbench.qa_engine.sandbox import detect_sandbox_status, run_sandboxed_bash
+    from workbench.qa_engine.sessions import create_session, get_session_dir
+
+    data_dir, _ = _setup_temp_data_repo(tmp_path)
+    repo_root = Path(__file__).resolve().parents[2]
+    status = detect_sandbox_status()
+    if platform.system().lower() == "darwin":
+        assert status.available is True
+        assert status.backend == "seatbelt"
+    if not status.available:
+        return
+
+    sess = create_session(data_dir, domain_id="lfp", version="1.0.0+import.13")
+    sdir = get_session_dir(data_dir, sess["session_id"])
+
+    # Create a secret file to verify sandbox denies reading it
+    secret_cfg = data_dir / ".workbench" / "llm_config.json"
+    secret_cfg.parent.mkdir(parents=True, exist_ok=True)
+    secret_cfg.write_text('{"api_key":"sk-hidden-sandbox-test"}\n', encoding="utf-8")
+
+    # Allowed inside sandbox: read-only CLI query & writing to session_dir/notes.md
+    ok_cli = run_sandboxed_bash(
+        "python -m workbench.cli query domains",
+        data_dir=data_dir,
+        repo_root=repo_root,
+        session_dir=sdir,
+    )
+    assert ok_cli.exit_code == 0
+    assert '"id": "lfp"' in ok_cli.output
+
+    ok_notes = run_sandboxed_bash(
+        "echo 'session-note-ok' > notes.md && cat notes.md",
+        data_dir=data_dir,
+        repo_root=repo_root,
+        session_dir=sdir,
+    )
+    assert ok_notes.exit_code == 0
+    assert "session-note-ok" in ok_notes.output
+
+    # Denied inside sandbox: host credentials, network, writing data_dir or .git
+    pi_models = Path.home() / ".pi" / "agent" / "models.json"
+    if pi_models.exists():
+        bad_pi = run_sandboxed_bash(
+            f"cat {pi_models}",
+            data_dir=data_dir,
+            repo_root=repo_root,
+            session_dir=sdir,
+        )
+        assert bad_pi.exit_code != 0
+
+    bad_cfg = run_sandboxed_bash(
+        f"cat {secret_cfg}",
+        data_dir=data_dir,
+        repo_root=repo_root,
+        session_dir=sdir,
+    )
+    assert bad_cfg.exit_code != 0
+    assert "sk-hidden-sandbox-test" not in bad_cfg.output
+
+    bad_net = run_sandboxed_bash(
+        "curl -sI --max-time 2 https://example.com",
+        data_dir=data_dir,
+        repo_root=repo_root,
+        session_dir=sdir,
+    )
+    assert bad_net.exit_code != 0
+
+    bad_write_data = run_sandboxed_bash(
+        f"touch {data_dir}/HACK.txt",
+        data_dir=data_dir,
+        repo_root=repo_root,
+        session_dir=sdir,
+    )
+    assert bad_write_data.exit_code != 0
+    assert not (data_dir / "HACK.txt").exists()
+
+    bad_write_git = run_sandboxed_bash(
+        f"touch {data_dir}/.git/HACK",
+        data_dir=data_dir,
+        repo_root=repo_root,
+        session_dir=sdir,
+    )
+    assert bad_write_git.exit_code != 0
+    assert not (data_dir / ".git" / "HACK").exists()
+
+
+def test_agent_config_masking_and_streaming_tool_loop(tmp_path: Path, monkeypatch) -> None:
+    import stat
+
+    data_dir, _ = _setup_temp_data_repo(tmp_path)
+    monkeypatch.setenv("ONTOLOGY_DATA_DIR", str(data_dir))
+    monkeypatch.setenv("WORKBENCH_OWNER", "alice-owner")
+    monkeypatch.setenv("WORKBENCH_OWNER_EMAIL", "alice@example.com")
+    monkeypatch.delenv("ONTOLOGY_LLM_OFFLINE", raising=False)
+
+    app = create_app(WorkbenchSettings(data_dir=data_dir))
+    client = TestClient(app)
+
+    # 1. Saving custom OpenAI key persists 0600 file and NEVER echoes secret in GET / PUT responses
+    secret_val = "sk-super-secret-never-leak-987654"
+    put_resp = client.put(
+        "/api/v1/agent/config",
+        json={
+            "mode": "custom",
+            "base_url": "https://mock-openai.local/v1",
+            "model": "mock-gpt-tool",
+            "api_key": secret_val,
+        },
+    )
+    assert put_resp.status_code == 200
+    assert secret_val not in put_resp.text
+    put_json = put_resp.json()
+    assert put_json["online"] is True
+    assert put_json["mode"] == "custom"
+    assert put_json["model"] == "mock-gpt-tool"
+    assert put_json["has_api_key"] is True
+    assert put_json["sandbox"]["backend"] == "seatbelt"
+    assert "api_key" not in put_json
+
+    cfg_file = data_dir / ".workbench" / "llm_config.json"
+    assert cfg_file.exists()
+    assert stat.S_IMODE(cfg_file.stat().st_mode) == 0o600
+
+    get_resp = client.get("/api/v1/agent/config")
+    assert get_resp.status_code == 200
+    assert secret_val not in get_resp.text
+
+    # 2. Offline sandboxed bash deterministic fallback + session persistence + refusal
+    with client.stream(
+        "POST",
+        "/api/v1/domains/lfp/agent/chat",
+        json={
+            "messages": [{"role": "user", "content": "喷雾干燥到水分有哪些允许关系路径？引用了哪些论文依据？"}],
+            "version": "1.0.0+import.13",
+            "force_offline": True,
+        },
+    ) as stream_resp:
+        assert stream_resp.status_code == 200
+        body = "".join(stream_resp.iter_text())
+    assert "event: tool_start" in body
+    assert "workbench.cli query paths" in body
+    assert "event: tool_end" in body
+    assert "event: delta" in body
+    assert "event: citations" in body
+    assert "event: metrics" in body
+    assert "E28ec1092f3" in body
+    assert "moisture" in body
+    assert secret_val not in body
+
+    with client.stream(
+        "POST",
+        "/api/v1/domains/lfp/agent/chat",
+        json={
+            "messages": [{"role": "user", "content": "暗物质超光速反应釜参数是什么？"}],
+            "version": "1.0.0+import.13",
+            "force_offline": True,
+        },
+    ) as refuse_resp:
+        assert refuse_resp.status_code == 200
+        refuse_body = "".join(refuse_resp.iter_text())
+    assert '"refused": true' in refuse_body
+
+    # 3. Mocked Online FreeHand 2-round bash tool_calls -> role: tool -> SSE delta + transcript + import-draft
+    import httpx
+
+    created_sess = client.post(
+        "/api/v1/agent/sessions",
+        json={"domain_id": "lfp", "version": "1.0.0+import.13", "title": "FreeHand 实测会话"},
+    ).json()["session"]
+    sid = created_sess["session_id"]
+
+    # Seed meta last_context_pct >= 70 to verify compaction reminder in next system prompt
+    meta_path = data_dir / ".workbench" / "sessions" / sid / "meta.json"
+    meta_obj = json.loads(meta_path.read_text(encoding="utf-8"))
+    meta_obj["last_context_pct"] = 74.5
+    meta_path.write_text(json.dumps(meta_obj), encoding="utf-8")
+
+    call_payloads: list[dict] = []
+
+    class _FakeStreamResp:
+        def __init__(self, lines: list[str]) -> None:
+            self._lines = lines
+
+        def __enter__(self) -> "_FakeStreamResp":
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            return None
+
+        def raise_for_status(self) -> None:
+            return None
+
+        def iter_lines(self):
+            yield from self._lines
+
+    def _fake_httpx_stream(method: str, url: str, **kwargs):
+        req_json = kwargs.get("json") or {}
+        call_payloads.append(req_json)
+        if len(call_payloads) == 1:
+            return _FakeStreamResp(
+                [
+                    'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_bash_1","type":"function","function":{"name":"bash","arguments":""}}]}}]}',
+                    'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"{\\"command\\":\\"python -m workbench.cli query paths --domain lfp --start 喷雾干燥 --target 水分\\"}"}}]}}],"usage":{"prompt_tokens":320,"completion_tokens":45}}',
+                    "data: [DONE]",
+                ]
+            )
+        return _FakeStreamResp(
+            [
+                'data: {"choices":[{"delta":{"content":"通过沙箱查证，从 [喷雾干燥 · E28ec1092f3] 可连通到 [水分 · moisture]，"}}]}',
+                'data: {"choices":[{"delta":{"content":"依据为 [E28ec1092f3 @ 1.0.0+import.13 | LFPP_1/10.3390/esa3030014]。"}}],"usage":{"prompt_tokens":600,"completion_tokens":80}}',
+                "data: [DONE]",
+            ]
+        )
+
+    monkeypatch.setattr(httpx, "stream", _fake_httpx_stream)
+    with client.stream(
+        "POST",
+        "/api/v1/domains/lfp/agent/chat",
+        json={
+            "messages": [{"role": "user", "content": "喷雾干燥如何连到水分？"}],
+            "version": "1.0.0+import.13",
+            "session_id": sid,
+            "force_offline": False,
+        },
+    ) as online_resp:
+        assert online_resp.status_code == 200
+        online_body = "".join(online_resp.iter_text())
+
+    assert len(call_payloads) == 2
+    assert "74.5%" in call_payloads[0]["messages"][0]["content"]
+    assert any(m.get("role") == "tool" and m.get("tool_call_id") == "call_bash_1" for m in call_payloads[1]["messages"])
+    assert '"mode": "online_freehand_bash"' in online_body
+    assert '"bash_calls": 1' in online_body
+    assert '"tokens_in": 920' in online_body
+    assert "E28ec1092f3" in online_body
+    assert secret_val not in online_body
+
+    # Session persistence + draft import from session workspace + session delete
+    sess_detail = client.get(f"/api/v1/agent/sessions/{sid}").json()["session"]
+    assert len(sess_detail["messages"]) == 2
+    assert sess_detail["messages"][1]["metrics"]["bash_calls"] == 1
+
+    draft_in_sess = data_dir / ".workbench" / "sessions" / sid / "draft-agent-proposal.json"
+    draft_in_sess.write_text(
+        json.dumps(
+            {
+                "draft_id": "draft-from-agent-session",
+                "domain_id": "lfp",
+                "title": "会话产出的增量草稿",
+                "baseline_version": "1.0.0+import.13",
+                "import_mode": "subgraph_upsert",
+                "upserts": {
+                    "entity_types": [
+                        {
+                            "code": "Esess001",
+                            "name": "会商扩展粒子",
+                            "parent": "Ece60171d74",
+                            "iri": "urn:test:Esess001",
+                            "audit_status": "正式采用",
+                            "source_note": "S0 §1",
+                        }
+                    ]
+                },
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    imported_resp = client.post(
+        f"/api/v1/agent/sessions/{sid}/import-draft",
+        json={"domain_id": "lfp", "filename": "draft-agent-proposal.json"},
+    )
+    assert imported_resp.status_code == 201
+    assert imported_resp.json()["draft"]["draft_id"] == "draft-from-agent-session"
+
+    del_resp = client.delete(f"/api/v1/agent/sessions/{sid}")
+    assert del_resp.status_code == 200
+    assert client.get(f"/api/v1/agent/sessions/{sid}").status_code == 404

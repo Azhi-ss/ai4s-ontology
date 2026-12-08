@@ -1,9 +1,11 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { apiClient } from '../api/client';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import * as echarts from 'echarts';
+import { apiClient, getExportDraftHtmlUrl } from '../api/client';
 import type {
   ChangeProposal,
   DraftDetailResponse,
   DraftSummary,
+  OntologyBundle,
   PatchEntry,
   RebaseConflict,
   ReleaseResponse,
@@ -34,6 +36,7 @@ interface ReviewReleaseCenterProps {
   selectedDraftId: string | null;
   onSelectDraftId: (draftId: string) => void;
   onLocateNode: (code: string) => void;
+  onPreviewDiffInAtlas?: (title: string, bundle: OntologyBundle, entries: PatchEntry[]) => void;
   onDraftsChanged: () => Promise<void> | void;
   onReleaseSucceeded: (newVersion: string) => Promise<void> | void;
 }
@@ -61,6 +64,7 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
   selectedDraftId,
   onSelectDraftId,
   onLocateNode,
+  onPreviewDiffInAtlas,
   onDraftsChanged,
   onReleaseSucceeded,
 }) => {
@@ -83,6 +87,8 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
   const [actionError, setActionError] = useState<string | null>(null);
   const [rebaseConflicts, setRebaseConflicts] = useState<RebaseConflict[]>([]);
   const [releaseSuccess, setReleaseSuccess] = useState<ReleaseResponse | null>(null);
+  const diffChartRef = useRef<HTMLDivElement | null>(null);
+  const diffChartInstanceRef = useRef<echarts.ECharts | null>(null);
 
   const fetchDetail = async (draftId: string) => {
     setLoadingDetail(true);
@@ -180,6 +186,159 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
       setActionBusy(null);
     }
   };
+
+  const handleDeprecationDecisions = async (
+    decisions: Record<string, 'deprecate' | 'retain'>,
+  ) => {
+    if (!effectiveDraftId) return;
+    setActionBusy('deprecations');
+    setActionError(null);
+    try {
+      const updatedDetail = await apiClient.updateDraftDeprecations(
+        domainId,
+        effectiveDraftId,
+        decisions,
+      );
+      setDetail(updatedDetail);
+      await onDraftsChanged();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : '更新整包废弃核准失败');
+    } finally {
+      setActionBusy(null);
+    }
+  };
+
+  useEffect(() => {
+    const host = diffChartRef.current;
+    if (!host || !detail || detail.patch.entries.length === 0) {
+      if (diffChartInstanceRef.current) {
+        diffChartInstanceRef.current.dispose();
+        diffChartInstanceRef.current = null;
+      }
+      return;
+    }
+
+    if (!diffChartInstanceRef.current) {
+      diffChartInstanceRef.current = echarts.init(host);
+    }
+    const chart = diffChartInstanceRef.current;
+    const bundle = detail.merged_bundle;
+    const termName = new Map<string, string>();
+    const termParent = new Map<string, string | null>();
+    for (const e of bundle.entity_types) {
+      termName.set(e.code, e.name);
+      termParent.set(e.code, e.parent ?? null);
+    }
+    for (const r of bundle.relation_types) termName.set(r.code, r.name);
+    for (const p of bundle.properties) termName.set(p.code, p.name);
+    for (const p of bundle.parameter_catalog) termName.set(p.code, p.name);
+
+    const opByCode = new Map<string, PatchEntry['op']>();
+    const nodeMap = new Map<string, { code: string; name: string; op?: PatchEntry['op'] }>();
+    const linkList: Array<{ source: string; target: string; label: string; color: string }> = [];
+    const seenLinks = new Set<string>();
+
+    const ensureNode = (code: string, fallbackName?: string, op?: PatchEntry['op']) => {
+      if (!code || nodeMap.size >= 40) return;
+      const existing = nodeMap.get(code);
+      if (existing) {
+        if (op && !existing.op) existing.op = op;
+        return;
+      }
+      nodeMap.set(code, { code, name: termName.get(code) || fallbackName || code, op });
+    };
+
+    for (const entry of detail.patch.entries.slice(0, 20)) {
+      opByCode.set(entry.code, entry.op);
+      const afterObj = (entry.after || entry.before || {}) as Record<string, unknown>;
+      ensureNode(entry.code, typeof afterObj.name === 'string' ? afterObj.name : entry.code, entry.op);
+      const parentCode = typeof afterObj.parent === 'string' ? afterObj.parent : termParent.get(entry.code);
+      if (parentCode) {
+        ensureNode(parentCode);
+        const lkey = `${entry.code}->${parentCode}:inherit`;
+        if (!seenLinks.has(lkey) && nodeMap.has(parentCode)) {
+          seenLinks.add(lkey);
+          linkList.push({
+            source: entry.code,
+            target: parentCode,
+            label: '继承',
+            color: entry.op === 'add' ? '#296b68' : entry.op === 'modify' ? '#b57750' : '#9e3f3a',
+          });
+        }
+      }
+    }
+
+    const nodes = Array.from(nodeMap.values()).map((n) => {
+      const fill =
+        n.op === 'add'
+          ? '#d9ece7'
+          : n.op === 'modify'
+            ? '#f5e6d8'
+            : n.op === 'deprecate' || n.op === 'delete'
+              ? '#f4e1df'
+              : '#e8efed';
+      const borderColor =
+        n.op === 'add'
+          ? '#296b68'
+          : n.op === 'modify'
+            ? '#b57750'
+            : n.op === 'deprecate' || n.op === 'delete'
+              ? '#9e3f3a'
+              : '#4d8d87';
+      const prefix =
+        n.op === 'add' ? '[+] ' : n.op === 'modify' ? '[~] ' : n.op ? '[-] ' : '';
+      return {
+        id: n.code,
+        name: `${prefix}${n.name}`,
+        symbolSize: n.op ? 34 : 24,
+        itemStyle: {
+          color: fill,
+          borderColor,
+          borderWidth: n.op ? 2.5 : 1.5,
+          borderType: n.op === 'deprecate' || n.op === 'delete' ? ('dashed' as const) : ('solid' as const),
+        },
+        label: { show: true, position: 'right' as const, color: '#263b3a', fontSize: 11, fontWeight: n.op ? 700 : 500 },
+      };
+    });
+
+    chart.setOption(
+      {
+        animationDuration: 150,
+        tooltip: { trigger: 'item' },
+        series: [
+          {
+            type: 'graph',
+            layout: 'force',
+            roam: true,
+            edgeSymbol: ['none', 'arrow'],
+            edgeSymbolSize: [4, 7],
+            force: { repulsion: 220, edgeLength: [80, 130], gravity: 0.1 },
+            data: nodes,
+            links: linkList.map((l) => ({
+              source: l.source,
+              target: l.target,
+              lineStyle: { color: l.color, width: 1.8, type: 'dashed' as const },
+              label: { show: true, formatter: l.label, fontSize: 10, color: '#74817c' },
+            })),
+          },
+        ],
+      },
+      true,
+    );
+
+    const observer = new ResizeObserver(() => chart.resize());
+    observer.observe(host);
+    return () => observer.disconnect();
+  }, [detail]);
+
+  useEffect(() => {
+    return () => {
+      if (diffChartInstanceRef.current) {
+        diffChartInstanceRef.current.dispose();
+        diffChartInstanceRef.current = null;
+      }
+    };
+  }, []);
 
   const isReleasedOrRejected =
     detail?.draft.status === 'approved_released' ||
@@ -318,17 +477,26 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
                       {detail.draft.baseline_version} · 模式: {detail.draft.import_mode}
                     </p>
                   </div>
-                  <span
-                    className={`tag ${
-                      detail.draft.status === 'approved_released'
-                        ? 'tag-success'
-                        : detail.draft.status === 'rejected'
-                          ? 'tag-error'
-                          : 'tag-selected'
-                    }`}
-                  >
-                    {STATUS_LABELS[detail.draft.status] ?? detail.draft.status}
-                  </span>
+                  <div className="row-wrap">
+                    <a
+                      className="btn-link"
+                      data-testid="btn-export-draft-html"
+                      href={getExportDraftHtmlUrl(domainId, detail.draft.draft_id)}
+                    >
+                      导出草稿离线 HTML
+                    </a>
+                    <span
+                      className={`tag ${
+                        detail.draft.status === 'approved_released'
+                          ? 'tag-success'
+                          : detail.draft.status === 'rejected'
+                            ? 'tag-error'
+                            : 'tag-selected'
+                      }`}
+                    >
+                      {STATUS_LABELS[detail.draft.status] ?? detail.draft.status}
+                    </span>
+                  </div>
                 </div>
 
                 {detail.draft.degradation_notice && (
@@ -437,7 +605,7 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
                   )}
               </div>
 
-              {/* Patch Diff Viewer (Flat high-density table, no rotated badges) */}
+              {/* Patch Diff Viewer (Graph Diff + Flat high-density table) */}
               <div className="inner-box stack-sm" data-testid="patch-diff-viewer">
                 <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
                   <strong>补丁结构化差异 ({detail.patch.entries.length} 项变更)</strong>
@@ -456,20 +624,155 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
                         ).length
                       }
                     </span>
+                    {onPreviewDiffInAtlas && detail.patch.entries.length > 0 && (
+                      <button
+                        type="button"
+                        data-testid="btn-preview-diff-atlas"
+                        onClick={() =>
+                          onPreviewDiffInAtlas(
+                            `${detail.draft.title} (${detail.draft.draft_label})`,
+                            detail.merged_bundle,
+                            detail.patch.entries,
+                          )
+                        }
+                      >
+                        在主画布预览红绿 Diff
+                      </button>
+                    )}
                   </div>
                 </div>
 
-                {detail.patch.pending_deprecations.length > 0 && (
-                  <div className="banner banner-warning">
-                    <span>
-                      整包快照对账发现未出现条目（待确认废弃）：
-                      <span className="mono">
-                        {' '}
-                        {detail.patch.pending_deprecations.join(', ')}
-                      </span>
-                    </span>
-                  </div>
+                {detail.patch.entries.length > 0 && (
+                  <div
+                    ref={diffChartRef}
+                    data-testid="patch-diff-graph"
+                    style={{
+                      width: '100%',
+                      height: '240px',
+                      border: '1.5px solid var(--design-ink)',
+                      borderRadius: '10px',
+                      background: 'var(--design-bg-surface)',
+                    }}
+                  />
                 )}
+
+                {detail.draft.import_mode === 'full_snapshot' &&
+                  ((detail.patch.unmatched_baseline_codes?.length ?? 0) > 0 ||
+                    detail.patch.pending_deprecations.length > 0) && (
+                    <div
+                      className="subtle-box stack-sm"
+                      data-testid="full-snapshot-reconcile-panel"
+                    >
+                      <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
+                        <strong>
+                          整包快照对账：待逐条核准基线编码 (
+                          {
+                            (
+                              detail.patch.unmatched_baseline_codes ??
+                              detail.patch.pending_deprecations
+                            ).length
+                          }{' '}
+                          项，未核准 {detail.patch.pending_deprecations.length} 项)
+                        </strong>
+                        {!isReleasedOrRejected && (
+                          <div className="row-wrap">
+                            <button
+                              type="button"
+                              disabled={actionBusy !== null}
+                              onClick={() => {
+                                const codes =
+                                  detail.patch.unmatched_baseline_codes ??
+                                  detail.patch.pending_deprecations;
+                                handleDeprecationDecisions(
+                                  Object.fromEntries(codes.map((c) => [c, 'deprecate' as const])),
+                                );
+                              }}
+                            >
+                              全部核准软废弃
+                            </button>
+                            <button
+                              type="button"
+                              disabled={actionBusy !== null}
+                              onClick={() => {
+                                const codes =
+                                  detail.patch.unmatched_baseline_codes ??
+                                  detail.patch.pending_deprecations;
+                                handleDeprecationDecisions(
+                                  Object.fromEntries(codes.map((c) => [c, 'retain' as const])),
+                                );
+                              }}
+                            >
+                              全部保留基线
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                      <div className="stack-sm">
+                        {(
+                          detail.patch.unmatched_baseline_codes ??
+                          detail.patch.pending_deprecations
+                        ).map((code) => {
+                          const decision = detail.draft.deprecation_decisions?.[code];
+                          return (
+                            <div
+                              key={code}
+                              className="evidence-card"
+                              style={{
+                                display: 'flex',
+                                justifyContent: 'space-between',
+                                alignItems: 'center',
+                                gap: '8px',
+                                flexWrap: 'wrap',
+                              }}
+                            >
+                              <div className="row-wrap">
+                                <span className="mono">{code}</span>
+                                <span
+                                  className={`tag ${
+                                    decision === 'retain'
+                                      ? 'tag-success'
+                                      : decision === 'deprecate'
+                                        ? 'tag-error'
+                                        : 'tag-warning'
+                                  }`}
+                                >
+                                  {decision === 'retain'
+                                    ? '已保留'
+                                    : decision === 'deprecate'
+                                      ? '已核准软废弃'
+                                      : '待核准'}
+                                </span>
+                              </div>
+                              {!isReleasedOrRejected && (
+                                <div className="row-wrap">
+                                  <button
+                                    type="button"
+                                    data-testid={`btn-approve-deprecate-${code}`}
+                                    disabled={actionBusy !== null}
+                                    onClick={() =>
+                                      handleDeprecationDecisions({ [code]: 'deprecate' })
+                                    }
+                                  >
+                                    核准软废弃
+                                  </button>
+                                  <button
+                                    type="button"
+                                    data-testid={`btn-retain-term-${code}`}
+                                    disabled={actionBusy !== null}
+                                    onClick={() =>
+                                      handleDeprecationDecisions({ [code]: 'retain' })
+                                    }
+                                  >
+                                    保留基线条目
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
 
                 {detail.patch.entries.length === 0 ? (
                   <p className="meta-text">
@@ -716,7 +1019,10 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
                     {releasesData.review_events.map((ev, idx) => (
                       <div key={idx} className="meta-text mono wrap-anywhere">
                         [{String(ev.created_at ?? ev.timestamp ?? '')}] {String(ev.action ?? ev.event_type ?? '')} ·{' '}
-                        {String(ev.draft_id ?? '')} · {String(ev.comment ?? '')}
+                        {ev.entity_type ? `${String(ev.entity_type)}:` : ''}
+                        {String(ev.entity_id ?? ev.draft_id ?? '')}
+                        {ev.actor_name ? ` · ${String(ev.actor_name)}` : ''}
+                        {ev.comment ? ` · ${String(ev.comment)}` : ''}
                       </div>
                     ))}
                   </div>

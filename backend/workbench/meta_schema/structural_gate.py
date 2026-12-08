@@ -12,6 +12,7 @@ from workbench.meta_schema.models import (
     OntologyBundle,
     OntologyPatch,
     TermKind,
+    classify_term_adoption,
 )
 
 
@@ -27,24 +28,7 @@ def iter_bundle_terms(bundle: OntologyBundle) -> Iterable[tuple[TermKind, BaseOn
         yield "parameter", param
 
 
-def _status_strings(term: BaseOntologyTerm) -> list[str]:
-    return [s.strip() for s in (term.adoption_status, term.audit_status) if s and s.strip()]
-
-
-def _is_formal_status(term: BaseOntologyTerm) -> bool:
-    for status in _status_strings(term):
-        if (
-            status.startswith("正式")
-            and "候选" not in status
-            and "项目设计" not in status
-            and "项目公共语义骨架" not in status
-        ):
-            return True
-    return False
-
-
-def _is_candidate_status(term: BaseOntologyTerm) -> bool:
-    return any("候选" in status for status in _status_strings(term))
+    # Classification uses controlled TermAdoptionCategory from models.py
 
 
 def evaluate_structural_gate(
@@ -84,6 +68,7 @@ def evaluate_structural_gate(
     # R1_GLOBAL_CODE_UNIQUENESS
     # ------------------------------------------------------------------
     seen_codes: dict[str, TermKind] = {}
+    seen_iris: dict[str, str] = {}
     for kind, term in iter_bundle_terms(merged):
         if term.code in seen_codes:
             add_error(
@@ -96,16 +81,52 @@ def evaluate_structural_gate(
         else:
             seen_codes[term.code] = kind
 
+        norm_iri = (term.iri or "").strip()
+        if norm_iri:
+            if norm_iri in seen_iris and seen_iris[norm_iri] != term.code:
+                add_error(
+                    "R1_GLOBAL_CODE_UNIQUENESS",
+                    f"Duplicate IRI '{norm_iri}' shared by '{seen_iris[norm_iri]}' and '{term.code}'.",
+                    code=term.code,
+                    duplicate_iri=norm_iri,
+                    existing_code=seen_iris[norm_iri],
+                )
+            else:
+                seen_iris[norm_iri] = term.code
+
+    baseline_code_set: set[str] = set()
     immutable_registry: dict[str, tuple[str, str]] = {}
     if baseline is not None:
         for b_kind, b_term in iter_bundle_terms(baseline):
+            baseline_code_set.add(b_term.code)
             immutable_registry[b_term.code] = (b_kind, b_term.iri)
     if historical_codes:
         immutable_registry.update(historical_codes)
 
+    historical_iris: dict[str, str] = {}
+    for h_code, (_h_kind, h_iri) in immutable_registry.items():
+        if (h_iri or "").strip():
+            historical_iris.setdefault(h_iri.strip(), h_code)
+
     for kind, term in iter_bundle_terms(merged):
+        norm_iri = (term.iri or "").strip()
+        if norm_iri and norm_iri in historical_iris and historical_iris[norm_iri] != term.code:
+            add_error(
+                "R1_GLOBAL_CODE_UNIQUENESS",
+                f"IRI '{norm_iri}' already belongs to historical code '{historical_iris[norm_iri]}' and cannot be reused by '{term.code}'.",
+                code=term.code,
+                historical_code=historical_iris[norm_iri],
+                reused_iri=norm_iri,
+            )
+
         if term.code in immutable_registry:
             hist_kind, hist_iri = immutable_registry[term.code]
+            if baseline is not None and term.code not in baseline_code_set:
+                add_error(
+                    "R1_GLOBAL_CODE_UNIQUENESS",
+                    f"Code '{term.code}' was previously deleted from an earlier release and cannot be reused.",
+                    code=term.code,
+                )
             if hist_kind != kind:
                 add_error(
                     "R1_GLOBAL_CODE_UNIQUENESS",
@@ -263,7 +284,7 @@ def evaluate_structural_gate(
                 code=relation.code,
             )
             continue
-        if total_active_entities >= 10:
+        if total_active_entities >= 2:
             for side, endpoints in (("source", relation.source), ("target", relation.target)):
                 ratio = len(set(endpoints) & active_entity_codes) / total_active_entities
                 if ratio >= 1.0:
@@ -274,7 +295,7 @@ def evaluate_structural_gate(
                         side=side,
                         coverage=ratio,
                     )
-                elif ratio > 0.8:
+                elif total_active_entities >= 5 and ratio > 0.8:
                     add_warning(
                         "R4_ENDPOINT_AND_VALUE_CONSTRAINTS",
                         f"Relation '{relation.code}' {side} covers {ratio:.0%} of active entities (>80%).",
@@ -318,7 +339,8 @@ def evaluate_structural_gate(
         has_evidence = bool(term.evidence) or bool((term.source_note or "").strip())
         if has_evidence:
             continue
-        if _is_formal_status(term):
+        category = classify_term_adoption(term)
+        if category == "formal":
             if term.code in touched_upserts or (baseline is None and not patch.entries):
                 add_error(
                     "R5_EVIDENCE_COMPLETENESS",
@@ -331,7 +353,7 @@ def evaluate_structural_gate(
                     f"Existing formal term '{term.code}' lacks evidence anchors and source_note.",
                     code=term.code,
                 )
-        elif _is_candidate_status(term):
+        elif category == "candidate":
             add_warning(
                 "R5_EVIDENCE_COMPLETENESS",
                 f"Candidate term '{term.code}' lacks evidence anchors and source_note.",
@@ -341,6 +363,18 @@ def evaluate_structural_gate(
     # ------------------------------------------------------------------
     # R6_SOFT_DEPRECATION_ISOLATION
     # ------------------------------------------------------------------
+    if patch.pending_deprecations:
+        sample = ", ".join(patch.pending_deprecations[:5])
+        suffix = "..." if len(patch.pending_deprecations) > 5 else ""
+        add_error(
+            "R6_SOFT_DEPRECATION_ISOLATION",
+            (
+                f"Full snapshot reconciliation has {len(patch.pending_deprecations)} unconfirmed "
+                f"deprecation candidate(s) ({sample}{suffix}); owner must approve or retain each item before release."
+            ),
+            code=patch.pending_deprecations[0],
+            pending_count=len(patch.pending_deprecations),
+        )
     if baseline is not None:
         baseline_codes = {term.code for _k, term in iter_bundle_terms(baseline)}
         for entry in patch.entries:

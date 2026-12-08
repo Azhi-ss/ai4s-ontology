@@ -24,6 +24,7 @@ class WorkbenchSettings(BaseModel):
     data_dir: Path = DEFAULT_DATA_DIR
     owner_name: str = DEFAULT_OWNER_NAME
     owner_email: str = DEFAULT_OWNER_EMAIL
+    trust_actor_headers: bool = False
     repo_root: Path = Field(default_factory=_compute_repo_root)
     frontend_dist_dir: Path | None = None
     echarts_bundle_path: Path | None = None
@@ -55,6 +56,11 @@ class WorkbenchSettings(BaseModel):
         owner_email = (
             os.environ.get("WORKBENCH_OWNER_EMAIL", "").strip() or DEFAULT_OWNER_EMAIL
         )
+        trust_actor_headers = os.environ.get("WORKBENCH_TRUST_ACTOR_HEADERS", "").strip().lower() in {
+            "1",
+            "true",
+            "yes",
+        }
 
         raw_dist = os.environ.get("WORKBENCH_FRONTEND_DIST_DIR", "").strip()
         frontend_dist_dir = Path(raw_dist) if raw_dist else repo_root / "frontend" / "dist"
@@ -79,6 +85,7 @@ class WorkbenchSettings(BaseModel):
             data_dir=data_dir,
             owner_name=owner_name,
             owner_email=owner_email,
+            trust_actor_headers=trust_actor_headers,
             repo_root=repo_root,
             frontend_dist_dir=frontend_dist_dir,
             echarts_bundle_path=echarts_bundle_path,

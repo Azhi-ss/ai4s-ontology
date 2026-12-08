@@ -8,7 +8,7 @@ from typing import Any
 
 from workbench.actor import ActorContext
 from workbench.governance.git_repo import (
-    commit_all_if_dirty,
+    commit_paths_if_dirty,
     create_release_tag,
     ensure_data_git_repo,
 )
@@ -348,7 +348,14 @@ def approve_and_release_draft(
         f"Parent: {head_version}\n"
         f"Owner: {actor.name} <{actor.email}>"
     )
-    commit_sha = commit_all_if_dirty(data_dir, commit_msg, actor)
+    release_paths = [
+        ".gitignore",
+        "registry.json",
+        f"domains/{domain_id}/domain.json",
+        f"domains/{domain_id}/releases/{target_version}",
+        f"domains/{domain_id}/drafts/{draft_id}",
+    ]
+    commit_sha = commit_paths_if_dirty(data_dir, release_paths, commit_msg, actor)
     tag_name = create_release_tag(
         data_dir,
         domain_id,

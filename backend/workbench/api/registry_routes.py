@@ -1,0 +1,295 @@
+"""Registry, bundle, release snapshot, exhibit HTML, and prompt-preview routes."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi.responses import HTMLResponse, JSONResponse
+
+from workbench.actor import ActorContext, get_actor_context
+from workbench.api.common import ensure_domain_exists
+from workbench.config import WorkbenchSettings, get_settings
+from workbench.governance.git_repo import list_domain_git_history
+from workbench.governance.maturity_gaps import resolve_term_stages
+from workbench.governance.release_service import recommend_next_version
+from workbench.governance.store import (
+    list_domains,
+    list_release_versions,
+    list_review_events,
+    read_draft_artifacts,
+    read_release_atlas_html,
+    read_release_bundle,
+    read_release_manifest,
+    read_release_ontology_json,
+    read_release_rules,
+    read_stage_mapping,
+)
+from workbench.meta_schema.diff_engine import compute_patch
+from workbench.meta_schema.html_compiler import compile_offline_atlas_html
+from workbench.plugin_host.prompt_assembler import assemble_extraction_prompt
+
+router = APIRouter()
+
+
+@router.get("/health")
+def health(
+    settings: WorkbenchSettings = Depends(get_settings),
+    actor: ActorContext = Depends(get_actor_context),
+) -> dict[str, Any]:
+    return {
+        "status": "ok",
+        "data_dir": str(settings.data_dir),
+        "data_dir_exists": settings.data_dir.exists(),
+        "actor": actor.model_dump(),
+        "llm_configured": bool(settings.llm_api_key and settings.llm_base_url),
+    }
+
+
+@router.get("/context")
+def get_context(
+    settings: WorkbenchSettings = Depends(get_settings),
+    actor: ActorContext = Depends(get_actor_context),
+) -> dict[str, Any]:
+    domains = list_domains(settings.data_dir)
+    enriched_domains = []
+    for d in domains:
+        did = d["id"]
+        enriched_domains.append(
+            {
+                "id": did,
+                "display_name": d.get("display_name") or did,
+                "owner": d.get("owner") or actor.name,
+                "head_version": d.get("head_version") or "",
+                "release_versions": list_release_versions(settings.data_dir, did),
+            }
+        )
+    return {
+        "actor": {
+            "id": actor.name,
+            "name": actor.name,
+            "email": actor.email,
+            "role": actor.role,
+        },
+        "data_dir_name": settings.data_dir.name,
+        "domains": enriched_domains,
+    }
+
+
+@router.get("/domains")
+def get_domains(settings: WorkbenchSettings = Depends(get_settings)) -> dict[str, Any]:
+    return {"domains": list_domains(settings.data_dir)}
+
+
+@router.get("/domains/{domain_id}/bundle")
+def get_domain_bundle(
+    domain_id: str,
+    version: str | None = Query(default=None),
+    settings: WorkbenchSettings = Depends(get_settings),
+) -> dict[str, Any]:
+    meta = ensure_domain_exists(settings.data_dir, domain_id)
+    try:
+        bundle = read_release_bundle(settings.data_dir, domain_id, version)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    spec = read_stage_mapping(settings.data_dir, domain_id)
+    stage_mapping = resolve_term_stages(bundle, spec)
+    stage_counts = {
+        st: len(codes) for st, codes in stage_mapping.get("by_stage", {}).items()
+    }
+    manifest = read_release_manifest(settings.data_dir, domain_id, bundle.version)
+    rules = read_release_rules(settings.data_dir, domain_id, bundle.version)
+    if rules and not bundle.domain_rules:
+        bundle = bundle.model_copy(update={"domain_rules": rules})
+
+    head_ver = str(meta.get("head_version") or bundle.version)
+    return {
+        "domain_meta": meta,
+        "head_version": head_ver,
+        "recommended_next_version": recommend_next_version(head_ver),
+        "releases": list_release_versions(settings.data_dir, domain_id),
+        "bundle": bundle.model_dump(mode="json"),
+        "stage_mapping": stage_mapping,
+        "stage_assignments": stage_mapping.get("term_stages", {}),
+        "stage_counts": stage_counts,
+        "manifest": manifest,
+    }
+
+
+@router.get("/domains/{domain_id}/domain-rules")
+def get_domain_rules(
+    domain_id: str,
+    version: str | None = Query(default=None),
+    settings: WorkbenchSettings = Depends(get_settings),
+) -> dict[str, Any]:
+    ensure_domain_exists(settings.data_dir, domain_id)
+    try:
+        bundle = read_release_bundle(settings.data_dir, domain_id, version)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    rules = read_release_rules(settings.data_dir, domain_id, bundle.version) or bundle.domain_rules
+    prompt_preview = assemble_extraction_prompt(bundle, rules)
+    return {
+        "domain_id": domain_id,
+        "version": bundle.version,
+        "domain_rules": rules,
+        "prompt_preview": prompt_preview,
+    }
+
+
+@router.get("/domains/{domain_id}/releases")
+def get_domain_releases(
+    domain_id: str,
+    settings: WorkbenchSettings = Depends(get_settings),
+) -> dict[str, Any]:
+    meta = ensure_domain_exists(settings.data_dir, domain_id)
+    versions = list_release_versions(settings.data_dir, domain_id)
+    releases: list[dict[str, Any]] = []
+    for ver in versions:
+        manifest = read_release_manifest(settings.data_dir, domain_id, ver) or {}
+        releases.append({"version": ver, **manifest, "manifest": manifest})
+    git_history = list_domain_git_history(settings.data_dir, domain_id)
+    review_events = list_review_events(settings.data_dir, domain_id)
+    head_ver = str(meta.get("head_version") or (versions[-1] if versions else "0.1.0"))
+    return {
+        "domain_id": domain_id,
+        "head_version": meta.get("head_version"),
+        "recommended_next_version": recommend_next_version(head_ver),
+        "releases": releases,
+        "review_events": review_events,
+        "git_tags": [h.get("tag") for h in git_history if h.get("tag")],
+        "git_history": git_history,
+    }
+
+
+@router.get("/domains/{domain_id}/releases/{version}/ontology.json")
+def get_release_ontology_json(
+    domain_id: str,
+    version: str,
+    download: bool = Query(default=False),
+    settings: WorkbenchSettings = Depends(get_settings),
+) -> Response:
+    ensure_domain_exists(settings.data_dir, domain_id)
+    try:
+        payload = read_release_ontology_json(settings.data_dir, domain_id, version)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    headers: dict[str, str] = {}
+    if download:
+        headers["Content-Disposition"] = (
+            f'attachment; filename="{domain_id}-{version}-ontology.json"'
+        )
+    return JSONResponse(content=payload, headers=headers)
+
+
+@router.get("/domains/{domain_id}/releases/{version}/atlas.html")
+def get_release_atlas_html(
+    domain_id: str,
+    version: str,
+    download: bool = Query(default=False),
+    settings: WorkbenchSettings = Depends(get_settings),
+) -> Response:
+    ensure_domain_exists(settings.data_dir, domain_id)
+    html_text = read_release_atlas_html(settings.data_dir, domain_id, version)
+    if html_text is None:
+        try:
+            bundle = read_release_bundle(settings.data_dir, domain_id, version)
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        html_text = compile_offline_atlas_html(
+            bundle, echarts_js_path=settings.echarts_bundle_path
+        )
+    headers: dict[str, str] = {}
+    if download:
+        headers["Content-Disposition"] = (
+            f'attachment; filename="{domain_id}-{version}-atlas.html"'
+        )
+    return HTMLResponse(content=html_text, headers=headers)
+
+
+@router.get("/domains/{domain_id}/drafts/{draft_id}/atlas.html")
+def get_draft_atlas_html(
+    domain_id: str,
+    draft_id: str,
+    download: bool = Query(default=False),
+    settings: WorkbenchSettings = Depends(get_settings),
+) -> Response:
+    ensure_domain_exists(settings.data_dir, domain_id)
+    try:
+        draft, _, _ = read_draft_artifacts(settings.data_dir, domain_id, draft_id)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    baseline = read_release_bundle(settings.data_dir, domain_id, draft.baseline_version)
+    _, merged = compute_patch(baseline, draft)
+    preview_bundle = merged.model_copy(
+        update={"version": f"{draft.baseline_version}+{draft.draft_label}"}
+    )
+    html_text = compile_offline_atlas_html(
+        preview_bundle, echarts_js_path=settings.echarts_bundle_path
+    )
+    headers: dict[str, str] = {}
+    if download:
+        headers["Content-Disposition"] = (
+            f'attachment; filename="{domain_id}-{draft_id}-atlas.html"'
+        )
+    return HTMLResponse(content=html_text, headers=headers)
+
+
+@router.get("/domains/{domain_id}/export-html")
+def export_domain_html(
+    domain_id: str,
+    version: str | None = Query(default=None),
+    draft_id: str | None = Query(default=None),
+    download: bool = Query(default=True),
+    settings: WorkbenchSettings = Depends(get_settings),
+) -> Response:
+    meta = ensure_domain_exists(settings.data_dir, domain_id)
+    if draft_id:
+        return get_draft_atlas_html(domain_id, draft_id, download=download, settings=settings)
+    target_version = version or str(meta.get("head_version") or "")
+    return get_release_atlas_html(domain_id, target_version, download=download, settings=settings)
+
+
+@router.get("/domains/{domain_id}/stage-mapping")
+def get_domain_stage_mapping(
+    domain_id: str,
+    version: str | None = Query(default=None),
+    settings: WorkbenchSettings = Depends(get_settings),
+) -> dict[str, Any]:
+    ensure_domain_exists(settings.data_dir, domain_id)
+    bundle = read_release_bundle(settings.data_dir, domain_id, version)
+    spec = read_stage_mapping(settings.data_dir, domain_id)
+    return {
+        "spec": spec.model_dump(mode="json"),
+        "resolved": resolve_term_stages(bundle, spec),
+    }
+
+
+@router.get("/domains/{domain_id}/git-history")
+def get_domain_git_history(
+    domain_id: str,
+    settings: WorkbenchSettings = Depends(get_settings),
+) -> dict[str, Any]:
+    ensure_domain_exists(settings.data_dir, domain_id)
+    return {
+        "domain_id": domain_id,
+        "history": list_domain_git_history(settings.data_dir, domain_id),
+        "review_events": list_review_events(settings.data_dir, domain_id),
+    }
+
+
+@router.get("/domains/{domain_id}/prompt-preview")
+def get_domain_prompt_preview(
+    domain_id: str,
+    version: str | None = Query(default=None),
+    settings: WorkbenchSettings = Depends(get_settings),
+) -> dict[str, Any]:
+    ensure_domain_exists(settings.data_dir, domain_id)
+    bundle = read_release_bundle(settings.data_dir, domain_id, version)
+    rules = read_release_rules(settings.data_dir, domain_id, bundle.version)
+    prompt = assemble_extraction_prompt(bundle, rules)
+    return {
+        "domain_id": domain_id,
+        "version": bundle.version,
+        "prompt": prompt,
+    }

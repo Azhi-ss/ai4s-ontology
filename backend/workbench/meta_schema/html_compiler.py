@@ -48,20 +48,20 @@ def compile_offline_atlas_html(
 <title>{escaped_title}</title>
 <style>
 :root {{
-  --paper: #fff5df;
-  --paper-soft: #fffaf0;
-  --panel: #fffdf8;
-  --ink: #29243d;
-  --ink-muted: #655e7d;
-  --plum: #5b4886;
-  --plum-soft: #eee8f6;
-  --amber: #b46d34;
-  --line: #e5d8bd;
-  --entity: #4f4678;
-  --relation: #b46d34;
-  --attribute: #2f6f6d;
-  --parameter: #8c4a64;
-  --deprecated: #9f96ad;
+  --paper: #f4f1ea;
+  --paper-soft: #f8f6f0;
+  --panel: #fffcf6;
+  --ink: #263b3a;
+  --ink-muted: #74817c;
+  --plum: #296b68;
+  --plum-soft: #e2ece9;
+  --amber: #b57750;
+  --line: #dddcd2;
+  --entity: #4d8d87;
+  --relation: #bd865b;
+  --attribute: #8588aa;
+  --parameter: #5c7a99;
+  --deprecated: #9ba6a2;
 }}
 * {{ box-sizing: border-box; }}
 body {{
@@ -73,7 +73,7 @@ body {{
 header {{
   padding: 18px 26px;
   border-bottom: 1px solid var(--line);
-  background: linear-gradient(180deg, #fffaf0 0%, #fff5df 100%);
+  background: linear-gradient(180deg, #faf8f2 0%, #f4f1ea 100%);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -260,8 +260,6 @@ header {{
   min-height: 440px;
   position: relative;
   background-color: var(--paper-soft);
-  background-image: radial-gradient(#dfd2b7 0.75px, transparent 0.75px);
-  background-size: 20px 20px;
 }}
 #chart {{
   width: 100%;
@@ -664,7 +662,7 @@ header {{
         const sn = document.createElement("div");
         sn.className = "term-sub";
         sn.style.marginBottom = "8px";
-        sn.textContent = "来源备注: " + term.source_note;
+        sn.textContent = "来源出处摘记: " + term.source_note;
         sec.appendChild(sn);
       }}
       const evs = Array.isArray(term.evidence) ? term.evidence : [];
@@ -695,10 +693,10 @@ header {{
     const visible = filteredRows();
     const visibleSet = new Set(visible.map(r => r.code));
     const colorMap = {{
-      entity: "#4f4678",
-      relation: "#b46d34",
-      attribute: "#2f6f6d",
-      parameter: "#8c4a64",
+      entity: "#4d8d87",
+      relation: "#bd865b",
+      attribute: "#8588aa",
+      parameter: "#5c7a99",
     }};
 
     const nodes = [];
@@ -714,8 +712,8 @@ header {{
         value: r.kind,
         symbolSize: isSelected ? 26 : (r.kind === "entity" ? 18 : 13),
         itemStyle: {{
-          color: isDeprecated(r) ? "#9f96ad" : (colorMap[r.kind] || "#4f4678"),
-          borderColor: isSelected ? "#29243d" : "#fffdf8",
+          color: isDeprecated(r) ? "#9ba6a2" : (colorMap[r.kind] || "#4d8d87"),
+          borderColor: isSelected ? "#b57750" : "#fffcf6",
           borderWidth: isSelected ? 3 : 1.5,
         }},
       }});
@@ -780,7 +778,7 @@ header {{
       line.setAttribute("y1", a.y);
       line.setAttribute("x2", b.x);
       line.setAttribute("y2", b.y);
-      line.setAttribute("stroke", "#c9bca1");
+      line.setAttribute("stroke", "#d1cfc4");
       line.setAttribute("stroke-width", "1.2");
       svg.appendChild(line);
     }});
@@ -809,7 +807,7 @@ header {{
       t.setAttribute("x", p.x + 12);
       t.setAttribute("y", p.y + 4);
       t.setAttribute("font-size", "11");
-      t.setAttribute("fill", "#29243d");
+      t.setAttribute("fill", "#263b3a");
       t.textContent = n.name;
       g.appendChild(t);
 
@@ -851,8 +849,8 @@ header {{
         links: links,
         edgeSymbol: ["none", "arrow"],
         edgeSymbolSize: [4, 7],
-        label: {{ show: true, position: "right", fontSize: 11, color: "#29243d" }},
-        lineStyle: {{ color: "#c2b49a", width: 1.3, curveness: 0.14 }},
+        label: {{ show: true, position: "right", fontSize: 11, color: "#263b3a" }},
+        lineStyle: {{ color: "#c2bdb0", width: 1.3, curveness: 0.14 }},
         force: {{ repulsion: 210, edgeLength: 95, gravity: 0.08 }},
       }}]
     }}, true);

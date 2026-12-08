@@ -1,8 +1,8 @@
 import React from 'react';
-import { getExportHtmlUrl, getOriginalHtmlUrl } from '../api/client';
+import { getExportHtmlUrl } from '../api/client';
 import type { ActorInfo, DomainInfo } from '../types/ontology';
 
-export type NavTabId = 'atlas' | 'maturity' | 'topics' | 'releases';
+export type NavTabId = 'atlas' | 'chat' | 'maturity' | 'topics' | 'releases';
 
 interface DomainShellProps {
   actor: ActorInfo | string;
@@ -18,7 +18,6 @@ interface DomainShellProps {
   onChangeNav: (nav: NavTabId) => void;
   onOpenMaturityDrawer: () => void;
   onOpenGapDrawer: () => void;
-  onOpenQaDrawer: () => void;
   onOpenDomainRules: () => void;
 }
 
@@ -36,7 +35,6 @@ export const DomainShell: React.FC<DomainShellProps> = ({
   onChangeNav,
   onOpenMaturityDrawer,
   onOpenGapDrawer,
-  onOpenQaDrawer,
   onOpenDomainRules,
 }) => {
   const actorName = typeof actor === 'string' ? actor : actor?.name || '领域负责人';
@@ -87,6 +85,15 @@ export const DomainShell: React.FC<DomainShellProps> = ({
             onClick={() => onChangeNav('atlas')}
           >
             本体图谱
+          </button>
+          <button
+            type="button"
+            data-testid="nav-chat"
+            className={activeNav === 'chat' ? 'is-active' : ''}
+            aria-current={activeNav === 'chat' ? 'page' : undefined}
+            onClick={() => onChangeNav('chat')}
+          >
+            智能问答
           </button>
           <button
             type="button"
@@ -156,31 +163,11 @@ export const DomainShell: React.FC<DomainShellProps> = ({
 
           <button
             type="button"
-            data-testid="btn-qa-drawer"
-            onClick={onOpenQaDrawer}
-          >
-            检索与问答
-          </button>
-
-          <button
-            type="button"
             data-testid="btn-domain-rules"
             onClick={onOpenDomainRules}
           >
             抽取规则
           </button>
-
-          {selectedDomainId && (
-            <a
-              className="btn-link"
-              data-testid="link-original-html"
-              href={getOriginalHtmlUrl(selectedDomainId)}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              原件 HTML
-            </a>
-          )}
 
           {selectedDomainId && selectedVersion && (
             <a

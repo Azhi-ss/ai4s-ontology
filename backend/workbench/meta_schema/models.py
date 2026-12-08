@@ -9,6 +9,8 @@ from pydantic import BaseModel, Field
 ProcessStageId = Literal["recipe", "process", "characterize", "quality"]
 TermKind = Literal["entity", "relation", "attribute", "parameter"]
 LifecycleStatus = Literal["active", "deprecated"]
+TermAdoptionCategory = Literal["formal", "skeleton", "candidate", "deprecated"]
+DeprecationDecision = Literal["deprecate", "retain"]
 
 
 class SourceRecord(BaseModel):
@@ -51,6 +53,20 @@ class BaseOntologyTerm(BaseModel):
     display_id: str | None = None
     lifecycle_status: LifecycleStatus = "active"
     replaced_by: str | None = None
+
+
+def classify_term_adoption(term: BaseOntologyTerm) -> TermAdoptionCategory:
+    """Classify an ontology term into controlled adoption category: formal/skeleton/candidate/deprecated."""
+    if term.lifecycle_status == "deprecated":
+        return "deprecated"
+    primary = (term.audit_status or term.adoption_status or "").strip()
+    if not primary:
+        return "candidate"
+    if any(marker in primary for marker in ("候选", "未声明", "待审")):
+        return "candidate"
+    if any(marker in primary for marker in ("项目公共语义骨架", "项目设计", "共性骨架")):
+        return "skeleton"
+    return "formal"
 
 
 class EntityType(BaseOntologyTerm):
@@ -232,6 +248,7 @@ class OntologyPatch(BaseModel):
     added_sources: list[SourceRecord] = Field(default_factory=list)
     updated_domain_rules: str | None = None
     pending_deprecations: list[str] = Field(default_factory=list)
+    unmatched_baseline_codes: list[str] = Field(default_factory=list)
 
 
 class GateIssue(BaseModel):
@@ -283,6 +300,7 @@ class TopicDraftBundle(BaseModel):
     created_at: str = ""
     upserts: dict[str, list[dict[str, Any]]] = Field(default_factory=dict)
     deprecate: list[dict[str, str | None]] = Field(default_factory=list)
+    deprecation_decisions: dict[str, DeprecationDecision] = Field(default_factory=dict)
     explicit_deletes: list[str] = Field(default_factory=list)
     sources: list[SourceRecord] = Field(default_factory=list)
     text_samples: list[TextToGraphSample] = Field(default_factory=list)

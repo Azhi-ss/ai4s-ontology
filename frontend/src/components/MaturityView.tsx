@@ -124,7 +124,7 @@ export const MaturityMatrixView: React.FC<MaturityMatrixViewProps> = ({
                           className="row-wrap"
                           style={{ width: '100%', justifyContent: 'space-between' }}
                         >
-                          <span className="tag">
+                          <span className="tag stat-num">
                             {lvl !== null ? `L${lvl}` : '待评'} · {levelText}
                           </span>
                           {cell?.source_kind && (
@@ -277,7 +277,7 @@ export const DomainMaturityDrawer: React.FC<DomainMaturityDrawerProps> = ({
                 <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
                   <strong>{col.label}</strong>
                   <div className="row-wrap">
-                    <span className="tag">映射条目：{count}</span>
+                    <span className="tag stat-num">映射条目：{count}</span>
                     <span className="tag tag-selected">
                       {lvl !== null ? LEVEL_NAMES[lvl] ?? `L${lvl}` : '待评估'}
                     </span>
@@ -302,7 +302,7 @@ export const DomainMaturityDrawer: React.FC<DomainMaturityDrawerProps> = ({
                 </div>
 
                 <p className="meta-text prose-measure">
-                  {cell?.note || '暂无评估备注'}
+                  {cell?.note || '暂无评估依据说明'}
                 </p>
 
                 {cell?.evidence_refs && cell.evidence_refs.length > 0 && (
@@ -351,9 +351,10 @@ export const DomainMaturityDrawer: React.FC<DomainMaturityDrawerProps> = ({
                       />
                     </div>
                     <div className="field-group">
-                      <label className="field-label">证据编码/文献引用（逗号分隔）</label>
+                      <label className="field-label">证据编码/文献引用（逗号分隔）*</label>
                       <input
                         type="text"
+                        required
                         value={editRefs}
                         onChange={(e) => setEditRefs(e.target.value)}
                         placeholder="如 src_01, LFP_E_012"
