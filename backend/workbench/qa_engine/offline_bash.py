@@ -1,18 +1,15 @@
-"""Deterministic sandboxed bash fallback for offline and CI runs."""
+"""Shared SSE formatting, citation extraction, and offline command helpers for QA engine."""
 
 from __future__ import annotations
 
 import json
 import re
-import time
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any
 
 from workbench.meta_schema.models import OntologyBundle
 from workbench.qa_engine.graph_explorer import _iter_terms, _resolve_evidence_list
 from workbench.qa_engine.llm_config import RuntimeLlmConfig
-from workbench.qa_engine.sandbox import run_sandboxed_bash
-from workbench.qa_engine.sessions import list_session_draft_files, save_session_turn
 
 _CITE_CODE_RE = re.compile(
     r"\[([A-Za-z0-9_:-]+)\s@\s[^\]]+\]|\[[^\]|@]+?\s·\s([A-Za-z0-9_:-]+)\]"
@@ -45,11 +42,16 @@ def compute_turn_metrics(
     runtime_llm: RuntimeLlmConfig,
     elapsed_sec: float,
     bash_calls: int,
+    cached_tokens: int = 0,
+    reasoning_tokens: int = 0,
+    turn: int = 0,
+    model_calls: int = 0,
+    cost_usd: float | None = None,
 ) -> dict[str, Any]:
     ctx_win = max(runtime_llm.context_window, 1024)
     used_pct = round(min(100.0, context_tokens * 100.0 / ctx_win), 2)
-    cost: float | None = None
-    if runtime_llm.pricing_known:
+    cost: float | None = cost_usd
+    if cost is None and runtime_llm.pricing_known:
         cost = round(
             (tokens_in / 1_000_000.0) * float(runtime_llm.input_cost_per_1m or 0.0)
             + (tokens_out / 1_000_000.0) * float(runtime_llm.output_cost_per_1m or 0.0),
@@ -58,10 +60,16 @@ def compute_turn_metrics(
     return {
         "tokens_in": tokens_in,
         "tokens_out": tokens_out,
+        "cached_tokens": cached_tokens,
+        "reasoning_tokens": reasoning_tokens,
+        "context_tokens": context_tokens,
         "context_used_pct": used_pct,
         "context_window": ctx_win,
         "elapsed_sec": round(elapsed_sec, 2),
         "bash_calls": bash_calls,
+        "turn": turn,
+        "model_calls": model_calls,
+        "cost_usd": cost,
         "estimated_cost_usd": cost,
     }
 
@@ -150,31 +158,17 @@ def infer_refusal(answer_text: str, citations: list[dict[str, Any]]) -> bool:
     )
 
 
-def _format_ref(ev: dict[str, Any], source_note: str) -> str:
+def format_evidence_ref(ev: dict[str, Any], source_note: str) -> str:
     if ev.get("doi") and ev.get("source_id"):
         return f"{ev['source_id']}/{ev['doi']}"
     return str(ev.get("source_id") or source_note or "").strip()
 
 
-def run_offline_bash_fallback(
-    *,
-    data_dir: Path,
-    repo_root: Path,
-    session_dir: Path,
-    session_id: str,
-    domain_id: str,
-    domain_name: str,
-    version: str,
-    question: str,
-    runtime_llm: RuntimeLlmConfig,
-    reason_prefix: str = "",
-) -> Iterator[str]:
-    """Run sandboxed read-only CLI queries across primary/sibling domains under identical SSE contract."""
-    started = time.monotonic()
+def plan_offline_queries(
+    data_dir: Path, domain_id: str, version: str, question: str
+) -> list[tuple[str, str]]:
+    """Plan deterministic (command, description) bash calls for scripted offline mode."""
     q_clean = (question or "").strip()
-    tool_steps: list[dict[str, Any]] = []
-    trace_outputs: list[str] = []
-
     bpath = data_dir / "domains" / domain_id / "releases" / version / "bundle.json"
     bundle = OntologyBundle.model_validate_json(bpath.read_text(encoding="utf-8"))
     matched_codes: list[str] = []
@@ -190,157 +184,27 @@ def run_offline_bash_fallback(
             if term.code not in matched_codes:
                 matched_codes.append(term.code)
 
-    commands: list[str] = []
+    planned: list[tuple[str, str]] = []
     if len(matched_codes) >= 2:
-        commands.append(
-            f"python -m workbench.cli query paths --domain {domain_id} --start {matched_codes[0]} --target {matched_codes[1]} --max-hops 6"
+        planned.append(
+            (
+                f"python -m workbench.cli query paths --domain {domain_id} --start {matched_codes[0]} --target {matched_codes[1]} --max-hops 6",
+                f"查询 {domain_id} 领域从 {matched_codes[0]} 到 {matched_codes[1]} 的允许关系路径",
+            )
         )
     if matched_codes:
-        commands.append(
-            f"python -m workbench.cli query detail --domain {domain_id} --term {matched_codes[0]}"
+        planned.append(
+            (
+                f"python -m workbench.cli query detail --domain {domain_id} --term {matched_codes[0]}",
+                f"查询 {domain_id} 领域词项 {matched_codes[0]} 的定义与文献依据",
+            )
         )
     else:
         search_arg = json.dumps(q_clean[:32], ensure_ascii=False)
-        commands.append(
-            f"python -m workbench.cli query search --domain {domain_id} --q {search_arg}"
+        planned.append(
+            (
+                f"python -m workbench.cli query search --domain {domain_id} --q {search_arg}",
+                f"在 {domain_id} 领域中检索关键词",
+            )
         )
-
-    sections: list[str] = []
-    for idx, cmd in enumerate(commands, start=1):
-        call_id = f"bash_{idx}"
-        yield sse_frame("tool_start", {"id": call_id, "tool": "bash", "command": cmd})
-        res = run_sandboxed_bash(cmd, data_dir=data_dir, repo_root=repo_root, session_dir=session_dir)
-        step = {
-            "id": call_id,
-            "tool": "bash",
-            "command": cmd,
-            "status": "done",
-            "exit_code": res.exit_code,
-            "output": res.output,
-            "truncated": res.truncated,
-            "duration_ms": res.duration_ms,
-        }
-        tool_steps.append(step)
-        trace_outputs.append(res.output)
-        yield sse_frame("tool_end", {k: v for k, v in step.items() if k != "status"})
-
-        try:
-            parsed = json.loads(res.output) if res.output.strip().startswith("{") else {}
-        except json.JSONDecodeError:
-            parsed = {}
-        if parsed.get("paths"):
-            p0 = parsed["paths"][0]
-            chain = " → ".join(f"[{n['name']} · {n['code']}]" for n in p0.get("nodes", []))
-            sections.append(f"**允许关系多跳路径（{p0['hops']} 跳）：**\n{chain}")
-        elif parsed.get("found"):
-            ev = (parsed.get("evidence") or [{}])[0]
-            ref = _format_ref(ev, parsed.get("source_note") or "")
-            if ref:
-                sections.append(
-                    f"- **[{parsed['name']} · {parsed['code']}]**：{parsed.get('definition') or '已受控词项'} [{parsed['code']} @ {bundle.version} | {ref}]"
-                )
-        elif parsed.get("hits"):
-            for h in parsed["hits"][:3]:
-                ev_l = h.get("evidence") or []
-                ref = _format_ref(ev_l[0] if ev_l else {}, h.get("source_note") or "")
-                if ref:
-                    sections.append(
-                        f"- **[{h['name']} · {h['code']}]**：{h.get('definition') or '已受控词项'} [{h['code']} @ {bundle.version} | {ref}]"
-                    )
-
-    # Cross-domain offline check if active domain yielded nothing
-    if not sections and (data_dir / "domains").is_dir():
-        search_arg = json.dumps(q_clean[:32], ensure_ascii=False)
-        for sib in sorted((data_dir / "domains").iterdir()):
-            if not sib.is_dir() or sib.name == domain_id or not (sib / "domain.json").is_file():
-                continue
-            call_id = f"bash_{len(tool_steps) + 1}"
-            cmd = f"python -m workbench.cli query search --domain {sib.name} --q {search_arg}"
-            yield sse_frame("tool_start", {"id": call_id, "tool": "bash", "command": cmd})
-            res = run_sandboxed_bash(cmd, data_dir=data_dir, repo_root=repo_root, session_dir=session_dir)
-            step = {
-                "id": call_id,
-                "tool": "bash",
-                "command": cmd,
-                "status": "done",
-                "exit_code": res.exit_code,
-                "output": res.output,
-                "truncated": res.truncated,
-                "duration_ms": res.duration_ms,
-            }
-            tool_steps.append(step)
-            trace_outputs.append(res.output)
-            yield sse_frame("tool_end", {k: v for k, v in step.items() if k != "status"})
-            try:
-                parsed = json.loads(res.output) if res.output.strip().startswith("{") else {}
-            except json.JSONDecodeError:
-                parsed = {}
-            ver = parsed.get("version") or ""
-            for h in (parsed.get("hits") or [])[:3]:
-                ev_l = h.get("evidence") or []
-                ref = _format_ref(ev_l[0] if ev_l else {}, h.get("source_note") or "")
-                if ref:
-                    sections.append(
-                        f"- **[{h['name']} · {h['code']}]** ({sib.name})：{h.get('definition') or '已受控词项'} [{h['code']} @ {ver} | {ref}]"
-                    )
-            if sections:
-                break
-
-    if not sections:
-        answer_text = (
-            f"拒答：在 `{domain_name} ({domain_id} @ {version})` 及各注册领域中未检索到与「{q_clean}」匹配且带有效文献/来源依据的受控词项。"
-        )
-        refused = True
-        citations: list[dict[str, Any]] = []
-    else:
-        prefix = f"{reason_prefix}\n\n" if reason_prefix else ""
-        answer_text = prefix + "\n\n".join(sections)
-        refused = False
-        citations = load_bundle_citations(
-            data_dir, extract_cited_codes(answer_text, trace_outputs), domain_id
-        )
-
-    for i in range(0, len(answer_text), 24):
-        yield sse_frame("delta", {"text": answer_text[i : i + 24]})
-
-    draft_files = list_session_draft_files(session_dir)
-    tin = approx_tokens(q_clean)
-    tout = approx_tokens(answer_text)
-    metrics = compute_turn_metrics(
-        tokens_in=tin,
-        tokens_out=tout,
-        context_tokens=tin + tout,
-        runtime_llm=runtime_llm,
-        elapsed_sec=time.monotonic() - started,
-        bash_calls=len(tool_steps),
-    )
-    save_session_turn(
-        data_dir,
-        session_id,
-        domain_id=domain_id,
-        version=version,
-        user_text=q_clean,
-        assistant_record={
-            "id": f"a_{int(time.time() * 1000)}",
-            "content": answer_text,
-            "tools": tool_steps,
-            "citations": citations,
-            "metrics": metrics,
-            "refused": refused,
-            "mode": "offline_bash_sandbox",
-            "model": runtime_llm.model,
-            "draft_files": draft_files,
-        },
-        context_used_pct=metrics["context_used_pct"],
-    )
-    yield sse_frame("citations", {"citations": citations, "draft_files": draft_files})
-    yield sse_frame("metrics", metrics)
-    yield sse_frame(
-        "done",
-        {
-            "session_id": session_id,
-            "mode": "offline_bash_sandbox",
-            "refused": refused,
-            "model": runtime_llm.model,
-        },
-    )
+    return planned
