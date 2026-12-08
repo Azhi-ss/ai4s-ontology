@@ -18,7 +18,7 @@ from workbench.governance.store import (
     read_stage_mapping,
 )
 from workbench.plugin_host.bundle_importer import import_draft_from_path
-from workbench.qa_engine.freehand_harness import stream_freehand_agent_chat
+from workbench.qa_engine.freehand_adapter import stream_freehand_agent_chat
 from workbench.qa_engine.graph_explorer import find_relation_paths, search_tbox
 from workbench.qa_engine.llm_config import (
     get_public_agent_config,
@@ -171,7 +171,12 @@ def post_import_session_draft(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     target = (sdir / body.filename).resolve()
-    if target.parent != sdir or not target.is_file() or target.name in {"meta.json", "transcript.json"}:
+    if (
+        target.parent != sdir
+        or not target.is_file()
+        or target.name in {"meta.json", "transcript.json", "config.json"}
+        or target.name.startswith(".")
+    ):
         raise HTTPException(status_code=404, detail=f"Session draft file not found: {body.filename}")
     mode = body.import_mode if body.import_mode in {"subgraph_upsert", "full_snapshot"} else "subgraph_upsert"
     res = import_draft_from_path(

@@ -268,3 +268,197 @@ def run_sandboxed_bash(
             duration_ms=elapsed_ms,
             backend=status.backend,
         )
+
+
+# ---- Strict sandbox wrappers for vendored FreeHand runtime ----
+
+
+def build_strict_env(
+    data_dir: Path, repo_root: Path, session_dir: Path
+) -> dict[str, str]:
+    """Return a strictly whitelisted subprocess environment with zero host secrets."""
+    sess_real = session_dir.resolve()
+    tmp_dir = sess_real / ".tmp"
+    tmp_dir.mkdir(parents=True, exist_ok=True)
+    venv_bin = repo_root.resolve() / "backend" / ".venv" / "bin"
+    return {
+        "PATH": f"{venv_bin}:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
+        "HOME": str(sess_real),
+        "TMPDIR": str(tmp_dir),
+        "LANG": "en_US.UTF-8",
+        "LC_ALL": "en_US.UTF-8",
+        "ONTOLOGY_DATA_DIR": str(data_dir.resolve()),
+        "PYTHONPATH": str(repo_root.resolve() / "backend"),
+        "FREEHAND_SESSION": str(sess_real),
+    }
+
+
+def build_strict_seatbelt_profile(
+    data_dir: Path,
+    repo_root: Path,
+    session_dir: Path,
+    *,
+    trace_dir: Path | None = None,
+) -> str:
+    """Build hardened Seatbelt profile denying all of .workbench/ and trace_dir except current session."""
+    import sys
+
+    data_real = data_dir.resolve()
+    repo_real = repo_root.resolve()
+    sess_real = session_dir.resolve()
+    workbench_real = data_real / ".workbench"
+
+    py_dirs: list[Path] = []
+    venv_py = repo_real / "backend" / ".venv" / "bin" / "python"
+    if venv_py.exists():
+        py_dirs.append(venv_py.resolve().parents[1])
+    sys_py = Path(sys.executable).resolve().parents[1]
+    if sys_py not in py_dirs:
+        py_dirs.append(sys_py)
+
+    py_rules = "\n".join(f'  (subpath "{p}")' for p in py_dirs)
+
+    deny_read_paths: list[Path] = [workbench_real]
+    if trace_dir is not None:
+        t_real = trace_dir.resolve()
+        if t_real not in deny_read_paths:
+            deny_read_paths.append(t_real)
+    deny_read_rules = "\n".join(f'  (subpath "{p}")' for p in deny_read_paths)
+
+    return f"""(version 1)
+(deny default)
+(allow process*)
+(allow signal (target self))
+(allow sysctl-read)
+(allow mach-lookup)
+(allow file-read-metadata)
+(allow file-read*
+  (literal "/")
+  (subpath "/usr")
+  (subpath "/bin")
+  (subpath "/sbin")
+  (subpath "/System")
+  (subpath "/Library")
+  (subpath "/opt/homebrew")
+  (subpath "/private/etc")
+  (subpath "/private/var/db")
+  (subpath "/private/var/select")
+  (subpath "/dev")
+{py_rules}
+  (subpath "{repo_real}")
+  (subpath "{data_real}")
+)
+(deny file-read*
+{deny_read_rules}
+)
+(allow file-read*
+  (subpath "{sess_real}")
+)
+(allow file-write*
+  (literal "/dev/null")
+  (subpath "{sess_real}")
+)
+(deny file-write*
+  (subpath "{data_real}/.git")
+  (subpath "{repo_real}")
+)
+"""
+
+
+def build_strict_docker_argv(
+    argv: list[str],
+    *,
+    data_real: Path,
+    repo_real: Path,
+    sess_real: Path,
+) -> list[str]:
+    """Build hardened Docker invocation masking the entire /data/.workbench directory."""
+    if len(argv) >= 3 and argv[1] in ("-lc", "-c"):
+        inner = ["/bin/bash", "-c", argv[2]]
+    else:
+        inner = list(argv)
+    return [
+        "docker",
+        "run",
+        "--rm",
+        "--network",
+        "none",
+        "--read-only",
+        "--cpus=1",
+        "--memory=512m",
+        "--pids-limit=64",
+        "-v",
+        f"{data_real}:/data:ro",
+        "--mount",
+        "type=tmpfs,destination=/data/.workbench,tmpfs-mode=000",
+        "-v",
+        f"{repo_real}:/app:ro",
+        "-v",
+        f"{sess_real}:/session:rw",
+        "--tmpfs",
+        "/tmp:rw,noexec,nosuid,size=64m",
+        "-e",
+        "ONTOLOGY_DATA_DIR=/data",
+        "-e",
+        "PYTHONPATH=/app/backend",
+        "-e",
+        "HOME=/session",
+        "-e",
+        "FREEHAND_SESSION=/session",
+        "-e",
+        "LANG=en_US.UTF-8",
+        "-e",
+        "LC_ALL=en_US.UTF-8",
+        "-w",
+        "/session",
+        os.environ.get("WORKBENCH_SANDBOX_IMAGE", "python:3.12-slim"),
+        *inner,
+    ]
+
+
+def make_freehand_bash_wrapper(
+    *,
+    data_dir: Path,
+    repo_root: Path,
+    session_dir: Path,
+    trace_dir: Path | None = None,
+) -> Any:
+    """Create a bash_argv_wrapper for FreeHand Agent.tool_bash enforcing mandatory OS sandboxing."""
+
+    def _wrap(
+        argv: list[str], cwd: str, env: dict[str, str]
+    ) -> tuple[list[str], str, dict[str, str]]:
+        status = detect_sandbox_status()
+        if not status.available:
+            raise RuntimeError("Sandbox unavailable: refusing unsandboxed bash execution.")
+
+        session_dir.mkdir(parents=True, exist_ok=True)
+        sess_real = session_dir.resolve()
+        data_real = data_dir.resolve()
+        repo_real = repo_root.resolve()
+        strict_env = build_strict_env(data_real, repo_real, sess_real)
+
+        if status.backend == "seatbelt":
+            profile = build_strict_seatbelt_profile(
+                data_real, repo_real, sess_real, trace_dir=trace_dir
+            )
+            if len(argv) >= 3 and argv[1] == "-lc":
+                inner = [argv[0], "-c", argv[2]]
+            else:
+                inner = list(argv)
+            return (
+                ["/usr/bin/sandbox-exec", "-p", profile, *inner],
+                str(sess_real),
+                strict_env,
+            )
+
+        docker_argv = build_strict_docker_argv(
+            argv, data_real=data_real, repo_real=repo_real, sess_real=sess_real
+        )
+        return (
+            docker_argv,
+            str(sess_real),
+            {"PATH": strict_env["PATH"], "LANG": "en_US.UTF-8"},
+        )
+
+    return _wrap

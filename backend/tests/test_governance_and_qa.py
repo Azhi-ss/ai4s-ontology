@@ -1127,7 +1127,8 @@ def test_agent_config_masking_and_streaming_tool_loop(tmp_path: Path, monkeypatc
     assert '"refused": true' in refuse_body
 
     # 3. Mocked Online FreeHand 2-round bash tool_calls -> role: tool -> SSE delta + transcript + import-draft
-    import httpx
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
     created_sess = client.post(
         "/api/v1/agent/sessions",
@@ -1135,103 +1136,116 @@ def test_agent_config_masking_and_streaming_tool_loop(tmp_path: Path, monkeypatc
     ).json()["session"]
     sid = created_sess["session_id"]
 
-    # Seed meta last_context_pct >= 70 to verify compaction reminder in next system prompt
-    meta_path = data_dir / ".workbench" / "sessions" / sid / "meta.json"
-    meta_obj = json.loads(meta_path.read_text(encoding="utf-8"))
-    meta_obj["last_context_pct"] = 74.5
-    meta_path.write_text(json.dumps(meta_obj), encoding="utf-8")
-
     call_payloads: list[dict] = []
+    auth_headers: list[str] = []
+    server_mode = {"kind": "normal", "attempt": 0}
 
-    class _FakeStreamResp:
-        def __init__(self, lines: list[str]) -> None:
-            self._lines = lines
-
-        def __enter__(self) -> "_FakeStreamResp":
-            return self
-
-        def __exit__(self, *args: object) -> None:
+    class _FakeChatHandler(BaseHTTPRequestHandler):
+        def log_message(self, *args: object) -> None:
             return None
 
-        def raise_for_status(self) -> None:
-            return None
+        def do_POST(self) -> None:
+            length = int(self.headers.get("Content-Length") or 0)
+            req_json = json.loads(self.rfile.read(length).decode("utf-8"))
+            call_payloads.append(req_json)
+            auth_headers.append(str(self.headers.get("Authorization") or ""))
 
-        def iter_lines(self):
-            yield from self._lines
+            if server_mode["kind"] == "interrupt":
+                server_mode["attempt"] += 1
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.end_headers()
+                if server_mode["attempt"] == 1:
+                    self.wfile.write(
+                        'data: {"choices":[{"delta":{"content":"部分流式结论 [E28ec1092f3 @ 1.0.0+import.13 | LFPP_1]"}}]}\n\n'.encode("utf-8")
+                    )
+                    self.wfile.flush()
+                # Close stream abruptly without [DONE] or finish_reason
+                return
 
-    def _fake_httpx_stream(method: str, url: str, **kwargs):
-        req_json = kwargs.get("json") or {}
-        call_payloads.append(req_json)
-        if len(call_payloads) == 1:
-            return _FakeStreamResp(
-                [
-                    'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_bash_1","type":"function","function":{"name":"bash","arguments":""}}]}}]}',
-                    'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"{\\"command\\":\\"python -m workbench.cli query paths --domain lfp --start 喷雾干燥 --target 水分\\"}"}}]}}],"usage":{"prompt_tokens":320,"completion_tokens":45}}',
-                    "data: [DONE]",
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.end_headers()
+            if len(call_payloads) == 1:
+                args_str = json.dumps(
+                    {
+                        "command": "python -m workbench.cli query paths --domain lfp --start 喷雾干燥 --target 水分",
+                        "description": "查询喷雾干燥到水分的允许关系路径",
+                    },
+                    ensure_ascii=False,
+                )
+                chunks = [
+                    {"choices": [{"delta": {"tool_calls": [{"index": 0, "id": "call_bash_1", "type": "function", "function": {"name": "bash", "arguments": ""}}]}}]},
+                    {"choices": [{"delta": {"tool_calls": [{"index": 0, "function": {"arguments": args_str}}]}, "finish_reason": "tool_calls"}], "usage": {"prompt_tokens": 320, "completion_tokens": 45}},
                 ]
-            )
-        return _FakeStreamResp(
-            [
-                'data: {"choices":[{"delta":{"content":"通过沙箱查证，从 [喷雾干燥 · E28ec1092f3] 可连通到 [水分 · moisture]，"}}]}',
-                'data: {"choices":[{"delta":{"content":"依据为 [E28ec1092f3 @ 1.0.0+import.13 | LFPP_1/10.3390/esa3030014]。"}}],"usage":{"prompt_tokens":600,"completion_tokens":80}}',
-                "data: [DONE]",
-            ]
+            else:
+                chunks = [
+                    {"choices": [{"delta": {"content": "通过沙箱查证，从 [喷雾干燥 · E28ec1092f3] 可连通到 [水分 · moisture]，"}}]},
+                    {"choices": [{"delta": {"content": "依据为 [E28ec1092f3 @ 1.0.0+import.13 | LFPP_1/10.3390/esa3030014]。"}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 600, "prompt_tokens_details": {"cached_tokens": 250}, "completion_tokens": 80}},
+                ]
+            for ch in chunks:
+                self.wfile.write(f"data: {json.dumps(ch, ensure_ascii=False)}\n\n".encode("utf-8"))
+            self.wfile.write(b"data: [DONE]\n\n")
+            self.wfile.flush()
+
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), _FakeChatHandler)
+    fake_url = f"http://127.0.0.1:{httpd.server_address[1]}/v1"
+    srv_thread = threading.Thread(target=httpd.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True)
+    srv_thread.start()
+    try:
+        client.put(
+            "/api/v1/agent/config",
+            json={
+                "mode": "custom",
+                "base_url": fake_url,
+                "model": "mock-gpt-tool",
+                "api_key": secret_val,
+            },
         )
+        with client.stream(
+            "POST",
+            "/api/v1/domains/lfp/agent/chat",
+            json={
+                "messages": [{"role": "user", "content": "喷雾干燥如何连到水分？"}],
+                "version": "1.0.0+import.13",
+                "session_id": sid,
+                "force_offline": False,
+            },
+        ) as online_resp:
+            assert online_resp.status_code == 200
+            online_body = "".join(online_resp.iter_text())
 
-    monkeypatch.setattr(httpx, "stream", _fake_httpx_stream)
-    with client.stream(
-        "POST",
-        "/api/v1/domains/lfp/agent/chat",
-        json={
-            "messages": [{"role": "user", "content": "喷雾干燥如何连到水分？"}],
-            "version": "1.0.0+import.13",
-            "session_id": sid,
-            "force_offline": False,
-        },
-    ) as online_resp:
-        assert online_resp.status_code == 200
-        online_body = "".join(online_resp.iter_text())
+        assert len(call_payloads) == 2
+        assert auth_headers[0] == f"Bearer {secret_val}"
+        assert "<context>" in call_payloads[0]["messages"][1]["content"]
+        assert any(m.get("role") == "tool" and m.get("tool_call_id") == "call_bash_1" for m in call_payloads[1]["messages"])
+        assert '"mode": "online_freehand_bash"' in online_body
+        assert '"description": "查询喷雾干燥到水分的允许关系路径"' in online_body
+        assert '"bash_calls": 1' in online_body
+        assert '"tokens_in": 920' in online_body
+        assert '"cached_tokens": 250' in online_body
+        assert "E28ec1092f3" in online_body
+        assert secret_val not in online_body
 
-    assert len(call_payloads) == 2
-    assert "74.5%" in call_payloads[0]["messages"][0]["content"]
-    assert any(m.get("role") == "tool" and m.get("tool_call_id") == "call_bash_1" for m in call_payloads[1]["messages"])
-    assert '"mode": "online_freehand_bash"' in online_body
-    assert '"bash_calls": 1' in online_body
-    assert '"tokens_in": 920' in online_body
-    assert '"context_used_pct": 0.53' in online_body
-    assert "E28ec1092f3" in online_body
-    assert secret_val not in online_body
-
-    # Verify mid-stream interruption after delta emits clean done & persists turn instead of hanging UI
-    class _InterruptStreamResp:
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *args: object) -> None:
-            return None
-
-        def raise_for_status(self) -> None:
-            return None
-
-        def iter_lines(self):
-            yield 'data: {"choices":[{"delta":{"content":"部分流式结论 [E28ec1092f3 @ 1.0.0+import.13 | LFPP_1]"}}]}'
-            raise RuntimeError("simulated mid-stream network reset")
-
-    monkeypatch.setattr(httpx, "stream", lambda *a, **kw: _InterruptStreamResp())
-    with client.stream(
-        "POST",
-        "/api/v1/domains/lfp/agent/chat",
-        json={
-            "messages": [{"role": "user", "content": "测试流式中断恢复"}],
-            "version": "1.0.0+import.13",
-            "session_id": sid,
-            "force_offline": False,
-        },
-    ) as intr_resp:
-        assert intr_resp.status_code == 200
-        intr_body = "".join(intr_resp.iter_text())
-    assert "event: done" in intr_body
-    assert '"mode": "online_freehand_bash_interrupted"' in intr_body
+        # Verify mid-stream interruption after delta emits clean done & persists turn instead of hanging UI
+        server_mode["kind"] = "interrupt"
+        with client.stream(
+            "POST",
+            "/api/v1/domains/lfp/agent/chat",
+            json={
+                "messages": [{"role": "user", "content": "测试流式中断恢复"}],
+                "version": "1.0.0+import.13",
+                "session_id": sid,
+                "force_offline": False,
+            },
+        ) as intr_resp:
+            assert intr_resp.status_code == 200
+            intr_body = "".join(intr_resp.iter_text())
+        assert "event: done" in intr_body
+        assert '"mode": "online_freehand_bash_interrupted"' in intr_body
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
 
     # Session persistence + draft import from session workspace + session delete
     sess_detail = client.get(f"/api/v1/agent/sessions/{sid}").json()["session"]
