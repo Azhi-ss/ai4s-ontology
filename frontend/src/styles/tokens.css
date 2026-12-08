@@ -1,0 +1,73 @@
+/* Personal Frontend Taste & Comic Style Tokens (DESIGN.md v2.1) */
+:root {
+  /* Backgrounds */
+  --design-bg-canvas: #fff5df;
+  --design-bg-surface: #fffdf7;
+  --design-bg-raised: #ffffff;
+  --design-bg-subtle: #f5edff;
+  --design-bg-selected: #ffe998;
+  --design-bg-highlight: #ffd166;
+  --design-bg-hover: #dff5ff;
+
+  /* Text */
+  --design-text-primary: #29243d;
+  --design-text-secondary: #514a6b;
+  --design-text-tertiary: #6c6482;
+  --design-text-disabled: #998faa;
+
+  /* Brand & Ink */
+  --design-brand-ink: #29243d;
+  --design-brand-accent: #6c5ce7;
+  --design-brand-playful: #ff8fa3;
+  --design-brand-mint: #2ec4a0;
+
+  /* Semantics */
+  --design-semantic-success: #087f5b;
+  --design-semantic-success-bg: #c9f6df;
+  --design-semantic-warning: #8a5300;
+  --design-semantic-warning-bg: #fff0b8;
+  --design-semantic-error: #bc365f;
+  --design-semantic-error-bg: #ffe1ec;
+
+  /* Typography */
+  --design-font-sans: ui-rounded, 'Arial Rounded MT Bold', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+  --design-font-mono: SFMono-Regular, Cascadia Code, Consolas, monospace;
+
+  /* Spacing (4px baseline) */
+  --design-space-1: 4px;
+  --design-space-2: 8px;
+  --design-space-3: 12px;
+  --design-space-4: 16px;
+  --design-space-5: 20px;
+  --design-space-6: 24px;
+  --design-space-8: 32px;
+  --design-space-10: 40px;
+  --design-space-12: 48px;
+
+  /* Radii (strictly decreasing: panel 18px -> inner 12px -> control 10px) */
+  --design-radius-xs: 6px;
+  --design-radius-control: 10px;
+  --design-radius-inner: 12px;
+  --design-radius-panel: 18px;
+  --design-radius-pill: 999px;
+
+  /* Borders & Hard Shadows */
+  --design-border-control: 1.5px solid var(--design-brand-ink);
+  --design-border-panel: 2px solid var(--design-brand-ink);
+  --design-border-dashed: 1.5px dashed rgba(108, 92, 231, 0.45);
+  --design-shadow-control: 2px 2px 0 var(--design-brand-ink);
+  --design-shadow-control-hover: 3px 3px 0 var(--design-brand-ink);
+  --design-shadow-control-active: 1px 1px 0 var(--design-brand-ink);
+  --design-shadow-panel: 6px 6px 0 var(--design-brand-ink);
+
+  /* Motion */
+  --design-motion-fast: 120ms;
+  --design-motion-normal: 160ms;
+  --design-motion-expand: 180ms;
+  --design-motion-collapse: 140ms;
+  --design-motion-highlight: 800ms;
+
+  /* Halftone canvas texture */
+  --design-halftone-dot: rgba(108, 92, 231, 0.09);
+  --design-halftone-size: 18px;
+}

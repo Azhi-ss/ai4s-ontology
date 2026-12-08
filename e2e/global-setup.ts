@@ -1,0 +1,32 @@
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const repoRoot = path.resolve(__dirname, '..');
+
+export default async function globalSetup() {
+  const e2eDataDir = '/tmp/ontology-workbench-e2e-data';
+  fs.rmSync(e2eDataDir, { recursive: true, force: true });
+
+  const pythonBin = path.join(repoRoot, 'backend/.venv/bin/python');
+  const materialsDir = '/Users/dp/.orca/bots/ontology-workbench/materials';
+
+  execFileSync(
+    pythonBin,
+    [
+      '-m',
+      'workbench.cli',
+      'bootstrap-data',
+      '--materials-dir',
+      materialsDir,
+      '--data-dir',
+      e2eDataDir,
+    ],
+    {
+      cwd: repoRoot,
+      stdio: 'inherit',
+    },
+  );
+}

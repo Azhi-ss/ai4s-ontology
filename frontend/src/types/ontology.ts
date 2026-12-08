@@ -1,0 +1,359 @@
+export type ProcessStageId = 'recipe' | 'process' | 'characterize' | 'quality';
+export type StageFilterId = 'all' | ProcessStageId;
+export type TermKind = 'entity' | 'relation' | 'attribute' | 'parameter';
+export type LifecycleStatus = 'active' | 'deprecated';
+
+export interface DomainInfo {
+  id: string;
+  display_name: string;
+  owner: string;
+  head_version: string;
+  release_versions: string[];
+}
+
+export interface ActorInfo {
+  id?: string;
+  name: string;
+  email?: string;
+  role?: string;
+}
+
+export interface WorkbenchContextResponse {
+  actor: ActorInfo | string;
+  data_dir_name: string;
+  domains: DomainInfo[];
+}
+
+export interface SourceRecord {
+  id: string;
+  name: string;
+  kind?: string;
+  doi?: string | null;
+  url?: string | null;
+  local_file?: string | null;
+  reading_status?: string;
+}
+
+export interface EvidenceAnchor {
+  source_id: string;
+  location: string;
+  quote: string;
+  doi?: string | null;
+}
+
+export interface BaseOntologyTerm {
+  code: string;
+  name: string;
+  definition: string;
+  iri: string;
+  source_note: string;
+  adoption_status: string;
+  audit_status?: string;
+  upstream_refs: string[];
+  module?: string | null;
+  why_needed: string;
+  evidence: EvidenceAnchor[];
+  emmo_refs: string[];
+  extensions?: unknown;
+  display_id?: string | null;
+  lifecycle_status: LifecycleStatus;
+  replaced_by?: string | null;
+}
+
+export interface EntityType extends BaseOntologyTerm {
+  parent?: string | null;
+}
+
+export interface RelationType extends BaseOntologyTerm {
+  source: string[];
+  target: string[];
+}
+
+export interface PropertyDef extends BaseOntologyTerm {
+  owners: string[];
+  datatype: string;
+}
+
+export interface ParameterDef extends BaseOntologyTerm {
+  units: string[];
+  owners: string[];
+}
+
+export interface OntologyBundle {
+  bundle_format?: string;
+  domain_id: string;
+  domain_name: string;
+  version: string;
+  sha256: string;
+  root_code?: string | null;
+  entity_types: EntityType[];
+  relation_types: RelationType[];
+  properties: PropertyDef[];
+  parameter_catalog: ParameterDef[];
+  sources: SourceRecord[];
+  emmo?: Record<string, unknown>;
+  domain_rules: string;
+  metadata?: Record<string, unknown>;
+}
+
+export interface BundleResponse {
+  bundle: OntologyBundle;
+  stage_assignments: Record<string, string[]>;
+  stage_counts: Record<string, number>;
+}
+
+export interface DomainRulesResponse {
+  domain_id: string;
+  version: string;
+  domain_rules: string;
+  prompt_preview: string;
+}
+
+export interface MaturityCell {
+  domain_id: string;
+  stage: ProcessStageId;
+  level: 0 | 1 | 2 | 3 | null;
+  source_kind: 'seed_demo' | 'rule_derived' | 'owner_confirmed';
+  note: string;
+  evidence_refs: string[];
+  updated_by: string;
+  updated_at: string;
+}
+
+export interface MaturityMatrixResponse {
+  rows: Array<{ id: string; label: string }>;
+  cols: Array<{ id: ProcessStageId; label: string }>;
+  levels: Record<string, string>;
+  cells: Record<string, Record<string, MaturityCell>>;
+  empty_demo_note: string;
+}
+
+export type GapType =
+  | 'candidate_or_missing_quote'
+  | 'missing_source_file'
+  | 'historical_unconfirmed'
+  | 'owner_registered';
+
+export type GapConfirmationState =
+  | 'unconfirmed'
+  | 'owner_confirmed'
+  | 'dismissed'
+  | 'linked_proposal';
+
+export interface GapCandidate {
+  gap_id: string;
+  domain_id: string;
+  gap_type: GapType;
+  stage?: ProcessStageId | null;
+  target_code?: string | null;
+  target_name?: string;
+  summary: string;
+  evidence_detail?: string;
+  confirmation_state: GapConfirmationState;
+  linked_proposal_id?: string | null;
+}
+
+export interface ChangeProposal {
+  proposal_id: string;
+  domain_id: string;
+  baseline_version: string;
+  target_code?: string | null;
+  stage?: ProcessStageId | null;
+  gap_id?: string | null;
+  title: string;
+  rationale: string;
+  proposed_change: Record<string, unknown>;
+  status: 'open' | 'linked_draft' | 'resolved' | 'rejected';
+  proposed_by: string;
+  created_at: string;
+  review_comment: string;
+}
+
+export interface PatchEntry {
+  kind: TermKind;
+  op: 'add' | 'modify' | 'deprecate' | 'delete';
+  code: string;
+  before?: Record<string, unknown> | null;
+  after?: Record<string, unknown> | null;
+  changed_fields: string[];
+}
+
+export interface OntologyPatch {
+  domain_id: string;
+  baseline_version: string;
+  import_mode: 'subgraph_upsert' | 'full_snapshot';
+  entries: PatchEntry[];
+  added_sources: SourceRecord[];
+  updated_domain_rules?: string | null;
+  pending_deprecations: string[];
+}
+
+export interface GateIssue {
+  rule_id: string;
+  severity: 'error' | 'warning';
+  code?: string | null;
+  message: string;
+  details?: Record<string, unknown>;
+}
+
+export interface GateReport {
+  passed: boolean;
+  checked_at: string;
+  baseline_version: string;
+  error_count: number;
+  warning_count: number;
+  errors: GateIssue[];
+  warnings: GateIssue[];
+}
+
+export interface TextToGraphSample {
+  doi: string;
+  location: string;
+  quote: string;
+  triples: string[][];
+  parameters?: string[];
+}
+
+export type DraftStatus =
+  | 'draft_for_audit'
+  | 'approved_released'
+  | 'rejected'
+  | 'needs_rebase';
+
+export interface TopicDraftBundle {
+  draft_id: string;
+  domain_id: string;
+  title: string;
+  topic_description: string;
+  baseline_version: string;
+  baseline_sha256?: string;
+  draft_label: string;
+  status: DraftStatus;
+  generation_mode: 'imported_bundle' | 'existing_asset' | 'manual_patch';
+  import_mode: 'subgraph_upsert' | 'full_snapshot';
+  degradation_notice: string;
+  proposed_by: string;
+  created_at: string;
+  upserts: Record<string, Array<Record<string, unknown>>>;
+  deprecate: Array<Record<string, string | null>>;
+  explicit_deletes: string[];
+  sources: SourceRecord[];
+  text_samples: TextToGraphSample[];
+  domain_rules?: string | null;
+  review_comment: string;
+  reviewed_by?: string | null;
+  reviewed_at?: string | null;
+  released_version?: string | null;
+}
+
+export interface DraftSummary {
+  draft_id: string;
+  domain_id: string;
+  title: string;
+  topic_description?: string;
+  baseline_version: string;
+  draft_label: string;
+  status: DraftStatus;
+  generation_mode: 'imported_bundle' | 'existing_asset' | 'manual_patch';
+  import_mode: 'subgraph_upsert' | 'full_snapshot';
+  degradation_notice?: string;
+  created_at?: string;
+  released_version?: string | null;
+  gate_passed?: boolean;
+  error_count?: number;
+  warning_count?: number;
+}
+
+export interface DraftDetailResponse {
+  draft: TopicDraftBundle;
+  patch: OntologyPatch;
+  gate_report: GateReport;
+  is_stale_baseline: boolean;
+  recommended_versions: string[];
+  merged_bundle: OntologyBundle;
+}
+
+export interface RebaseConflict {
+  code: string;
+  field: string;
+  base_value?: unknown;
+  head_value?: unknown;
+  draft_value?: unknown;
+  reason?: string;
+}
+
+export interface RebaseResponse {
+  success: boolean;
+  conflicts?: RebaseConflict[];
+  updated_draft?: TopicDraftBundle;
+  patch?: OntologyPatch;
+  gate_report?: GateReport;
+  detail?: DraftDetailResponse;
+}
+
+export interface ReleaseResponse {
+  version: string;
+  git_commit?: string;
+  git_tag?: string;
+  manifest?: Record<string, unknown>;
+}
+
+export interface ReleasesResponse {
+  releases: Array<Record<string, unknown>>;
+  review_events: Array<Record<string, unknown>>;
+  git_tags: Array<string | Record<string, unknown>>;
+}
+
+export interface QaSearchHit {
+  kind: string;
+  code: string;
+  name: string;
+  definition?: string;
+  module?: string | null;
+  snippet?: string;
+  evidence_quotes?: string[];
+  dois?: string[];
+  units?: string[];
+  score?: number;
+}
+
+export interface QaPathStep {
+  from_code: string;
+  from_name?: string;
+  relation_code: string;
+  relation_name?: string;
+  to_code: string;
+  to_name?: string;
+}
+
+export interface QaPathResult {
+  nodes: Array<{ code: string; name?: string; module?: string | null }>;
+  edges?: QaPathStep[];
+  steps?: QaPathStep[];
+  summary?: string;
+}
+
+export interface QaAskResponse {
+  refused: boolean;
+  answer: string;
+  mode: string;
+  citations: Array<{
+    code?: string;
+    name?: string;
+    version?: string;
+    source_id?: string;
+    doi?: string;
+    location?: string;
+    quote?: string;
+  }>;
+  subgraph?: {
+    nodes?: Array<Record<string, unknown>>;
+    edges?: Array<Record<string, unknown>>;
+  };
+}
+
+export type UnifiedTermItem =
+  | ({ kind: 'entity' } & EntityType)
+  | ({ kind: 'relation' } & RelationType)
+  | ({ kind: 'attribute' } & PropertyDef)
+  | ({ kind: 'parameter' } & ParameterDef);

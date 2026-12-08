@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><title>Ceramics Demo Exhibit</title></head>
+<body>
+<script id="ontology-data" type="application/json">
+{
+  "version": "1.0.0",
+  "domain": "先进陶瓷烧结演示本体",
+  "root": "CeramicMaterial",
+  "emmo": {
+    "EMMO:Material": {"label": "Material"}
+  },
+  "sources": [
+    {
+      "id": "SRC1",
+      "name": "Synthetic Ceramic Sintering Handbook (Demo)",
+      "kind": "handbook",
+      "doi": "10.0000/ceramics.demo.001",
+      "reading_status": "synthetic demo source"
+    },
+    {
+      "id": "SRC2",
+      "name": "Synthetic Thermal & Characterization Protocol (Demo)",
+      "kind": "standard",
+      "doi": "10.0000/ceramics.demo.002",
+      "reading_status": "synthetic demo source"
+    }
+  ],
+  "rows": [
+    {
+      "id": "C01",
+      "code": "CeramicMaterial",
+      "kind": "entity",
+      "module": "原料与坯体",
+      "why_needed": "作为陶瓷材料体系上位基类统一承载配方属性。",
+      "emmo_refs": ["EMMO:Material"],
+      "evidence": [
+        {"source_id": "SRC1", "location": "§1.1", "quote": "Ceramic bodies encompass green compacts and sintered monoliths."}
+      ]
+    },
+    {
+      "id": "C02",
+      "code": "GreenCompact",
+      "kind": "entity",
+      "module": "原料与坯体",
+      "why_needed": "记录成型后烧结前的孔隙与坯体尺寸状态。",
+      "evidence": [
+        {"source_id": "SRC1", "location": "§2.1", "quote": "Green compacts retain binder prior to debinding and sintering."}
+      ]
+    },
+    {
+      "id": "C03",
+      "code": "SinteredBody",
+      "kind": "entity",
+      "module": "烧结与组织",
+      "why_needed": "承载烧结完成后的致密度与显微组织指标。",
+      "evidence": [
+        {"source_id": "SRC1", "location": "§3.2", "quote": "Sintered bodies achieve closed porosity above 95% theoretical density."}
+      ]
+    },
+    {
+      "id": "C04",
+      "code": "SinteringProcess",
+      "kind": "entity",
+      "module": "烧结与组织",
+      "why_needed": "描述升温曲线与气氛参数对应的热工工序。",
+      "emmo_refs": ["EMMO:HeatTreatment"],
+      "evidence": [
+        {"source_id": "SRC2", "location": "§4.0", "quote": "Sintering process controls peak temperature and dwell duration."}
+      ]
+    },
+    {
+      "id": "C05",
+      "code": "CharacterizationTest",
+      "kind": "entity",
+      "module": "表征与检测",
+      "why_needed": "区分检测活动与被测样品实体。",
+      "emmo_refs": ["EMMO:Measurement"],
+      "evidence": [
+        {"source_id": "SRC2", "location": "§5.1", "quote": "Archimedes density measurement and SEM grain sizing."}
+      ]
+    },
+    {
+      "id": "C06",
+      "code": "MeasurementRecord",
+      "kind": "entity",
+      "module": "表征与检测",
+      "why_needed": "挂载定量测试结果与测量误差范围。",
+      "emmo_refs": ["EMMO:MeasurementResult"],
+      "evidence": [
+        {"source_id": "SRC2", "location": "§5.4", "quote": "Each measurement record links value, unit, and test method."}
+      ]
+    },
+    {
+      "id": "R01",
+      "code": "transformsInto",
+      "kind": "relation",
+      "module": "烧结与组织",
+      "why_needed": "建立生坯到烧结体的工艺演变关系。",
+      "evidence": [
+        {"source_id": "SRC1", "location": "§3.1", "quote": "Green compacts transform into sintered bodies during firing."}
+      ]
+    },
+    {
+      "id": "R02",
+      "code": "evaluatedBy",
+      "kind": "relation",
+      "module": "表征与检测",
+      "why_needed": "连接烧结体与表征测试活动。",
+      "evidence": [
+        {"source_id": "SRC2", "location": "§5.2", "quote": "Sintered specimens are evaluated by Archimedes density tests."}
+      ]
+    },
+    {
+      "id": "D01",
+      "code": "powderFormula",
+      "kind": "attribute",
+      "module": "原料与坯体",
+      "why_needed": "记录基础主相化学式。",
+      "evidence": [
+        {"source_id": "SRC1", "location": "§1.2", "quote": "Primary powder composition such as Al2O3 or ZrO2."}
+      ]
+    },
+    {
+      "id": "D02",
+      "code": "atmosphereGas",
+      "kind": "attribute",
+      "module": "烧结与组织",
+      "why_needed": "区分空气、氮气或真空烧结环境。",
+      "evidence": [
+        {"source_id": "SRC2", "location": "§4.2", "quote": "Atmosphere gas suppresses oxidation during high-temperature dwell."}
+      ]
+    },
+    {
+      "id": "P01",
+      "code": "SinteringPeakTemp",
+      "kind": "parameter",
+      "module": "烧结与组织",
+      "owner_classes": ["SinteringProcess"],
+      "why_needed": "核心烧结温度控制指标。",
+      "evidence": [
+        {"source_id": "SRC2", "location": "§4.3", "quote": "Peak sintering temperature typically ranges from 1400 to 1650 degC."}
+      ]
+    },
+    {
+      "id": "P02",
+      "code": "RelativeDensity",
+      "kind": "parameter",
+      "module": "表征与检测",
+      "owner_classes": ["SinteredBody", "MeasurementRecord"],
+      "why_needed": "核心致密化质量评价指标。",
+      "evidence": [
+        {"source_id": "SRC1", "location": "§3.4", "quote": "Relative density exceeds 98.5% after pressureless sintering."}
+      ]
+    }
+  ]
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,138 @@
+{
+  "version": "1.0.0",
+  "sha256": "ceramics-demo-release-sha256-0001",
+  "format": "kg-ontology-1",
+  "domain": "先进陶瓷烧结演示本体",
+  "entity_types": [
+    {
+      "code": "CeramicMaterial",
+      "name": "陶瓷材料",
+      "definition": "用于高温烧结与结构表征的无机非金属材料体系。",
+      "parent": null,
+      "iri": "urn:ceramics:demo:CeramicMaterial",
+      "source_note": "SRC1 §1.1",
+      "adoption_status": "正式采用",
+      "upstream_refs": ["EMMO:Material"]
+    },
+    {
+      "code": "GreenCompact",
+      "name": "陶瓷生坯",
+      "definition": "经粉体压制成型但尚未烧结致密化的坯体。",
+      "parent": "CeramicMaterial",
+      "iri": "urn:ceramics:demo:GreenCompact",
+      "source_note": "SRC1 §2.1",
+      "adoption_status": "正式采用",
+      "upstream_refs": []
+    },
+    {
+      "code": "SinteredBody",
+      "name": "烧结体",
+      "definition": "经高温烧结后具有特定致密度与晶粒结构的陶瓷制品。",
+      "parent": "CeramicMaterial",
+      "iri": "urn:ceramics:demo:SinteredBody",
+      "source_note": "SRC1 §3.2",
+      "adoption_status": "正式采用",
+      "upstream_refs": []
+    },
+    {
+      "code": "SinteringProcess",
+      "name": "烧结工序",
+      "definition": "在可控气氛与升温曲线下促使生坯致密化的热处理过程。",
+      "parent": null,
+      "iri": "urn:ceramics:demo:SinteringProcess",
+      "source_note": "SRC2 §4.0",
+      "adoption_status": "正式采用",
+      "upstream_refs": ["EMMO:HeatTreatment"]
+    },
+    {
+      "code": "CharacterizationTest",
+      "name": "表征检测",
+      "definition": "对陶瓷微观形貌或力学性能进行的测定活动。",
+      "parent": null,
+      "iri": "urn:ceramics:demo:CharacterizationTest",
+      "source_note": "SRC2 §5.1",
+      "adoption_status": "正式采用",
+      "upstream_refs": ["EMMO:Measurement"]
+    },
+    {
+      "code": "MeasurementRecord",
+      "name": "检测结果记录",
+      "definition": "表征检测输出的定量指标与测试条件记录。",
+      "parent": null,
+      "iri": "urn:ceramics:demo:MeasurementRecord",
+      "source_note": "SRC2 §5.4",
+      "adoption_status": "正式采用",
+      "upstream_refs": ["EMMO:MeasurementResult"]
+    }
+  ],
+  "relation_types": [
+    {
+      "code": "transformsInto",
+      "name": "烧结转化为",
+      "definition": "烧结工序将生坯转化为致密烧结体。",
+      "source": ["GreenCompact"],
+      "target": ["SinteredBody"],
+      "iri": "urn:ceramics:demo:transformsInto",
+      "source_note": "SRC1 §3.1",
+      "adoption_status": "正式采用",
+      "upstream_refs": []
+    },
+    {
+      "code": "evaluatedBy",
+      "name": "接受表征检测",
+      "definition": "烧结体接受表征检测活动评估。",
+      "source": ["SinteredBody"],
+      "target": ["CharacterizationTest"],
+      "iri": "urn:ceramics:demo:evaluatedBy",
+      "source_note": "SRC2 §5.2",
+      "adoption_status": "正式采用",
+      "upstream_refs": []
+    }
+  ],
+  "properties": [
+    {
+      "code": "powderFormula",
+      "name": "粉体化学式",
+      "definition": "陶瓷原料粉体的主相化学组成表示。",
+      "owners": ["CeramicMaterial"],
+      "datatype": "xsd:string",
+      "iri": "urn:ceramics:demo:powderFormula",
+      "source_note": "SRC1 §1.2",
+      "adoption_status": "正式采用",
+      "upstream_refs": []
+    },
+    {
+      "code": "atmosphereGas",
+      "name": "烧结气氛",
+      "definition": "烧结腔体内的保护气体或反应气体类型。",
+      "owners": ["SinteringProcess"],
+      "datatype": "xsd:string",
+      "iri": "urn:ceramics:demo:atmosphereGas",
+      "source_note": "SRC2 §4.2",
+      "adoption_status": "正式采用",
+      "upstream_refs": []
+    }
+  ],
+  "parameter_catalog": [
+    {
+      "code": "SinteringPeakTemp",
+      "name": "烧结峰值温度",
+      "definition": "烧结保温阶段的最高炉温设定值。",
+      "units": ["degC", "K"],
+      "iri": "urn:ceramics:demo:param/SinteringPeakTemp",
+      "source_note": "SRC2 §4.3",
+      "adoption_status": "正式采用",
+      "upstream_refs": []
+    },
+    {
+      "code": "RelativeDensity",
+      "name": "相对致密度",
+      "definition": "烧结体实测体积密度与理论密度之比。",
+      "units": ["%"],
+      "iri": "urn:ceramics:demo:param/RelativeDensity",
+      "source_note": "SRC1 §3.4",
+      "adoption_status": "正式采用",
+      "upstream_refs": []
+    }
+  ]
+}
