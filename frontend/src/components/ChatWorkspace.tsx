@@ -82,7 +82,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
       );
     }
     prompts.push(`当前 ${domainName}（${version}）有哪些待补缺口与四环节成熟度状态？`);
-    prompts.push(`对比当前工作台三个材料领域在工艺过程与表征指标命名上的共性与差异`);
+    prompts.push(`对比当前工作台各材料领域在工艺过程与表征指标命名上的共性与差异`);
     prompts.push(`读取 ${domainName} 的 domain-rules.txt，总结关键抽取边界与单位约束`);
     return prompts.slice(0, 4);
   }, [bundle, domainName, version]);
@@ -710,7 +710,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
                 <div className="subtle-box stack-sm">
                   <strong>FreeHand 单 bash 工具 · 沙箱受控推演</strong>
                   <p className="meta-text prose-measure">
-                    模型仅通过受控 <code className="mono">bash</code> 工具在只读数据仓（<code className="mono">$ONTOLOGY_DATA_DIR</code>）中跨三域自主检索、追踪路径、核对文献与规则；无网络与密钥隔离，支持自管上下文与草稿导出。
+                    模型仅通过受控 <code className="mono">bash</code> 工具在只读数据仓（<code className="mono">$ONTOLOGY_DATA_DIR</code>）中跨领域自主检索、追踪路径、核对文献与规则；无网络与密钥隔离，支持自管上下文与草稿导出。
                   </p>
                 </div>
                 <div className="chat-starter-grid">

@@ -1039,6 +1039,16 @@ def test_seatbelt_sandbox_escape_prevention(tmp_path: Path) -> None:
     assert bad_write_git.exit_code != 0
     assert not (data_dir / ".git" / "HACK").exists()
 
+    # Docker command builder must isolate network, read-only data mount, and mask .workbench credentials/sessions
+    from workbench.qa_engine.sandbox import build_docker_argv
+
+    d_argv = build_docker_argv("echo ok", data_real=data_dir, repo_real=repo_root, sess_real=sdir)
+    d_cmd = " ".join(d_argv)
+    assert "--network none" in d_cmd
+    assert "--read-only" in d_cmd
+    assert "/dev/null:/data/.workbench/llm_config.json:ro" in d_argv
+    assert any("/data/.workbench/sessions" in arg for arg in d_argv)
+
 
 def test_agent_config_masking_and_streaming_tool_loop(tmp_path: Path, monkeypatch) -> None:
     import stat
@@ -1188,12 +1198,44 @@ def test_agent_config_masking_and_streaming_tool_loop(tmp_path: Path, monkeypatc
     assert '"mode": "online_freehand_bash"' in online_body
     assert '"bash_calls": 1' in online_body
     assert '"tokens_in": 920' in online_body
+    assert '"context_used_pct": 0.53' in online_body
     assert "E28ec1092f3" in online_body
     assert secret_val not in online_body
 
+    # Verify mid-stream interruption after delta emits clean done & persists turn instead of hanging UI
+    class _InterruptStreamResp:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            return None
+
+        def raise_for_status(self) -> None:
+            return None
+
+        def iter_lines(self):
+            yield 'data: {"choices":[{"delta":{"content":"部分流式结论 [E28ec1092f3 @ 1.0.0+import.13 | LFPP_1]"}}]}'
+            raise RuntimeError("simulated mid-stream network reset")
+
+    monkeypatch.setattr(httpx, "stream", lambda *a, **kw: _InterruptStreamResp())
+    with client.stream(
+        "POST",
+        "/api/v1/domains/lfp/agent/chat",
+        json={
+            "messages": [{"role": "user", "content": "测试流式中断恢复"}],
+            "version": "1.0.0+import.13",
+            "session_id": sid,
+            "force_offline": False,
+        },
+    ) as intr_resp:
+        assert intr_resp.status_code == 200
+        intr_body = "".join(intr_resp.iter_text())
+    assert "event: done" in intr_body
+    assert '"mode": "online_freehand_bash_interrupted"' in intr_body
+
     # Session persistence + draft import from session workspace + session delete
     sess_detail = client.get(f"/api/v1/agent/sessions/{sid}").json()["session"]
-    assert len(sess_detail["messages"]) == 2
+    assert len(sess_detail["messages"]) == 4
     assert sess_detail["messages"][1]["metrics"]["bash_calls"] == 1
 
     draft_in_sess = data_dir / ".workbench" / "sessions" / sid / "draft-agent-proposal.json"

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { apiClient } from './api/client';
 import { AtlasCanvas } from './components/AtlasCanvas';
 import { ChatWorkspace } from './components/ChatWorkspace';
@@ -74,6 +74,7 @@ export const App: React.FC = () => {
   const [maturityDrawerOpen, setMaturityDrawerOpen] = useState(false);
   const [gapDrawerOpen, setGapDrawerOpen] = useState(false);
   const [chatInitialPrompt, setChatInitialPrompt] = useState<string>('');
+  const pendingSelectedCodeRef = useRef<string | null>(null);
 
   // Domain Rules Modal
   const [rulesModalOpen, setRulesModalOpen] = useState(false);
@@ -174,7 +175,9 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     if (!selectedDomainId) return;
-    setSelectedCode(null);
+    const preservedCode = pendingSelectedCodeRef.current;
+    pendingSelectedCodeRef.current = null;
+    setSelectedCode(preservedCode);
     setSelectedDraftId(null);
     setDiffPreview(null);
     refreshDomainCollections(selectedDomainId);
@@ -408,11 +411,13 @@ export const App: React.FC = () => {
             initialPrompt={chatInitialPrompt}
             onClearInitialPrompt={() => setChatInitialPrompt('')}
             onLocateInAtlas={(code, targetDomainId) => {
-              if (targetDomainId && targetDomainId !== selectedDomainId) {
-                handleSelectDomain(targetDomainId);
-              }
               setStageFilter('all');
-              setSelectedCode(code);
+              if (targetDomainId && targetDomainId !== selectedDomainId) {
+                pendingSelectedCodeRef.current = code;
+                handleSelectDomain(targetDomainId);
+              } else {
+                setSelectedCode(code);
+              }
               setActiveNav('atlas');
             }}
             onDraftImported={async (draftId) => {

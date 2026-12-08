@@ -93,7 +93,6 @@ def _build_clean_env(data_dir: Path, repo_root: Path, session_dir: Path) -> dict
 def _build_seatbelt_profile(
     data_dir: Path, repo_root: Path, session_dir: Path
 ) -> str:
-    home_dir = Path.home().resolve()
     data_real = data_dir.resolve()
     repo_real = repo_root.resolve()
     sess_real = session_dir.resolve()
@@ -106,17 +105,23 @@ def _build_seatbelt_profile(
 (allow signal (target self))
 (allow sysctl-read)
 (allow mach-lookup)
-(allow file-read*)
-(deny file-read*
-  (subpath "{home_dir}")
-)
-(allow file-read-metadata
-  (subpath "{home_dir}")
-)
+(allow file-read-metadata)
 (allow file-read*
+  (literal "/")
+  (subpath "/usr")
+  (subpath "/bin")
+  (subpath "/sbin")
+  (subpath "/System")
+  (subpath "/Library")
+  (subpath "/opt/homebrew")
+  (subpath "/private/etc")
+  (subpath "/private/var/db")
+  (subpath "/private/var/select")
+  (subpath "/dev")
   (subpath "{py_real_dir}")
   (subpath "{repo_real}")
   (subpath "{data_real}")
+  (subpath "{sess_real}")
 )
 (deny file-read*
   (literal "{data_real}/.workbench/llm_config.json")
@@ -134,6 +139,51 @@ def _build_seatbelt_profile(
   (subpath "{repo_real}")
 )
 """
+
+
+def build_docker_argv(
+    command: str,
+    *,
+    data_real: Path,
+    repo_real: Path,
+    sess_real: Path,
+) -> list[str]:
+    """Build hardened Docker invocation isolating .workbench secrets and network."""
+    return [
+        "docker",
+        "run",
+        "--rm",
+        "--network",
+        "none",
+        "--read-only",
+        "--cpus=1",
+        "--memory=512m",
+        "--pids-limit=64",
+        "-v",
+        f"{data_real}:/data:ro",
+        "--mount",
+        "type=tmpfs,destination=/data/.workbench/sessions,tmpfs-mode=000",
+        "-v",
+        "/dev/null:/data/.workbench/llm_config.json:ro",
+        "-v",
+        f"{repo_real}:/app:ro",
+        "-v",
+        f"{sess_real}:/session:rw",
+        "--tmpfs",
+        "/tmp:rw,noexec,nosuid,size=64m",
+        "-e",
+        "ONTOLOGY_DATA_DIR=/data",
+        "-e",
+        "PYTHONPATH=/app/backend",
+        "-e",
+        "HOME=/session",
+        "-w",
+        "/session",
+        os.environ.get("WORKBENCH_SANDBOX_IMAGE", "python:3.12-slim"),
+        "/bin/bash",
+        "-c",
+        command,
+    ]
 
 
 def run_sandboxed_bash(
@@ -169,37 +219,9 @@ def run_sandboxed_bash(
         cwd = str(sess_real)
         exec_env = clean_env
     else:
-        argv = [
-            "docker",
-            "run",
-            "--rm",
-            "--network",
-            "none",
-            "--read-only",
-            "--cpus=1",
-            "--memory=512m",
-            "--pids-limit=64",
-            "-v",
-            f"{data_real}:/data:ro",
-            "-v",
-            f"{repo_real}:/app:ro",
-            "-v",
-            f"{sess_real}:/session:rw",
-            "--tmpfs",
-            "/tmp:rw,noexec,nosuid,size=64m",
-            "-e",
-            "ONTOLOGY_DATA_DIR=/data",
-            "-e",
-            "PYTHONPATH=/app/backend",
-            "-e",
-            "HOME=/session",
-            "-w",
-            "/session",
-            os.environ.get("WORKBENCH_SANDBOX_IMAGE", "python:3.12-slim"),
-            "/bin/bash",
-            "-c",
-            command,
-        ]
+        argv = build_docker_argv(
+            command, data_real=data_real, repo_real=repo_real, sess_real=sess_real
+        )
         cwd = str(sess_real)
         exec_env = {"PATH": clean_env["PATH"], "LANG": "en_US.UTF-8"}
 

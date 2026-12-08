@@ -198,6 +198,36 @@ def _discover_pi_providers() -> tuple[
     return default_provider, default_model, providers, candidates
 
 
+def _make_online_config(
+    *,
+    mode: str,
+    source: str,
+    provider_id: str,
+    base_url: str,
+    model: str,
+    api_key: str,
+    cand_tuple: tuple[CandidateModel, ...],
+    meta: dict[str, Any] | None = None,
+) -> RuntimeLlmConfig:
+    m = meta or {}
+    ov_in, ov_out = _env_price_override(model)
+    in_cost = ov_in if ov_in is not None else m.get("in_cost")
+    out_cost = ov_out if ov_out is not None else m.get("out_cost")
+    return RuntimeLlmConfig(
+        online=True,
+        mode=mode,
+        source=source,
+        provider_id=provider_id,
+        base_url=base_url,
+        model=model,
+        api_key=api_key,
+        context_window=int(m.get("context_window") or 128000),
+        input_cost_per_1m=in_cost,
+        output_cost_per_1m=out_cost,
+        candidate_models=cand_tuple,
+    )
+
+
 def resolve_runtime_llm(
     data_dir: Path,
     *,
@@ -236,19 +266,14 @@ def resolve_runtime_llm(
         or ""
     ).strip()
     if env_url and env_key:
-        mid = env_model or "gpt-4o-mini"
-        ov_in, ov_out = _env_price_override(mid)
-        return RuntimeLlmConfig(
-            online=True,
+        return _make_online_config(
             mode="custom",
             source="env",
             provider_id="env",
             base_url=env_url,
-            model=mid,
+            model=env_model or "gpt-4o-mini",
             api_key=env_key,
-            input_cost_per_1m=ov_in,
-            output_cost_per_1m=ov_out,
-            candidate_models=cand_tuple,
+            cand_tuple=cand_tuple,
         )
 
     # Priority 2: Gitignored 0600 data-repo config
@@ -268,18 +293,14 @@ def resolve_runtime_llm(
         s_key = str(saved.get("api_key") or "").strip()
         s_model = str(saved.get("model") or "").strip() or "gpt-4o-mini"
         if s_url and s_key:
-            ov_in, ov_out = _env_price_override(s_model)
-            return RuntimeLlmConfig(
-                online=True,
+            return _make_online_config(
                 mode="custom",
                 source="workbench_config",
                 provider_id="custom",
                 base_url=s_url,
                 model=s_model,
                 api_key=s_key,
-                input_cost_per_1m=ov_in,
-                output_cost_per_1m=ov_out,
-                candidate_models=cand_tuple,
+                cand_tuple=cand_tuple,
             )
 
     if saved_mode == "pi_candidate":
@@ -291,19 +312,15 @@ def resolve_runtime_llm(
                 prov["models"][0] if prov["models"] else default_model or ""
             )
             if chosen_model:
-                meta = prov["model_meta"].get(chosen_model, {})
-                return RuntimeLlmConfig(
-                    online=True,
+                return _make_online_config(
                     mode="pi_candidate",
                     source="workbench_config",
                     provider_id=sel_pid,
                     base_url=str(prov["base_url"]),
                     model=chosen_model,
                     api_key=str(prov["api_key"]),
-                    context_window=int(meta.get("context_window") or 128000),
-                    input_cost_per_1m=meta.get("in_cost"),
-                    output_cost_per_1m=meta.get("out_cost"),
-                    candidate_models=cand_tuple,
+                    cand_tuple=cand_tuple,
+                    meta=prov["model_meta"].get(chosen_model),
                 )
 
     # Priority 3: Auto-detect ~/.pi/agent/settings.json + models.json
@@ -318,19 +335,15 @@ def resolve_runtime_llm(
             if (default_model and (not prov_models or default_model in prov_models))
             else (prov_models[0] if prov_models else default_model or "gpt-4o-mini")
         )
-        meta = prov["model_meta"].get(chosen_model, {})
-        return RuntimeLlmConfig(
-            online=True,
+        return _make_online_config(
             mode="auto",
             source="pi_agent_settings",
             provider_id=chosen_pid,
             base_url=str(prov["base_url"]),
             model=chosen_model,
             api_key=str(prov["api_key"]),
-            context_window=int(meta.get("context_window") or 128000),
-            input_cost_per_1m=meta.get("in_cost"),
-            output_cost_per_1m=meta.get("out_cost"),
-            candidate_models=cand_tuple,
+            cand_tuple=cand_tuple,
+            meta=prov["model_meta"].get(chosen_model),
         )
 
     return RuntimeLlmConfig(

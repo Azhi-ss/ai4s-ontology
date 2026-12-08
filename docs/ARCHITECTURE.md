@@ -64,7 +64,9 @@ ontology-workbench/
 │   │   │   ├── structural_gate.py           # StructuralGate 六项确定性校验（唯一性/引用闭合/继承无环/端点合法/正式项证据非空/禁连废弃项）
 │   │   │   └── html_compiler.py             # Offline Atlas Snapshot 编译器（内嵌 ECharts + bundle 数据，产出零外链单文件 HTML）
 │   │   ├── governance/                      # 模块 ②：TBox 本体治理、成熟度/缺口与单负责人版本发版后端
-│   │   │   ├── store.py                     # 文件快照读写 + SQLite WAL 状态与 FTS5 索引
+│   │   │   ├── snapshot_store.py            # 纯资产数据仓文件快照持久化
+│   │   │   ├── state_db.py                  # SQLite WAL 治理状态库（proposals / review_events / gap_states）
+│   │   │   ├── store.py                     # 统一治理存储门面
 │   │   │   ├── git_repo.py                  # 资产数据仓 Git 初始化、发版自动 commit + tag 与提交历史查询
 │   │   │   ├── maturity_gaps.py             # StageMappingSpec 映射计算 + 三源可核事实 GapCandidate 提取 + 状态管理
 │   │   │   └── release_service.py           # ChangeProposal / TopicDraft 提审 → 批/驳 → 变基 → Release 发版事务
@@ -79,6 +81,7 @@ ontology-workbench/
 │   │   │   ├── llm_config.py                # OpenAI 兼容模型配置加载与脱敏（严禁密钥泄露）
 │   │   │   ├── sandbox.py                   # 系统级 OS 沙箱（macOS Seatbelt / Linux Docker，禁网禁写禁读凭据）
 │   │   │   ├── sessions.py                  # 会话工作目录持久化（transcript.json / notes.md / 草稿导出）
+│   │   │   ├── offline_bash.py              # 离线沙箱 bash 确定性回退脚本引擎
 │   │   │   ├── freehand_harness.py          # FreeHand 极简单 bash ReAct 循环与 per-turn 计量（SSE + 离线回退）
 │   │   │   └── tbox_qa.py                   # 单轮有据 TBox 问答接口
 │   │   ├── api/                             # FastAPI 路由层（/api/v1/...）
