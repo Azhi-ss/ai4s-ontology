@@ -751,6 +751,7 @@ class Agent:
         self.observer: Callable[[str, dict[str, Any]], Any] | None = None   # a display: model calls, tools, edits, logs
         self.pre_bash_hook: Callable[[str], str | None] | None = None
         self.post_bash_hook: Callable[[str, int, float], Any] | None = None
+        self.bash_argv_wrapper: Callable[[list[str], str, dict[str, str]], tuple[list[str], str, dict[str, str]]] | None = None
         self.log_to_stderr = True
         self.login_hint = "`freehand login`"          # how the person signs in again where they are (ui: /login)
         try:
@@ -1516,8 +1517,11 @@ class Agent:
             f.write(f"$ {cmd}\n".encode())
             f.flush()
             argv = [shell, "-lc", cmd]
-            p = subprocess.Popen(argv, cwd=cwd, stdout=f, stderr=subprocess.STDOUT,
-                                 stdin=subprocess.DEVNULL, start_new_session=True, env=env)
+            exec_cwd, exec_env = cwd, env
+            if self.bash_argv_wrapper is not None:
+                argv, exec_cwd, exec_env = self.bash_argv_wrapper(argv, exec_cwd, exec_env)
+            p = subprocess.Popen(argv, cwd=exec_cwd, stdout=f, stderr=subprocess.STDOUT,
+                                 stdin=subprocess.DEVNULL, start_new_session=True, env=exec_env)
             with self._cancel_lock:
                 self._proc = p
                 cancelled = self._cancel.is_set()
