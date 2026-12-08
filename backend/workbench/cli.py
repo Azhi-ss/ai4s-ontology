@@ -12,7 +12,11 @@ from typing import Any
 from workbench.actor import ActorContext
 from workbench.config import get_settings
 from workbench.governance.bootstrap import bootstrap_data_repo
-from workbench.governance.maturity_gaps import extract_factual_gaps, resolve_term_stages
+from workbench.governance.maturity_gaps import (
+    count_actionable_gaps,
+    extract_factual_gaps,
+    resolve_term_stages,
+)
 from workbench.governance.release_service import collect_historical_codes
 from workbench.governance.store import (
     domain_dir,
@@ -33,6 +37,7 @@ from workbench.qa_engine.graph_explorer import (
     _iter_terms,
     _resolve_evidence_list,
     find_relation_paths,
+    is_placeholder_source,
     resolve_term_code,
     search_tbox,
 )
@@ -83,9 +88,85 @@ def _read_gap_states_readonly(
         conn.close()
 
 
+def _clip_text(text: str, max_len: int, full: bool) -> str:
+    s = (text or "").strip()
+    if full or max_len <= 0 or len(s) <= max_len:
+        return s
+    return s[:max_len] + "…"
+
+
+def _format_cli_json(payload: Any, full: bool) -> str:
+    return json.dumps(
+        payload,
+        ensure_ascii=False,
+        indent=2 if full else None,
+    )
+
+
+def _format_code_label(code: str, name_by_code: dict[str, str]) -> str:
+    label = name_by_code.get(code)
+    return f"{code}({label})" if label else code
+
+
+def _load_literature_samples(dom_dir: Path) -> list[dict[str, Any]]:
+    """Load real paper extraction samples from history-audits/, annotated as non-assertive samples."""
+    ha_dir = dom_dir / "history-audits"
+    if not ha_dir.is_dir():
+        return []
+    candidate_files: list[Path] = []
+    primary = ha_dir / "正文到图谱真实样例.json"
+    if primary.is_file():
+        candidate_files.append(primary)
+    for extra in sorted(ha_dir.glob("*样例*.json")):
+        if extra != primary:
+            candidate_files.append(extra)
+
+    samples: list[dict[str, Any]] = []
+    seen_keys: set[tuple[str, str, str]] = set()
+    for fpath in candidate_files:
+        try:
+            raw = json.loads(fpath.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        rows = raw.get("samples") if isinstance(raw, dict) else raw
+        if not isinstance(rows, list):
+            continue
+        for item in rows:
+            if not isinstance(item, dict):
+                continue
+            doi = str(item.get("doi") or "").strip()
+            location = str(item.get("location") or "").strip()
+            quote = str(item.get("quote") or "").strip()
+            dedup_key = (doi, location, quote)
+            if dedup_key in seen_keys:
+                continue
+            seen_keys.add(dedup_key)
+            samples.append(
+                {
+                    "note": "文献样例，不是本体断言",
+                    "doi": doi,
+                    "location": location,
+                    "quote": quote,
+                    "triples": item.get("triples") if isinstance(item.get("triples"), list) else [],
+                    "parameters": (
+                        item.get("parameters") if isinstance(item.get("parameters"), list) else []
+                    ),
+                }
+            )
+    return samples
+
+
+def _clean_source_note(raw_note: str, placeholder_ids: set[str]) -> str:
+    s = (raw_note or "").strip()
+    if not s or s in placeholder_ids or "骨架" in s:
+        return ""
+    return s
+
+
 def _handle_query_command(args: argparse.Namespace) -> int:
     data_dir: Path = args.data_dir
     action: str = args.query_action
+    full: bool = bool(getattr(args, "full", False))
 
     if action == "domains":
         rows: list[dict[str, Any]] = []
@@ -104,12 +185,53 @@ def _handle_query_command(args: argparse.Namespace) -> int:
                     },
                 }
             )
-        print(json.dumps({"domains": rows}, ensure_ascii=False, indent=2))
+        print(_format_cli_json({"domains": rows}, full))
         return 0
 
     domain_id: str = args.domain
+    dom_path = domain_dir(data_dir, domain_id)
     bundle = read_release_bundle(data_dir, domain_id, args.version)
     sqlite_path = get_sqlite_path(data_dir)
+    placeholder_ids = {s.id for s in bundle.sources if is_placeholder_source(s)}
+
+    if action == "samples":
+        q_kw = (getattr(args, "q", None) or "").strip().lower()
+        all_samples = _load_literature_samples(dom_path)
+        matched_samples: list[dict[str, Any]] = []
+        for smp in all_samples:
+            if q_kw:
+                hay = " ".join(
+                    [
+                        smp["doi"],
+                        smp["location"],
+                        smp["quote"],
+                        json.dumps(smp["triples"], ensure_ascii=False),
+                        " ".join(str(p) for p in smp["parameters"]),
+                    ]
+                ).lower()
+                if q_kw not in hay:
+                    continue
+            matched_samples.append(
+                smp
+                if full
+                else {
+                    **smp,
+                    "quote": _clip_text(smp["quote"], 180, False),
+                }
+            )
+        print(
+            _format_cli_json(
+                {
+                    "domain_id": bundle.domain_id,
+                    "version": bundle.version,
+                    "note": "文献样例，不是本体断言",
+                    "total": len(matched_samples),
+                    "samples": matched_samples,
+                },
+                full,
+            )
+        )
+        return 0
 
     if action == "search":
         hits = search_tbox(
@@ -118,22 +240,44 @@ def _handle_query_command(args: argparse.Namespace) -> int:
             args.q,
             limit=args.limit,
         )
-        compact_hits = [
-            {
+        compact_hits: list[dict[str, Any]] = []
+        for h in hits:
+            evs = h.get("evidence") or []
+            if full:
+                compact_evs = evs
+            else:
+                compact_evs = [
+                    {
+                        k: v
+                        for k, v in {
+                            "source_id": ev.get("source_id") or "",
+                            "doi": ev.get("doi"),
+                            "location": ev.get("location") or "",
+                            "quote": _clip_text(str(ev.get("quote") or ""), 140, False),
+                        }.items()
+                        if v
+                    }
+                    for ev in evs[:1]
+                ]
+            row: dict[str, Any] = {
                 "code": h["code"],
                 "name": h["name"],
                 "kind": h["kind"],
-                "module": h["module"],
-                "definition": h["definition"],
-                "units": h.get("units"),
-                "datatype": h.get("datatype"),
-                "source_note": h["source_note"],
-                "evidence": h["evidence"],
+                "definition": _clip_text(str(h.get("definition") or ""), 110, full),
             }
-            for h in hits
-        ]
+            if h.get("module"):
+                row["module"] = h["module"]
+            if h.get("units"):
+                row["units"] = h["units"]
+            if h.get("datatype"):
+                row["datatype"] = h["datatype"]
+            if h.get("source_note"):
+                row["source_note"] = _clip_text(str(h["source_note"]), 80, full)
+            if compact_evs:
+                row["evidence"] = compact_evs
+            compact_hits.append(row)
         print(
-            json.dumps(
+            _format_cli_json(
                 {
                     "domain_id": bundle.domain_id,
                     "version": bundle.version,
@@ -141,8 +285,7 @@ def _handle_query_command(args: argparse.Namespace) -> int:
                     "total": len(compact_hits),
                     "hits": compact_hits,
                 },
-                ensure_ascii=False,
-                indent=2,
+                full,
             )
         )
         return 0
@@ -153,14 +296,14 @@ def _handle_query_command(args: argparse.Namespace) -> int:
         )
         if not code:
             print(
-                json.dumps(
+                _format_cli_json(
                     {
                         "found": False,
                         "domain_id": bundle.domain_id,
                         "version": bundle.version,
                         "query": args.term,
                     },
-                    ensure_ascii=False,
+                    full,
                 )
             )
             return 1
@@ -170,52 +313,213 @@ def _handle_query_command(args: argparse.Namespace) -> int:
         active_by_code = {
             t.code: (k, t) for k, t in _iter_terms(bundle, include_deprecated=False)
         }
+        name_by_code = {c: t.name for c, (_, t) in active_by_code.items()}
         kind, term = active_by_code[code]
-        connected_rels = [
-            {
+
+        # Walk class inheritance hierarchy for entities so inherited relations/properties surface directly
+        ancestors: list[dict[str, str]] = []
+        subclasses: list[dict[str, str]] = []
+        anc_order: list[str] = [code]
+        seen_anc: set[str] = {code}
+        if kind == "entity":
+            curr = getattr(term, "parent", None)
+            while curr and curr in active_by_code and curr not in seen_anc:
+                seen_anc.add(curr)
+                anc_order.append(curr)
+                ancestors.append({"code": curr, "name": name_by_code[curr]})
+                curr = getattr(active_by_code[curr][1], "parent", None)
+            subclasses = [
+                {"code": e.code, "name": e.name}
+                for e in bundle.entity_types
+                if e.lifecycle_status != "deprecated" and e.parent == code
+            ]
+
+        anc_rank = {c: idx for idx, c in enumerate(anc_order)}
+
+        def _best_match(candidates: list[str]) -> tuple[int, str | None]:
+            matched = [c for c in candidates if c in anc_rank]
+            if not matched:
+                return (999, None)
+            best = min(matched, key=lambda c: anc_rank[c])
+            return (anc_rank[best], best)
+
+        rel_candidates: list[tuple[int, int, dict[str, Any]]] = []
+        for r in bundle.relation_types:
+            if r.lifecycle_status == "deprecated":
+                continue
+            r_src, via_src = _best_match(r.source)
+            r_tgt, via_tgt = _best_match(r.target)
+            best_rank = min(r_src, r_tgt)
+            if best_rank >= 999:
+                continue
+            via_code = via_src if r_src <= r_tgt else via_tgt
+            role = "source" if r_src <= r_tgt else "target"
+            real_rel_evs = [
+                ev
+                for ev in _resolve_evidence_list(r, source_doi_by_id)
+                if ev.get("source_id") not in placeholder_ids
+            ]
+            is_schema_constraint = not real_rel_evs or best_rank > 0
+            rel_item: dict[str, Any] = {
                 "code": r.code,
                 "name": r.name,
-                "source": r.source,
-                "target": r.target,
+                "source": [_format_code_label(c, name_by_code) for c in r.source],
+                "target": [_format_code_label(c, name_by_code) for c in r.target],
             }
-            for r in bundle.relation_types
-            if r.lifecycle_status != "deprecated"
-            and (code in r.source or code in r.target)
+            if is_schema_constraint:
+                rel_item["note"] = "本体约束，不是事实"
+            if via_code and via_code != code:
+                rel_item["via"] = _format_code_label(via_code, name_by_code)
+            if real_rel_evs:
+                ev0 = real_rel_evs[0]
+                ref = f"{ev0['source_id']}/{ev0['doi']}" if ev0.get("doi") else ev0.get("source_id")
+                if ref:
+                    rel_item["ref"] = ref
+            if full:
+                rel_item["role"] = role
+            rel_candidates.append((0 if best_rank == 0 else 1, best_rank, rel_item))
+
+        rel_candidates.sort(key=lambda item: (item[0], item[1], item[2]["code"]))
+        rel_limit = None if full else 14
+        connected_rels = [item[2] for item in rel_candidates[:rel_limit]]
+
+        prop_candidates: list[tuple[int, dict[str, Any]]] = []
+        for p in bundle.properties:
+            if p.lifecycle_status == "deprecated":
+                continue
+            rank, via_code = _best_match(p.owners)
+            if rank < 999:
+                prop_item: dict[str, Any] = {
+                    "code": p.code,
+                    "name": p.name,
+                    "kind": "attribute",
+                }
+                if full:
+                    prop_item["datatype"] = p.datatype
+                if via_code and via_code != code and full:
+                    prop_item["via"] = _format_code_label(via_code, name_by_code)
+                prop_candidates.append((rank, prop_item))
+        for p in bundle.parameter_catalog:
+            if p.lifecycle_status == "deprecated":
+                continue
+            rank, via_code = _best_match(p.owners)
+            if rank < 999:
+                param_item: dict[str, Any] = {
+                    "code": p.code,
+                    "name": p.name,
+                    "kind": "parameter",
+                    "units": p.units,
+                }
+                if via_code and via_code != code and full:
+                    param_item["via"] = _format_code_label(via_code, name_by_code)
+                prop_candidates.append((rank, param_item))
+        prop_candidates.sort(key=lambda item: (item[0], item[1]["kind"], item[1]["code"]))
+        prop_limit = None if full else 10
+        attached_props = [item[1] for item in prop_candidates[:prop_limit]]
+
+        # Surface active sibling terms / parameters whose name or definition mentions this term
+        related_terms: list[dict[str, Any]] = []
+        if len(term.name) >= 2:
+            needle = term.name.lower()
+            for r_kind, r_term in _iter_terms(bundle, include_deprecated=False):
+                if r_term.code == code:
+                    continue
+                if needle in r_term.name.lower() or needle in r_term.definition.lower():
+                    r_evs = [
+                        ev
+                        for ev in _resolve_evidence_list(r_term, source_doi_by_id)
+                        if ev.get("source_id") not in placeholder_ids
+                    ]
+                    r_ref = ""
+                    if r_evs:
+                        r_ev0 = r_evs[0]
+                        r_ref = (
+                            f"{r_ev0['source_id']}/{r_ev0['doi']}"
+                            if r_ev0.get("doi")
+                            else str(r_ev0.get("source_id") or "")
+                        )
+                    entry_rel: dict[str, Any] = {
+                        "code": r_term.code,
+                        "name": r_term.name,
+                        "kind": r_kind,
+                        "definition": _clip_text(r_term.definition, 70, full),
+                    }
+                    if r_ref:
+                        entry_rel["ref"] = r_ref
+                    related_terms.append(entry_rel)
+                    if not full and len(related_terms) >= 8:
+                        break
+
+        evs_resolved = [
+            ev
+            for ev in _resolve_evidence_list(term, source_doi_by_id)
+            if ev.get("source_id") not in placeholder_ids
         ]
-        attached_props = [
-            {"code": p.code, "name": p.name, "kind": "attribute", "datatype": p.datatype}
-            for p in bundle.properties
-            if p.lifecycle_status != "deprecated" and code in p.owners
-        ] + [
-            {"code": p.code, "name": p.name, "kind": "parameter", "units": p.units}
-            for p in bundle.parameter_catalog
-            if p.lifecycle_status != "deprecated" and code in p.owners
-        ]
-        print(
-            json.dumps(
+        if not full:
+            evs_resolved = [
                 {
-                    "found": True,
-                    "domain_id": bundle.domain_id,
-                    "version": bundle.version,
-                    "code": term.code,
-                    "name": term.name,
-                    "kind": kind,
-                    "module": term.module,
-                    "stages": stage_map.get(term.code, []),
-                    "definition": term.definition,
-                    "why_needed": term.why_needed,
-                    "parent": getattr(term, "parent", None),
-                    "source_note": term.source_note,
-                    "audit_status": term.audit_status,
-                    "adoption_status": term.adoption_status,
-                    "evidence": _resolve_evidence_list(term, source_doi_by_id),
-                    "connected_relations": connected_rels[:15],
-                    "attached_properties": attached_props[:15],
-                },
-                ensure_ascii=False,
-                indent=2,
+                    **ev,
+                    "quote": _clip_text(str(ev.get("quote") or ""), 220, False),
+                }
+                for ev in evs_resolved[:3]
+            ]
+
+        matching_samples: list[dict[str, Any]] = []
+        for smp in _load_literature_samples(dom_path):
+            tri_hit = any(
+                term.name in str(cell) or term.code == str(cell)
+                for tri in smp["triples"]
+                if isinstance(tri, list)
+                for cell in tri
             )
-        )
+            param_hit = any(
+                term.code == str(p) or term.name == str(p) for p in smp["parameters"]
+            )
+            quote_hit = len(term.name) >= 2 and term.name.lower() in smp["quote"].lower()
+            if tri_hit or param_hit or quote_hit:
+                matching_samples.append(
+                    smp
+                    if full
+                    else {
+                        "note": smp["note"],
+                        "doi": smp["doi"],
+                        "location": smp["location"],
+                        "triples": smp["triples"],
+                        "quote": _clip_text(smp["quote"], 160, False),
+                    }
+                )
+
+        detail_payload: dict[str, Any] = {
+            "found": True,
+            "domain_id": bundle.domain_id,
+            "version": bundle.version,
+            "code": term.code,
+            "name": term.name,
+            "kind": kind,
+            "layer": "类型层（TBox 模式定义）",
+            "instance_status": "当前本体包仅收录类型层（TBox）定义，无实例层（ABox）个体记录",
+            "module": term.module,
+            "stages": stage_map.get(term.code, []),
+            "definition": _clip_text(term.definition, 240, full),
+            "source_note": _clean_source_note(term.source_note, placeholder_ids),
+            "evidence": evs_resolved,
+            "ancestors": ancestors,
+            "connected_relations": connected_rels,
+            "attached_properties": attached_props,
+        }
+        if matching_samples:
+            detail_payload["literature_samples"] = matching_samples
+        if full:
+            detail_payload["why_needed"] = term.why_needed
+            detail_payload["audit_status"] = term.audit_status
+            detail_payload["adoption_status"] = term.adoption_status
+        else:
+            detail_payload["adoption_status"] = term.adoption_status or term.audit_status
+        if subclasses:
+            detail_payload["subclasses"] = subclasses if full else subclasses[:12]
+        if related_terms:
+            detail_payload["related_terms"] = related_terms
+        print(_format_cli_json(detail_payload, full))
         return 0
 
     if action == "paths":
@@ -225,21 +529,21 @@ def _handle_query_command(args: argparse.Namespace) -> int:
         start_code = resolve_term_code(bundle, args.start, sx)
         if not start_code:
             print(
-                json.dumps(
+                _format_cli_json(
                     {
                         "domain_id": bundle.domain_id,
                         "version": bundle.version,
                         "paths": [],
                         "error": f"Start concept not found: {args.start}",
                     },
-                    ensure_ascii=False,
+                    full,
                 )
             )
             return 1
         target_code = resolve_term_code(bundle, args.target, sx) if args.target else None
         if args.target and not target_code:
             print(
-                json.dumps(
+                _format_cli_json(
                     {
                         "domain_id": bundle.domain_id,
                         "version": bundle.version,
@@ -247,11 +551,19 @@ def _handle_query_command(args: argparse.Namespace) -> int:
                         "paths": [],
                         "error": f"Target concept not found: {args.target}",
                     },
-                    ensure_ascii=False,
+                    full,
                 )
             )
             return 0
-        paths = find_relation_paths(
+
+        active_terms = {t.code: t for _, t in _iter_terms(bundle, include_deprecated=False)}
+        name_by_code = {c: t.name for c, t in active_terms.items()}
+        code_by_name = {t.name: c for c, t in active_terms.items()}
+        start_term = active_terms[start_code]
+        target_term = active_terms.get(target_code) if target_code else None
+
+        include_schema = bool(getattr(args, "include_schema", False))
+        recorded_paths = find_relation_paths(
             bundle=bundle,
             start_code=start_code,
             target_code=target_code,
@@ -259,20 +571,116 @@ def _handle_query_command(args: argparse.Namespace) -> int:
             max_hops=args.max_hops,
             max_results=8,
             stage_assignments=stage_map,
+            include_schema_constraints=False,
         )
-        print(
-            json.dumps(
-                {
-                    "domain_id": bundle.domain_id,
-                    "version": bundle.version,
-                    "start_code": start_code,
-                    "target_code": target_code,
-                    "paths": paths,
-                },
-                ensure_ascii=False,
-                indent=2,
+
+        # Include paper extraction triples matching start (and target if specified) as literature_sample paths
+        sample_paths: list[dict[str, Any]] = []
+        for smp in _load_literature_samples(dom_path):
+            for tri in smp["triples"]:
+                if not isinstance(tri, list) or len(tri) != 3:
+                    continue
+                subj, pred, obj = str(tri[0]).strip(), str(tri[1]).strip(), str(tri[2]).strip()
+                touches_start = subj == start_term.name or obj == start_term.name
+                if not touches_start:
+                    continue
+                if target_term is not None and not (
+                    subj == target_term.name or obj == target_term.name
+                ):
+                    continue
+                subj_code = code_by_name.get(subj) or subj
+                obj_code = code_by_name.get(obj) or obj
+                sample_paths.append(
+                    {
+                        "hops": 1,
+                        "layer": "literature_sample",
+                        "note": "文献样例，不是本体断言",
+                        "doi": smp["doi"],
+                        "location": smp["location"],
+                        "summary": f"{subj} --[{pred}]--> {obj}",
+                        "nodes": [
+                            {"code": subj_code, "name": subj},
+                            {"code": obj_code, "name": obj},
+                        ],
+                        "edges": [f"{subj}({subj_code}) -[{pred}]-> {obj}({obj_code})"],
+                    }
+                )
+
+        def _compact_path(p: dict[str, Any]) -> dict[str, Any]:
+            if full:
+                return p
+            out_p: dict[str, Any] = {
+                "hops": p["hops"],
+                "layer": p.get("layer", "recorded"),
+                "summary": p["summary"],
+                "nodes": [{"code": n["code"], "name": n["name"]} for n in p.get("nodes", [])],
+                "edges": [
+                    f"{e['from_name']}({e['from_code']}) -[{e['relation_name']}({e['relation_code']})]-> {e['to_name']}({e['to_code']})"
+                    for e in p.get("edges", [])
+                ],
+            }
+            if p.get("note"):
+                out_p["note"] = p["note"]
+            return out_p
+
+        out_paths = [_compact_path(p) for p in recorded_paths] + sample_paths
+        payload_paths: dict[str, Any] = {
+            "domain_id": bundle.domain_id,
+            "version": bundle.version,
+            "start_code": start_code,
+            "target_code": target_code,
+            "paths": out_paths,
+        }
+
+        if target_code or args.stage:
+            all_schema = find_relation_paths(
+                bundle=bundle,
+                start_code=start_code,
+                target_code=target_code,
+                target_stage_or_kind=args.stage,
+                max_hops=args.max_hops,
+                max_results=8,
+                stage_assignments=stage_map,
+                include_schema_constraints=True,
             )
-        )
+            recorded_sigs = {p["summary"] for p in recorded_paths}
+            schema_only = [
+                _compact_path(p)
+                for p in all_schema
+                if p["summary"] not in recorded_sigs
+            ]
+            if include_schema:
+                payload_paths["paths"] = out_paths + schema_only
+            elif schema_only:
+                payload_paths["schema_constraint_paths"] = schema_only
+        else:
+            # Build inheritance-aware schema-layer allowed relation summary separately (never with S0 evidence)
+            anc_codes: set[str] = {start_code}
+            curr_c: str | None = getattr(start_term, "parent", None)
+            while curr_c and curr_c in active_terms and curr_c not in anc_codes:
+                anc_codes.add(curr_c)
+                curr_c = getattr(active_terms[curr_c], "parent", None)
+            allowed_schema_rels: list[dict[str, Any]] = []
+            for r in bundle.relation_types:
+                if r.lifecycle_status == "deprecated":
+                    continue
+                if any(c in anc_codes for c in r.source) or any(
+                    c in anc_codes for c in r.target
+                ):
+                    allowed_schema_rels.append(
+                        {
+                            "code": r.code,
+                            "name": r.name,
+                            "note": "本体约束，不是事实",
+                            "source": [_format_code_label(c, name_by_code) for c in r.source],
+                            "target": [_format_code_label(c, name_by_code) for c in r.target],
+                        }
+                    )
+            if allowed_schema_rels:
+                payload_paths["allowed_schema_relations"] = (
+                    allowed_schema_rels if full else allowed_schema_rels[:12]
+                )
+        print(_format_cli_json(payload_paths, full))
         return 0
 
     if action == "gaps":
@@ -281,28 +689,58 @@ def _handle_query_command(args: argparse.Namespace) -> int:
         all_gaps = extract_factual_gaps(domain_dir(data_dir, domain_id), bundle, spec, gap_states)
         maturity = read_maturity(data_dir, domain_id)
         filtered = [g for g in all_gaps if not args.stage or g.stage == args.stage]
+        counts_by_type: dict[str, int] = {}
+        for g in filtered:
+            counts_by_type[g.gap_type] = counts_by_type.get(g.gap_type, 0) + 1
+        gap_limit = None if full else 15
+        out_gaps = [
+            g.model_dump(mode="json")
+            if full
+            else {
+                k: v
+                for k, v in {
+                    "gap_id": g.gap_id,
+                    "gap_type": g.gap_type,
+                    "stage": g.stage,
+                    "target_code": g.target_code,
+                    "summary": g.summary,
+                    "confirmation_state": g.confirmation_state,
+                }.items()
+                if v is not None
+            }
+            for g in filtered[:gap_limit]
+        ]
         print(
-            json.dumps(
+            _format_cli_json(
                 {
                     "domain_id": bundle.domain_id,
                     "version": bundle.version,
                     "maturity": {
                         st: cell.model_dump(mode="json")
+                        if full
+                        else {"level": cell.level, "source_kind": cell.source_kind}
                         for st, cell in maturity.items()
                         if not args.stage or st == args.stage
                     },
                     "total_gaps": len(filtered),
-                    "gaps": [g.model_dump(mode="json") for g in filtered[:30]],
+                    "actionable_count": count_actionable_gaps(filtered),
+                    "counts_by_type": counts_by_type,
+                    "gaps": out_gaps,
                 },
-                ensure_ascii=False,
-                indent=2,
+                full,
             )
         )
         return 0
 
     if action == "rules":
         rules_text = read_release_rules(data_dir, domain_id, bundle.version)
-        print(rules_text)
+        if not full and len(rules_text) > 3500:
+            print(
+                rules_text[:3500]
+                + f"\n...[已截断至 3500 字符（共 {len(rules_text)} 字符）；需要全文请追加 --full]..."
+            )
+        else:
+            print(rules_text)
         return 0
 
     return 2
@@ -353,39 +791,57 @@ def main(argv: list[str] | None = None) -> int:
     q_sub = p_query.add_subparsers(dest="query_action", required=True)
 
     q_domains = q_sub.add_parser("domains", help="List domains and maturity")
+    q_domains.add_argument("--full", action="store_true", help="Pretty-print full output")
     q_domains.add_argument("--data-dir", type=Path, default=settings.data_dir)
 
     q_search = q_sub.add_parser("search", help="Search ontology terms")
     q_search.add_argument("--domain", required=True)
     q_search.add_argument("--q", required=True)
     q_search.add_argument("--version", type=str, default=None)
-    q_search.add_argument("--limit", type=int, default=15)
+    q_search.add_argument("--limit", type=int, default=10)
+    q_search.add_argument("--full", action="store_true", help="Return full untruncated fields")
     q_search.add_argument("--data-dir", type=Path, default=settings.data_dir)
 
     q_detail = q_sub.add_parser("detail", help="Get term definition, relations, and quotes")
     q_detail.add_argument("--domain", required=True)
     q_detail.add_argument("--term", required=True)
     q_detail.add_argument("--version", type=str, default=None)
+    q_detail.add_argument("--full", action="store_true", help="Return all relations, quotes, and fields")
     q_detail.add_argument("--data-dir", type=Path, default=settings.data_dir)
 
-    q_paths = q_sub.add_parser("paths", help="Find inheritance-aware multi-hop paths")
+    q_paths = q_sub.add_parser("paths", help="Find recorded associations and optional schema constraints")
     q_paths.add_argument("--domain", required=True)
     q_paths.add_argument("--start", required=True)
     q_paths.add_argument("--target", type=str, default=None)
     q_paths.add_argument("--stage", type=str, default=None)
     q_paths.add_argument("--max-hops", type=int, default=6)
     q_paths.add_argument("--version", type=str, default=None)
+    q_paths.add_argument(
+        "--include-schema",
+        action="store_true",
+        help="Include schema-layer domain/range constraint paths inside paths[]",
+    )
+    q_paths.add_argument("--full", action="store_true", help="Return full path node objects")
     q_paths.add_argument("--data-dir", type=Path, default=settings.data_dir)
+
+    q_samples = q_sub.add_parser("samples", help="Query real paper extraction samples")
+    q_samples.add_argument("--domain", required=True)
+    q_samples.add_argument("--q", type=str, default=None, help="Optional filter keyword")
+    q_samples.add_argument("--version", type=str, default=None)
+    q_samples.add_argument("--full", action="store_true", help="Return untruncated quotes")
+    q_samples.add_argument("--data-dir", type=Path, default=settings.data_dir)
 
     q_gaps = q_sub.add_parser("gaps", help="List maturity and factual gaps")
     q_gaps.add_argument("--domain", required=True)
     q_gaps.add_argument("--stage", type=str, default=None)
     q_gaps.add_argument("--version", type=str, default=None)
+    q_gaps.add_argument("--full", action="store_true", help="Return full gap details")
     q_gaps.add_argument("--data-dir", type=Path, default=settings.data_dir)
 
     q_rules = q_sub.add_parser("rules", help="Read domain-rules.txt")
     q_rules.add_argument("--domain", required=True)
     q_rules.add_argument("--version", type=str, default=None)
+    q_rules.add_argument("--full", action="store_true", help="Return untruncated rules text")
     q_rules.add_argument("--data-dir", type=Path, default=settings.data_dir)
 
     args = parser.parse_args(argv)

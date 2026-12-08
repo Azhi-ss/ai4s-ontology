@@ -9,7 +9,11 @@ from pathlib import Path
 from typing import Any, Iterator
 
 from workbench.meta_schema.models import OntologyBundle
-from workbench.qa_engine.graph_explorer import _iter_terms, _resolve_evidence_list
+from workbench.qa_engine.graph_explorer import (
+    _iter_terms,
+    _resolve_evidence_list,
+    is_placeholder_source,
+)
 from workbench.qa_engine.llm_config import RuntimeLlmConfig
 from workbench.qa_engine.sandbox import run_sandboxed_bash
 from workbench.qa_engine.sessions import list_session_draft_files, save_session_turn
@@ -98,16 +102,27 @@ def load_bundle_citations(
             bundle = OntologyBundle.model_validate_json(bpath.read_text(encoding="utf-8"))
         except Exception:
             continue
+        placeholder_ids = {s.id for s in bundle.sources if is_placeholder_source(s)}
         doi_by_src = {s.id: s.doi for s in bundle.sources if s.doi}
         active_map = {t.code: (k, t) for k, t in _iter_terms(bundle, include_deprecated=False)}
         for code in wanted:
             if code in seen or code not in active_map:
                 continue
             kind, term = active_map[code]
-            if not term.evidence and not (term.source_note or "").strip():
+            ev_list = [
+                ev
+                for ev in _resolve_evidence_list(term, doi_by_src)
+                if ev.get("source_id") not in placeholder_ids
+            ]
+            raw_note = (term.source_note or "").strip()
+            clean_note = (
+                ""
+                if (not raw_note or raw_note in placeholder_ids or "骨架" in raw_note)
+                else raw_note
+            )
+            if not ev_list and not clean_note:
                 continue
             seen.add(code)
-            ev_list = _resolve_evidence_list(term, doi_by_src)
             ev0 = ev_list[0] if ev_list else {}
             found.append(
                 {
@@ -121,7 +136,7 @@ def load_bundle_citations(
                     "doi": ev0.get("doi"),
                     "location": ev0.get("location") or "",
                     "quote": ev0.get("quote") or "",
-                    "source_note": term.source_note,
+                    "source_note": clean_note,
                 }
             )
     return found
@@ -228,10 +243,16 @@ def run_offline_bash_fallback(
             parsed = json.loads(res.output) if res.output.strip().startswith("{") else {}
         except json.JSONDecodeError:
             parsed = {}
-        if parsed.get("paths"):
-            p0 = parsed["paths"][0]
+        if parsed.get("paths") or parsed.get("schema_constraint_paths"):
+            path_rows = parsed.get("paths") or parsed.get("schema_constraint_paths") or []
+            p0 = path_rows[0]
             chain = " → ".join(f"[{n['name']} · {n['code']}]" for n in p0.get("nodes", []))
-            sections.append(f"**允许关系多跳路径（{p0['hops']} 跳）：**\n{chain}")
+            heading = (
+                f"**模式层允许关系路径（本体约束，不是事实，{p0['hops']} 跳）：**"
+                if not parsed.get("paths")
+                else f"**允许关系多跳路径（{p0['hops']} 跳）：**"
+            )
+            sections.append(f"{heading}\n{chain}")
         elif parsed.get("found"):
             ev = (parsed.get("evidence") or [{}])[0]
             ref = _format_ref(ev, parsed.get("source_note") or "")

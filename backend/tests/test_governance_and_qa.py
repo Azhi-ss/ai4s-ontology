@@ -1274,3 +1274,246 @@ def test_agent_config_masking_and_streaming_tool_loop(tmp_path: Path, monkeypatc
     del_resp = client.delete(f"/api/v1/agent/sessions/{sid}")
     assert del_resp.status_code == 200
     assert client.get(f"/api/v1/agent/sessions/{sid}").status_code == 404
+
+
+def test_gap_deinflation_all_candidates_and_package_grouping(tmp_path: Path) -> None:
+    from workbench.governance.maturity_gaps import count_actionable_gaps
+
+    # 1. Domain with ONLY candidate terms (0 formal terms) collapses to 1 domain-level gap
+    # and missing local source files group by reference package and are excluded from actionable_count.
+    cand_bundle = OntologyBundle(
+        domain_id="cand_domain",
+        domain_name="全候选测试域",
+        version="0.4",
+        sha256="cand-sha",
+        sources=[
+            SourceRecord(
+                id="S1",
+                name="Paper 1",
+                kind="research_article",
+                local_file="papers/P1.pdf",
+                reading_status="未核对",
+            ),
+            SourceRecord(
+                id="S2",
+                name="Paper 2",
+                kind="research_article",
+                local_file="papers/P2.pdf",
+                reading_status="未核对",
+            ),
+            SourceRecord(
+                id="S3",
+                name="Standard 1",
+                kind="standard",
+                url="本地全文",
+                reading_status="待补",
+            ),
+        ],
+        entity_types=[
+            EntityType(
+                code=f"C_{i}",
+                name=f"候选概念_{i}",
+                definition="候选定义",
+                iri=f"urn:cand:C_{i}",
+                adoption_status="设计候选，未专家审定",
+                audit_status="设计候选",
+            )
+            for i in range(12)
+        ],
+    )
+    spec = StageMappingSpec(domain_id="cand_domain")
+    ddir = tmp_path / "cand_domain"
+    ddir.mkdir(parents=True, exist_ok=True)
+
+    gaps = extract_factual_gaps(ddir, cand_bundle, spec, {})
+    cand_gaps = [g for g in gaps if g.gap_type == "candidate_or_missing_quote"]
+    src_gaps = [g for g in gaps if g.gap_type == "missing_source_file"]
+    assert len(cand_gaps) == 1
+    assert "全域未经专家审定" in cand_gaps[0].summary
+    assert "12" in cand_gaps[0].summary
+    assert len(src_gaps) == 2
+    assert all("等待 04/05 参考资料包" in g.summary for g in src_gaps)
+    assert count_actionable_gaps(gaps) == 1
+
+    # 2. Domain with BOTH formal and candidate terms keeps per-term candidate breakdown,
+    # while actionable_count still excludes missing_source_file package gaps.
+    lfp_dir, _ = _setup_temp_data_repo(tmp_path / "mixed")
+    lfp_bundle = _make_synthetic_lfp_bundle()
+    lfp_gaps = extract_factual_gaps(
+        domain_dir(lfp_dir, "lfp"),
+        lfp_bundle,
+        _make_stage_spec("lfp"),
+        {},
+    )
+    assert any(g.target_code == "Ecandidate01" for g in lfp_gaps)
+    assert count_actionable_gaps(lfp_gaps) == sum(
+        1
+        for g in lfp_gaps
+        if g.gap_type != "missing_source_file" and g.confirmation_state == "unconfirmed"
+    )
+
+
+def test_cli_query_compact_inheritance_and_sandbox_truncation(tmp_path: Path) -> None:
+    import io
+    from contextlib import redirect_stdout
+    from workbench import cli
+    from workbench.qa_engine.sandbox import MAX_BASH_OUTPUT_BYTES, _truncate_utf8
+
+    assert MAX_BASH_OUTPUT_BYTES <= 8192
+
+    data_dir, _ = _setup_temp_data_repo(tmp_path)
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        rc = cli.main(
+            [
+                "query",
+                "detail",
+                "--data-dir",
+                str(data_dir),
+                "--domain",
+                "lfp",
+                "--term",
+                "喷雾干燥",
+            ]
+        )
+    assert rc == 0
+    raw = buf.getvalue().strip()
+    # Compact single-line JSON by default
+    assert "\n" not in raw
+    parsed = json.loads(raw)
+    assert parsed["found"] is True
+    assert parsed["code"] == "E28ec1092f3"
+    assert parsed["ancestors"]
+    # Inherited relation from 工艺步骤 (implementsStep) must be surfaced directly with resolved name
+    assert any(
+        r["code"] == "implementsStep" and any("工艺步骤" in s for s in r["target"])
+        for r in parsed["connected_relations"]
+    )
+
+    # Full mode expands indentation & extra fields
+    buf_full = io.StringIO()
+    with redirect_stdout(buf_full):
+        rc_full = cli.main(
+            [
+                "query",
+                "detail",
+                "--data-dir",
+                str(data_dir),
+                "--domain",
+                "lfp",
+                "--term",
+                "喷雾干燥",
+                "--full",
+            ]
+        )
+    assert rc_full == 0
+    assert "\n" in buf_full.getvalue()
+
+    # Sandbox truncation notice advises exact slicing and CLI query
+    clipped, was_trunc = _truncate_utf8("x" * (MAX_BASH_OUTPUT_BYTES + 1200))
+    assert was_trunc is True
+    assert "workbench.cli query" in clipped
+    assert "jq" in clipped
+
+
+def test_cli_query_paths_detail_samples_and_no_s0_placeholder(tmp_path: Path) -> None:
+    import io
+    from contextlib import redirect_stdout
+    from workbench import cli
+    from workbench.qa_engine.offline_bash import load_bundle_citations
+
+    data_dir, _ = _setup_temp_data_repo(tmp_path)
+    ha_dir = domain_dir(data_dir, "lfp") / "history-audits"
+    (ha_dir / "正文到图谱真实样例.json").write_text(
+        json.dumps(
+            {
+                "domain": "lfp",
+                "samples": [
+                    {
+                        "doi": "10.3390/esa3030014",
+                        "location": "§2.1",
+                        "quote": "Sand milling precedes spray drying of precursor slurry.",
+                        "triples": [["喷雾干燥", "hasInput", "前驱体浆料"]],
+                        "parameters": ["moisture"],
+                    }
+                ],
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+
+    # 1. query detail exposes TBox layer/instance note, literature_samples, and schema-constraint annotation without S0 fake refs
+    buf_detail = io.StringIO()
+    with redirect_stdout(buf_detail):
+        rc_d = cli.main(
+            [
+                "query",
+                "detail",
+                "--data-dir",
+                str(data_dir),
+                "--domain",
+                "lfp",
+                "--term",
+                "喷雾干燥",
+            ]
+        )
+    assert rc_d == 0
+    det = json.loads(buf_detail.getvalue())
+    assert "类型层" in det["layer"]
+    assert "无实例" in det["instance_status"]
+    assert det["literature_samples"]
+    assert det["literature_samples"][0]["note"] == "文献样例，不是本体断言"
+    assert det["literature_samples"][0]["doi"] == "10.3390/esa3030014"
+    assert all(r.get("note") == "本体约束，不是事实" for r in det["connected_relations"])
+    assert all(r.get("ref") != "S0" for r in det["connected_relations"])
+
+    # 2. query samples filters by keyword
+    buf_smp = io.StringIO()
+    with redirect_stdout(buf_smp):
+        rc_s = cli.main(
+            [
+                "query",
+                "samples",
+                "--data-dir",
+                str(data_dir),
+                "--domain",
+                "lfp",
+                "--q",
+                "喷雾干燥",
+            ]
+        )
+    assert rc_s == 0
+    smp_data = json.loads(buf_smp.getvalue())
+    assert smp_data["note"] == "文献样例，不是本体断言"
+    assert smp_data["total"] == 1
+    assert smp_data["samples"][0]["location"] == "§2.1"
+
+    # 3. query paths separates recorded literature_sample paths from allowed_schema_relations (labeled "本体约束，不是事实", no S0)
+    buf_paths = io.StringIO()
+    with redirect_stdout(buf_paths):
+        rc_p = cli.main(
+            [
+                "query",
+                "paths",
+                "--data-dir",
+                str(data_dir),
+                "--domain",
+                "lfp",
+                "--start",
+                "喷雾干燥",
+            ]
+        )
+    assert rc_p == 0
+    p_data = json.loads(buf_paths.getvalue())
+    assert any(p.get("layer") == "literature_sample" and p.get("note") == "文献样例，不是本体断言" for p in p_data["paths"])
+    assert all(p.get("layer") != "schema_constraint" for p in p_data["paths"])
+    assert p_data["allowed_schema_relations"]
+    assert all(r["note"] == "本体约束，不是事实" for r in p_data["allowed_schema_relations"])
+
+    # 4. load_bundle_citations skips project_design placeholder sources (S0)
+    cites = load_bundle_citations(data_dir, ["E3792dae1dc", "E28ec1092f3"], "lfp")
+    cited_codes = {c["code"] for c in cites}
+    assert "E28ec1092f3" in cited_codes
+    assert "E3792dae1dc" not in cited_codes
+    assert all(c["source_id"] != "S0" for c in cites)

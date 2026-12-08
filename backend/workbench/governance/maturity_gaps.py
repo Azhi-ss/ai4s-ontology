@@ -150,6 +150,36 @@ def _merge_gap_state(
     )
 
 
+def is_actionable_gap(gap: GapCandidate) -> bool:
+    """Return True when a gap requires human confirmation/proposal attention."""
+    if gap.gap_type == "missing_source_file":
+        return False
+    if gap.gap_type == "owner_registered":
+        return gap.confirmation_state not in ("dismissed", "linked_proposal")
+    return gap.confirmation_state == "unconfirmed"
+
+
+def count_actionable_gaps(gaps: list[GapCandidate]) -> int:
+    """Count gaps requiring human handling (excludes missing_source_file package gaps)."""
+    return sum(1 for gap in gaps if is_actionable_gap(gap))
+
+
+def _resolve_missing_source_package(local_rel: str) -> tuple[str, str]:
+    """Derive human-readable reference package label and deterministic slug for a missing local source."""
+    norm = local_rel.strip().replace("\\", "/")
+    if not norm:
+        return "本地标准与规范全文包", "standard_local_fulltext"
+    parts = [p for p in norm.split("/") if p]
+    if parts and parts[0] in ("来源", "项目交付与补充资料") and len(parts) >= 2:
+        label = f"{parts[0]}/{parts[1]}" if parts[0] == "项目交付与补充资料" else parts[1]
+    elif len(parts) >= 2:
+        label = parts[0]
+    else:
+        label = "本地原文资料包"
+    slug = "".join(ch if ch.isalnum() or ch in ("_", "-") else "_" for ch in label.replace("/", "__"))
+    return label, slug.strip("_") or "local_package"
+
+
 def extract_factual_gaps(
     domain_dir: Path,
     bundle: OntologyBundle,
@@ -163,7 +193,10 @@ def extract_factual_gaps(
     gaps: list[GapCandidate] = []
     seen_ids: set[str] = set()
 
-    # Source 1: candidate_or_missing_quote
+    # Source 1: candidate_or_missing_quote (collapse to 1 domain-level gap when 0 formal terms exist)
+    term_rows: list[tuple[str, BaseOntologyTerm, str, bool]] = []
+    formal_count = 0
+    candidate_terms: list[BaseOntologyTerm] = []
     for kind, items in (
         ("entity", bundle.entity_types),
         ("relation", bundle.relation_types),
@@ -174,17 +207,50 @@ def extract_factual_gaps(
             if term.lifecycle_status == "deprecated":
                 continue
             category = classify_term_adoption(term)
+            missing_quote = not term.evidence and not (term.source_note or "").strip()
+            if category == "formal":
+                formal_count += 1
+            elif category == "candidate":
+                candidate_terms.append(term)
+            term_rows.append((kind, term, category, missing_quote))
+
+    if formal_count == 0 and candidate_terms:
+        sample_statuses = list(
+            dict.fromkeys(
+                (t.audit_status or t.adoption_status or "设计候选").strip()
+                for t in candidate_terms[:10]
+                if (t.audit_status or t.adoption_status or "").strip()
+            )
+        )
+        status_desc = "；".join(sample_statuses[:2]) or "设计候选，未专家审定"
+        gap_id = f"gap:domain:{bundle.domain_id}:all_candidates"
+        domain_gap = GapCandidate(
+            gap_id=gap_id,
+            domain_id=bundle.domain_id,
+            gap_type="candidate_or_missing_quote",
+            stage=None,
+            target_code=bundle.root_code,
+            target_name=bundle.domain_name,
+            summary=f"{bundle.domain_name} {bundle.version} 全域未经专家审定（共 {len(candidate_terms)} 个候选条目）",
+            evidence_detail=(
+                f"当前版本正式条目全部处于候选状态（{status_desc}），待领域专家整批审定，不逐条重复列出。"
+            ),
+        )
+        gaps.append(_merge_gap_state(domain_gap, states))
+        seen_ids.add(gap_id)
+    else:
+        for kind, term, category, missing_quote in term_rows:
             is_candidate = category == "candidate"
             is_project_skeleton = category == "skeleton"
-            missing_quote = not term.evidence and not (term.source_note or "").strip()
-
             if is_candidate or (not is_project_skeleton and missing_quote):
                 gap_id = f"gap:term:{term.code}"
                 stages = term_stages.get(term.code, [])
                 stage = stages[0] if stages else None
                 reason_parts: list[str] = []
                 if is_candidate:
-                    reason_parts.append(f"候选/待审状态: {term.audit_status or term.adoption_status}")
+                    reason_parts.append(
+                        f"候选/待审状态: {term.audit_status or term.adoption_status}"
+                    )
                 if missing_quote:
                     reason_parts.append("缺少 evidence 原文引句与 source_note")
                 gap = GapCandidate(
@@ -200,7 +266,8 @@ def extract_factual_gaps(
                 gaps.append(_merge_gap_state(gap, states))
                 seen_ids.add(gap_id)
 
-    # Source 2: missing_source_file
+    # Source 2: missing_source_file (grouped by missing reference package, waiting on 04/05 packages)
+    missing_by_pkg: dict[tuple[str, str], list[Any]] = {}
     for src in bundle.sources:
         local_rel = (src.local_file or "").strip()
         is_local_marker = local_rel != "" or (src.url or "").strip() == "本地全文"
@@ -208,24 +275,37 @@ def extract_factual_gaps(
             continue
         exists = bool(local_rel) and (domain_dir / local_rel).exists()
         if not exists:
-            gap_id = f"gap:source:{src.id}"
-            detail = (
-                f"声明路径 {local_rel!r} 未随数据仓打包"
-                if local_rel
-                else "标记为'本地全文'但未附带 local_file 文件"
-            )
-            gap = GapCandidate(
-                gap_id=gap_id,
-                domain_id=bundle.domain_id,
-                gap_type="missing_source_file",
-                stage=None,
-                target_code=src.id,
-                target_name=src.name,
-                summary=f"来源文献 [{src.id}] {src.name} 本地原文未随包",
-                evidence_detail=f"{detail} | DOI={src.doi or '-'} | {src.reading_status}",
-            )
-            gaps.append(_merge_gap_state(gap, states))
-            seen_ids.add(gap_id)
+            pkg_key = _resolve_missing_source_package(local_rel)
+            missing_by_pkg.setdefault(pkg_key, []).append(src)
+
+    for (pkg_label, pkg_slug), pkg_sources in sorted(missing_by_pkg.items(), key=lambda x: x[0][0]):
+        gap_id = f"gap:source_pkg:{pkg_slug}"
+        if gap_id in seen_ids:
+            pkg_id_suffix = len(seen_ids)
+            gap_id = f"{gap_id}_{pkg_id_suffix}"
+        preview_refs = [
+            f"[{s.id}] {s.name}" + (f" ({s.doi})" if s.doi else "")
+            for s in pkg_sources[:5]
+        ]
+        more_count = max(0, len(pkg_sources) - 5)
+        more_note = f" 等共 {len(pkg_sources)} 份" if more_count else ""
+        gap = GapCandidate(
+            gap_id=gap_id,
+            domain_id=bundle.domain_id,
+            gap_type="missing_source_file",
+            stage=None,
+            target_code=None,
+            target_name=pkg_label,
+            summary=(
+                f"参考资料包「{pkg_label}」未随包"
+                f"（共 {len(pkg_sources)} 份来源文件，等待 04/05 参考资料包补齐）"
+            ),
+            evidence_detail=(
+                f"等待 04/05 参考资料包交付归档后核验；涉及来源：{'；'.join(preview_refs)}{more_note}"
+            ),
+        )
+        gaps.append(_merge_gap_state(gap, states))
+        seen_ids.add(gap_id)
 
     # Source 3: historical_unconfirmed (history-audits/*.json non-v* files' remaining[])
     audits_dir = domain_dir / "history-audits"

@@ -48,32 +48,38 @@ def compile_offline_atlas_html(
 <title>{escaped_title}</title>
 <style>
 :root {{
-  --paper: #f4f1ea;
-  --paper-soft: #f8f6f0;
-  --panel: #fffcf6;
-  --ink: #263b3a;
-  --ink-muted: #74817c;
-  --plum: #296b68;
-  --plum-soft: #e2ece9;
-  --amber: #b57750;
-  --line: #dddcd2;
-  --entity: #4d8d87;
-  --relation: #bd865b;
-  --attribute: #8588aa;
-  --parameter: #5c7a99;
-  --deprecated: #9ba6a2;
+  --bg-canvas: #f7f7f5;
+  --paper-soft: #f7f7f5;
+  --panel: #ffffff;
+  --bg-subtle: #f3f4f6;
+  --ink: #1f2328;
+  --ink-muted: #5c6370;
+  --accent: #2f5d8a;
+  --accent-hover: #264d73;
+  --accent-soft: #eaf0f6;
+  --plum: #2f5d8a;
+  --plum-soft: #eaf0f6;
+  --amber: #5c6370;
+  --line: #e5e5e0;
+  --entity: #2f5d8a;
+  --relation: #c2742f;
+  --attribute: #7a6fa8;
+  --parameter: #3f8f7f;
+  --deprecated: #8c939e;
+  --danger: #b4232c;
+  --danger-soft: #fbeaea;
 }}
 * {{ box-sizing: border-box; }}
 body {{
   margin: 0;
-  background: var(--paper);
+  background: var(--bg-canvas);
   color: var(--ink);
-  font: 14px/1.55 "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  font: 14px/1.55 "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
 }}
 header {{
-  padding: 18px 26px;
+  padding: 14px 24px;
   border-bottom: 1px solid var(--line);
-  background: linear-gradient(180deg, #faf8f2 0%, #f4f1ea 100%);
+  background: var(--panel);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -81,16 +87,14 @@ header {{
   flex-wrap: wrap;
 }}
 .brand h1 {{
-  margin: 2px 0 6px;
-  font: 600 22px/1.25 "Songti SC", "Noto Serif CJK SC", Georgia, serif;
-  letter-spacing: 0.4px;
+  margin: 0 0 6px;
+  font: 700 20px/1.3 "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
 }}
 .eyebrow {{
-  font-size: 11px;
-  letter-spacing: 1.6px;
-  text-transform: uppercase;
-  color: var(--amber);
-  font-weight: 600;
+  font-size: 12px;
+  color: var(--ink-muted);
+  font-weight: 500;
+  margin-bottom: 2px;
 }}
 .meta-pills {{
   display: flex;
@@ -102,10 +106,10 @@ header {{
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 3px 10px;
-  border-radius: 999px;
+  padding: 2px 8px;
+  border-radius: 6px;
   border: 1px solid var(--line);
-  background: var(--panel);
+  background: var(--bg-subtle);
   font-size: 12px;
   color: var(--ink-muted);
 }}
@@ -120,38 +124,49 @@ header {{
 }}
 .stat strong {{
   display: block;
-  font: 700 22px/1.1 Georgia, serif;
+  font: 700 20px/1.2 "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
   color: var(--ink);
 }}
 .stat span {{
-  font-size: 11px;
+  font-size: 12px;
   color: var(--ink-muted);
 }}
 .workspace {{
   display: grid;
   grid-template-columns: 280px minmax(360px, 1fr) 360px;
-  gap: 14px;
-  padding: 14px 18px;
-  height: calc(100vh - 104px);
+  gap: 0;
+  margin: 14px 18px;
+  height: calc(100vh - 108px);
   min-height: 580px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .04);
 }}
 @media (max-width: 1120px) {{
   .workspace {{
     grid-template-columns: 1fr;
     height: auto;
   }}
+  .card, .stage {{
+    border-right: 0 !important;
+    border-bottom: 1px solid var(--line);
+  }}
 }}
 .card {{
   background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 14px;
   display: flex;
   flex-direction: column;
   min-height: 0;
   overflow: hidden;
+  border-right: 1px solid var(--line);
+}}
+.card:last-child {{
+  border-right: 0;
 }}
 .catalog-head {{
-  padding: 14px;
+  padding: 12px 14px;
   border-bottom: 1px solid var(--line);
   display: flex;
   flex-direction: column;
@@ -159,10 +174,10 @@ header {{
 }}
 .catalog-head input, .catalog-head select {{
   width: 100%;
-  padding: 8px 10px;
+  padding: 7px 10px;
   border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--paper-soft);
+  border-radius: 6px;
+  background: var(--panel);
   color: var(--ink);
   font: inherit;
 }}
@@ -182,10 +197,10 @@ header {{
   width: 100%;
   border: 1px solid transparent;
   background: transparent;
-  border-radius: 8px;
+  border-radius: 6px;
   text-align: left;
-  padding: 8px 10px;
-  margin-bottom: 3px;
+  padding: 7px 10px;
+  margin-bottom: 2px;
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -194,11 +209,11 @@ header {{
   font: inherit;
 }}
 .term-item:hover {{
-  background: var(--paper);
+  background: var(--bg-subtle);
 }}
 .term-item[aria-pressed="true"] {{
-  background: var(--plum-soft);
-  border-color: var(--plum);
+  background: var(--accent-soft);
+  border-color: var(--accent);
 }}
 .term-item.is-deprecated {{
   opacity: 0.65;
@@ -224,12 +239,16 @@ header {{
   color: var(--ink-muted);
   display: block;
   word-break: break-all;
+  font-family: SFMono-Regular, Cascadia Code, Consolas, monospace;
 }}
 .stage {{
   display: flex;
   flex-direction: column;
   gap: 10px;
+  padding: 12px 14px;
   min-height: 0;
+  border-right: 1px solid var(--line);
+  background: var(--panel);
 }}
 .toolbar {{
   display: flex;
@@ -241,25 +260,30 @@ header {{
   border: 1px solid var(--line);
   background: var(--panel);
   color: var(--ink);
-  border-radius: 8px;
+  border-radius: 6px;
   padding: 6px 12px;
+  min-height: 32px;
   font: inherit;
   font-size: 12px;
   cursor: pointer;
 }}
 .btn:hover {{
-  border-color: var(--plum);
+  background: var(--bg-subtle);
+  border-color: #d0d0ca;
 }}
 .btn[aria-pressed="true"] {{
-  background: var(--plum);
-  color: #fff;
-  border-color: var(--plum);
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: var(--accent);
+  font-weight: 600;
 }}
 .graph-box {{
   flex: 1;
   min-height: 440px;
   position: relative;
-  background-color: var(--paper-soft);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background-color: var(--bg-canvas);
 }}
 #chart {{
   width: 100%;
@@ -282,7 +306,7 @@ header {{
 .inspector-tabs {{
   display: flex;
   border-bottom: 1px solid var(--line);
-  background: var(--paper-soft);
+  background: var(--panel);
 }}
 .inspector-tabs button {{
   flex: 1;
@@ -297,8 +321,8 @@ header {{
   cursor: pointer;
 }}
 .inspector-tabs button[aria-selected="true"] {{
-  color: var(--plum);
-  border-bottom-color: var(--plum);
+  color: var(--accent);
+  border-bottom-color: var(--accent);
   background: var(--panel);
 }}
 .inspector-body {{
@@ -309,37 +333,37 @@ header {{
 .section {{
   margin-bottom: 14px;
   padding-bottom: 12px;
-  border-bottom: 1px dashed var(--line);
+  border-bottom: 1px solid var(--line);
 }}
 .section:last-child {{
   border-bottom: 0;
 }}
 .section-label {{
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.8px;
-  color: var(--amber);
-  margin-bottom: 5px;
+  color: var(--ink-muted);
+  margin-bottom: 6px;
 }}
 .badge {{
   display: inline-block;
   padding: 2px 8px;
   border-radius: 6px;
   font-size: 11px;
-  background: var(--plum-soft);
-  color: var(--plum);
+  border: 1px solid var(--line);
+  background: var(--bg-subtle);
+  color: var(--ink-muted);
   margin-right: 6px;
   margin-bottom: 4px;
 }}
 .badge.dep {{
-  background: #f3e5e5;
-  color: #8b3333;
+  background: var(--danger-soft);
+  color: var(--danger);
+  border-color: #efcaca;
 }}
 .quote-card {{
-  background: var(--paper-soft);
-  border: 1px solid var(--line);
-  border-radius: 8px;
+  border-left: 3px solid var(--accent);
+  background: var(--bg-canvas);
+  border-radius: 0 6px 6px 0;
   padding: 8px 10px;
   margin-bottom: 8px;
   font-size: 12px;
@@ -352,8 +376,9 @@ header {{
 .rules-pre {{
   white-space: pre-wrap;
   word-break: break-word;
+  font-family: SFMono-Regular, Cascadia Code, Consolas, monospace;
   font-size: 12px;
-  background: var(--paper-soft);
+  background: var(--bg-canvas);
   border: 1px solid var(--line);
   border-radius: 8px;
   padding: 10px;
@@ -364,7 +389,7 @@ header {{
 <body>
 <header>
   <div class="brand">
-    <div class="eyebrow">Ontology Workbench · Offline Atlas Snapshot</div>
+    <div class="eyebrow">行业本体工作台 · 离线图谱快照</div>
     <h1>{escaped_domain}</h1>
     <div class="meta-pills">
       <span class="pill">版本 <strong>{escaped_version}</strong></span>
@@ -410,7 +435,7 @@ header {{
       <button class="btn" id="fit-btn">适应画布</button>
       <button class="btn" id="clear-btn">清除选中</button>
     </div>
-    <div class="card graph-box">
+    <div class="graph-box">
       <div id="chart" role="img" aria-label="交互本体关系图"></div>
     </div>
     <div class="legend">
@@ -693,10 +718,10 @@ header {{
     const visible = filteredRows();
     const visibleSet = new Set(visible.map(r => r.code));
     const colorMap = {{
-      entity: "#4d8d87",
-      relation: "#bd865b",
-      attribute: "#8588aa",
-      parameter: "#5c7a99",
+      entity: "#2f5d8a",
+      relation: "#c2742f",
+      attribute: "#7a6fa8",
+      parameter: "#3f8f7f",
     }};
 
     const nodes = [];
@@ -712,9 +737,9 @@ header {{
         value: r.kind,
         symbolSize: isSelected ? 26 : (r.kind === "entity" ? 18 : 13),
         itemStyle: {{
-          color: isDeprecated(r) ? "#9ba6a2" : (colorMap[r.kind] || "#4d8d87"),
-          borderColor: isSelected ? "#b57750" : "#fffcf6",
-          borderWidth: isSelected ? 3 : 1.5,
+          color: isDeprecated(r) ? "#8c939e" : (colorMap[r.kind] || "#2f5d8a"),
+          borderColor: isSelected ? "#1f2328" : "#ffffff",
+          borderWidth: isSelected ? 2.5 : 1.5,
         }},
       }});
     }});
@@ -778,7 +803,7 @@ header {{
       line.setAttribute("y1", a.y);
       line.setAttribute("x2", b.x);
       line.setAttribute("y2", b.y);
-      line.setAttribute("stroke", "#d1cfc4");
+      line.setAttribute("stroke", "#d5d7dc");
       line.setAttribute("stroke-width", "1.2");
       svg.appendChild(line);
     }});
@@ -807,7 +832,7 @@ header {{
       t.setAttribute("x", p.x + 12);
       t.setAttribute("y", p.y + 4);
       t.setAttribute("font-size", "11");
-      t.setAttribute("fill", "#263b3a");
+      t.setAttribute("fill", "#1f2328");
       t.textContent = n.name;
       g.appendChild(t);
 
@@ -849,8 +874,8 @@ header {{
         links: links,
         edgeSymbol: ["none", "arrow"],
         edgeSymbolSize: [4, 7],
-        label: {{ show: true, position: "right", fontSize: 11, color: "#263b3a" }},
-        lineStyle: {{ color: "#c2bdb0", width: 1.3, curveness: 0.14 }},
+        label: {{ show: true, position: "right", fontSize: 11, color: "#1f2328" }},
+        lineStyle: {{ color: "#c9ccd1", width: 1.3, curveness: 0.14 }},
         force: {{ repulsion: 210, edgeLength: 95, gravity: 0.08 }},
       }}]
     }}, true);

@@ -1,8 +1,7 @@
 import React from 'react';
-import { getExportHtmlUrl } from '../api/client';
 import type { ActorInfo, DomainInfo } from '../types/ontology';
 
-export type NavTabId = 'atlas' | 'chat' | 'maturity' | 'topics' | 'releases';
+export type NavTabId = 'atlas' | 'chat' | 'maturity' | 'releases';
 
 interface DomainShellProps {
   actor: ActorInfo | string;
@@ -11,14 +10,10 @@ interface DomainShellProps {
   selectedDomainId: string;
   selectedVersion: string;
   activeNav: NavTabId;
-  gapCount: number;
-  pendingDraftCount: number;
+  pendingReleaseCount: number;
   onSelectDomain: (domainId: string) => void;
   onSelectVersion: (version: string) => void;
   onChangeNav: (nav: NavTabId) => void;
-  onOpenMaturityDrawer: () => void;
-  onOpenGapDrawer: () => void;
-  onOpenDomainRules: () => void;
 }
 
 export const DomainShell: React.FC<DomainShellProps> = ({
@@ -28,14 +23,10 @@ export const DomainShell: React.FC<DomainShellProps> = ({
   selectedDomainId,
   selectedVersion,
   activeNav,
-  gapCount,
-  pendingDraftCount,
+  pendingReleaseCount,
   onSelectDomain,
   onSelectVersion,
   onChangeNav,
-  onOpenMaturityDrawer,
-  onOpenGapDrawer,
-  onOpenDomainRules,
 }) => {
   const actorName = typeof actor === 'string' ? actor : actor?.name || '领域负责人';
   const currentDomain = domains.find((d) => d.id === selectedDomainId);
@@ -47,139 +38,88 @@ export const DomainShell: React.FC<DomainShellProps> = ({
 
   return (
     <header className="shell-header">
-      <div className="shell-top-row">
-        <div className="brand-group">
-          <h1 className="brand-title">行业本体工作台</h1>
-          <span className="actor-chip" title={`数据仓：${dataDirName}`}>
-            负责人：{actorName} · {dataDirName}
-          </span>
-        </div>
+      <div className="shell-left">
+        <span className="brand-title">行业本体工作台</span>
+        <div className="header-selects">
+          <select
+            aria-label="选择材料领域"
+            data-testid="domain-selector"
+            className="header-select"
+            value={selectedDomainId}
+            onChange={(e) => onSelectDomain(e.target.value)}
+          >
+            {domains.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.display_name} ({d.head_version})
+              </option>
+            ))}
+          </select>
 
-        <nav className="domain-tabs" aria-label="行业领域切换">
-          {domains.map((d) => {
-            const isActive = d.id === selectedDomainId;
-            return (
-              <button
-                key={d.id}
-                type="button"
-                data-testid={`domain-tab-${d.id}`}
-                className={`domain-tab ${isActive ? 'is-active' : ''}`}
-                aria-pressed={isActive}
-                onClick={() => onSelectDomain(d.id)}
-              >
-                <span>{d.display_name}</span>
-                <span className="tag mono">{d.head_version}</span>
-              </button>
-            );
-          })}
-        </nav>
+          <select
+            id="version-selector"
+            aria-label="选择发布版本"
+            data-testid="version-selector"
+            className="header-select"
+            value={selectedVersion}
+            onChange={(e) => onSelectVersion(e.target.value)}
+          >
+            {versions.map((ver) => (
+              <option key={ver} value={ver}>
+                {ver}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
 
-      <div className="shell-controls-row">
-        <nav className="nav-tabs" aria-label="工作台视图">
-          <button
-            type="button"
-            data-testid="nav-atlas"
-            className={activeNav === 'atlas' ? 'is-active' : ''}
-            aria-current={activeNav === 'atlas' ? 'page' : undefined}
-            onClick={() => onChangeNav('atlas')}
-          >
-            本体图谱
-          </button>
-          <button
-            type="button"
-            data-testid="nav-chat"
-            className={activeNav === 'chat' ? 'is-active' : ''}
-            aria-current={activeNav === 'chat' ? 'page' : undefined}
-            onClick={() => onChangeNav('chat')}
-          >
-            智能问答
-          </button>
-          <button
-            type="button"
-            data-testid="nav-maturity"
-            className={activeNav === 'maturity' ? 'is-active' : ''}
-            aria-current={activeNav === 'maturity' ? 'page' : undefined}
-            onClick={() => onChangeNav('maturity')}
-          >
-            成熟度矩阵
-          </button>
-          <button
-            type="button"
-            data-testid="nav-topics"
-            className={activeNav === 'topics' ? 'is-active' : ''}
-            aria-current={activeNav === 'topics' ? 'page' : undefined}
-            onClick={() => onChangeNav('topics')}
-          >
-            议题与草稿导入
-          </button>
-          <button
-            type="button"
-            data-testid="nav-releases"
-            className={activeNav === 'releases' ? 'is-active' : ''}
-            aria-current={activeNav === 'releases' ? 'page' : undefined}
-            onClick={() => onChangeNav('releases')}
-          >
-            <span>审阅与发版</span>
-            {pendingDraftCount > 0 && (
-              <span className="tag tag-warning">{pendingDraftCount}</span>
-            )}
-          </button>
-        </nav>
-
-        <div className="version-and-actions">
-          <div className="version-select-wrap">
-            <label htmlFor="version-selector">发布版</label>
-            <select
-              id="version-selector"
-              data-testid="version-selector"
-              value={selectedVersion}
-              onChange={(e) => onSelectVersion(e.target.value)}
-            >
-              {versions.map((ver) => (
-                <option key={ver} value={ver}>
-                  {ver}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <button
-            type="button"
-            data-testid="btn-domain-maturity-drawer"
-            onClick={onOpenMaturityDrawer}
-          >
-            本域成熟度
-          </button>
-
-          <button
-            type="button"
-            data-testid="btn-gap-drawer"
-            onClick={onOpenGapDrawer}
-          >
-            <span>缺口候选</span>
-            {gapCount > 0 && <span className="tag">{gapCount}</span>}
-          </button>
-
-          <button
-            type="button"
-            data-testid="btn-domain-rules"
-            onClick={onOpenDomainRules}
-          >
-            抽取规则
-          </button>
-
-          {selectedDomainId && selectedVersion && (
-            <a
-              className="btn-link"
-              data-testid="btn-export-offline-html"
-              href={getExportHtmlUrl(selectedDomainId, selectedVersion)}
-              download={`${selectedDomainId}-${selectedVersion}-atlas.html`}
-            >
-              导出离线图谱
-            </a>
+      <nav className="nav-tabs" aria-label="工作台视图">
+        <button
+          type="button"
+          data-testid="nav-atlas"
+          className={`nav-tab ${activeNav === 'atlas' ? 'is-active' : ''}`}
+          aria-current={activeNav === 'atlas' ? 'page' : undefined}
+          onClick={() => onChangeNav('atlas')}
+        >
+          本体图谱
+        </button>
+        <button
+          type="button"
+          data-testid="nav-chat"
+          className={`nav-tab ${activeNav === 'chat' ? 'is-active' : ''}`}
+          aria-current={activeNav === 'chat' ? 'page' : undefined}
+          onClick={() => onChangeNav('chat')}
+        >
+          智能问答
+        </button>
+        <button
+          type="button"
+          data-testid="nav-maturity"
+          className={`nav-tab ${activeNav === 'maturity' ? 'is-active' : ''}`}
+          aria-current={activeNav === 'maturity' ? 'page' : undefined}
+          onClick={() => onChangeNav('maturity')}
+        >
+          成熟度
+        </button>
+        <button
+          type="button"
+          data-testid="nav-releases"
+          className={`nav-tab ${activeNav === 'releases' ? 'is-active' : ''}`}
+          aria-current={activeNav === 'releases' ? 'page' : undefined}
+          onClick={() => onChangeNav('releases')}
+        >
+          <span>变更与发版</span>
+          {pendingReleaseCount > 0 && (
+            <span className="tag" data-testid="nav-releases-badge">
+              {pendingReleaseCount}
+            </span>
           )}
-        </div>
+        </button>
+      </nav>
+
+      <div className="shell-right" title={`数据仓：${dataDirName}`}>
+        <span>负责人：{actorName}</span>
+        <span>·</span>
+        <span>{dataDirName}</span>
       </div>
     </header>
   );

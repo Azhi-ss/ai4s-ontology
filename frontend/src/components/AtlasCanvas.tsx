@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as echarts from 'echarts';
+import { getExportHtmlUrl } from '../api/client';
+import { getAtlasChartPalette } from '../styles/themeTokens';
 import type {
   EntityType,
   OntologyBundle,
@@ -11,7 +13,7 @@ import type {
 } from '../types/ontology';
 
 const STAGE_LABELS: Record<StageFilterId, string> = {
-  all: '全部环节',
+  all: '全部',
   recipe: '实验与配方',
   process: '工艺过程',
   characterize: '表征与检测',
@@ -22,6 +24,9 @@ const KNOWN_STAGES = new Set<string>(['recipe', 'process', 'characterize', 'qual
 
 interface AtlasCanvasProps {
   bundle: OntologyBundle | null;
+  domainId: string;
+  selectedVersion: string;
+  gapCount: number;
   stageAssignments: Record<string, string[]>;
   stageCounts: Record<string, number>;
   stageFilter: StageFilterId;
@@ -30,6 +35,8 @@ interface AtlasCanvasProps {
   onSelectCode: (code: string) => void;
   onProposeFromNode: (term: UnifiedTermItem, stages: ProcessStageId[]) => void;
   onAskFromNode?: (term: UnifiedTermItem) => void;
+  onOpenGapDrawer: () => void;
+  onOpenDomainRules: () => void;
   diffEntries?: PatchEntry[];
   diffTitle?: string | null;
   onClearDiffPreview?: () => void;
@@ -77,6 +84,9 @@ interface TreeRowItem {
 
 export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
   bundle,
+  domainId,
+  selectedVersion,
+  gapCount,
   stageAssignments,
   stageCounts,
   stageFilter,
@@ -85,6 +95,8 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
   onSelectCode,
   onProposeFromNode,
   onAskFromNode,
+  onOpenGapDrawer,
+  onOpenDomainRules,
   diffEntries = [],
   diffTitle = null,
   onClearDiffPreview,
@@ -94,6 +106,7 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [moduleFilter, setModuleFilter] = useState<string>('all');
   const [showDeprecated, setShowDeprecated] = useState(false);
+  const [showAllLabels, setShowAllLabels] = useState(false);
   const [graphCenterOverride, setGraphCenterOverride] = useState<string | null>(null);
   const [collapsedCodes, setCollapsedCodes] = useState<Set<string>>(new Set());
 
@@ -239,7 +252,6 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
       searchQuery.trim() !== '' || stageFilter !== 'all' || moduleFilter !== 'all';
 
     if (isFilteredMode) {
-      // Flat matching list with parent context hint when filtered so every match is directly clickable
       return filteredEntities.map((e) => ({ entity: e, depth: 0 }));
     }
 
@@ -296,11 +308,11 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
     return filteredTerms[0] ?? allTerms[0] ?? null;
   }, [bundle, selectedCode, termByCode, filteredTerms, allTerms]);
 
-  // Build local neighborhood subgraph capped at 45 nodes so ECharts is crisp and never a hairball
   const localGraph = useMemo(() => {
     if (!bundle) {
       return { nodes: [], links: [], focusCode: null as string | null, totalNodes: 0 };
     }
+    const pal = getAtlasChartPalette();
 
     const focusCandidate =
       graphCenterOverride && termByCode.has(graphCenterOverride)
@@ -344,7 +356,6 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
       }
       const focusTerm = termByCode.get(focusCandidate);
 
-      // If focus is an entity, walk ancestors (up to 3 hops) + direct children + siblings
       if (focusTerm?.kind === 'entity') {
         let cur: EntityType | undefined = focusTerm;
         for (let hop = 0; hop < 3 && cur?.parent; hop++) {
@@ -355,7 +366,6 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
           cur = next?.kind === 'entity' ? next : undefined;
         }
 
-        // Direct children (and 2nd hop if filtered or small)
         for (const ent of bundle.entity_types) {
           if (ent.parent === focusCandidate) {
             if (addCode(ent.code)) {
@@ -364,7 +374,6 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
           }
         }
 
-        // Relations touching focus node
         for (const rel of bundle.relation_types) {
           if (!showDeprecated && rel.lifecycle_status === 'deprecated') continue;
           const touchesSource = rel.source.includes(focusCandidate);
@@ -385,7 +394,6 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
           }
         }
 
-        // Attached properties & parameters
         for (const prop of bundle.properties) {
           if (prop.owners.includes(focusCandidate) && addCode(prop.code)) {
             addEdge(focusCandidate, prop.code, '属性', 'prop');
@@ -409,7 +417,6 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
         }
       }
 
-      // If still very sparse (< 8 nodes), enrich with filtered entities/children
       if (pickedCodes.size < 12) {
         for (const ent of filteredEntities) {
           if (pickedCodes.size >= MAX_NODES) break;
@@ -420,43 +427,57 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
       }
     }
 
+    // UI-SPEC §6.1: Compute direct 1-hop neighbor set around the active focus node
+    const oneHopCodes = new Set<string>();
+    if (focusCandidate) oneHopCodes.add(focusCandidate);
+    if (activeTerm?.code) oneHopCodes.add(activeTerm.code);
+    for (const e of edges) {
+      if (e.source === focusCandidate || e.source === activeTerm?.code) {
+        oneHopCodes.add(e.target);
+      }
+      if (e.target === focusCandidate || e.target === activeTerm?.code) {
+        oneHopCodes.add(e.source);
+      }
+    }
+
     const nodes = Array.from(pickedCodes).map((code) => {
       const term = termByCode.get(code)!;
       const isFocus = code === activeTerm?.code;
       const isDeprecated = term.lifecycle_status === 'deprecated';
       const diffOp = diffOpByCode.get(code);
+      const showNodeLabel = showAllLabels || Boolean(diffOp) || oneHopCodes.has(code);
 
-      let fill = '#4d8d87';
-      let borderColor = '#fffcf6';
-      let borderWidth = isFocus ? 3 : 1.5;
+      let fill = pal.graphEntity;
+      let borderColor = pal.bgPanel;
+      let borderWidth = isFocus ? 2.5 : 1.5;
       let labelPrefix = '';
       if (diffOp === 'add') {
-        fill = '#d9ece7';
-        borderColor = '#296b68';
+        fill = pal.diffAddBg;
+        borderColor = pal.diffAdd;
         borderWidth = 2.5;
         labelPrefix = '[+新增] ';
       } else if (diffOp === 'modify') {
-        fill = '#f5e6d8';
-        borderColor = '#b57750';
+        fill = pal.diffModifyBg;
+        borderColor = pal.diffModify;
         borderWidth = 2.5;
         labelPrefix = '[~修改] ';
       } else if (diffOp === 'deprecate' || diffOp === 'delete') {
-        fill = '#f4e1df';
-        borderColor = '#9e3f3a';
+        fill = pal.diffDeleteBg;
+        borderColor = pal.diffDelete;
         borderWidth = 2.5;
         labelPrefix = '[-废弃] ';
       } else if (isDeprecated) {
-        fill = '#aeb7b5';
+        fill = pal.graphDeprecated;
       } else if (term.kind === 'relation') {
-        fill = '#bd865b';
+        fill = pal.graphRelation;
       } else if (term.kind === 'parameter') {
-        fill = '#5c7a99';
+        fill = pal.graphParameter;
       } else if (term.kind === 'attribute') {
-        fill = '#8588aa';
+        fill = pal.graphAttribute;
       }
 
       if (isFocus && !diffOp) {
-        borderColor = '#b57750';
+        borderColor = pal.textPrimary;
       }
 
       return {
@@ -465,7 +486,7 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
         name: term.name,
         kind: term.kind,
         module: term.module ?? '',
-        symbolSize: diffOp || isFocus ? 38 : term.kind === 'entity' ? 28 : 22,
+        symbolSize: diffOp || isFocus ? 34 : oneHopCodes.has(code) ? 24 : 15,
         itemStyle: {
           color: fill,
           borderColor,
@@ -473,14 +494,20 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
           borderType: diffOp === 'deprecate' || diffOp === 'delete' ? ('dashed' as const) : ('solid' as const),
         },
         label: {
-          show: true,
+          show: showNodeLabel,
           position: 'right' as const,
-          color: '#263b3a',
-          fontWeight: diffOp || isFocus ? 700 : 500,
+          color: pal.textPrimary,
+          fontFamily: pal.fontSans,
+          fontWeight: diffOp || isFocus ? 600 : 400,
           fontSize: diffOp || isFocus ? 12 : 11,
           formatter: () => {
             const raw = `${labelPrefix}${term.name}`;
             return raw.length > 18 ? `${raw.slice(0, 18)}…` : raw;
+          },
+        },
+        emphasis: {
+          label: {
+            show: true,
           },
         },
       };
@@ -491,31 +518,39 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
       links: edges.map((e) => {
         const srcOp = diffOpByCode.get(e.source);
         const tgtOp = diffOpByCode.get(e.target);
+        const touchesSelected =
+          selectedCode !== null && (e.source === selectedCode || e.target === selectedCode);
+        const showEdgeLabel = showAllLabels || touchesSelected;
         const edgeColor =
           srcOp === 'add' || tgtOp === 'add'
-            ? '#296b68'
+            ? pal.diffAdd
             : srcOp === 'deprecate' || tgtOp === 'deprecate' || srcOp === 'delete' || tgtOp === 'delete'
-              ? '#9e3f3a'
+              ? pal.diffDelete
               : srcOp === 'modify' || tgtOp === 'modify'
-                ? '#b57750'
+                ? pal.diffModify
                 : e.kind === 'inherit'
-                  ? '#4d8d87'
-                  : '#8b8578';
+                  ? pal.accent
+                  : pal.graphEdge;
         return {
           source: e.source,
           target: e.target,
           relationLabel: e.label,
           lineStyle: {
             color: edgeColor,
-            width: srcOp || tgtOp || e.kind === 'rel' ? 2 : 1.4,
+            width: srcOp || tgtOp || e.kind === 'rel' ? 1.8 : 1.3,
             type: e.kind === 'inherit' ? ('dashed' as const) : ('solid' as const),
             curveness: 0.12,
           },
           label: {
-            show: true,
+            show: showEdgeLabel,
             formatter: e.label,
             fontSize: 10,
-            color: '#74817c',
+            color: pal.textSecondary,
+          },
+          emphasis: {
+            label: {
+              show: true,
+            },
           },
         };
       }),
@@ -526,8 +561,10 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
     bundle,
     graphCenterOverride,
     activeTerm,
+    selectedCode,
     termByCode,
     showDeprecated,
+    showAllLabels,
     filteredEntities,
     allTerms.length,
     diffEntries,
@@ -537,6 +574,7 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
   useEffect(() => {
     const host = chartHostRef.current;
     if (!host) return;
+    const pal = getAtlasChartPalette();
 
     if (!chartInstanceRef.current) {
       chartInstanceRef.current = echarts.init(host);
@@ -547,23 +585,23 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
       animationDuration: 180,
       tooltip: {
         trigger: 'item',
-        backgroundColor: '#fffcf6',
-        borderColor: '#dddcd2',
+        backgroundColor: pal.bgPanel,
+        borderColor: pal.line,
         borderWidth: 1,
         textStyle: {
-          color: '#263b3a',
+          color: pal.textPrimary,
           fontSize: 12,
         },
         formatter: (params: unknown) => {
           const p = params as {
             dataType?: string;
-            data?: { code?: string; name?: string; kind?: string; relationLabel?: string };
+            data?: { code?: string; name?: string; relationLabel?: string };
           };
           if (p.dataType === 'edge' && p.data) {
             return `关系：${p.data.relationLabel ?? ''}`;
           }
           if (p.data?.code) {
-            return `<strong>${p.data.name ?? ''}</strong><br/>编码：${p.data.code}`;
+            return `<strong>${p.data.name ?? ''}</strong><br/>${p.data.code}`;
           }
           return '';
         },
@@ -575,7 +613,7 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
           roam: true,
           draggable: true,
           edgeSymbol: ['none', 'arrow'],
-          edgeSymbolSize: [4, 8],
+          edgeSymbolSize: [4, 7],
           force: {
             repulsion: 260,
             edgeLength: [95, 160],
@@ -586,7 +624,7 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
           emphasis: {
             focus: 'adjacency',
             lineStyle: {
-              width: 3,
+              width: 2.5,
             },
           },
         },
@@ -646,15 +684,15 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
 
   if (loading && !bundle) {
     return (
-      <section className="panel">
-        <p>正在加载领域本体包…</p>
+      <section className="page-surface surface-pane">
+        <p className="meta-text">正在加载领域本体包…</p>
       </section>
     );
   }
 
   if (error) {
     return (
-      <section className="panel">
+      <section className="page-surface surface-pane">
         <div className="banner banner-error">
           <span>加载本体包失败：{error}</span>
         </div>
@@ -664,21 +702,21 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
 
   if (!bundle) {
     return (
-      <section className="panel">
-        <p>当前暂无可展示的本体数据。</p>
+      <section className="page-surface surface-pane">
+        <p className="meta-text">当前暂无可展示的本体数据。</p>
       </section>
     );
   }
 
   return (
-    <section className="panel atlas-workspace" aria-label="本体图谱主画布">
+    <section className="page-surface" aria-label="本体图谱主画布">
       {diffEntries.length > 0 && (
-        <div className="banner banner-warning" data-testid="atlas-diff-banner">
+        <div className="surface-toolbar banner-warning" data-testid="atlas-diff-banner">
           <div className="row-wrap">
-            <strong>图谱红绿 Diff 预览：{diffTitle || '草稿补丁'}</strong>
-            <span className="tag tag-success">绿框=新增</span>
-            <span className="tag tag-warning">黄框=修改</span>
-            <span className="tag tag-error">粉虚框=软废弃</span>
+            <strong>红绿 Diff 预览：{diffTitle || '草稿补丁'}</strong>
+            <span className="tag tag-success">新增</span>
+            <span className="tag tag-warning">修改</span>
+            <span className="tag tag-error">软废弃</span>
           </div>
           {onClearDiffPreview && (
             <button type="button" onClick={onClearDiffPreview}>
@@ -687,22 +725,50 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
           )}
         </div>
       )}
-      <div className="atlas-toolbar">
-        <div className="atlas-search-group">
+
+      {/* UI-SPEC §6.1: Single-line toolbar (Left filters & module dropdown; Right secondary utility actions) */}
+      <div className="surface-toolbar">
+        <div className="atlas-toolbar-left">
           <input
             type="search"
+            className="atlas-search-input"
             data-testid="atlas-search-input"
-            placeholder="检索编码、名称、定义、模块或原文引句…"
+            placeholder="搜索编码、名称、定义或引句…"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             aria-label="检索本体条目"
           />
+
+          <div className="row-wrap" role="group" aria-label="工艺环节筛选">
+            {(['all', 'recipe', 'process', 'characterize', 'quality'] as StageFilterId[]).map(
+              (stageId) => {
+                const isActive = stageFilter === stageId;
+                const count =
+                  stageId === 'all' ? allTerms.length : stageCounts[stageId] ?? 0;
+                return (
+                  <button
+                    key={stageId}
+                    type="button"
+                    data-testid={`stage-filter-${stageId}`}
+                    className={isActive ? 'is-selected' : ''}
+                    aria-pressed={isActive}
+                    onClick={() => onStageFilterChange(stageId)}
+                  >
+                    <span>{STAGE_LABELS[stageId]}</span>
+                    <span className="meta-text">{count}</span>
+                  </button>
+                );
+              },
+            )}
+          </div>
+
           {modules.length > 0 && (
             <select
               aria-label="按域内模块筛选"
+              data-testid="atlas-module-select"
               value={moduleFilter}
               onChange={(e) => setModuleFilter(e.target.value)}
-              style={{ width: 'auto', minWidth: '140px' }}
+              style={{ width: 'auto', minWidth: '130px' }}
             >
               <option value="all">全部模块 ({modules.length})</option>
               {modules.map((m) => (
@@ -712,59 +778,76 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
               ))}
             </select>
           )}
-        </div>
 
-        <div className="atlas-stage-filters" role="group" aria-label="工艺环节筛选">
-          {(['all', 'recipe', 'process', 'characterize', 'quality'] as StageFilterId[]).map(
-            (stageId) => {
-              const isActive = stageFilter === stageId;
-              const count =
-                stageId === 'all'
-                  ? allTerms.length
-                  : stageCounts[stageId] ?? 0;
-              return (
-                <button
-                  key={stageId}
-                  type="button"
-                  data-testid={`stage-filter-${stageId}`}
-                  className={isActive ? 'is-active' : ''}
-                  aria-pressed={isActive}
-                  onClick={() => onStageFilterChange(stageId)}
-                >
-                  <span>{STAGE_LABELS[stageId]}</span>
-                  <span className="tag stat-num">{count}</span>
-                </button>
-              );
-            },
-          )}
-
-          <label className="actor-chip" style={{ cursor: 'pointer' }}>
+          <label className="switch-label">
             <input
               type="checkbox"
               data-testid="toggle-show-deprecated"
               checked={showDeprecated}
               onChange={(e) => setShowDeprecated(e.target.checked)}
-              style={{ width: 'auto', minHeight: 'auto', margin: 0 }}
             />
             <span>显示已废弃 ({deprecatedCount})</span>
           </label>
+
+          <label className="switch-label">
+            <input
+              type="checkbox"
+              data-testid="toggle-show-all-labels"
+              checked={showAllLabels}
+              onChange={(e) => setShowAllLabels(e.target.checked)}
+            />
+            <span>显示全部标签</span>
+          </label>
+        </div>
+
+        <div className="atlas-toolbar-right">
+          <button
+            type="button"
+            data-testid="btn-gap-drawer"
+            onClick={onOpenGapDrawer}
+          >
+            <span>缺口候选</span>
+            {gapCount > 0 && (
+              <span className="tag" data-testid="gap-actionable-badge">
+                {gapCount}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            data-testid="btn-domain-rules"
+            onClick={onOpenDomainRules}
+          >
+            抽取规则
+          </button>
+
+          {domainId && selectedVersion && (
+            <a
+              className="btn-link"
+              data-testid="btn-export-offline-html"
+              href={getExportHtmlUrl(domainId, selectedVersion)}
+              download={`${domainId}-${selectedVersion}-atlas.html`}
+            >
+              导出离线图谱
+            </a>
+          )}
         </div>
       </div>
 
+      {/* Three Continuous Columns with 1px Dividers */}
       <div className="atlas-grid">
-        {/* Left: Classification Tree & Term Index */}
-        <aside className="atlas-tree-panel" aria-label="本体分类继承树">
+        {/* Left: Concept Catalog Tree */}
+        <aside className="atlas-tree-panel" aria-label="概念目录">
           <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
-            <strong>概念与条目目录</strong>
+            <strong>概念目录</strong>
             <span className="meta-text">
-              匹配 {filteredTerms.length} / {allTerms.length}
+              {filteredTerms.length} / {allTerms.length}
             </span>
           </div>
 
           <div className="atlas-tree-scroll" data-testid="atlas-tree">
-            <div className="tree-section-label">
-              实体类型 ({filteredEntities.length})
-            </div>
+            <div className="tree-section-label">实体类型 ({filteredEntities.length})</div>
             {entityTreeRows.map(({ entity, depth }) => {
               const isSelected = activeTerm?.code === entity.code;
               const hasChildren = hasChildEntities.has(entity.code);
@@ -800,39 +883,33 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
                             toggleCollapse(entity.code, e as unknown as React.MouseEvent);
                           }
                         }}
-                        style={{
-                          fontFamily: 'var(--design-font-mono)',
-                          fontSize: '11px',
-                          padding: '0 4px',
-                        }}
+                        style={{ padding: '0 4px', fontSize: '12px' }}
                       >
                         {isCollapsed ? '+' : '−'}
                       </span>
                     )}
                     <span className="wrap-anywhere">{entity.name}</span>
                   </span>
-                  <span className="meta-text mono">{entity.code}</span>
+                  <span className="meta-text">{entity.code}</span>
                 </button>
               );
             })}
 
             {filteredRelations.length > 0 && (
               <>
-                <div className="tree-section-label">
-                  关系类型 ({filteredRelations.length})
-                </div>
+                <div className="tree-section-label">关系类型 ({filteredRelations.length})</div>
                 {filteredRelations.map((rel) => (
                   <button
                     key={rel.code}
                     type="button"
                     data-code={rel.code}
-                    className={`tree-row ${
-                      activeTerm?.code === rel.code ? 'is-selected' : ''
-                    } ${rel.lifecycle_status === 'deprecated' ? 'is-deprecated' : ''}`}
+                    className={`tree-row ${activeTerm?.code === rel.code ? 'is-selected' : ''} ${
+                      rel.lifecycle_status === 'deprecated' ? 'is-deprecated' : ''
+                    }`}
                     onClick={() => onSelectCode(rel.code)}
                   >
                     <span className="wrap-anywhere">{rel.name}</span>
-                    <span className="meta-text mono">{rel.code}</span>
+                    <span className="meta-text">{rel.code}</span>
                   </button>
                 ))}
               </>
@@ -840,21 +917,17 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
 
             {filteredProperties.length > 0 && (
               <>
-                <div className="tree-section-label">
-                  数据属性 ({filteredProperties.length})
-                </div>
+                <div className="tree-section-label">数据属性 ({filteredProperties.length})</div>
                 {filteredProperties.map((prop) => (
                   <button
                     key={prop.code}
                     type="button"
                     data-code={prop.code}
-                    className={`tree-row ${
-                      activeTerm?.code === prop.code ? 'is-selected' : ''
-                    }`}
+                    className={`tree-row ${activeTerm?.code === prop.code ? 'is-selected' : ''}`}
                     onClick={() => onSelectCode(prop.code)}
                   >
                     <span className="wrap-anywhere">{prop.name}</span>
-                    <span className="meta-text mono">{prop.code}</span>
+                    <span className="meta-text">{prop.code}</span>
                   </button>
                 ))}
               </>
@@ -862,29 +935,25 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
 
             {filteredParameters.length > 0 && (
               <>
-                <div className="tree-section-label">
-                  指标目录 ({filteredParameters.length})
-                </div>
+                <div className="tree-section-label">指标目录 ({filteredParameters.length})</div>
                 {filteredParameters.map((param) => (
                   <button
                     key={param.code}
                     type="button"
                     data-code={param.code}
-                    className={`tree-row ${
-                      activeTerm?.code === param.code ? 'is-selected' : ''
-                    }`}
+                    className={`tree-row ${activeTerm?.code === param.code ? 'is-selected' : ''}`}
                     onClick={() => onSelectCode(param.code)}
                   >
                     <span className="wrap-anywhere">{param.name}</span>
-                    <span className="meta-text mono">{param.code}</span>
+                    <span className="meta-text">{param.code}</span>
                   </button>
                 ))}
               </>
             )}
 
             {filteredTerms.length === 0 && (
-              <div className="subtle-box" style={{ marginTop: '8px' }}>
-                <p className="meta-text">当前筛选条件下没有匹配条目，请调整关键词或切换工艺环节。</p>
+              <div className="subtle-region" style={{ marginTop: '8px' }}>
+                <p className="meta-text">当前筛选条件下没有匹配条目。</p>
               </div>
             )}
           </div>
@@ -892,31 +961,22 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
 
         {/* Center: ECharts Local Neighborhood Graph */}
         <div className="atlas-graph-panel">
-          <div
-            className="row-wrap"
-            style={{ justifyContent: 'space-between', marginBottom: '8px' }}
-          >
+          <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
             <div className="row-wrap">
-              <strong>局部邻域关系图</strong>
+              <strong>关系图</strong>
               <span className="meta-text">
-                展示 {localGraph.nodes.length} / {localGraph.totalNodes} 个节点（上限 45 节点）
+                {localGraph.nodes.length} / {localGraph.totalNodes} 节点
               </span>
             </div>
             <div className="row-wrap">
               {activeTerm && (
-                <button
-                  type="button"
-                  onClick={() => setGraphCenterOverride(activeTerm.code)}
-                >
-                  以选中节点为中心
+                <button type="button" onClick={() => setGraphCenterOverride(activeTerm.code)}>
+                  聚焦选中节点
                 </button>
               )}
               {graphCenterOverride && (
-                <button
-                  type="button"
-                  onClick={() => setGraphCenterOverride(null)}
-                >
-                  重置焦点
+                <button type="button" onClick={() => setGraphCenterOverride(null)}>
+                  重置中心
                 </button>
               )}
             </div>
@@ -934,16 +994,14 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
         <aside
           className="atlas-detail-panel"
           data-testid="atlas-detail-panel"
-          aria-label="本体节点详情与原文证据"
+          aria-label="节点详情"
         >
           {activeTerm ? (
             <div className="detail-scroll">
               <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
-                <div>
-                  <h2 style={{ fontSize: '18px', fontWeight: 800 }}>
-                    {activeTerm.name}
-                  </h2>
-                  <p className="meta-text mono wrap-anywhere">{activeTerm.code}</p>
+                <div style={{ minWidth: 0 }}>
+                  <h2 style={{ fontSize: '16px', fontWeight: 700 }}>{activeTerm.name}</h2>
+                  <p className="meta-text code-id wrap-anywhere">{activeTerm.code}</p>
                 </div>
                 <div className="row-wrap">
                   {onAskFromNode && (
@@ -957,7 +1015,6 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
                   )}
                   <button
                     type="button"
-                    className="btn-primary"
                     data-testid="btn-propose-from-node"
                     onClick={() => onProposeFromNode(activeTerm, activeStages)}
                   >
@@ -976,13 +1033,12 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
                         ? '属性'
                         : '指标'}
                 </span>
-                {activeTerm.module && (
-                  <span className="tag tag-selected">模块：{activeTerm.module}</span>
-                )}
+                {activeTerm.module && <span className="tag">模块：{activeTerm.module}</span>}
                 {activeTerm.adoption_status && (
                   <span
                     className={`tag ${
-                      activeTerm.adoption_status.includes('candidate')
+                      activeTerm.adoption_status.includes('candidate') ||
+                      activeTerm.adoption_status.includes('候选')
                         ? 'tag-warning'
                         : 'tag-success'
                     }`}
@@ -992,8 +1048,7 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
                 )}
                 {activeTerm.lifecycle_status === 'deprecated' && (
                   <span className="tag tag-error">
-                    已废弃
-                    {activeTerm.replaced_by ? ` → ${activeTerm.replaced_by}` : ''}
+                    已废弃{activeTerm.replaced_by ? ` → ${activeTerm.replaced_by}` : ''}
                   </span>
                 )}
                 {activeStages.map((s) => (
@@ -1003,28 +1058,25 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
                 ))}
               </div>
 
-              <div className="stack-sm prose-measure">
+              <div className="detail-section prose-measure">
                 <span className="field-label">定义</span>
                 <p>{activeTerm.definition || '暂无定义说明'}</p>
               </div>
 
               {activeTerm.why_needed && (
-                <div className="stack-sm prose-measure">
-                  <span className="field-label">建模理由（why_needed）</span>
-                  <p className="meta-text" style={{ color: 'var(--design-text-primary)' }}>
+                <div className="detail-section prose-measure">
+                  <span className="field-label">建模理由</span>
+                  <p className="meta-text" style={{ color: 'var(--text-primary)' }}>
                     {activeTerm.why_needed}
                   </p>
                 </div>
               )}
 
               {activeTerm.kind === 'entity' && activeTerm.parent && (
-                <div className="stack-sm">
+                <div className="detail-section">
                   <span className="field-label">父类继承</span>
                   <div className="row-wrap">
-                    <button
-                      type="button"
-                      onClick={() => onSelectCode(activeTerm.parent!)}
-                    >
+                    <button type="button" onClick={() => onSelectCode(activeTerm.parent!)}>
                       {termByCode.get(activeTerm.parent)?.name ?? activeTerm.parent} (
                       {activeTerm.parent})
                     </button>
@@ -1033,52 +1085,42 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
               )}
 
               {activeTerm.kind === 'relation' && (
-                <div className="stack-sm">
+                <div className="detail-section">
                   <span className="field-label">关系端点约束</span>
-                  <p className="meta-text">
-                    起点：{activeTerm.source.join(', ') || '无'}
-                  </p>
-                  <p className="meta-text">
-                    终点：{activeTerm.target.join(', ') || '无'}
-                  </p>
+                  <p className="meta-text">起点：{activeTerm.source.join(', ') || '无'}</p>
+                  <p className="meta-text">终点：{activeTerm.target.join(', ') || '无'}</p>
                 </div>
               )}
 
               {activeTerm.kind === 'attribute' && (
-                <div className="stack-sm">
+                <div className="detail-section">
                   <span className="field-label">数据类型与宿主</span>
-                  <p className="meta-text mono">datatype: {activeTerm.datatype}</p>
-                  <p className="meta-text">
-                    宿主实体：{activeTerm.owners.join(', ') || '无'}
-                  </p>
+                  <p className="meta-text code-id">datatype: {activeTerm.datatype}</p>
+                  <p className="meta-text">宿主：{activeTerm.owners.join(', ') || '无'}</p>
                 </div>
               )}
 
               {activeTerm.kind === 'parameter' && (
-                <div className="stack-sm">
+                <div className="detail-section">
                   <span className="field-label">计量单位与宿主</span>
-                  <p className="meta-text">
-                    单位：{activeTerm.units.join(', ') || '未标注'}
-                  </p>
-                  <p className="meta-text">
-                    关联实体：{activeTerm.owners.join(', ') || '无'}
-                  </p>
+                  <p className="meta-text">单位：{activeTerm.units.join(', ') || '未标注'}</p>
+                  <p className="meta-text">宿主：{activeTerm.owners.join(', ') || '无'}</p>
                 </div>
               )}
 
               {activeTerm.iri && (
-                <div className="stack-sm">
-                  <span className="field-label">IRI / 对齐参考</span>
-                  <p className="meta-text mono wrap-anywhere">{activeTerm.iri}</p>
+                <div className="detail-section">
+                  <span className="field-label">IRI 与对齐</span>
+                  <p className="meta-text code-id wrap-anywhere">{activeTerm.iri}</p>
                   {activeTerm.emmo_refs.length > 0 && (
-                    <p className="meta-text mono wrap-anywhere">
+                    <p className="meta-text code-id wrap-anywhere">
                       EMMO: {activeTerm.emmo_refs.join(', ')}
                     </p>
                   )}
                 </div>
               )}
 
-              <div className="stack-sm">
+              <div className="detail-section">
                 <span className="field-label">
                   证据锚点与原文引句 ({activeTerm.evidence?.length ?? 0})
                 </span>
@@ -1086,20 +1128,14 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
                   activeTerm.evidence.map((ev, idx) => {
                     const src = sourceMap.get(ev.source_id);
                     return (
-                      <div key={`${ev.source_id}-${idx}`} className="evidence-card">
+                      <div key={`${ev.source_id}-${idx}`} className="stack-sm">
                         <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
-                          <strong style={{ fontSize: '12px' }}>
-                            {src?.name ?? ev.source_id}
-                          </strong>
+                          <strong style={{ fontSize: '12px' }}>{src?.name ?? ev.source_id}</strong>
                           {(ev.doi || src?.doi) && (
-                            <span className="meta-text mono">
-                              DOI: {ev.doi || src?.doi}
-                            </span>
+                            <span className="meta-text">DOI: {ev.doi || src?.doi}</span>
                           )}
                         </div>
-                        {ev.location && (
-                          <span className="meta-text">位置：{ev.location}</span>
-                        )}
+                        {ev.location && <span className="meta-text">位置：{ev.location}</span>}
                         {ev.quote ? (
                           <blockquote className="evidence-quote wrap-anywhere">
                             {ev.quote}
@@ -1111,18 +1147,16 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
                     );
                   })
                 ) : (
-                  <div className="subtle-box">
-                    <p className="meta-text">
-                      {activeTerm.source_note
-                        ? `来源出处摘记：${activeTerm.source_note}`
-                        : '暂无绑定到来源文献的连续原文引句。'}
-                    </p>
-                  </div>
+                  <p className="meta-text">
+                    {activeTerm.source_note
+                      ? `来源摘记：${activeTerm.source_note}`
+                      : '暂无绑定来源文献的连续原文引句。'}
+                  </p>
                 )}
               </div>
             </div>
           ) : (
-            <p className="meta-text">请在左侧目录或中间关系图中选择一个本体条目。</p>
+            <p className="meta-text">请在左侧目录或中间关系图中选择一个条目。</p>
           )}
         </aside>
       </div>

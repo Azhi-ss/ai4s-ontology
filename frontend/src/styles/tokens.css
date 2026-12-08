@@ -1,88 +1,78 @@
-/* Academic Celadon & Antique Copper Atlas Design System */
+/* UI-SPEC v1 Neutral Tooling & Ink-Blue Design System Tokens */
 :root {
-  /* Core Academic Atlas Tokens */
-  --paper: #f4f1ea;
-  --panel: #fffcf6;
-  --raised: #ffffff;
-  --line: #dddcd2;
-  --ink: #263b3a;
-  --muted: #74817c;
-  --teal: #296b68;
-  --teal-hover: #edf3ed;
-  --copper: #b57750;
-  --graph-entity: #4d8d87;
-  --graph-relation: #bd865b;
-  --graph-attribute: #8588aa;
-  --graph-parameter: #5c7a99;
-  --font-serif: "Songti SC", "Noto Serif CJK SC", "SimSun", serif;
-  --font-num: Georgia, serif;
-
-  /* Backgrounds */
-  --design-bg-canvas: var(--paper);
-  --design-bg-surface: var(--panel);
-  --design-bg-raised: var(--raised);
-  --design-bg-subtle: #efece4;
-  --design-bg-hover: var(--teal-hover);
-  --design-bg-selected: #e2ece9;
-  --design-bg-highlight: var(--teal);
+  /* Core Neutral & Ink-Blue Palette */
+  --bg-canvas: #f7f7f5;
+  --bg-panel: #ffffff;
+  --bg-subtle: #f3f4f6;
+  --bg-hover: #f3f4f6;
+  --bg-selected: #eaf0f6;
+  --line: #e5e5e0;
+  --line-strong: #d4d4ce;
 
   /* Text */
-  --design-text-primary: var(--ink);
-  --design-text-secondary: #4e615e;
-  --design-text-tertiary: var(--muted);
-  --design-text-disabled: #9ba6a2;
+  --text-primary: #1f2328;
+  --text-secondary: #5c6370;
+  --text-tertiary: #767e8a;
+  --text-disabled: #9ba3ae;
 
-  /* Brand & Ink */
-  --design-brand-ink: var(--ink);
-  --design-brand-accent: var(--teal);
-  --design-brand-copper: var(--copper);
-  --design-brand-mint: #4d8d87;
+  /* Single Primary Accent (Ink Blue — strictly for nav underline, primary CTA, selected state & focus ring) */
+  --accent: #2f5d8a;
+  --accent-hover: #264d73;
+  --accent-soft: #eaf0f6;
+  --accent-border: #b8cde0;
 
   /* Semantics */
-  --design-semantic-success: #246353;
-  --design-semantic-success-bg: #e2f0ec;
-  --design-semantic-warning: #8f5630;
-  --design-semantic-warning-bg: #f6ebe1;
-  --design-semantic-error: #9e3f3a;
-  --design-semantic-error-bg: #f5e5e3;
+  --danger: #b4232c;
+  --danger-soft: #fbeaea;
+  --danger-border: #ecc3c6;
+  --success: #2e7d4f;
+  --success-soft: #eaf5ef;
+  --success-border: #bfe0cd;
+  --warning: #a15c00;
+  --warning-soft: #fdf4e7;
+  --warning-border: #ead2b0;
 
-  /* Typography */
-  --design-font-sans: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
-  --design-font-serif: var(--font-serif);
-  --design-font-num: var(--font-num);
-  --design-font-mono: SFMono-Regular, Cascadia Code, Consolas, monospace;
+  /* Graph Node & Diff Tokens (Low Saturation) */
+  --graph-entity: #2f5d8a;
+  --graph-relation: #c2742f;
+  --graph-attribute: #7a6fa8;
+  --graph-parameter: #3f8f7f;
+  --graph-deprecated: #8c939e;
+  --graph-edge: #9ca3af;
+  --diff-add: #2e7d4f;
+  --diff-add-bg: #eaf5ef;
+  --diff-modify: #a15c00;
+  --diff-modify-bg: #fdf4e7;
+  --diff-delete: #b4232c;
+  --diff-delete-bg: #fbeaea;
+
+  /* Maturity Levels */
+  --maturity-0-bg: #f3f4f6;
+  --maturity-1-bg: #fdf4e7;
+  --maturity-2-bg: #eaf0f6;
+  --maturity-3-bg: #eaf5ef;
+
+  /* Typography — Single Sans-Serif across all headings & body; Mono ONLY for code/IRI & code blocks */
+  --font-sans: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --font-mono: SFMono-Regular, Cascadia Code, Consolas, monospace;
 
   /* Spacing (4px baseline) */
-  --design-space-1: 4px;
-  --design-space-2: 8px;
-  --design-space-3: 12px;
-  --design-space-4: 16px;
-  --design-space-5: 20px;
-  --design-space-6: 24px;
-  --design-space-8: 32px;
-  --design-space-10: 40px;
-  --design-space-12: 48px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
 
-  /* Radii */
-  --design-radius-xs: 4px;
-  --design-radius-control: 6px;
-  --design-radius-inner: 8px;
-  --design-radius-panel: 10px;
-  --design-radius-pill: 999px;
+  /* Decreasing Radii: outer 12px -> inner 8px -> controls 6px */
+  --radius-panel: 12px;
+  --radius-inner: 8px;
+  --radius-control: 6px;
 
-  /* Borders & Subtle Elevation */
-  --design-border-control: 1px solid var(--line);
-  --design-border-panel: 1px solid var(--line);
-  --design-border-dashed: 1px dashed #cfcdc2;
-  --design-shadow-control: none;
-  --design-shadow-control-hover: none;
-  --design-shadow-control-active: none;
-  --design-shadow-panel: 0 1px 4px rgba(38, 59, 58, 0.04);
+  /* Minimal Border & Elevation */
+  --border-1: 1px solid var(--line);
+  --shadow-subtle: 0 1px 2px rgba(0, 0, 0, 0.04);
 
   /* Motion */
-  --design-motion-fast: 120ms;
-  --design-motion-normal: 160ms;
-  --design-motion-expand: 180ms;
-  --design-motion-collapse: 140ms;
-  --design-motion-highlight: 600ms;
+  --motion-fast: 120ms;
 }

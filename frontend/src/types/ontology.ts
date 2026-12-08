@@ -121,7 +121,7 @@ export interface MaturityCell {
 }
 
 export interface MaturityMatrixResponse {
-  rows: Array<{ id: string; label: string }>;
+  rows: Array<{ id: string; label: string; head_version?: string; owner?: string; counts?: Record<string, number> }>;
   cols: Array<{ id: ProcessStageId; label: string }>;
   levels: Record<string, string>;
   cells: Record<string, Record<string, MaturityCell>>;
@@ -389,6 +389,7 @@ export interface AgentBashStep {
   id: string;
   tool: string;
   command: string;
+  description?: string;
   status: 'running' | 'done';
   exit_code?: number;
   output?: string;

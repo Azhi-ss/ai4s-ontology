@@ -1,0 +1,58 @@
+/**
+ * Read computed CSS variables from :root so ECharts configurations consume
+ * the exact same UI-SPEC v1 design tokens without hardcoded hex colors in TSX.
+ */
+export interface AtlasChartPalette {
+  bgCanvas: string;
+  bgPanel: string;
+  line: string;
+  textPrimary: string;
+  textSecondary: string;
+  accent: string;
+  graphEntity: string;
+  graphRelation: string;
+  graphAttribute: string;
+  graphParameter: string;
+  graphDeprecated: string;
+  graphEdge: string;
+  diffAdd: string;
+  diffAddBg: string;
+  diffModify: string;
+  diffModifyBg: string;
+  diffDelete: string;
+  diffDeleteBg: string;
+  fontSans: string;
+}
+
+function readVar(styles: CSSStyleDeclaration | null, name: string): string {
+  return styles ? styles.getPropertyValue(name).trim() : '';
+}
+
+export function getAtlasChartPalette(): AtlasChartPalette {
+  const styles =
+    typeof window !== 'undefined' && typeof document !== 'undefined'
+      ? window.getComputedStyle(document.documentElement)
+      : null;
+
+  return {
+    bgCanvas: readVar(styles, '--bg-canvas'),
+    bgPanel: readVar(styles, '--bg-panel'),
+    line: readVar(styles, '--line'),
+    textPrimary: readVar(styles, '--text-primary'),
+    textSecondary: readVar(styles, '--text-secondary'),
+    accent: readVar(styles, '--accent'),
+    graphEntity: readVar(styles, '--graph-entity'),
+    graphRelation: readVar(styles, '--graph-relation'),
+    graphAttribute: readVar(styles, '--graph-attribute'),
+    graphParameter: readVar(styles, '--graph-parameter'),
+    graphDeprecated: readVar(styles, '--graph-deprecated'),
+    graphEdge: readVar(styles, '--graph-edge'),
+    diffAdd: readVar(styles, '--diff-add'),
+    diffAddBg: readVar(styles, '--diff-add-bg'),
+    diffModify: readVar(styles, '--diff-modify'),
+    diffModifyBg: readVar(styles, '--diff-modify-bg'),
+    diffDelete: readVar(styles, '--diff-delete'),
+    diffDeleteBg: readVar(styles, '--diff-delete-bg'),
+    fontSans: readVar(styles, '--font-sans'),
+  };
+}

@@ -449,6 +449,10 @@ export async function streamAgentChat(
         id: String(parsed.id ?? ''),
         tool: String(parsed.tool ?? 'bash'),
         command: String(parsed.command ?? ''),
+        description:
+          typeof parsed.description === 'string' && parsed.description.trim()
+            ? parsed.description.trim()
+            : undefined,
         status: 'running',
       });
     } else if (eventType === 'tool_end') {
@@ -456,6 +460,10 @@ export async function streamAgentChat(
         id: String(parsed.id ?? ''),
         tool: String(parsed.tool ?? 'bash'),
         command: String(parsed.command ?? ''),
+        description:
+          typeof parsed.description === 'string' && parsed.description.trim()
+            ? parsed.description.trim()
+            : undefined,
         status: 'done',
         exit_code: typeof parsed.exit_code === 'number' ? parsed.exit_code : Number(parsed.exit_code ?? 0),
         output: String(parsed.output ?? ''),

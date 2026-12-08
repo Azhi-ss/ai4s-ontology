@@ -61,13 +61,12 @@ def _build_system_prompt(
     last_context_pct: float,
 ) -> str:
     lines = [
-        "You are an Ontology Workbench TBox research agent operating through a single `bash` tool inside a read-only OS sandbox.",
-        f"Active focus domain: {domain_name} (id={domain_id}, release={version}); cross-domain inspection is welcome.",
-        "Workspace layout:",
-        "1. `$ONTOLOGY_DATA_DIR` (read-only): `registry.json`, `domains/<domain>/domain.json`, `stage-mapping.json`, `maturity.json`, `history-audits/`, and `domains/<domain>/releases/<ver>/` (`bundle.json`, `ontology.json`, `domain-rules.txt`).",
-        "2. Read-only CLI helpers: run `python -m workbench.cli query domains`, `query search --domain <id> --q <kw>`, `query detail --domain <id> --term <name_or_code>`, `query paths --domain <id> --start <name_or_code> [--target <name_or_code>] [--max-hops 6]`, `query gaps --domain <id>`, `query rules --domain <id>`, or slice JSON directly via `jq` / `rg` / `head`.",
-        "3. Your cwd is your writable session directory containing `./transcript.json` and `./notes.md`. You may compact `transcript.json` or maintain summaries in `notes.md`. If asked to propose an ontology update, only write a candidate draft JSON into `./` (never edit `$ONTOLOGY_DATA_DIR`).",
-        "4. Grounding contract: cite every ontology claim with `[code @ version | source_id/DOI]` and `[名称 · code]`. When tools show no recorded evidence, explicitly refuse with `拒答：` or `当前本体版本未收录` instead of guessing from pretraining knowledge.",
+        "You are an Ontology Workbench TBox research agent using a single `bash` tool inside a read-only OS sandbox.",
+        f"Active focus: {domain_name} (id={domain_id}, release={version}); cross-domain queries are welcome.",
+        "Efficient lookup: ALWAYS start with compact read-only CLI queries (`python -m workbench.cli query detail --domain <id> --term <name_or_code>`, `query search --domain <id> --q <kw>`, `query paths --domain <id> --start <a> [--target <b>]`, `query gaps`, `query rules`, `query domains`; append `--full` only when long evidence or untruncated lists are needed). `query detail` already resolves inheritance, inherited relations with endpoint names, related entries, and DOIs in one call.",
+        "Avoid `cat`ting or printing whole large `bundle.json` / `ontology.json` files (`$ONTOLOGY_DATA_DIR` output truncates at 6KB); if reading raw JSON, slice precisely with `jq` / `rg -n` / `head -c`.",
+        "Cwd is your writable session directory (`./transcript.json`, `./notes.md`); you may compact `transcript.json` or write notes/candidate draft JSON into `./`, never modify `$ONTOLOGY_DATA_DIR`.",
+        "Grounding contract: cite every ontology fact with `[code @ version | source_id/DOI]` and `[名称 · code]`. When tools show zero recorded evidence, refuse with `拒答：` or `当前本体版本未收录` instead of guessing.",
     ]
     if last_context_pct >= 70.0:
         lines.append(

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as echarts from 'echarts';
 import { apiClient, getExportDraftHtmlUrl } from '../api/client';
+import { getAtlasChartPalette } from '../styles/themeTokens';
 import type {
   ChangeProposal,
   DraftDetailResponse,
@@ -19,6 +20,12 @@ const STATUS_LABELS: Record<string, string> = {
   needs_rebase: '基线落后需变基',
 };
 
+const SOURCE_MODE_LABELS: Record<string, string> = {
+  existing_asset: '现成资产展示',
+  imported_bundle: '导入包草稿',
+  manual_patch: '手工补丁',
+};
+
 const OP_LABELS: Record<PatchEntry['op'], string> = {
   add: '新增',
   modify: '修改',
@@ -26,17 +33,36 @@ const OP_LABELS: Record<PatchEntry['op'], string> = {
   delete: '删除',
 };
 
+const SAMPLE_SUBGRAPH_JSON = JSON.stringify(
+  {
+    upserts: {
+      entity_types: [],
+      relation_types: [],
+      properties: [],
+      parameter_catalog: [],
+    },
+    deprecate: [],
+    explicit_deletes: [],
+    sources: [],
+  },
+  null,
+  2,
+);
+
 interface ReviewReleaseCenterProps {
   domainId: string;
   domainName: string;
   headVersion: string;
+  selectedVersion: string;
   drafts: DraftSummary[];
   proposals: ChangeProposal[];
   releasesData: ReleasesResponse | null;
   selectedDraftId: string | null;
   onSelectDraftId: (draftId: string) => void;
   onLocateNode: (code: string) => void;
+  onOpenQaPaths: () => void;
   onPreviewDiffInAtlas?: (title: string, bundle: OntologyBundle, entries: PatchEntry[]) => void;
+  onDraftImported: (detail: DraftDetailResponse) => Promise<void> | void;
   onDraftsChanged: () => Promise<void> | void;
   onReleaseSucceeded: (newVersion: string) => Promise<void> | void;
 }
@@ -58,13 +84,16 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
   domainId,
   domainName,
   headVersion,
+  selectedVersion,
   drafts,
   proposals,
   releasesData,
   selectedDraftId,
   onSelectDraftId,
   onLocateNode,
+  onOpenQaPaths,
   onPreviewDiffInAtlas,
+  onDraftImported,
   onDraftsChanged,
   onReleaseSucceeded,
 }) => {
@@ -87,6 +116,21 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
   const [actionError, setActionError] = useState<string | null>(null);
   const [rebaseConflicts, setRebaseConflicts] = useState<RebaseConflict[]>([]);
   const [releaseSuccess, setReleaseSuccess] = useState<ReleaseResponse | null>(null);
+
+  // Import Draft Modal state
+  const [importModalOpen, setImportModalOpen] = useState(false);
+  const [importKind, setImportKind] = useState<'json' | 'archive'>('json');
+  const [importTitle, setImportTitle] = useState('');
+  const [importDesc, setImportDesc] = useState('');
+  const [importLabel, setImportLabel] = useState('V0.2');
+  const [importMode, setImportMode] = useState<'subgraph_upsert' | 'full_snapshot'>(
+    'subgraph_upsert',
+  );
+  const [jsonText, setJsonText] = useState(SAMPLE_SUBGRAPH_JSON);
+  const [archiveFile, setArchiveFile] = useState<File | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [importError, setImportError] = useState<string | null>(null);
+
   const diffChartRef = useRef<HTMLDivElement | null>(null);
   const diffChartInstanceRef = useRef<echarts.ECharts | null>(null);
 
@@ -123,6 +167,107 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
     fetchDetail(effectiveDraftId);
   }, [domainId, effectiveDraftId]);
 
+  const handleImportJson = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setImportError(null);
+    setImporting(true);
+    try {
+      const parsed = JSON.parse(jsonText) as Record<string, unknown>;
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        throw new Error('导入的 JSON 必须是对象结构。');
+      }
+      const rawUpserts =
+        parsed.upserts && typeof parsed.upserts === 'object'
+          ? (parsed.upserts as Record<string, Array<Record<string, unknown>>>)
+          : {
+              entity_types: Array.isArray(parsed.entity_types)
+                ? (parsed.entity_types as Array<Record<string, unknown>>)
+                : [],
+              relation_types: Array.isArray(parsed.relation_types)
+                ? (parsed.relation_types as Array<Record<string, unknown>>)
+                : [],
+              properties: Array.isArray(parsed.properties)
+                ? (parsed.properties as Array<Record<string, unknown>>)
+                : [],
+              parameter_catalog: Array.isArray(parsed.parameter_catalog)
+                ? (parsed.parameter_catalog as Array<Record<string, unknown>>)
+                : [],
+            };
+
+      const resolvedTitle =
+        importTitle.trim() ||
+        (typeof parsed.title === 'string' && parsed.title.trim()) ||
+        `${domainName} 议题草稿 (${importMode})`;
+      const resolvedDesc =
+        importDesc.trim() ||
+        (typeof parsed.topic_description === 'string' ? parsed.topic_description : '');
+      const resolvedBaseline =
+        (typeof parsed.baseline_version === 'string' && parsed.baseline_version.trim()) ||
+        headVersion ||
+        selectedVersion;
+      const resolvedLabel =
+        importLabel.trim() ||
+        (typeof parsed.draft_label === 'string' && parsed.draft_label.trim()) ||
+        'V0.2';
+
+      const importedDetail = await apiClient.importDraftJson(domainId, {
+        draft_id:
+          typeof parsed.draft_id === 'string' && parsed.draft_id.trim()
+            ? parsed.draft_id.trim()
+            : undefined,
+        title: resolvedTitle,
+        topic_description: resolvedDesc,
+        baseline_version: resolvedBaseline,
+        draft_label: resolvedLabel,
+        import_mode: importMode,
+        upserts: rawUpserts,
+        deprecate: Array.isArray(parsed.deprecate)
+          ? (parsed.deprecate as Array<Record<string, string | null>>)
+          : [],
+        explicit_deletes: Array.isArray(parsed.explicit_deletes)
+          ? (parsed.explicit_deletes as string[])
+          : [],
+        sources: Array.isArray(parsed.sources)
+          ? (parsed.sources as Array<Record<string, unknown>>)
+          : [],
+        domain_rules: typeof parsed.domain_rules === 'string' ? parsed.domain_rules : null,
+      });
+
+      setImportModalOpen(false);
+      await onDraftImported(importedDetail);
+    } catch (err) {
+      setImportError(err instanceof Error ? err.message : '导入 JSON 草稿失败');
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  const handleImportArchive = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!archiveFile) {
+      setImportError('请先选择导出包 ZIP 或 JSON 文件。');
+      return;
+    }
+    setImportError(null);
+    setImporting(true);
+    try {
+      const formData = new FormData();
+      formData.append('file', archiveFile);
+      formData.append('title', importTitle.trim() || archiveFile.name);
+      formData.append('import_mode', importMode);
+      formData.append('baseline_version', headVersion || selectedVersion);
+
+      const importedDetail = await apiClient.importDraftArchive(domainId, formData);
+      setArchiveFile(null);
+      setImportModalOpen(false);
+      await onDraftImported(importedDetail);
+    } catch (err) {
+      setImportError(err instanceof Error ? err.message : '导入归档包失败');
+    } finally {
+      setImporting(false);
+    }
+  };
+
   const handleRebase = async () => {
     if (!effectiveDraftId) return;
     setActionBusy('rebase');
@@ -146,14 +291,14 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
 
   const handleReject = async () => {
     if (!effectiveDraftId) return;
+    if (!reviewComment.trim()) {
+      setActionError('驳回或批准发版前必须填写审阅意见。');
+      return;
+    }
     setActionBusy('reject');
     setActionError(null);
     try {
-      await apiClient.rejectDraft(
-        domainId,
-        effectiveDraftId,
-        reviewComment.trim() || '领域负责人驳回修订',
-      );
+      await apiClient.rejectDraft(domainId, effectiveDraftId, reviewComment.trim());
       await onDraftsChanged();
       await fetchDetail(effectiveDraftId);
     } catch (err) {
@@ -165,17 +310,24 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
 
   const handleApproveRelease = async () => {
     if (!effectiveDraftId) return;
+    if (!reviewComment.trim()) {
+      setActionError('批准并发版前必须填写审阅意见。');
+      return;
+    }
     if (!releaseVersion.trim()) {
-      setActionError('请填写或选择新发布版本号。');
+      setActionError('请填写或选择新正式版本号。');
       return;
     }
     setActionBusy('release');
     setActionError(null);
     setReleaseSuccess(null);
     try {
+      const combinedNotes = releaseNotes.trim()
+        ? `${reviewComment.trim()}；${releaseNotes.trim()}`
+        : reviewComment.trim();
       const res = await apiClient.releaseDraft(domainId, effectiveDraftId, {
         new_version: releaseVersion.trim(),
-        release_notes: releaseNotes.trim() || detail?.draft.title || '',
+        release_notes: combinedNotes,
       });
       setReleaseSuccess(res);
       await onReleaseSucceeded(res.version);
@@ -218,6 +370,7 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
       return;
     }
 
+    const pal = getAtlasChartPalette();
     if (!diffChartInstanceRef.current) {
       diffChartInstanceRef.current = echarts.init(host);
     }
@@ -233,7 +386,6 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
     for (const p of bundle.properties) termName.set(p.code, p.name);
     for (const p of bundle.parameter_catalog) termName.set(p.code, p.name);
 
-    const opByCode = new Map<string, PatchEntry['op']>();
     const nodeMap = new Map<string, { code: string; name: string; op?: PatchEntry['op'] }>();
     const linkList: Array<{ source: string; target: string; label: string; color: string }> = [];
     const seenLinks = new Set<string>();
@@ -249,10 +401,14 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
     };
 
     for (const entry of detail.patch.entries.slice(0, 20)) {
-      opByCode.set(entry.code, entry.op);
       const afterObj = (entry.after || entry.before || {}) as Record<string, unknown>;
-      ensureNode(entry.code, typeof afterObj.name === 'string' ? afterObj.name : entry.code, entry.op);
-      const parentCode = typeof afterObj.parent === 'string' ? afterObj.parent : termParent.get(entry.code);
+      ensureNode(
+        entry.code,
+        typeof afterObj.name === 'string' ? afterObj.name : entry.code,
+        entry.op,
+      );
+      const parentCode =
+        typeof afterObj.parent === 'string' ? afterObj.parent : termParent.get(entry.code);
       if (parentCode) {
         ensureNode(parentCode);
         const lkey = `${entry.code}->${parentCode}:inherit`;
@@ -262,7 +418,12 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
             source: entry.code,
             target: parentCode,
             label: '继承',
-            color: entry.op === 'add' ? '#296b68' : entry.op === 'modify' ? '#b57750' : '#9e3f3a',
+            color:
+              entry.op === 'add'
+                ? pal.diffAdd
+                : entry.op === 'modify'
+                  ? pal.diffModify
+                  : pal.diffDelete,
           });
         }
       }
@@ -271,33 +432,40 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
     const nodes = Array.from(nodeMap.values()).map((n) => {
       const fill =
         n.op === 'add'
-          ? '#d9ece7'
+          ? pal.diffAddBg
           : n.op === 'modify'
-            ? '#f5e6d8'
+            ? pal.diffModifyBg
             : n.op === 'deprecate' || n.op === 'delete'
-              ? '#f4e1df'
-              : '#e8efed';
+              ? pal.diffDeleteBg
+              : pal.bgCanvas;
       const borderColor =
         n.op === 'add'
-          ? '#296b68'
+          ? pal.diffAdd
           : n.op === 'modify'
-            ? '#b57750'
+            ? pal.diffModify
             : n.op === 'deprecate' || n.op === 'delete'
-              ? '#9e3f3a'
-              : '#4d8d87';
+              ? pal.diffDelete
+              : pal.graphEntity;
       const prefix =
         n.op === 'add' ? '[+] ' : n.op === 'modify' ? '[~] ' : n.op ? '[-] ' : '';
       return {
         id: n.code,
         name: `${prefix}${n.name}`,
-        symbolSize: n.op ? 34 : 24,
+        symbolSize: n.op ? 32 : 22,
         itemStyle: {
           color: fill,
           borderColor,
           borderWidth: n.op ? 2.5 : 1.5,
-          borderType: n.op === 'deprecate' || n.op === 'delete' ? ('dashed' as const) : ('solid' as const),
+          borderType:
+            n.op === 'deprecate' || n.op === 'delete' ? ('dashed' as const) : ('solid' as const),
         },
-        label: { show: true, position: 'right' as const, color: '#263b3a', fontSize: 11, fontWeight: n.op ? 700 : 500 },
+        label: {
+          show: true,
+          position: 'right' as const,
+          color: pal.textPrimary,
+          fontSize: 11,
+          fontWeight: n.op ? 600 : 400,
+        },
       };
     });
 
@@ -318,7 +486,8 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
               source: l.source,
               target: l.target,
               lineStyle: { color: l.color, width: 1.8, type: 'dashed' as const },
-              label: { show: true, formatter: l.label, fontSize: 10, color: '#74817c' },
+              label: { show: false, formatter: l.label, fontSize: 10, color: pal.textSecondary },
+              emphasis: { label: { show: true } },
             })),
           },
         ],
@@ -343,139 +512,162 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
   const isReleasedOrRejected =
     detail?.draft.status === 'approved_released' ||
     detail?.draft.status === 'rejected';
+  const hasComment = reviewComment.trim().length > 0;
   const canRelease =
     Boolean(detail) &&
     detail!.gate_report.passed &&
     !detail!.is_stale_baseline &&
     !isReleasedOrRejected &&
-    releaseVersion.trim().length > 0;
+    releaseVersion.trim().length > 0 &&
+    hasComment;
+
+  // Enforce UI-SPEC §4 single solid primary button per view
+  const activeStepPrimary: 'modal' | 'rebase' | 'release' | 'import' = importModalOpen
+    ? 'modal'
+    : detail && !isReleasedOrRejected && detail.is_stale_baseline
+      ? 'rebase'
+      : detail && !isReleasedOrRejected && detail.gate_report.passed
+        ? 'release'
+        : 'import';
+
+  const textSamples = detail?.draft?.text_samples ?? [];
 
   return (
-    <section className="panel stack-md" aria-label="审阅与版本演进中心">
-      <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
-        <div className="stack-sm">
-          <h2 style={{ fontSize: '20px', fontWeight: 800 }}>
-            {domainName} · 审阅与版本演进中心
+    <section className="page-surface" aria-label="变更与发版">
+      <div className="surface-toolbar">
+        <div>
+          <h2 style={{ fontSize: '16px', fontWeight: 700 }}>
+            {domainName} · 变更与发版
           </h2>
-          <p className="meta-text prose-measure">
-            单负责人终审入口：核验结构门禁、审阅补丁红绿差异、执行无碰撞自动变基或批驳发版，发版后自动在资产仓生成不可变版本与 Git Tag。
+          <p className="meta-text">
+            单负责人终审流：队列选定 → 来源说明 → 结构门禁 → 红绿 Diff → 必填审阅裁决 → 确认版本号发版。
           </p>
         </div>
-        <span className="tag mono">当前 HEAD：{headVersion}</span>
+        <span className="tag">当前 HEAD：{headVersion}</span>
       </div>
 
-      <div className="two-col-layout">
-        {/* Left column: Draft queue + Change Proposals */}
-        <div className="stack-md">
-          <div className="inner-box stack-sm">
-            <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
-              <strong>议题草稿队列 ({drafts.length})</strong>
-            </div>
+      {/* Continuous 2-Column Layout: Pending Queue | 5-Stage Release Flow */}
+      <div className="releases-layout">
+        {/* Left Queue */}
+        <aside className="releases-queue-pane" aria-label="待处理队列">
+          <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
+            <strong>待处理队列 ({drafts.length + proposals.length})</strong>
+            <button
+              type="button"
+              className={activeStepPrimary === 'import' ? 'btn-primary' : ''}
+              data-testid="btn-open-import-modal"
+              onClick={() => {
+                setImportError(null);
+                setImportModalOpen(true);
+              }}
+            >
+              导入草稿
+            </button>
+          </div>
 
+          <div className="queue-list">
+            <span className="field-label">议题与草稿 ({drafts.length})</span>
             {drafts.length === 0 ? (
-              <p className="meta-text">当前领域暂无议题草稿，可前往「议题与草稿导入」新增。</p>
+              <p className="meta-text">当前领域暂无草稿，点击上方「导入草稿」新增。</p>
             ) : (
-              <div className="review-list">
-                {drafts.map((d) => {
-                  const isSelected = d.draft_id === effectiveDraftId;
-                  const statusTone =
-                    d.status === 'approved_released'
-                      ? 'tag-success'
-                      : d.status === 'rejected'
-                        ? 'tag-error'
-                        : d.status === 'needs_rebase'
-                          ? 'tag-warning'
-                          : 'tag-selected';
-                  return (
-                    <button
-                      key={d.draft_id}
-                      type="button"
-                      data-testid={`draft-list-item-${d.draft_id}`}
-                      className={`draft-list-item ${isSelected ? 'is-selected' : ''}`}
-                      onClick={() => onSelectDraftId(d.draft_id)}
+              drafts.map((d) => {
+                const isSelected = d.draft_id === effectiveDraftId;
+                const statusTone =
+                  d.status === 'approved_released'
+                    ? 'tag-success'
+                    : d.status === 'rejected'
+                      ? 'tag-error'
+                      : d.status === 'needs_rebase'
+                        ? 'tag-warning'
+                        : '';
+                return (
+                  <button
+                    key={d.draft_id}
+                    type="button"
+                    data-testid={`draft-list-item-${d.draft_id}`}
+                    className={`draft-list-item ${isSelected ? 'is-selected' : ''}`}
+                    onClick={() => onSelectDraftId(d.draft_id)}
+                  >
+                    <div
+                      className="row-wrap"
+                      style={{ width: '100%', justifyContent: 'space-between' }}
                     >
-                      <div
-                        className="row-wrap"
-                        style={{ width: '100%', justifyContent: 'space-between' }}
-                      >
-                        <strong className="wrap-anywhere">{d.title}</strong>
-                        <span className={`tag ${statusTone}`}>
-                          {STATUS_LABELS[d.status] ?? d.status}
-                        </span>
-                      </div>
-                      <div className="row-wrap">
-                        <span className="tag mono">{d.draft_label}</span>
-                        <span className="meta-text mono">基线 {d.baseline_version}</span>
-                        <span className="meta-text mono">{d.import_mode}</span>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
+                      <strong className="wrap-anywhere">{d.title}</strong>
+                      <span className={`tag ${statusTone}`}>
+                        {STATUS_LABELS[d.status] ?? d.status}
+                      </span>
+                    </div>
+                    <div className="row-wrap meta-text">
+                      <span>{SOURCE_MODE_LABELS[d.generation_mode] ?? d.generation_mode}</span>
+                      <span>·</span>
+                      <span>基线 {d.baseline_version}</span>
+                      <span>·</span>
+                      <span>{d.draft_label}</span>
+                    </div>
+                  </button>
+                );
+              })
             )}
           </div>
 
-          <div className="inner-box stack-sm" data-testid="proposal-list">
-            <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
-              <strong>变更提案清单 ({proposals.length})</strong>
-            </div>
+          <div className="queue-list" data-testid="proposal-list">
+            <span className="field-label">变更提案 ({proposals.length})</span>
             {proposals.length === 0 ? (
               <p className="meta-text">暂无变更提案，可从图谱节点或事实缺口抽屉发起。</p>
             ) : (
-              <div className="stack-sm">
-                {proposals.map((prop) => (
-                  <div key={prop.proposal_id} className="evidence-card">
-                    <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
-                      <strong className="wrap-anywhere">{prop.title}</strong>
-                      <span className="tag">{prop.status}</span>
-                    </div>
-                    <div className="row-wrap">
-                      {prop.target_code && (
-                        <button
-                          type="button"
-                          onClick={() => onLocateNode(prop.target_code!)}
-                        >
-                          定位 {prop.target_code}
-                        </button>
-                      )}
-                      {prop.stage && <span className="tag">{prop.stage}</span>}
-                      {prop.gap_id && (
-                        <span className="meta-text mono">关联缺口 {prop.gap_id}</span>
-                      )}
-                    </div>
-                    <p className="meta-text wrap-anywhere prose-measure">
-                      {prop.rationale}
-                    </p>
+              proposals.map((prop) => (
+                <div
+                  key={prop.proposal_id}
+                  className="proposal-queue-item"
+                  data-testid={`proposal-list-item-${prop.proposal_id}`}
+                >
+                  <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
+                    <strong className="wrap-anywhere">{prop.title}</strong>
+                    <span className="tag">{prop.status}</span>
                   </div>
-                ))}
-              </div>
+                  <div className="row-wrap meta-text">
+                    <span>{prop.gap_id ? `缺口 ${prop.gap_id}` : '节点提改'}</span>
+                    <span>·</span>
+                    <span>基线 {prop.baseline_version || headVersion}</span>
+                  </div>
+                  <p className="meta-text wrap-anywhere">{prop.rationale}</p>
+                  {prop.target_code && (
+                    <div>
+                      <button
+                        type="button"
+                        onClick={() => onLocateNode(prop.target_code!)}
+                      >
+                        定位 {prop.target_code}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ))
             )}
           </div>
-        </div>
+        </aside>
 
-        {/* Right column: Selected Draft Gate, Diff, Rebase/Reject/Release, Git Timeline */}
-        <div className="stack-md">
+        {/* Right 5-Stage Sequential Workflow */}
+        <div className="releases-flow-pane">
           {loadingDetail && !detail ? (
-            <div className="inner-box">
-              <p>正在加载草稿门禁报告与补丁差异…</p>
-            </div>
+            <p className="meta-text">正在加载草稿详情…</p>
           ) : detailError ? (
             <div className="banner banner-error">
               <span>{detailError}</span>
             </div>
           ) : detail ? (
             <>
-              {/* Draft Summary Header & Stale Baseline Rebase */}
-              <div className="inner-box stack-sm">
+              {/* Stage 1: 草稿来源与说明 */}
+              <section className="flow-stage" aria-label="草稿来源与说明">
                 <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
                   <div>
-                    <h3 style={{ fontSize: '18px', fontWeight: 800 }}>
-                      {detail.draft.title}
-                    </h3>
-                    <p className="meta-text mono wrap-anywhere">
-                      ID: {detail.draft.draft_id} · 标签: {detail.draft.draft_label} · 基线:{' '}
-                      {detail.draft.baseline_version} · 模式: {detail.draft.import_mode}
+                    <h3 style={{ fontSize: '16px', fontWeight: 700 }}>{detail.draft.title}</h3>
+                    <p className="meta-text wrap-anywhere">
+                      来源：{SOURCE_MODE_LABELS[detail.draft.generation_mode] ?? detail.draft.generation_mode} ·
+                      标签 {detail.draft.draft_label} · 基线 {detail.draft.baseline_version} · 模式{' '}
+                      {detail.draft.import_mode}
                     </p>
+                    <p className="meta-text code-id">{detail.draft.draft_id}</p>
                   </div>
                   <div className="row-wrap">
                     <a
@@ -499,16 +691,58 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
                   </div>
                 </div>
 
-                {detail.draft.degradation_notice && (
-                  <div className="banner banner-warning">
-                    <span>{detail.draft.degradation_notice}</span>
+                {(detail.draft.generation_mode === 'existing_asset' ||
+                  detail.draft.degradation_notice ||
+                  textSamples.length > 0) && (
+                  <div className="subtle-region stack-sm" data-testid="lfp-demo-banner">
+                    <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
+                      <div className="row-wrap">
+                        <span className="tag tag-warning">
+                          {detail.draft.degradation_notice || '现成资产展示／非本轮自动抽取'}
+                        </span>
+                        <span className="tag">
+                          {detail.draft.draft_label} / {detail.draft.status}
+                        </span>
+                      </div>
+                      <button type="button" onClick={onOpenQaPaths}>
+                        在智能问答走查关系路径
+                      </button>
+                    </div>
+                    {detail.draft.topic_description && (
+                      <p className="prose-measure">{detail.draft.topic_description}</p>
+                    )}
+                    {textSamples.length > 0 && (
+                      <div className="stack-sm">
+                        <span className="field-label">
+                          正文到图谱溯源样例 ({textSamples.length})
+                        </span>
+                        {textSamples.map((sample, sIdx) => (
+                          <div key={`${sample.doi}-${sIdx}`} className="evidence-quote stack-sm">
+                            <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
+                              <span className="meta-text">DOI: {sample.doi}</span>
+                              <span className="meta-text">位置：{sample.location}</span>
+                            </div>
+                            <p className="prose-measure">{sample.quote}</p>
+                            {sample.triples.length > 0 && (
+                              <div className="row-wrap">
+                                {sample.triples.map((tri, tIdx) => (
+                                  <span key={tIdx} className="tag">
+                                    {tri.join(' — ')}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 )}
 
                 {detail.draft.review_comment && (
-                  <div className="subtle-box">
-                    <span className="field-label">历史审阅意见</span>
-                    <p className="meta-text" style={{ color: 'var(--design-text-primary)' }}>
+                  <div className="subtle-region">
+                    <span className="field-label">最近审阅记录</span>
+                    <p className="meta-text" style={{ color: 'var(--text-primary)' }}>
                       {detail.draft.review_comment}
                       {detail.draft.reviewed_by ? ` — ${detail.draft.reviewed_by}` : ''}
                     </p>
@@ -520,15 +754,14 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
                     detail.is_stale_baseline ? 'banner-warning' : 'banner-subtle'
                   }`}
                 >
-                  <div className="stack-sm">
-                    <strong>
-                      {detail.is_stale_baseline
-                        ? `基线落后：草稿基于 ${detail.draft.baseline_version}，当前最新 HEAD 为 ${headVersion}`
-                        : `基线已对齐最新 HEAD (${headVersion})`}
-                    </strong>
-                  </div>
+                  <strong>
+                    {detail.is_stale_baseline
+                      ? `基线落后：基于 ${detail.draft.baseline_version}，当前最新 HEAD 为 ${headVersion}`
+                      : `基线已对齐最新 HEAD (${headVersion})`}
+                  </strong>
                   <button
                     type="button"
+                    className={activeStepPrimary === 'rebase' ? 'btn-primary' : ''}
                     data-testid="btn-rebase-draft"
                     disabled={
                       actionBusy !== null ||
@@ -545,18 +778,22 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
                   <div className="banner banner-error stack-sm">
                     <strong>检测到变基冲突 ({rebaseConflicts.length})</strong>
                     {rebaseConflicts.map((c, idx) => (
-                      <div key={idx} className="meta-text mono wrap-anywhere" style={{ color: 'inherit' }}>
-                        [{c.code}] 字段 {c.field}：{c.reason || '基线与当前头版本同时修改'}
+                      <div key={idx} className="meta-text code-id wrap-anywhere">
+                        [{c.code}] {c.field}：{c.reason || '基线与头版本同时修改'}
                       </div>
                     ))}
                   </div>
                 )}
-              </div>
+              </section>
 
-              {/* Structural Gate Report */}
-              <div className="inner-box stack-sm" data-testid="structural-gate-report">
+              {/* Stage 2: 结构门禁结果 */}
+              <section
+                className="flow-stage"
+                data-testid="structural-gate-report"
+                aria-label="结构门禁结果"
+              >
                 <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
-                  <strong>结构门禁校验报告（Structural Gate）</strong>
+                  <strong>结构门禁校验</strong>
                   <span
                     className={`tag ${
                       detail.gate_report.passed ? 'tag-success' : 'tag-error'
@@ -567,48 +804,44 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
                   </span>
                 </div>
 
-                {detail.gate_report.errors.length > 0 && (
-                  <div className="stack-sm">
-                    {detail.gate_report.errors.map((err, idx) => (
-                      <div key={`err-${idx}`} className="banner banner-error">
-                        <div className="stack-sm">
-                          <strong className="mono">
-                            [{err.rule_id}] {err.code ? `编码 ${err.code}` : ''}
-                          </strong>
-                          <span>{err.message}</span>
-                        </div>
-                      </div>
-                    ))}
+                {detail.gate_report.errors.map((err, idx) => (
+                  <div key={`err-${idx}`} className="banner banner-error">
+                    <span className="wrap-anywhere">
+                      <strong>
+                        [{err.rule_id}] {err.code || ''}
+                      </strong>{' '}
+                      {err.message}
+                    </span>
                   </div>
-                )}
+                ))}
 
-                {detail.gate_report.warnings.length > 0 && (
-                  <div className="stack-sm">
-                    {detail.gate_report.warnings.map((warn, idx) => (
-                      <div key={`warn-${idx}`} className="banner banner-warning">
-                        <div className="stack-sm">
-                          <strong className="mono">
-                            [{warn.rule_id}] {warn.code ? `编码 ${warn.code}` : ''}
-                          </strong>
-                          <span>{warn.message}</span>
-                        </div>
-                      </div>
-                    ))}
+                {detail.gate_report.warnings.map((warn, idx) => (
+                  <div key={`warn-${idx}`} className="banner banner-warning">
+                    <span className="wrap-anywhere">
+                      <strong>
+                        [{warn.rule_id}] {warn.code || ''}
+                      </strong>{' '}
+                      {warn.message}
+                    </span>
                   </div>
-                )}
+                ))}
 
                 {detail.gate_report.errors.length === 0 &&
                   detail.gate_report.warnings.length === 0 && (
                     <p className="meta-text">
-                      全部六项确定性规则（编码唯一、引用闭合、继承无环、端点合法、证据非空、软废弃隔离）均无异常。
+                      六项结构门禁规则（编码唯一、引用闭合、继承无环、端点合法、证据非空、软废弃隔离）全部通过。
                     </p>
                   )}
-              </div>
+              </section>
 
-              {/* Patch Diff Viewer (Graph Diff + Flat high-density table) */}
-              <div className="inner-box stack-sm" data-testid="patch-diff-viewer">
+              {/* Stage 3: 红绿 Diff (图 + 字段表) */}
+              <section
+                className="flow-stage"
+                data-testid="patch-diff-viewer"
+                aria-label="红绿差异预览"
+              >
                 <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
-                  <strong>补丁结构化差异 ({detail.patch.entries.length} 项变更)</strong>
+                  <strong>红绿 Diff（{detail.patch.entries.length} 项变更）</strong>
                   <div className="row-wrap">
                     <span className="tag tag-success">
                       新增 {detail.patch.entries.filter((e) => e.op === 'add').length}
@@ -636,7 +869,7 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
                           )
                         }
                       >
-                        在主画布预览红绿 Diff
+                        在图谱画布预览 Diff
                       </button>
                     )}
                   </div>
@@ -646,13 +879,7 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
                   <div
                     ref={diffChartRef}
                     data-testid="patch-diff-graph"
-                    style={{
-                      width: '100%',
-                      height: '240px',
-                      border: '1.5px solid var(--design-ink)',
-                      borderRadius: '10px',
-                      background: 'var(--design-bg-surface)',
-                    }}
+                    className="diff-graph-box"
                   />
                 )}
 
@@ -660,12 +887,12 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
                   ((detail.patch.unmatched_baseline_codes?.length ?? 0) > 0 ||
                     detail.patch.pending_deprecations.length > 0) && (
                     <div
-                      className="subtle-box stack-sm"
+                      className="subtle-region stack-sm"
                       data-testid="full-snapshot-reconcile-panel"
                     >
                       <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
                         <strong>
-                          整包快照对账：待逐条核准基线编码 (
+                          整包快照对账：待核准基线编码 (
                           {
                             (
                               detail.patch.unmatched_baseline_codes ??
@@ -716,17 +943,11 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
                           return (
                             <div
                               key={code}
-                              className="evidence-card"
-                              style={{
-                                display: 'flex',
-                                justifyContent: 'space-between',
-                                alignItems: 'center',
-                                gap: '8px',
-                                flexWrap: 'wrap',
-                              }}
+                              className="row-wrap"
+                              style={{ justifyContent: 'space-between' }}
                             >
                               <div className="row-wrap">
-                                <span className="mono">{code}</span>
+                                <span className="code-id">{code}</span>
                                 <span
                                   className={`tag ${
                                     decision === 'retain'
@@ -747,6 +968,7 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
                                 <div className="row-wrap">
                                   <button
                                     type="button"
+                                    className="btn-danger"
                                     data-testid={`btn-approve-deprecate-${code}`}
                                     disabled={actionBusy !== null}
                                     onClick={() =>
@@ -763,7 +985,7 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
                                       handleDeprecationDecisions({ [code]: 'retain' })
                                     }
                                   >
-                                    保留基线条目
+                                    保留基线
                                   </button>
                                 </div>
                               )}
@@ -776,7 +998,7 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
 
                 {detail.patch.entries.length === 0 ? (
                   <p className="meta-text">
-                    当前补丁与基线相比无概念条目增删改差异（可能仅包含样例或来源文献）。
+                    当前补丁与基线相比无条目字段差异（仅含来源文献或示例）。
                   </p>
                 ) : (
                   <div className="diff-table-wrap">
@@ -787,7 +1009,7 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
                           <th>类型</th>
                           <th>编码</th>
                           <th>变更字段</th>
-                          <th>变更摘要 (Before → After)</th>
+                          <th>变更内容</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -806,9 +1028,9 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
                                 {OP_LABELS[entry.op]}
                               </span>
                             </td>
-                            <td className="mono">{entry.kind}</td>
-                            <td className="mono">{entry.code}</td>
-                            <td className="mono wrap-anywhere">
+                            <td>{entry.kind}</td>
+                            <td className="code-id">{entry.code}</td>
+                            <td className="wrap-anywhere">
                               {entry.changed_fields.join(', ') || '全部'}
                             </td>
                             <td className="wrap-anywhere">
@@ -836,13 +1058,11 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
                     </table>
                   </div>
                 )}
-              </div>
+              </section>
 
-              {/* Single-Owner Review Decision Controls */}
-              <div className="inner-box stack-md">
-                <h4 style={{ fontSize: '15px', fontWeight: 800 }}>
-                  领域负责人裁决（驳回 / 批准并发版）
-                </h4>
+              {/* Stage 4 & 5: 批准／驳回（意见必填）+ 发版（确认版本号） */}
+              <section className="flow-stage" aria-label="批准驳回与发版">
+                <strong>审阅裁决与发版确认</strong>
 
                 {actionError && (
                   <div className="banner banner-error">
@@ -852,56 +1072,55 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
 
                 {releaseSuccess && (
                   <div className="banner banner-success">
-                    <div className="stack-sm">
-                      <strong>发版成功：版本 {releaseSuccess.version} 已写入资产仓</strong>
-                      <span className="meta-text mono" style={{ color: 'inherit' }}>
-                        Git Tag: {releaseSuccess.git_tag ?? `${domainId}/${releaseSuccess.version}`}
-                        {releaseSuccess.git_commit ? ` · Commit: ${releaseSuccess.git_commit}` : ''}
-                      </span>
-                    </div>
+                    <span className="wrap-anywhere">
+                      发版成功：{releaseSuccess.version} · Git Tag{' '}
+                      {releaseSuccess.git_tag ?? `${domainId}/${releaseSuccess.version}`}
+                    </span>
                   </div>
                 )}
 
-                <div className="two-col-layout">
-                  <div className="subtle-box form-grid">
+                <div className="two-col-split">
+                  <div className="subtle-region form-grid">
                     <div className="field-group">
                       <label className="field-label" htmlFor="review-comment-input">
-                        审阅意见 / 驳回理由
+                        审阅意见 *（批准与驳回均必填）
                       </label>
                       <input
                         id="review-comment-input"
                         data-testid="review-comment-input"
                         type="text"
+                        required
                         value={reviewComment}
                         onChange={(e) => setReviewComment(e.target.value)}
-                        placeholder="填写驳回或修订说明"
+                        placeholder="填写审阅结论、批准理由或驳回整改要求"
                         disabled={isReleasedOrRejected}
                       />
                     </div>
-                    <button
-                      type="button"
-                      className="btn-danger"
-                      data-testid="btn-reject-draft"
-                      disabled={actionBusy !== null || isReleasedOrRejected}
-                      onClick={handleReject}
-                    >
-                      {actionBusy === 'reject' ? '正在驳回…' : '驳回草稿'}
-                    </button>
+                    <div>
+                      <button
+                        type="button"
+                        className="btn-danger"
+                        data-testid="btn-reject-draft"
+                        disabled={actionBusy !== null || isReleasedOrRejected || !hasComment}
+                        onClick={handleReject}
+                      >
+                        {actionBusy === 'reject' ? '正在驳回…' : '驳回草稿'}
+                      </button>
+                    </div>
                   </div>
 
-                  <div className="subtle-box form-grid">
+                  <div className="subtle-region form-grid">
                     <div className="field-group">
                       <label className="field-label" htmlFor="release-version-input">
-                        新正式版本号（支持 SemVer 或 +import.N）
+                        确认新正式版本号 *
                       </label>
                       <input
                         id="release-version-input"
                         data-testid="release-version-input"
                         type="text"
-                        className="mono"
                         value={releaseVersion}
                         onChange={(e) => setReleaseVersion(e.target.value)}
-                        placeholder="例如 1.0.0+import.14 或 1.1.0"
+                        placeholder="如 1.0.0+import.14"
                         disabled={isReleasedOrRejected}
                       />
                       {detail.recommended_versions.length > 0 && (
@@ -923,63 +1142,59 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
 
                     <div className="field-group">
                       <label className="field-label" htmlFor="release-notes-input">
-                        发版说明（可选）
+                        发版附注（可选）
                       </label>
                       <input
                         id="release-notes-input"
                         type="text"
                         value={releaseNotes}
                         onChange={(e) => setReleaseNotes(e.target.value)}
-                        placeholder="记录本次发版变更要点"
+                        placeholder="补充变更说明"
                         disabled={isReleasedOrRejected}
                       />
                     </div>
 
-                    <button
-                      type="button"
-                      className="btn-primary"
-                      data-testid="btn-approve-release"
-                      disabled={actionBusy !== null || !canRelease}
-                      onClick={handleApproveRelease}
-                    >
-                      {actionBusy === 'release' ? '正在发版并打标…' : '批准并发版'}
-                    </button>
-
-                    {!detail.gate_report.passed && (
-                      <span className="meta-text" style={{ color: 'var(--design-semantic-error)' }}>
-                        结构门禁存在阻断错误，发版已禁用。
-                      </span>
-                    )}
-                    {detail.is_stale_baseline && detail.gate_report.passed && (
-                      <span className="meta-text" style={{ color: 'var(--design-semantic-warning)' }}>
-                        草稿基线落后于 HEAD，请先点击「自动变基到最新版」。
-                      </span>
-                    )}
+                    <div className="row-wrap">
+                      <button
+                        type="button"
+                        className={activeStepPrimary === 'release' ? 'btn-primary' : ''}
+                        data-testid="btn-approve-release"
+                        disabled={actionBusy !== null || !canRelease}
+                        onClick={handleApproveRelease}
+                      >
+                        {actionBusy === 'release' ? '正在发版…' : '批准并发版'}
+                      </button>
+                      {!isReleasedOrRejected && !hasComment && (
+                        <span className="meta-text">请先在左侧填写审阅意见</span>
+                      )}
+                    </div>
                   </div>
                 </div>
-              </div>
+              </section>
             </>
           ) : (
-            <div className="inner-box">
-              <p className="meta-text">请选择左侧草稿查看结构门禁、红绿 Diff 与发版操作。</p>
-            </div>
+            <p className="meta-text">请在左侧队列选择草稿，或点击「导入草稿」。</p>
           )}
 
-          {/* Git Release Timeline */}
-          <div className="inner-box stack-sm" data-testid="git-release-timeline">
-            <strong>版本发布与 Git Tag 演进时间线</strong>
+          {/* Bottom: Git Release Timeline */}
+          <section
+            className="flow-stage"
+            data-testid="git-release-timeline"
+            aria-label="版本时间线与 Git Tag"
+          >
+            <strong>版本时间线（Git Tag）</strong>
             {releasesData ? (
               <div className="stack-sm">
                 {releasesData.git_tags && releasesData.git_tags.length > 0 && (
                   <div className="row-wrap">
-                    <span className="meta-text">Git Tags：</span>
+                    <span className="meta-text">Tags：</span>
                     {releasesData.git_tags.map((tagItem, idx) => {
                       const label =
                         typeof tagItem === 'string'
                           ? tagItem
                           : String(tagItem.tag ?? tagItem.name ?? JSON.stringify(tagItem));
                       return (
-                        <span key={idx} className="tag tag-success mono">
+                        <span key={idx} className="tag tag-success">
                           {label}
                         </span>
                       );
@@ -990,24 +1205,12 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
                 {releasesData.releases && releasesData.releases.length > 0 && (
                   <div className="stack-sm">
                     {releasesData.releases.map((rel, idx) => (
-                      <div key={idx} className="evidence-card">
-                        <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
-                          <strong className="mono">
-                            v{String(rel.version ?? '')}
-                          </strong>
-                          <span className="meta-text">
-                            {rel.released_by ? `发版人：${String(rel.released_by)}` : ''}{' '}
-                            {rel.released_at ? `· ${String(rel.released_at)}` : ''}
-                          </span>
-                        </div>
-                        {Boolean(rel.parent_version) && (
-                          <span className="meta-text mono">
-                            基线：{String(rel.parent_version)}
-                          </span>
-                        )}
-                        {Boolean(rel.release_notes) && (
-                          <span className="meta-text">{String(rel.release_notes)}</span>
-                        )}
+                      <div key={idx} className="row-wrap" style={{ justifyContent: 'space-between' }}>
+                        <strong>v{String(rel.version ?? '')}</strong>
+                        <span className="meta-text">
+                          {rel.released_by ? `${String(rel.released_by)}` : ''}
+                          {rel.release_notes ? ` · ${String(rel.release_notes)}` : ''}
+                        </span>
                       </div>
                     ))}
                   </div>
@@ -1015,12 +1218,13 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
 
                 {releasesData.review_events && releasesData.review_events.length > 0 && (
                   <div className="stack-sm">
-                    <span className="field-label">审阅事件留痕</span>
+                    <span className="field-label">审阅留痕</span>
                     {releasesData.review_events.map((ev, idx) => (
-                      <div key={idx} className="meta-text mono wrap-anywhere">
-                        [{String(ev.created_at ?? ev.timestamp ?? '')}] {String(ev.action ?? ev.event_type ?? '')} ·{' '}
+                      <div key={idx} className="meta-text wrap-anywhere">
+                        [{String(ev.created_at ?? ev.timestamp ?? '')}]{' '}
+                        {String(ev.action ?? ev.event_type ?? '')} ·{' '}
                         {ev.entity_type ? `${String(ev.entity_type)}:` : ''}
-                        {String(ev.entity_id ?? ev.draft_id ?? '')}
+                        {ev.entity_id ? String(ev.entity_id) : String(ev.draft_id ?? '')}
                         {ev.actor_name ? ` · ${String(ev.actor_name)}` : ''}
                         {ev.comment ? ` · ${String(ev.comment)}` : ''}
                       </div>
@@ -1031,9 +1235,181 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
             ) : (
               <p className="meta-text">正在加载版本历史…</p>
             )}
-          </div>
+          </section>
         </div>
       </div>
+
+      {/* Modal: Import Draft (JSON or Archive Upload) */}
+      {importModalOpen && (
+        <div
+          className="modal-backdrop"
+          role="presentation"
+          onClick={() => setImportModalOpen(false)}
+        >
+          <div
+            className="modal-card"
+            data-testid="draft-import-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label="导入本体草稿"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
+              <h3 style={{ fontSize: '16px', fontWeight: 700 }}>
+                导入本体草稿（基线 {headVersion}）
+              </h3>
+              <button type="button" onClick={() => setImportModalOpen(false)}>
+                关闭
+              </button>
+            </div>
+
+            <div className="row-wrap">
+              <button
+                type="button"
+                className={importKind === 'json' ? 'is-selected' : ''}
+                onClick={() => setImportKind('json')}
+              >
+                粘贴 JSON 草稿
+              </button>
+              <button
+                type="button"
+                className={importKind === 'archive' ? 'is-selected' : ''}
+                onClick={() => setImportKind('archive')}
+              >
+                上传导出包 (ZIP / JSON)
+              </button>
+            </div>
+
+            <div className="field-group">
+              <span className="field-label">导入合并语义</span>
+              <div className="row-wrap">
+                <button
+                  type="button"
+                  data-testid="import-mode-subgraph_upsert"
+                  className={importMode === 'subgraph_upsert' ? 'is-selected' : ''}
+                  aria-pressed={importMode === 'subgraph_upsert'}
+                  onClick={() => setImportMode('subgraph_upsert')}
+                >
+                  局部增量 (subgraph_upsert)
+                </button>
+                <button
+                  type="button"
+                  data-testid="import-mode-full_snapshot"
+                  className={importMode === 'full_snapshot' ? 'is-selected' : ''}
+                  aria-pressed={importMode === 'full_snapshot'}
+                  onClick={() => setImportMode('full_snapshot')}
+                >
+                  整包快照对账 (full_snapshot)
+                </button>
+              </div>
+            </div>
+
+            {importKind === 'json' ? (
+              <form className="form-grid" onSubmit={handleImportJson}>
+                <div className="row-wrap">
+                  <div className="field-group" style={{ flex: '2 1 200px' }}>
+                    <label className="field-label" htmlFor="modal-draft-title">
+                      草稿标题（可选）
+                    </label>
+                    <input
+                      id="modal-draft-title"
+                      type="text"
+                      value={importTitle}
+                      onChange={(e) => setImportTitle(e.target.value)}
+                      placeholder="如：补充造粒工艺与粒度指标"
+                    />
+                  </div>
+                  <div className="field-group" style={{ flex: '1 1 100px' }}>
+                    <label className="field-label" htmlFor="modal-draft-label">
+                      草稿标签
+                    </label>
+                    <input
+                      id="modal-draft-label"
+                      type="text"
+                      value={importLabel}
+                      onChange={(e) => setImportLabel(e.target.value)}
+                      placeholder="V0.2"
+                    />
+                  </div>
+                </div>
+
+                <div className="field-group">
+                  <label className="field-label" htmlFor="modal-draft-desc">
+                    变更说明（可选）
+                  </label>
+                  <input
+                    id="modal-draft-desc"
+                    type="text"
+                    value={importDesc}
+                    onChange={(e) => setImportDesc(e.target.value)}
+                    placeholder="简述本次新增或修订范围"
+                  />
+                </div>
+
+                <div className="field-group">
+                  <label className="field-label" htmlFor="draft-json-input">
+                    草稿 JSON 内容
+                  </label>
+                  <textarea
+                    id="draft-json-input"
+                    data-testid="draft-json-input"
+                    rows={10}
+                    value={jsonText}
+                    onChange={(e) => setJsonText(e.target.value)}
+                  />
+                </div>
+
+                {importError && (
+                  <div className="banner banner-error">
+                    <span className="wrap-anywhere">{importError}</span>
+                  </div>
+                )}
+
+                <div className="row-wrap">
+                  <button
+                    type="submit"
+                    className="btn-primary"
+                    data-testid="btn-import-draft-json"
+                    disabled={importing}
+                  >
+                    {importing ? '正在导入…' : '导入并校验门禁'}
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <form className="form-grid" onSubmit={handleImportArchive}>
+                <div className="field-group">
+                  <label className="field-label">草稿名称（可选）</label>
+                  <input
+                    type="text"
+                    value={importTitle}
+                    onChange={(e) => setImportTitle(e.target.value)}
+                    placeholder="如：外部导出包导入"
+                  />
+                </div>
+                <div className="field-group">
+                  <label className="field-label">选择导出包 (.zip / .json)</label>
+                  <input
+                    type="file"
+                    accept=".zip,.json"
+                    onChange={(e) => setArchiveFile(e.target.files?.[0] ?? null)}
+                  />
+                </div>
+                {importError && (
+                  <div className="banner banner-error">
+                    <span className="wrap-anywhere">{importError}</span>
+                  </div>
+                )}
+                <div className="row-wrap">
+                  <button type="submit" className="btn-primary" disabled={importing}>
+                    {importing ? '正在上传导入…' : '上传并校验门禁'}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
     </section>
   );
 };

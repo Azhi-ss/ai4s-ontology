@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-MAX_BASH_OUTPUT_BYTES = 16384
+MAX_BASH_OUTPUT_BYTES = 6144
 DEFAULT_BASH_TIMEOUT_SEC = 20.0
 
 
@@ -68,8 +68,12 @@ def _truncate_utf8(raw_text: str, max_bytes: int = MAX_BASH_OUTPUT_BYTES) -> tup
     if len(encoded) <= max_bytes:
         return raw_text, False
     sliced = encoded[:max_bytes].decode("utf-8", errors="ignore")
+    max_kb = max(1, max_bytes // 1024)
     notice = (
-        "\n...[输出已截断至 16KB；请改用 head / jq / rg / workbench.cli query 精确切片]..."
+        f"\n...[输出已截断至 {max_kb}KB；禁止整份 cat 大 JSON，请改用精确切片或查询："
+        "python -m workbench.cli query detail --domain <id> --term <name> [--full] | "
+        "query search --domain <id> --q <kw> | "
+        "jq '.entity_types[:5]' file.json | rg -n -C 2 '关键词' file.json | head -c 3000 file.txt]..."
     )
     return sliced + notice, True
 

@@ -620,10 +620,12 @@ def test_compile_offline_atlas_html_zero_external_links(ceramics_bundle: Ontolog
     assert not re.search(r"<link[^>]+href\s*=\s*['\"]https?://", html_out, re.IGNORECASE)
     assert "@import url(" not in html_out.lower()
 
-    # Aesthetic tokens & metadata (Academic celadon + antique copper)
-    assert "#f4f1ea" in html_out
-    assert "#263b3a" in html_out
+    # Aesthetic tokens & metadata (UI-SPEC v1 neutral light canvas + ink blue accent)
+    assert "#f7f7f5" in html_out
+    assert "#2f5d8a" in html_out
+    assert "#1f2328" in html_out
     assert "#fff5df" not in html_out
+    assert "#f4f1ea" not in html_out
     assert ceramics_bundle.version in html_out
     assert ceramics_bundle.sha256 in html_out
     if echarts_path.is_file():

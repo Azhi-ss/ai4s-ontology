@@ -272,6 +272,18 @@ def _shared_cjk_or_ascii_overlap(name_a: str, name_b: str) -> bool:
     return bool(bigrams_a & bigrams_b)
 
 
+def is_placeholder_source(src: Any) -> bool:
+    """Return True when a SourceRecord represents a project skeleton placeholder rather than empirical literature."""
+    kind = str(getattr(src, "kind", "") or "").strip()
+    if kind == "project_design":
+        return True
+    doi = (getattr(src, "doi", None) or "").strip()
+    url = (getattr(src, "url", None) or "").strip()
+    local_file = (getattr(src, "local_file", None) or "").strip()
+    status = (getattr(src, "reading_status", None) or "").strip()
+    return not doi and not url and not local_file and "骨架" in status
+
+
 def find_relation_paths(
     bundle: OntologyBundle,
     start_code: str,
@@ -280,8 +292,9 @@ def find_relation_paths(
     max_hops: int = 5,
     max_results: int = 12,
     stage_assignments: dict[str, list[str]] | None = None,
+    include_schema_constraints: bool = True,
 ) -> list[dict[str, Any]]:
-    """Domain-agnostic BFS over allowed relation endpoints, class hierarchy, declared owners, and shared source citations."""
+    """Domain-agnostic BFS over recorded associations and optional schema-layer domain/range constraints."""
     start_resolved = _resolve_node_code(bundle, start_code)
     if not start_resolved:
         return []
@@ -316,6 +329,8 @@ def find_relation_paths(
 
     adj: dict[str, list[dict[str, Any]]] = {c: [] for c in nodes_info}
 
+    placeholder_source_ids = {s.id for s in bundle.sources if is_placeholder_source(s)}
+
     def _add_edge(
         u: str,
         v: str,
@@ -324,24 +339,27 @@ def find_relation_paths(
         direction: str,
         priority: int,
         evidence_refs: list[str],
+        edge_layer: str = "recorded",
     ) -> None:
         if u not in nodes_info or v not in nodes_info or u == v:
             return
-        adj[u].append(
-            {
-                "from_code": u,
-                "from_name": nodes_info[u]["name"],
-                "to_code": v,
-                "to_name": nodes_info[v]["name"],
-                "relation_code": rel_code,
-                "relation_name": rel_name,
-                "direction": direction,
-                "priority": priority,
-                "evidence_refs": evidence_refs,
-            }
-        )
+        edge_obj: dict[str, Any] = {
+            "from_code": u,
+            "from_name": nodes_info[u]["name"],
+            "to_code": v,
+            "to_name": nodes_info[v]["name"],
+            "relation_code": rel_code,
+            "relation_name": rel_name,
+            "direction": direction,
+            "priority": priority,
+            "evidence_refs": evidence_refs,
+            "edge_layer": edge_layer,
+        }
+        if edge_layer == "schema_constraint":
+            edge_obj["note"] = "本体约束，不是事实"
+        adj[u].append(edge_obj)
 
-    # 1. Allowed relation endpoints (inheritance-aware)
+    # 1. Relation endpoints: recorded only vs schema-layer allowed constraints (never emit placeholder S0 evidence)
     active_relations = [
         r for r in bundle.relation_types if r.lifecycle_status != "deprecated"
     ]
@@ -350,13 +368,34 @@ def find_relation_paths(
             continue
         anc_set = set(ancestors.get(code, [code]))
         for rel in active_relations:
-            ev_refs = [ev.source_id for ev in rel.evidence if ev.source_id]
+            real_ev_refs = [
+                ev.source_id
+                for ev in rel.evidence
+                if ev.source_id and ev.source_id not in placeholder_source_ids
+            ]
             if any(s in anc_set for s in rel.source):
-                prio = 1 if code in rel.source else 2
+                is_direct = code in rel.source
+                prio = 1 if is_direct else 2
+                layer = "recorded" if (is_direct and real_ev_refs) else "schema_constraint"
+                if layer == "schema_constraint" and not include_schema_constraints:
+                    continue
                 for tgt in rel.target:
-                    _add_edge(code, tgt, rel.code, rel.name, "forward", prio, ev_refs)
+                    _add_edge(
+                        code,
+                        tgt,
+                        rel.code,
+                        rel.name,
+                        "forward",
+                        prio,
+                        real_ev_refs if layer == "recorded" else [],
+                        edge_layer=layer,
+                    )
             if any(t in anc_set for t in rel.target):
-                prio = 2 if code in rel.target else 3
+                is_direct_t = code in rel.target
+                prio = 2 if is_direct_t else 3
+                layer = "recorded" if (is_direct_t and real_ev_refs) else "schema_constraint"
+                if layer == "schema_constraint" and not include_schema_constraints:
+                    continue
                 for src in rel.source:
                     _add_edge(
                         code,
@@ -365,21 +404,38 @@ def find_relation_paths(
                         f"reverse:{rel.name}",
                         "reverse",
                         prio,
-                        ev_refs,
+                        real_ev_refs if layer == "recorded" else [],
+                        edge_layer=layer,
                     )
 
     # 2. Pure TBox class hierarchy edges (subClassOf / hasSubClass)
-    for ent in bundle.entity_types:
-        if ent.lifecycle_status == "deprecated" or not ent.parent:
-            continue
-        if ent.parent in nodes_info:
-            _add_edge(ent.code, ent.parent, "subClassOf", "继承父类", "hierarchy", 3, [])
-            _add_edge(ent.parent, ent.code, "hasSubClass", "包含子类", "hierarchy", 3, [])
+    if include_schema_constraints:
+        for ent in bundle.entity_types:
+            if ent.lifecycle_status == "deprecated" or not ent.parent:
+                continue
+            if ent.parent in nodes_info:
+                _add_edge(
+                    ent.code,
+                    ent.parent,
+                    "subClassOf",
+                    "继承父类",
+                    "hierarchy",
+                    3,
+                    [],
+                    edge_layer="schema_constraint",
+                )
+                _add_edge(
+                    ent.parent,
+                    ent.code,
+                    "hasSubClass",
+                    "包含子类",
+                    "hierarchy",
+                    3,
+                    [],
+                    edge_layer="schema_constraint",
+                )
 
     # 3. Declared property/parameter owner bindings + verifiable shared-source provenance
-    non_design_source_ids = {
-        s.id for s in bundle.sources if s.kind != "project_design"
-    }
     active_entities = [
         e for e in bundle.entity_types if e.lifecycle_status != "deprecated"
     ]
@@ -387,9 +443,27 @@ def find_relation_paths(
     for prop in bundle.properties:
         if prop.lifecycle_status == "deprecated":
             continue
-        ev_refs = sorted({ev.source_id for ev in prop.evidence if ev.source_id})
+        ev_refs = sorted(
+            {
+                ev.source_id
+                for ev in prop.evidence
+                if ev.source_id and ev.source_id not in placeholder_source_ids
+            }
+        )
+        prop_layer = "recorded" if ev_refs else "schema_constraint"
+        if prop_layer == "schema_constraint" and not include_schema_constraints:
+            continue
         for owner in prop.owners:
-            _add_edge(owner, prop.code, "declared_owner", "具有属性", "attribute", 1, ev_refs)
+            _add_edge(
+                owner,
+                prop.code,
+                "declared_owner",
+                "具有属性",
+                "attribute",
+                1,
+                ev_refs,
+                edge_layer=prop_layer,
+            )
 
     for param in bundle.parameter_catalog:
         if param.lifecycle_status == "deprecated":
@@ -397,24 +471,27 @@ def find_relation_paths(
         param_sources = {
             ev.source_id
             for ev in param.evidence
-            if ev.source_id and (not non_design_source_ids or ev.source_id in non_design_source_ids)
+            if ev.source_id and ev.source_id not in placeholder_source_ids
         }
-        for owner in param.owners:
-            _add_edge(
-                owner,
-                param.code,
-                "declared_owner",
-                "关联指标",
-                "indicator",
-                1,
-                sorted(param_sources),
-            )
+        param_layer = "recorded" if param_sources else "schema_constraint"
+        if param_layer == "recorded" or include_schema_constraints:
+            for owner in param.owners:
+                _add_edge(
+                    owner,
+                    param.code,
+                    "declared_owner",
+                    "关联指标",
+                    "indicator",
+                    1,
+                    sorted(param_sources),
+                    edge_layer=param_layer,
+                )
         if not param.owners and param_sources:
             for ent in active_entities:
                 ent_sources = {
                     ev.source_id
                     for ev in ent.evidence
-                    if ev.source_id and (not non_design_source_ids or ev.source_id in non_design_source_ids)
+                    if ev.source_id and ev.source_id not in placeholder_source_ids
                 }
                 shared = sorted(param_sources & ent_sources)
                 if shared and _shared_cjk_or_ascii_overlap(ent.name, param.name):
@@ -426,6 +503,7 @@ def find_relation_paths(
                         "indicator",
                         2,
                         shared,
+                        edge_layer="recorded",
                     )
 
     for code in adj:
@@ -503,18 +581,23 @@ def find_relation_paths(
                     summary_parts = [nodes_info[start_resolved]["name"]]
                     for e in path_edges:
                         summary_parts.append(f"--[{e['relation_name']}]--> {e['to_name']}")
-                    results.append(
-                        {
-                            "start_code": start_resolved,
-                            "end_code": curr,
-                            "end_name": nodes_info[curr]["name"],
-                            "end_kind": nodes_info[curr]["kind"],
-                            "hops": len(path_edges),
-                            "nodes": nodes_list,
-                            "edges": path_edges,
-                            "summary": " ".join(summary_parts),
-                        }
+                    is_schema_path = any(
+                        e.get("edge_layer") == "schema_constraint" for e in path_edges
                     )
+                    path_item: dict[str, Any] = {
+                        "start_code": start_resolved,
+                        "end_code": curr,
+                        "end_name": nodes_info[curr]["name"],
+                        "end_kind": nodes_info[curr]["kind"],
+                        "hops": len(path_edges),
+                        "layer": "schema_constraint" if is_schema_path else "recorded",
+                        "nodes": nodes_list,
+                        "edges": path_edges,
+                        "summary": " ".join(summary_parts),
+                    }
+                    if is_schema_path:
+                        path_item["note"] = "本体约束，不是事实"
+                    results.append(path_item)
                     if target_resolved is not None and len(results) >= max_results:
                         continue
 

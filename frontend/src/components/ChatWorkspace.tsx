@@ -7,6 +7,22 @@ import type {
   AgentSessionSummary,
   OntologyBundle,
 } from '../types/ontology';
+import { MarkdownAnswer } from './MarkdownAnswer';
+
+function isPlaceholderSource(
+  sourceId?: string,
+  doi?: string | null,
+  sourceNote?: string,
+): boolean {
+  if (doi && doi.trim()) return false;
+  const raw = `${sourceId ?? ''} ${sourceNote ?? ''}`.trim();
+  if (!raw) return true;
+  return (
+    /^S0$/i.test((sourceId ?? '').trim()) ||
+    /^S0$/i.test((sourceNote ?? '').trim()) ||
+    /项目语义建模方法|公共语义骨架|共性骨架/.test(raw)
+  );
+}
 
 interface ChatWorkspaceProps {
   domainId: string;
@@ -31,6 +47,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
 }) => {
   const [agentConfig, setAgentConfig] = useState<AgentConfigStatus | null>(null);
   const [showSettings, setShowSettings] = useState(false);
+  const [showSessionCol, setShowSessionCol] = useState(true);
   const [showEvidenceCol, setShowEvidenceCol] = useState(true);
 
   const [cfgMode, setCfgMode] = useState<string>('auto');
@@ -214,9 +231,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
         api_key?: string | null;
       } = { mode: cfgMode };
       if (cfgMode === 'pi_candidate' && cfgCandidateId) {
-        const matched = agentConfig?.candidate_models.find(
-          (c) => c.id === cfgCandidateId,
-        );
+        const matched = agentConfig?.candidate_models.find((c) => c.id === cfgCandidateId);
         if (matched) {
           payload = {
             mode: 'pi_candidate',
@@ -319,9 +334,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
           onToolStart: (step) => {
             setMessages((prev) =>
               prev.map((m) =>
-                m.id === asstId
-                  ? { ...m, tools: [...(m.tools ?? []), step] }
-                  : m,
+                m.id === asstId ? { ...m, tools: [...(m.tools ?? []), step] } : m,
               ),
             );
           },
@@ -332,7 +345,15 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
                 const existing = m.tools ?? [];
                 const found = existing.some((t) => t.id === step.id);
                 const nextTools = found
-                  ? existing.map((t) => (t.id === step.id ? { ...step, status: 'done' as const } : t))
+                  ? existing.map((t) =>
+                      t.id === step.id
+                        ? {
+                            ...step,
+                            description: step.description ?? t.description,
+                            status: 'done' as const,
+                          }
+                        : t,
+                    )
                   : [...existing, { ...step, status: 'done' as const }];
                 return { ...m, tools: nextTools };
               }),
@@ -348,9 +369,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
           onCitations: (citations, draftFiles) => {
             setMessages((prev) =>
               prev.map((m) =>
-                m.id === asstId
-                  ? { ...m, citations, draft_files: draftFiles }
-                  : m,
+                m.id === asstId ? { ...m, citations, draft_files: draftFiles } : m,
               ),
             );
           },
@@ -416,98 +435,31 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
     }
   };
 
-  const renderRichAnswer = (text: string, citations: AgentCitation[]) => {
-    if (!text) return null;
-    const domainByCode = new Map<string, string>();
-    for (const c of citations) {
-      if (c.code && c.domain_id) domainByCode.set(c.code, c.domain_id);
-    }
-
-    const tokenRegex =
-      /\[([^\]|@]+?)\s·\s([A-Za-z0-9_:-]+)\]|\[([A-Za-z0-9_:-]+)\s@\s[^\]]+\]/g;
-    const parts: React.ReactNode[] = [];
-    let lastIndex = 0;
-    let match: RegExpExecArray | null;
-    let keyIdx = 0;
-
-    while ((match = tokenRegex.exec(text)) !== null) {
-      if (match.index > lastIndex) {
-        parts.push(text.slice(lastIndex, match.index));
-      }
-      if (match[1] && match[2]) {
-        const label = match[1].trim();
-        const code = match[2].trim();
-        const known = termNameByCode.has(code) || domainByCode.has(code);
-        if (known) {
-          parts.push(
-            <button
-              key={`chip-${keyIdx++}`}
-              type="button"
-              className="concept-chip"
-              data-testid={`agent-concept-chip-${code}`}
-              onClick={() => onLocateInAtlas(code, domainByCode.get(code))}
-            >
-              <span>{label}</span>
-              <span className="mono">{code}</span>
-            </button>,
-          );
-        } else {
-          parts.push(match[0]);
-        }
-      } else if (match[3]) {
-        const code = match[3].trim();
-        const known = termNameByCode.has(code) || domainByCode.has(code);
-        if (known) {
-          parts.push(
-            <button
-              key={`citechip-${keyIdx++}`}
-              type="button"
-              className="concept-chip"
-              data-testid={`agent-concept-chip-${code}`}
-              onClick={() => onLocateInAtlas(code, domainByCode.get(code))}
-            >
-              {match[0]}
-            </button>,
-          );
-        } else {
-          parts.push(match[0]);
-        }
-      }
-      lastIndex = tokenRegex.lastIndex;
-    }
-    if (lastIndex < text.length) {
-      parts.push(text.slice(lastIndex));
-    }
-    return parts;
-  };
+  const gridClassName = [
+    'chat-workspace-grid',
+    showSessionCol ? '' : 'no-sessions',
+    showEvidenceCol ? '' : 'no-evidence',
+  ]
+    .filter(Boolean)
+    .join(' ');
 
   return (
     <section
-      className="panel chat-workspace-shell"
+      className="page-surface"
       data-testid="qa-drawer"
       aria-label="智能问答工作区"
     >
-      {/* Top Status & Configuration Bar */}
-      <div className="chat-workspace-topbar">
+      {/* UI-SPEC §6.2: Single-line neutral status bar */}
+      <div className="surface-toolbar">
         <div className="row-wrap">
-          <h2 style={{ fontSize: '20px' }}>智能问答（FreeHand Bash Agent）</h2>
-          <span className="tag tag-selected mono">
+          <h2 style={{ fontSize: '16px', fontWeight: 700 }}>智能问答</h2>
+          <span className="tag">
             {domainName} · {version}
           </span>
-          <span
-            data-testid="agent-model-status"
-            className={`tag ${agentConfig?.online ? 'tag-success' : 'tag-copper'}`}
-          >
-            {agentConfig?.online
-              ? `在线模型：${agentConfig.model}`
-              : `离线确定性沙箱引擎`}
+          <span className="tag" data-testid="agent-model-status">
+            {agentConfig?.online ? `模型：${agentConfig.model}` : '离线沙箱引擎'}
           </span>
-          <span
-            data-testid="agent-sandbox-status"
-            className={`tag ${
-              agentConfig?.sandbox?.available ? 'tag-success' : 'tag-error'
-            }`}
-          >
+          <span className="tag" data-testid="agent-sandbox-status">
             {agentConfig?.sandbox?.available
               ? `沙箱已启用 (${agentConfig.sandbox.backend})`
               : `沙箱：${agentConfig?.sandbox?.label ?? '检测中…'}`}
@@ -517,25 +469,32 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
         <div className="row-wrap">
           <button
             type="button"
-            data-testid="btn-agent-settings"
-            className={showSettings ? 'is-active' : ''}
-            onClick={() => setShowSettings((prev) => !prev)}
+            data-testid="btn-toggle-session-col"
+            onClick={() => setShowSessionCol((prev) => !prev)}
           >
-            模型设置
+            {showSessionCol ? '收起会话栏' : '展开会话栏'}
           </button>
           <button
             type="button"
             data-testid="btn-toggle-evidence-col"
             onClick={() => setShowEvidenceCol((prev) => !prev)}
           >
-            {showEvidenceCol ? '收起证据栏' : '展开证据栏'}
+            {showEvidenceCol ? '收起引用栏' : '展开引用栏'}
+          </button>
+          <button
+            type="button"
+            data-testid="btn-agent-settings"
+            className={showSettings ? 'is-selected' : ''}
+            onClick={() => setShowSettings((prev) => !prev)}
+          >
+            模型设置
           </button>
         </div>
       </div>
 
       {showSettings && (
         <form
-          className="subtle-box form-grid"
+          className="surface-pane pane-divider-top form-grid"
           data-testid="agent-settings-panel"
           onSubmit={handleSaveConfig}
         >
@@ -620,8 +579,8 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
 
           {cfgMsg && <p className="meta-text">{cfgMsg}</p>}
           <div className="row-wrap">
-            <button type="submit" className="btn-primary" disabled={cfgBusy}>
-              {cfgBusy ? '正在保存…' : '应用配置'}
+            <button type="submit" disabled={cfgBusy}>
+              {cfgBusy ? '正在保存…' : '保存设置'}
             </button>
             <button type="button" onClick={() => setShowSettings(false)}>
               收起
@@ -631,86 +590,90 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
       )}
 
       {importNotice && (
-        <div className="banner banner-success">
+        <div className="surface-toolbar banner-success">
           <span>{importNotice}</span>
           <button type="button" onClick={() => setImportNotice(null)}>
-            知道了
+            关闭
           </button>
         </div>
       )}
 
-      {/* 3-Column Chatbot Layout */}
-      <div
-        className={`chat-workspace-grid ${showEvidenceCol ? '' : 'no-evidence'}`}
-      >
-        {/* Left: Sessions List */}
-        <aside
-          className="chat-session-sidebar"
-          data-testid="chat-session-sidebar"
-          aria-label="问答会话历史"
-        >
-          <button
-            type="button"
-            className="btn-primary"
-            data-testid="btn-new-session"
-            onClick={() => void handleCreateSession()}
-            disabled={streaming}
+      {/* 3-Column Continuous Workspace */}
+      <div className={gridClassName}>
+        {/* Left: Collapsible Sessions Sidebar */}
+        {showSessionCol && (
+          <aside
+            className="chat-session-sidebar"
+            data-testid="chat-session-sidebar"
+            aria-label="会话列表"
           >
-            ＋ 新建对话
-          </button>
+            <button
+              type="button"
+              data-testid="btn-new-session"
+              onClick={() => void handleCreateSession()}
+              disabled={streaming}
+            >
+              新建对话
+            </button>
 
-          <div className="chat-session-list" data-testid="chat-session-list">
-            {sessions.length === 0 ? (
-              <p className="meta-text">
-                暂无历史会话，提问或点击上方按钮创建（支持在沙箱内自管理 transcript.json 与 notes.md）。
-              </p>
-            ) : (
-              sessions.map((s) => {
-                const selected = s.session_id === activeSessionId;
-                return (
-                  <div
-                    key={s.session_id}
-                    className={`chat-session-item ${selected ? 'is-selected' : ''}`}
-                    data-testid={`chat-session-item-${s.session_id}`}
-                  >
-                    <button
-                      type="button"
-                      className="chat-session-select-btn"
-                      onClick={() => void handleSelectSession(s.session_id)}
+            <div className="chat-session-list" data-testid="chat-session-list">
+              {sessions.length === 0 ? (
+                <p className="meta-text">
+                  暂无历史会话，提问或点击「新建对话」开始（支持自管理 transcript.json 与 notes.md）。
+                </p>
+              ) : (
+                sessions.map((s) => {
+                  const selected = s.session_id === activeSessionId;
+                  return (
+                    <div
+                      key={s.session_id}
+                      className={`chat-session-item ${selected ? 'is-selected' : ''}`}
+                      data-testid={`chat-session-item-${s.session_id}`}
                     >
-                      <span className="wrap-anywhere" style={{ fontWeight: selected ? 700 : 500 }}>
-                        {s.title || s.session_id}
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      data-testid={`btn-delete-session-${s.session_id}`}
-                      aria-label={`删除会话 ${s.title}`}
-                      onClick={() => void handleDeleteSession(s.session_id)}
-                      style={{ minHeight: '26px', padding: '2px 7px', fontSize: '12px' }}
-                    >
-                      ×
-                    </button>
-                  </div>
-                );
-              })
-            )}
-          </div>
-        </aside>
+                      <button
+                        type="button"
+                        className="chat-session-select-btn"
+                        onClick={() => void handleSelectSession(s.session_id)}
+                      >
+                        <span
+                          className="wrap-anywhere"
+                          style={{ fontWeight: selected ? 600 : 400 }}
+                        >
+                          {s.title || s.session_id}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-ghost"
+                        data-testid={`btn-delete-session-${s.session_id}`}
+                        aria-label={`删除会话 ${s.title}`}
+                        onClick={() => void handleDeleteSession(s.session_id)}
+                        style={{ minHeight: '28px', padding: '2px 8px' }}
+                      >
+                        ×
+                      </button>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </aside>
+        )}
 
         {/* Center: Streaming Conversation */}
         <div
           className="chat-main-stream"
           data-testid="chat-main-stream"
-          aria-label="自由推理对话流"
+          aria-label="对话流"
         >
           <div className="chat-messages-scroll" data-testid="agent-message-list">
             {messages.length === 0 ? (
               <div className="stack-md">
-                <div className="subtle-box stack-sm">
-                  <strong>FreeHand 单 bash 工具 · 沙箱受控推演</strong>
+                <div className="subtle-region stack-sm">
+                  <strong>沙箱受控问答</strong>
                   <p className="meta-text prose-measure">
-                    模型仅通过受控 <code className="mono">bash</code> 工具在只读数据仓（<code className="mono">$ONTOLOGY_DATA_DIR</code>）中跨领域自主检索、追踪路径、核对文献与规则；无网络与密钥隔离，支持自管上下文与草稿导出。
+                    模型仅通过受控 <code>bash</code> 工具在只读数据仓（
+                    <code>$ONTOLOGY_DATA_DIR</code>）中自主检索、追踪路径并核对原文依据，无网络与密钥访问权限。
                   </p>
                 </div>
                 <div className="chat-starter-grid">
@@ -743,68 +706,80 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
                     className="agent-bubble-assistant"
                     data-testid="agent-msg-assistant"
                   >
-                    {(msg.tools ?? []).length > 0 && (
-                      <details
-                        className="agent-tool-trace"
-                        data-testid="agent-tool-trace"
-                        open={Boolean(msg.streaming)}
-                      >
-                        <summary>
-                          <span>
-                            已执行{' '}
-                            <span className="stat-num">
-                              {(msg.tools ?? []).length}
-                            </span>{' '}
-                            次沙箱 bash 查询
-                          </span>
-                          {(msg.tools ?? []).some((t) => t.status === 'running') && (
-                            <span className="tag tag-copper">沙箱执行中</span>
-                          )}
-                        </summary>
-                        <div
-                          className="agent-tool-trace-list"
-                          data-testid="agent-tool-trace-details"
+                    {(msg.tools ?? []).length > 0 && (() => {
+                      const toolsList = msg.tools ?? [];
+                      const latestDesc = [...toolsList]
+                        .reverse()
+                        .find((t) => Boolean(t.description))?.description;
+                      return (
+                        <details
+                          className="agent-tool-trace"
+                          data-testid="agent-tool-trace"
                         >
-                          {(msg.tools ?? []).map((t) => (
-                            <div key={t.id} className="agent-tool-step">
-                              <div
-                                className="row-wrap"
-                                style={{ justifyContent: 'space-between' }}
-                              >
-                                <code className="mono wrap-anywhere" style={{ fontWeight: 700 }}>
-                                  $ {t.command}
-                                </code>
-                                <div className="row-wrap">
-                                  <span
-                                    className={`tag stat-num ${
-                                      t.status === 'running'
-                                        ? 'tag-copper'
-                                        : t.exit_code === 0
-                                          ? 'tag-success'
-                                          : 'tag-error'
-                                    }`}
-                                  >
-                                    {t.status === 'running'
-                                      ? '运行中'
-                                      : `exit ${t.exit_code ?? 0}`}
-                                  </span>
-                                  {t.duration_ms !== undefined && (
-                                    <span className="meta-text stat-num">
-                                      {t.duration_ms}ms
+                          <summary>
+                            <span className="wrap-anywhere">
+                              {latestDesc
+                                ? `工具调用轨迹（已执行 ${toolsList.length} 次沙箱 bash 查询）：${latestDesc}`
+                                : `工具调用轨迹：已执行 ${toolsList.length} 次沙箱 bash 查询`}
+                            </span>
+                            {toolsList.some((t) => t.status === 'running') && (
+                              <span className="tag">执行中</span>
+                            )}
+                          </summary>
+                          <div
+                            className="agent-tool-trace-list"
+                            data-testid="agent-tool-trace-details"
+                          >
+                            {toolsList.map((t) => (
+                              <div key={t.id} className="agent-tool-step">
+                                <div
+                                  className="row-wrap"
+                                  style={{ justifyContent: 'space-between' }}
+                                >
+                                  <div className="stack-sm" style={{ minWidth: 0, flex: '1 1 240px' }}>
+                                    {t.description ? (
+                                      <>
+                                        <strong className="wrap-anywhere">
+                                          {t.description}
+                                        </strong>
+                                        <code className="meta-text wrap-anywhere">
+                                          $ {t.command}
+                                        </code>
+                                      </>
+                                    ) : (
+                                      <code className="wrap-anywhere" style={{ fontWeight: 600 }}>
+                                        $ {t.command}
+                                      </code>
+                                    )}
+                                  </div>
+                                  <div className="row-wrap">
+                                    <span
+                                      className={`tag ${
+                                        t.status === 'running'
+                                          ? ''
+                                          : t.exit_code === 0
+                                            ? 'tag-success'
+                                            : 'tag-error'
+                                      }`}
+                                    >
+                                      {t.status === 'running'
+                                        ? '运行中'
+                                        : `exit ${t.exit_code ?? 0}`}
                                     </span>
-                                  )}
+                                    {t.duration_ms !== undefined && (
+                                      <span className="meta-text">{t.duration_ms}ms</span>
+                                    )}
+                                  </div>
                                 </div>
+                                {t.output && (
+                                  <pre className="bash-output-pre">{t.output}</pre>
+                                )}
                               </div>
-                              {t.output && (
-                                <pre className="bash-output-pre mono">
-                                  {t.output}
-                                </pre>
-                              )}
-                            </div>
-                          ))}
-                        </div>
-                      </details>
-                    )}
+                            ))}
+                          </div>
+                        </details>
+                      );
+                    })()}
 
                     {msg.refused && (
                       <div>
@@ -812,15 +787,19 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
                       </div>
                     )}
 
-                    <div
-                      className="agent-answer-body"
-                      data-testid="agent-answer-body"
-                    >
-                      {msg.content
-                        ? renderRichAnswer(msg.content, msg.citations ?? [])
-                        : msg.streaming
-                          ? '正在沙箱内检索本体数据仓并推演有据结论…'
-                          : ''}
+                    <div className="agent-answer-body" data-testid="agent-answer-body">
+                      {msg.content ? (
+                        <MarkdownAnswer
+                          content={msg.content}
+                          citations={msg.citations ?? []}
+                          termNameByCode={termNameByCode}
+                          onLocateInAtlas={onLocateInAtlas}
+                        />
+                      ) : msg.streaming ? (
+                        <span className="meta-text">
+                          正在沙箱内检索本体数据仓并推演有据结论…
+                        </span>
+                      ) : null}
                     </div>
 
                     {msg.draft_files && msg.draft_files.length > 0 && (
@@ -829,7 +808,6 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
                           <button
                             key={fname}
                             type="button"
-                            className="btn-mint"
                             data-testid="btn-import-session-draft"
                             disabled={importingFile === fname}
                             onClick={() => void handleImportDraft(fname)}
@@ -849,10 +827,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
                     )}
 
                     {msg.metrics && (
-                      <div
-                        className="agent-metrics-bar stat-num"
-                        data-testid="agent-turn-metrics"
-                      >
+                      <div className="agent-metrics-bar" data-testid="agent-turn-metrics">
                         <span>
                           tokens {msg.metrics.tokens_in} / {msg.metrics.tokens_out}
                         </span>
@@ -866,9 +841,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
                           msg.metrics.estimated_cost_usd !== undefined && (
                             <>
                               <span>·</span>
-                              <span>
-                                估算 ${msg.metrics.estimated_cost_usd.toFixed(4)}
-                              </span>
+                              <span>估算 ${msg.metrics.estimated_cost_usd.toFixed(4)}</span>
                             </>
                           )}
                       </div>
@@ -898,14 +871,11 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
                   void handleSend();
                 }
               }}
-              placeholder="输入任意问题，Agent 将在 Seatbelt 沙箱中自主查证本体、路径与文献依据并作答…"
+              placeholder="输入任意本体查询问题（Enter 发送，Shift+Enter 换行）…"
             />
-            <div
-              className="row-wrap"
-              style={{ justifyContent: 'space-between' }}
-            >
+            <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
               <span className="meta-text">
-                Enter 发送 · Shift+Enter 换行 · 会话自动写入 transcript.json
+                会话记录保存至 transcript.json · 支持在图谱中定位引用概念
               </span>
               <div className="row-wrap">
                 {streaming && (
@@ -931,7 +901,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
           </form>
         </div>
 
-        {/* Right: Referenced Concept Evidence Cards */}
+        {/* Right: Collapsible Citation Anchor Sidebar */}
         {showEvidenceCol && (
           <aside
             className="chat-evidence-sidebar"
@@ -939,58 +909,64 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
             aria-label="本轮引用概念与原文依据"
           >
             <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
-              <strong>本轮概念与证据锚点</strong>
-              <span className="tag stat-num">{activeCitations.length}</span>
+              <strong>本轮引用 ({activeCitations.length})</strong>
             </div>
 
             <div className="chat-evidence-scroll" data-testid="agent-citations">
               {activeCitations.length === 0 ? (
                 <p className="meta-text">
-                  回答中引用的本体概念、版本、原文逐字引句与 DOI 将展示在此，支持一键定位回本体图谱。
+                  回答中引用的本体概念、版本、原文引句与 DOI 将展示在此，支持点击定位回图谱。
                 </p>
               ) : (
-                activeCitations.map((cite, idx) => (
-                  <div
-                    key={`${cite.domain_id}-${cite.code}-${idx}`}
-                    className="evidence-card stack-sm"
-                  >
+                activeCitations.map((cite, idx) => {
+                  const hidePlaceholder = isPlaceholderSource(
+                    cite.source_id,
+                    cite.doi,
+                    cite.source_note,
+                  );
+                  const showQuote =
+                    Boolean(cite.quote) &&
+                    !(hidePlaceholder && /公共语义骨架|共性骨架/.test(cite.quote || ''));
+                  return (
                     <div
-                      className="row-wrap"
-                      style={{ justifyContent: 'space-between' }}
+                      key={`${cite.domain_id}-${cite.code}-${idx}`}
+                      className="evidence-anchor-item"
                     >
-                      <strong>{cite.name}</strong>
-                      <span className="tag mono">
-                        {cite.domain_id} · {cite.version}
-                      </span>
+                      <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
+                        <strong>{cite.name}</strong>
+                        <span className="tag">
+                          {cite.domain_id} · {cite.version}
+                        </span>
+                      </div>
+                      <span className="meta-text code-id">{cite.code}</span>
+                      {cite.definition && (
+                        <p className="meta-text prose-measure">{cite.definition}</p>
+                      )}
+                      {showQuote && (
+                        <blockquote className="evidence-quote wrap-anywhere">
+                          “{cite.quote}”
+                        </blockquote>
+                      )}
+                      {!hidePlaceholder && (cite.doi || cite.source_id || cite.source_note) && (
+                        <span className="meta-text wrap-anywhere">
+                          来源：
+                          {cite.doi
+                            ? `${cite.source_id} · ${cite.doi}`
+                            : cite.source_id || cite.source_note}
+                        </span>
+                      )}
+                      <div>
+                        <button
+                          type="button"
+                          data-testid={`btn-locate-in-atlas-${cite.code}`}
+                          onClick={() => onLocateInAtlas(cite.code, cite.domain_id)}
+                        >
+                          在图谱中定位
+                        </button>
+                      </div>
                     </div>
-                    <span className="meta-text mono">{cite.code}</span>
-                    {cite.definition && (
-                      <p className="meta-text prose-measure">
-                        {cite.definition}
-                      </p>
-                    )}
-                    {cite.quote && (
-                      <blockquote className="evidence-quote wrap-anywhere">
-                        “{cite.quote}”
-                      </blockquote>
-                    )}
-                    {(cite.doi || cite.source_id || cite.source_note) && (
-                      <span className="meta-text mono wrap-anywhere">
-                        来源：
-                        {cite.doi
-                          ? `${cite.source_id} · ${cite.doi}`
-                          : cite.source_id || cite.source_note}
-                      </span>
-                    )}
-                    <button
-                      type="button"
-                      data-testid={`btn-locate-in-atlas-${cite.code}`}
-                      onClick={() => onLocateInAtlas(cite.code, cite.domain_id)}
-                    >
-                      在图谱中定位
-                    </button>
-                  </div>
-                ))
+                  );
+                })
               )}
             </div>
           </aside>

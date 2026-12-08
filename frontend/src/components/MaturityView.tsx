@@ -6,24 +6,25 @@ import type {
   ProcessStageId,
 } from '../types/ontology';
 
+const CONCISE_LEVEL_NAMES: Record<number, string> = {
+  0: 'L0 尚无本体',
+  1: 'L1 草案',
+  2: 'L2 可审',
+  3: 'L3 项目回流',
+};
+
 const SOURCE_KIND_LABELS: Record<string, string> = {
   seed_demo: '演示种子 (seed_demo)',
   rule_derived: '规则推导 (rule_derived)',
   owner_confirmed: '负责人确认 (owner_confirmed)',
 };
 
-const LEVEL_NAMES: Record<number, string> = {
-  0: '0 级 · 空 / 未覆盖',
-  1: '1 级 · 草案',
-  2: '2 级 · 可审',
-  3: '3 级 · 项目回流',
-};
-
 interface MaturityMatrixViewProps {
   matrix: MaturityMatrixResponse | null;
   loading: boolean;
   error: string | null;
-  onSelectCell: (domainId: string, stage: ProcessStageId) => void;
+  selectedDomainId: string;
+  onViewInAtlas: (domainId: string, stage: ProcessStageId) => void;
   onRefresh: () => void;
 }
 
@@ -31,20 +32,78 @@ export const MaturityMatrixView: React.FC<MaturityMatrixViewProps> = ({
   matrix,
   loading,
   error,
-  onSelectCell,
+  selectedDomainId,
+  onViewInAtlas,
   onRefresh,
 }) => {
+  const [activeCoord, setActiveCoord] = useState<{
+    domainId: string;
+    stage: ProcessStageId;
+  } | null>(null);
+  const [stageCountsByDomain, setStageCountsByDomain] = useState<
+    Record<string, Record<string, number>>
+  >({});
+  const [editing, setEditing] = useState(false);
+  const [editLevel, setEditLevel] = useState('1');
+  const [editNote, setEditNote] = useState('');
+  const [editRefs, setEditRefs] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!matrix || matrix.rows.length === 0 || matrix.cols.length === 0) return;
+    setActiveCoord((prev) => {
+      if (
+        prev &&
+        matrix.rows.some((r) => r.id === prev.domainId) &&
+        matrix.cols.some((c) => c.id === prev.stage)
+      ) {
+        return prev;
+      }
+      const fallbackDom =
+        matrix.rows.find((r) => r.id === selectedDomainId)?.id ?? matrix.rows[0].id;
+      return { domainId: fallbackDom, stage: matrix.cols[0].id };
+    });
+  }, [matrix, selectedDomainId]);
+
+  useEffect(() => {
+    setEditing(false);
+    setSaveError(null);
+    if (!activeCoord) return;
+    if (stageCountsByDomain[activeCoord.domainId]) return;
+    const rowMeta = matrix?.rows.find((r) => r.id === activeCoord.domainId);
+    const headVer = rowMeta?.head_version || '';
+    if (!headVer) return;
+    let cancelled = false;
+    apiClient
+      .getDomainBundle(activeCoord.domainId, headVer)
+      .then((res) => {
+        if (!cancelled) {
+          setStageCountsByDomain((prev) => ({
+            ...prev,
+            [activeCoord.domainId]: res.stage_counts ?? {},
+          }));
+        }
+      })
+      .catch(() => {
+        // Keep best-effort counts
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeCoord, stageCountsByDomain]);
+
   if (loading && !matrix) {
     return (
-      <section className="panel">
-        <p>正在加载全域成熟度矩阵…</p>
+      <section className="page-surface surface-pane">
+        <p className="meta-text">正在加载全域成熟度矩阵…</p>
       </section>
     );
   }
 
   if (error) {
     return (
-      <section className="panel">
+      <section className="page-surface surface-pane">
         <div className="banner banner-error">
           <span>加载成熟度矩阵失败：{error}</span>
           <button type="button" onClick={onRefresh}>
@@ -57,162 +116,38 @@ export const MaturityMatrixView: React.FC<MaturityMatrixViewProps> = ({
 
   if (!matrix) {
     return (
-      <section className="panel">
-        <p>暂无成熟度评估矩阵数据。</p>
+      <section className="page-surface surface-pane">
+        <p className="meta-text">暂无成熟度矩阵数据。</p>
       </section>
     );
   }
 
-  return (
-    <section className="panel stack-md" aria-label="全域工艺环节成熟度矩阵">
-      <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
-        <div className="stack-sm">
-          <h2 style={{ fontSize: '20px', fontWeight: 800 }}>
-            材料领域 × 工艺环节 成熟度矩阵
-          </h2>
-          <p className="meta-text prose-measure">
-            严格区分演示种子（seed_demo）、环节映射推导与负责人附证据确认；点击任意单元格可联动过滤对应领域的 Atlas 图谱节点。
-          </p>
-        </div>
-        <button type="button" onClick={onRefresh}>
-          刷新矩阵
-        </button>
-      </div>
+  const resolvedCoord = activeCoord ?? {
+    domainId: matrix.rows[0]?.id ?? '',
+    stage: matrix.cols[0]?.id ?? 'recipe',
+  };
+  const activeRow = matrix.rows.find((r) => r.id === resolvedCoord.domainId);
+  const activeCol = matrix.cols.find((c) => c.id === resolvedCoord.stage);
+  const activeCell: MaturityCell | undefined =
+    matrix.cells?.[resolvedCoord.domainId]?.[resolvedCoord.stage];
+  const activeStageNodeCount =
+    stageCountsByDomain[resolvedCoord.domainId]?.[resolvedCoord.stage];
 
-      {matrix.empty_demo_note && (
-        <div className="banner banner-warning">
-          <span>空态演示说明：{matrix.empty_demo_note}</span>
-        </div>
-      )}
-
-      <div className="matrix-table-wrap">
-        <table className="matrix-table" data-testid="maturity-matrix">
-          <thead>
-            <tr>
-              <th style={{ minWidth: '150px' }}>领域</th>
-              {matrix.cols.map((col) => (
-                <th key={col.id} style={{ minWidth: '210px' }}>
-                  {col.label}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {matrix.rows.map((row) => (
-              <tr key={row.id}>
-                <td>
-                  <strong>{row.label}</strong>
-                  <div className="meta-text mono">{row.id}</div>
-                </td>
-                {matrix.cols.map((col) => {
-                  const cell: MaturityCell | undefined = matrix.cells?.[row.id]?.[col.id];
-                  const lvl = cell?.level ?? null;
-                  const levelClass = lvl !== null ? `level-${lvl}` : '';
-                  const levelText =
-                    lvl !== null
-                      ? matrix.levels?.[String(lvl)] ?? LEVEL_NAMES[lvl] ?? `${lvl} 级`
-                      : '待评估';
-                  return (
-                    <td key={col.id}>
-                      <button
-                        type="button"
-                        data-testid={`maturity-cell-${row.id}-${col.id}`}
-                        className={`matrix-cell-btn ${levelClass}`}
-                        onClick={() => onSelectCell(row.id, col.id)}
-                      >
-                        <div
-                          className="row-wrap"
-                          style={{ width: '100%', justifyContent: 'space-between' }}
-                        >
-                          <span className="tag stat-num">
-                            {lvl !== null ? `L${lvl}` : '待评'} · {levelText}
-                          </span>
-                          {cell?.source_kind && (
-                            <span
-                              className={`tag ${
-                                cell.source_kind === 'owner_confirmed'
-                                  ? 'tag-success'
-                                  : cell.source_kind === 'seed_demo'
-                                    ? 'tag-warning'
-                                    : ''
-                              }`}
-                            >
-                              {cell.source_kind}
-                            </span>
-                          )}
-                        </div>
-                        <p className="meta-text wrap-anywhere">
-                          {cell?.note || (lvl === 0 ? '空态演示单元：尚无正式覆盖条目' : '点击定位图谱节点')}
-                        </p>
-                        <span className="meta-text">
-                          证据引用：{cell?.evidence_refs?.length ?? 0} 条
-                        </span>
-                      </button>
-                    </td>
-                  );
-                })}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </section>
-  );
-};
-
-interface DomainMaturityDrawerProps {
-  open: boolean;
-  domainId: string;
-  domainName: string;
-  matrix: MaturityMatrixResponse | null;
-  stageCounts: Record<string, number>;
-  onClose: () => void;
-  onJumpToStage: (stage: ProcessStageId) => void;
-  onUpdated: () => void;
-}
-
-export const DomainMaturityDrawer: React.FC<DomainMaturityDrawerProps> = ({
-  open,
-  domainId,
-  domainName,
-  matrix,
-  stageCounts,
-  onClose,
-  onJumpToStage,
-  onUpdated,
-}) => {
-  const [editingStage, setEditingStage] = useState<ProcessStageId | null>(null);
-  const [editLevel, setEditLevel] = useState<string>('1');
-  const [editNote, setEditNote] = useState('');
-  const [editRefs, setEditRefs] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState<string | null>(null);
-
-  useEffect(() => {
-    setEditingStage(null);
+  const startEdit = () => {
+    setEditLevel(
+      activeCell?.level !== null && activeCell?.level !== undefined
+        ? String(activeCell.level)
+        : '1',
+    );
+    setEditNote(activeCell?.note ?? '');
+    setEditRefs((activeCell?.evidence_refs ?? []).join(', '));
     setSaveError(null);
-  }, [domainId, open]);
-
-  if (!open) return null;
-
-  const cols = matrix?.cols ?? [
-    { id: 'recipe' as ProcessStageId, label: '实验与配方' },
-    { id: 'process' as ProcessStageId, label: '工艺过程' },
-    { id: 'characterize' as ProcessStageId, label: '表征与检测' },
-    { id: 'quality' as ProcessStageId, label: '质量控制' },
-  ];
-
-  const startEdit = (stage: ProcessStageId, cell?: MaturityCell) => {
-    setEditingStage(stage);
-    setEditLevel(cell?.level !== null && cell?.level !== undefined ? String(cell.level) : '1');
-    setEditNote(cell?.note ?? '');
-    setEditRefs((cell?.evidence_refs ?? []).join(', '));
-    setSaveError(null);
+    setEditing(true);
   };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editingStage) return;
+    if (!resolvedCoord.domainId) return;
     setSaving(true);
     setSaveError(null);
     try {
@@ -221,161 +156,247 @@ export const DomainMaturityDrawer: React.FC<DomainMaturityDrawerProps> = ({
         .split(',')
         .map((s) => s.trim())
         .filter(Boolean);
-      await apiClient.updateMaturity(domainId, editingStage, {
+      await apiClient.updateMaturity(resolvedCoord.domainId, resolvedCoord.stage, {
         level: parsedLevel,
         note: editNote,
         evidence_refs: refs,
       });
-      setEditingStage(null);
-      onUpdated();
+      setEditing(false);
+      onRefresh();
     } catch (err) {
-      setSaveError(err instanceof Error ? err.message : '保存成熟度失败');
+      setSaveError(err instanceof Error ? err.message : '保存成熟度确认失败');
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <div className="drawer-backdrop" role="presentation" onClick={onClose}>
-      <div
-        className="drawer-panel"
-        role="dialog"
-        aria-modal="true"
-        aria-label="当前领域成熟度抽屉"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
-          <div>
-            <h2 style={{ fontSize: '18px', fontWeight: 800 }}>
-              {domainName} · 四环节成熟度
-            </h2>
-            <p className="meta-text">
-              展示各工艺环节覆盖条目与评估来源（seed_demo / owner_confirmed）
+    <section className="page-surface" aria-label="成熟度矩阵">
+      <div className="surface-toolbar">
+        <div>
+          <h2 style={{ fontSize: '16px', fontWeight: 700 }}>
+            材料领域 × 工艺环节 成熟度矩阵
+          </h2>
+          {/* UI-SPEC §6.3: seed_demo notice written once above matrix */}
+          <p className="meta-text" data-testid="maturity-seed-notice">
+            当前等级均为演示种子（seed_demo），未经负责人确认；点击单元格在右侧查看详情与对应图谱节点。
+          </p>
+        </div>
+        <button type="button" onClick={onRefresh}>
+          刷新矩阵
+        </button>
+      </div>
+
+      <div className="maturity-layout">
+        {/* Left: Compact 3x4 Matrix + 1-line Legend */}
+        <div className="maturity-matrix-pane">
+          <div className="matrix-table-wrap">
+            <table className="matrix-table" data-testid="maturity-matrix">
+              <thead>
+                <tr>
+                  <th style={{ minWidth: '120px' }}>领域</th>
+                  {matrix.cols.map((col) => (
+                    <th key={col.id} style={{ minWidth: '140px' }}>
+                      {col.label}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {matrix.rows.map((row) => (
+                  <tr key={row.id}>
+                    <td>
+                      <strong>{row.label}</strong>
+                      <div className="meta-text">{row.id}</div>
+                    </td>
+                    {matrix.cols.map((col) => {
+                      const cell: MaturityCell | undefined = matrix.cells?.[row.id]?.[col.id];
+                      const lvl = cell?.level ?? null;
+                      const isEmpty = lvl === 0 || lvl === null;
+                      const levelClass = lvl !== null ? `level-${lvl}` : 'level-0';
+                      const swatchClass = lvl !== null ? `l${lvl}` : 'l0';
+                      const labelText =
+                        lvl !== null
+                          ? CONCISE_LEVEL_NAMES[lvl] ?? `L${lvl}`
+                          : 'L0 尚无本体';
+                      const isSelected =
+                        resolvedCoord.domainId === row.id && resolvedCoord.stage === col.id;
+                      const hoverNote =
+                        cell?.note ||
+                        (isEmpty ? `${row.label} · ${col.label}：当前尚无正式本体` : '');
+                      return (
+                        <td key={col.id}>
+                          <button
+                            type="button"
+                            data-testid={`maturity-cell-${row.id}-${col.id}`}
+                            title={hoverNote || undefined}
+                            aria-pressed={isSelected}
+                            className={`matrix-cell-btn ${levelClass} ${
+                              isSelected ? 'is-selected' : ''
+                            }`}
+                            onClick={() =>
+                              setActiveCoord({ domainId: row.id, stage: col.id })
+                            }
+                          >
+                            <span className={`level-swatch ${swatchClass}`} />
+                            <span>{labelText}</span>
+                          </button>
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          {/* UI-SPEC §6.3: 1-line legend + empty-demo note placed calmly in legend */}
+          <div className="maturity-legend">
+            <span>0 空（尚无本体）</span>
+            <span>/</span>
+            <span>1 草案</span>
+            <span>/</span>
+            <span>2 可审</span>
+            <span>/</span>
+            <span>3 项目回流</span>
+            {matrix.empty_demo_note && (
+              <span data-testid="maturity-empty-demo-legend">
+                · {matrix.empty_demo_note}
+              </span>
+            )}
+          </div>
+        </div>
+
+        {/* Right: Selected Cell Details + "在图谱中查看" */}
+        <aside
+          className="maturity-detail-pane"
+          data-testid="maturity-cell-detail"
+          aria-label="成熟度单元格详情"
+        >
+          <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
+            <div>
+              <h3 style={{ fontSize: '15px', fontWeight: 700 }}>
+                {activeRow?.label ?? resolvedCoord.domainId} ·{' '}
+                {activeCol?.label ?? resolvedCoord.stage}
+              </h3>
+              <span className="meta-text">
+                {activeCell?.level !== null && activeCell?.level !== undefined
+                  ? CONCISE_LEVEL_NAMES[activeCell.level] ?? `L${activeCell.level}`
+                  : 'L0 尚无本体'}
+              </span>
+            </div>
+            <button
+              type="button"
+              className="btn-primary"
+              data-testid="btn-maturity-view-in-atlas"
+              onClick={() =>
+                onViewInAtlas(resolvedCoord.domainId, resolvedCoord.stage)
+              }
+            >
+              在图谱中查看
+            </button>
+          </div>
+
+          <div className="detail-section">
+            <span className="field-label">对应图谱节点数</span>
+            <p>
+              {activeStageNodeCount !== undefined
+                ? `${activeStageNodeCount} 个映射到该环节的受控条目`
+                : '正在统计…'}
             </p>
           </div>
-          <button type="button" onClick={onClose}>
-            关闭抽屉
-          </button>
-        </div>
 
-        {matrix?.empty_demo_note && (
-          <div className="banner banner-warning">
-            <span className="meta-text" style={{ color: 'inherit' }}>
-              {matrix.empty_demo_note}
-            </span>
+          <div className="detail-section">
+            <span className="field-label">评级来源与确认人</span>
+            <div className="row-wrap">
+              <span className="tag">
+                {SOURCE_KIND_LABELS[activeCell?.source_kind ?? 'seed_demo'] ??
+                  activeCell?.source_kind ??
+                  'seed_demo'}
+              </span>
+              {activeCell?.updated_by && (
+                <span className="meta-text">确认人：{activeCell.updated_by}</span>
+              )}
+            </div>
+            <p className="meta-text" style={{ color: 'var(--text-primary)' }}>
+              {activeCell?.note ||
+                (activeCell?.level === 0
+                  ? '空态演示单元：尚无正式覆盖条目。'
+                  : '暂无附加评估说明。')}
+            </p>
           </div>
-        )}
 
-        <div className="stack-md">
-          {cols.map((col) => {
-            const cell = matrix?.cells?.[domainId]?.[col.id];
-            const lvl = cell?.level ?? null;
-            const count = stageCounts[col.id] ?? 0;
-            const isEditing = editingStage === col.id;
-            return (
-              <div key={col.id} className="inner-box stack-sm">
-                <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
-                  <strong>{col.label}</strong>
-                  <div className="row-wrap">
-                    <span className="tag stat-num">映射条目：{count}</span>
-                    <span className="tag tag-selected">
-                      {lvl !== null ? LEVEL_NAMES[lvl] ?? `L${lvl}` : '待评估'}
-                    </span>
-                  </div>
+          <div className="detail-section">
+            <span className="field-label">证据引用</span>
+            {activeCell?.evidence_refs && activeCell.evidence_refs.length > 0 ? (
+              <p className="code-id wrap-anywhere">
+                {activeCell.evidence_refs.join(', ')}
+              </p>
+            ) : (
+              <p className="meta-text">暂无登记证据引用（当前为演示种子或待核实）。</p>
+            )}
+          </div>
+
+          <div className="detail-section">
+            <div>
+              <button
+                type="button"
+                data-testid="btn-edit-maturity-cell"
+                onClick={() => (editing ? setEditing(false) : startEdit())}
+              >
+                {editing ? '取消评级' : '确认成熟度等级'}
+              </button>
+            </div>
+
+            {editing && (
+              <form className="subtle-region form-grid" onSubmit={handleSave}>
+                <div className="field-group">
+                  <label className="field-label">成熟度等级</label>
+                  <select
+                    value={editLevel}
+                    onChange={(e) => setEditLevel(e.target.value)}
+                  >
+                    <option value="0">0 级 · 空 / 尚无本体</option>
+                    <option value="1">1 级 · 草案</option>
+                    <option value="2">2 级 · 可审</option>
+                    <option value="3">3 级 · 项目回流</option>
+                    <option value="">待评估</option>
+                  </select>
                 </div>
-
-                <div className="row-wrap">
-                  {cell?.source_kind && (
-                    <span
-                      className={`tag ${
-                        cell.source_kind === 'owner_confirmed'
-                          ? 'tag-success'
-                          : 'tag-warning'
-                      }`}
-                    >
-                      {SOURCE_KIND_LABELS[cell.source_kind] ?? cell.source_kind}
-                    </span>
-                  )}
-                  {cell?.updated_by && (
-                    <span className="meta-text">更新人：{cell.updated_by}</span>
-                  )}
+                <div className="field-group">
+                  <label className="field-label">评估说明</label>
+                  <textarea
+                    rows={2}
+                    value={editNote}
+                    onChange={(e) => setEditNote(e.target.value)}
+                    placeholder="填写评估依据与覆盖范围"
+                  />
                 </div>
-
-                <p className="meta-text prose-measure">
-                  {cell?.note || '暂无评估依据说明'}
-                </p>
-
-                {cell?.evidence_refs && cell.evidence_refs.length > 0 && (
-                  <p className="meta-text mono wrap-anywhere">
-                    证据：{cell.evidence_refs.join(', ')}
+                <div className="field-group">
+                  <label className="field-label">证据编码或来源（逗号分隔）*</label>
+                  <input
+                    type="text"
+                    required
+                    value={editRefs}
+                    onChange={(e) => setEditRefs(e.target.value)}
+                    placeholder="如 S0, E28ec1092f3"
+                  />
+                </div>
+                {saveError && (
+                  <p className="meta-text" style={{ color: 'var(--danger)' }}>
+                    {saveError}
                   </p>
                 )}
-
                 <div className="row-wrap">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onJumpToStage(col.id);
-                      onClose();
-                    }}
-                  >
-                    定位图谱环节
-                  </button>
-                  <button type="button" onClick={() => startEdit(col.id, cell)}>
-                    负责人确认评级
+                  <button type="submit" disabled={saving}>
+                    {saving ? '正在保存…' : '保存确认'}
                   </button>
                 </div>
-
-                {isEditing && (
-                  <form className="subtle-box form-grid" onSubmit={handleSave}>
-                    <div className="field-group">
-                      <label className="field-label">成熟度等级</label>
-                      <select
-                        value={editLevel}
-                        onChange={(e) => setEditLevel(e.target.value)}
-                      >
-                        <option value="0">0 级 · 空 / 未覆盖</option>
-                        <option value="1">1 级 · 草案</option>
-                        <option value="2">2 级 · 可审</option>
-                        <option value="3">3 级 · 项目回流</option>
-                        <option value="">待评估</option>
-                      </select>
-                    </div>
-                    <div className="field-group">
-                      <label className="field-label">评估说明</label>
-                      <textarea
-                        rows={2}
-                        value={editNote}
-                        onChange={(e) => setEditNote(e.target.value)}
-                        placeholder="填写评估依据与范围说明"
-                      />
-                    </div>
-                    <div className="field-group">
-                      <label className="field-label">证据编码/文献引用（逗号分隔）*</label>
-                      <input
-                        type="text"
-                        required
-                        value={editRefs}
-                        onChange={(e) => setEditRefs(e.target.value)}
-                        placeholder="如 src_01, LFP_E_012"
-                      />
-                    </div>
-                    {saveError && <p className="meta-text" style={{ color: 'var(--design-semantic-error)' }}>{saveError}</p>}
-                    <div className="row-wrap">
-                      <button type="submit" className="btn-primary" disabled={saving}>
-                        {saving ? '正在保存…' : '保存负责人确认'}
-                      </button>
-                      <button type="button" onClick={() => setEditingStage(null)}>
-                        取消
-                      </button>
-                    </div>
-                  </form>
-                )}
-              </div>
-            );
-          })}
-        </div>
+              </form>
+            )}
+          </div>
+        </aside>
       </div>
-    </div>
+    </section>
   );
 };

@@ -13,7 +13,11 @@ from pydantic import BaseModel, Field
 from workbench.actor import ActorContext, get_actor_context
 from workbench.api.common import ensure_domain_exists, recommended_versions_list
 from workbench.config import WorkbenchSettings, get_settings
-from workbench.governance.maturity_gaps import extract_factual_gaps, resolve_term_stages
+from workbench.governance.maturity_gaps import (
+    count_actionable_gaps,
+    extract_factual_gaps,
+    resolve_term_stages,
+)
 from workbench.governance.release_service import (
     DraftConflictError,
     GateBlockedError,
@@ -243,6 +247,7 @@ def get_domain_gaps(
         "domain_id": domain_id,
         "version": bundle.version,
         "total": len(all_gaps),
+        "actionable_count": count_actionable_gaps(all_gaps),
         "counts_by_type": counts_by_type,
         "gaps": [g.model_dump(mode="json") for g in filtered],
     }

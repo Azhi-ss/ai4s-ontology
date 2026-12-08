@@ -7,17 +7,28 @@ import type {
   ProcessStageId,
 } from '../types/ontology';
 
+export function isActionableGap(gap: GapCandidate): boolean {
+  if (gap.gap_type === 'missing_source_file') return false;
+  if (gap.gap_type === 'owner_registered') {
+    return (
+      gap.confirmation_state !== 'dismissed' &&
+      gap.confirmation_state !== 'linked_proposal'
+    );
+  }
+  return gap.confirmation_state === 'unconfirmed';
+}
+
 const GAP_TYPE_LABELS: Record<'all' | GapType, string> = {
   all: '全部缺口',
   candidate_or_missing_quote: '候选/缺原文引句',
-  missing_source_file: '来源文件未随包',
   historical_unconfirmed: '历史待确认项',
+  missing_source_file: '来源文件未随包',
   owner_registered: '负责人登记',
 };
 
 const STATE_LABELS: Record<GapConfirmationState, string> = {
   unconfirmed: '待核实',
-  owner_confirmed: '负责人已确认',
+  owner_confirmed: '已确认',
   dismissed: '已忽略',
   linked_proposal: '已关联提案',
 };
@@ -70,6 +81,11 @@ export const GapDrawer: React.FC<GapDrawerProps> = ({
     }
     return counts;
   }, [gaps]);
+
+  const actionableCount = useMemo(
+    () => gaps.filter(isActionableGap).length,
+    [gaps],
+  );
 
   const filteredGaps = useMemo(() => {
     if (filterType === 'all') return gaps;
@@ -124,30 +140,31 @@ export const GapDrawer: React.FC<GapDrawerProps> = ({
         data-testid="gap-drawer"
         role="dialog"
         aria-modal="true"
-        aria-label="缺口候选与补全建议抽屉"
+        aria-label="缺口候选抽屉"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
           <div>
-            <h2 style={{ fontSize: '18px', fontWeight: 800 }}>
+            <h2 style={{ fontSize: '18px', fontWeight: 700 }}>
               {domainName} · 缺口候选
             </h2>
             <p className="meta-text prose-measure">
-              仅从可核事实（缺引句/缺源文件/历史待确认项）提取，未经负责人确认前不构成确定缺失。
+              仅从可核事实提取：需人处理 {actionableCount} 条（计入按钮数字）；来源文件未随包按参考包归并（不计入主数字）。
             </p>
           </div>
           <button type="button" onClick={onClose}>
-            关闭抽屉
+            关闭
           </button>
         </div>
 
-        <div className="row-wrap">
+        {/* Category breakdown tabs */}
+        <div className="row-wrap" data-testid="gap-category-counts">
           {(
             [
               'all',
               'candidate_or_missing_quote',
-              'missing_source_file',
               'historical_unconfirmed',
+              'missing_source_file',
               'owner_registered',
             ] as Array<'all' | GapType>
           ).map((typeKey) => (
@@ -155,11 +172,11 @@ export const GapDrawer: React.FC<GapDrawerProps> = ({
               key={typeKey}
               type="button"
               data-testid={`gap-filter-${typeKey}`}
-              className={filterType === typeKey ? 'is-active' : ''}
+              className={filterType === typeKey ? 'is-selected' : ''}
               onClick={() => setFilterType(typeKey)}
             >
               <span>{GAP_TYPE_LABELS[typeKey]}</span>
-              <span className="tag stat-num">{countsByType[typeKey]}</span>
+              <span className="meta-text">{countsByType[typeKey]}</span>
             </button>
           ))}
         </div>
@@ -173,12 +190,12 @@ export const GapDrawer: React.FC<GapDrawerProps> = ({
             onClick={() => setShowAddForm((prev) => !prev)}
             aria-expanded={showAddForm}
           >
-            {showAddForm ? '收起登记表单' : '登记新缺口'}
+            {showAddForm ? '收起表单' : '登记新缺口'}
           </button>
         </div>
 
         {showAddForm && (
-          <form className="subtle-box form-grid" onSubmit={handleCreateGap}>
+          <form className="subtle-region form-grid" onSubmit={handleCreateGap}>
             <div className="field-group">
               <label className="field-label">缺口摘要 *</label>
               <input
@@ -196,7 +213,7 @@ export const GapDrawer: React.FC<GapDrawerProps> = ({
                   type="text"
                   value={newTargetCode}
                   onChange={(e) => setNewTargetCode(e.target.value)}
-                  placeholder="如 LFP_E_001"
+                  placeholder="如 E28ec1092f3"
                 />
               </div>
               <div className="field-group" style={{ flex: '1 1 160px' }}>
@@ -221,7 +238,7 @@ export const GapDrawer: React.FC<GapDrawerProps> = ({
             </div>
             <div className="row-wrap">
               <button type="submit" className="btn-primary" disabled={submitting}>
-                {submitting ? '正在登记…' : '保存缺口条目'}
+                {submitting ? '正在登记…' : '保存缺口'}
               </button>
             </div>
           </form>
@@ -236,13 +253,13 @@ export const GapDrawer: React.FC<GapDrawerProps> = ({
         {loading && gaps.length === 0 ? (
           <p className="meta-text">正在提取事实缺口候选…</p>
         ) : filteredGaps.length === 0 ? (
-          <div className="inner-box">
+          <div className="subtle-region">
             <p className="meta-text">该分类下暂无缺口候选条目。</p>
           </div>
         ) : (
-          <div className="stack-md">
+          <div className="stack-sm">
             {filteredGaps.map((gap) => (
-              <article key={gap.gap_id} className="inner-box stack-sm">
+              <article key={gap.gap_id} className="drawer-item">
                 <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
                   <div className="row-wrap">
                     <span className="tag">
@@ -263,25 +280,10 @@ export const GapDrawer: React.FC<GapDrawerProps> = ({
                     </span>
                     {gap.stage && <span className="tag">{gap.stage}</span>}
                   </div>
-                  <span className="meta-text mono">{gap.gap_id}</span>
+                  <span className="meta-text code-id">{gap.gap_id}</span>
                 </div>
 
                 <strong className="wrap-anywhere">{gap.summary}</strong>
-
-                {gap.target_code && (
-                  <div className="row-wrap">
-                    <span className="meta-text">涉及条目：</span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onLocateNode(gap.target_code!);
-                        onClose();
-                      }}
-                    >
-                      定位 {gap.target_name ? `${gap.target_name} (${gap.target_code})` : gap.target_code}
-                    </button>
-                  </div>
-                )}
 
                 {gap.evidence_detail && (
                   <p className="meta-text wrap-anywhere prose-measure">
@@ -293,11 +295,21 @@ export const GapDrawer: React.FC<GapDrawerProps> = ({
                   <button
                     type="button"
                     data-testid="btn-gap-to-proposal"
-                    className="btn-primary"
                     onClick={() => onConvertGapToProposal(gap)}
                   >
                     转为变更提案
                   </button>
+                  {gap.target_code && gap.gap_type !== 'missing_source_file' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onLocateNode(gap.target_code!);
+                        onClose();
+                      }}
+                    >
+                      定位 {gap.target_name || gap.target_code}
+                    </button>
+                  )}
                   {gap.confirmation_state !== 'owner_confirmed' && (
                     <button
                       type="button"
