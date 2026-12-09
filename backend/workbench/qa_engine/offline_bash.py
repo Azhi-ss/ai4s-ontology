@@ -8,6 +8,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+from workbench.meta_schema.evidence_mappers import apply_evidence_annotations_to_bundle
 from workbench.meta_schema.models import OntologyBundle
 from workbench.qa_engine.graph_explorer import (
     _iter_terms,
@@ -155,7 +156,24 @@ def _load_bundle_for_scope(data_dir: Path, domain_id: str, version: str | None) 
     if not bpath.is_file():
         return None
     try:
-        return OntologyBundle.model_validate_json(bpath.read_text(encoding="utf-8"))
+        loaded = OntologyBundle.model_validate_json(bpath.read_text(encoding="utf-8"))
+        apath = ddir / "evidence-annotations" / f"{ver}.json"
+        annotations: dict[str, Any] | None = None
+        if apath.is_file():
+            annotations = json.loads(apath.read_text(encoding="utf-8"))
+        if annotations is not None or any(
+            ev.source_id == "S0"
+            for coll in (
+                loaded.entity_types,
+                loaded.relation_types,
+                loaded.properties,
+                loaded.parameter_catalog,
+            )
+            for t in coll
+            for ev in t.evidence
+        ):
+            loaded = apply_evidence_annotations_to_bundle(loaded, annotations)
+        return loaded
     except Exception:
         return None
 
@@ -179,6 +197,12 @@ def _extract_term_citation(
     if not ev_list and not clean_note:
         return None
     ev0 = ev_list[0] if ev_list else {}
+    quote_val = ev0.get("quote") or ""
+    quote_kind_val = (
+        ev0.get("quote_kind") or "verbatim_quote"
+        if quote_val
+        else "source_summary"
+    )
     return {
         "code": term.code,
         "name": term.name,
@@ -189,7 +213,8 @@ def _extract_term_citation(
         "source_id": ev0.get("source_id") or "",
         "doi": ev0.get("doi"),
         "location": ev0.get("location") or "",
-        "quote": ev0.get("quote") or "",
+        "quote": quote_val,
+        "quote_kind": quote_kind_val,
         "source_note": clean_note,
     }
 

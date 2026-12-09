@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import io
 import json
 from pathlib import Path
@@ -149,6 +150,30 @@ def build_draft_from_raw_payload(
             manifest=manifest,
             parsed_docs=parsed_docs,
         )
+        if isinstance(effective_notes, dict) and isinstance(effective_notes.get("terms"), dict):
+            effective_notes = copy.deepcopy(effective_notes)
+            synth_ev_by_code = {
+                t.code: t.evidence
+                for coll in (
+                    synthesized.entity_types,
+                    synthesized.relation_types,
+                    synthesized.properties,
+                    synthesized.parameter_catalog,
+                )
+                for t in coll
+            }
+            for t_code, t_entry in effective_notes["terms"].items():
+                if not isinstance(t_entry, dict) or not isinstance(t_entry.get("evidence"), list):
+                    continue
+                synth_evs = synth_ev_by_code.get(str(t_code)) or []
+                for idx_ev, raw_ev in enumerate(t_entry["evidence"]):
+                    if (
+                        isinstance(raw_ev, dict)
+                        and not str(raw_ev.get("location") or "").strip()
+                        and idx_ev < len(synth_evs)
+                        and synth_evs[idx_ev].location
+                    ):
+                        raw_ev["location"] = synth_evs[idx_ev].location
         upserts = _bundle_to_upserts(synthesized)
         sources = list(synthesized.sources)
         rules_val = domain_rules if domain_rules is not None else synthesized.domain_rules

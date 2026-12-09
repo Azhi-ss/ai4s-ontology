@@ -93,7 +93,7 @@ def build_scopes_context_block(scopes: list[dict[str, str]]) -> str:
         "<project_instructions>\n"
         "Primary tool: `ontology_graph` (in-memory; use `inspect`/`search`/`paths`/`samples`/`gaps`/`rules` or `queries` batching; outputs saved to `log/outputs/`).\n"
         "Use `bash` for notes/drafts, `transcript.json` compaction, or `jq` (CLI: `python -m workbench.cli` `query domains`, `query search`, `query detail`, `query paths`, `query samples`, `query gaps`, `query rules` `--domain <id> --version <ver>`).\n"
-        "作答规范：你面向领域工程师提供专业知识问答——直接基于本体收录的定义、原文引句、关联物料/设备/参数与文献抽取记录，用自然流畅的领域专业语言回答问题（如工序作用、输入物料、输出产物、工艺参数及上下游衔接），严禁脱离本体凭预训练知识编造；除非用户明确追问本体建模、Schema 约束或缺口治理，否则绝不在回答中出现 TBox/ABox、`asserted_relations`、`owners`、`stages`、`seed_demo`、「不是本体断言」等内部数据结构与建模术语。\n"
+        "作答规范：你面向领域工程师提供专业知识问答——直接基于本体收录的定义、原文引句、关联物料/设备/参数与文献抽取记录，用自然流畅的领域专业语言回答问题（如工序作用、输入物料、输出产物、工艺参数及上下游衔接），严禁脱离本体凭预训练知识编造；当证据项标记 `quote_kind=\"source_summary\"` 时，其内容为「来源摘要」定位线索而非论文原话，严禁加引号（“…” 或 \"...\"）冒充逐字原文（仅 `quote_kind=\"verbatim_quote\"` 的逐字引句可加引号直接引用）；除非用户明确追问本体建模、Schema 约束或缺口治理，否则绝不在回答中出现 TBox/ABox、`asserted_relations`、`owners`、`stages`、`seed_demo`、「不是本体断言」等内部数据结构与建模术语。\n"
         f"{cite_rule}\n"
         "</project_instructions>\n"
         "</context>\n\n"

@@ -425,3 +425,98 @@ def test_freehand_agent_streams_ontology_graph_persists_output_and_truncates(tmp
     assert metrics_ev["bash_calls"] == 0
     assert metrics_ev["tool_calls"] == 1
     assert metrics_ev["cached_tokens"] == 400
+
+
+def test_evidence_annotations_overlay_in_graph_tool_citations_and_cli_gaps(
+    tmp_path: Path, capsys: Any
+) -> None:
+    from workbench.cli import main as cli_main
+    from workbench.governance.store import write_evidence_annotations
+    from workbench.qa_engine.offline_bash import load_bundle_citations
+
+    data_dir = _setup_multi_domain_repo(tmp_path)
+    actor = ActorContext(name="test-owner", email="owner@example.com")
+    upsert_gap_state(
+        data_dir=data_dir,
+        domain_id="steel",
+        gap_id="owner:steel:quality:inclusion",
+        updates={
+            "gap_type": "owner_registered",
+            "stage": "quality",
+            "target_name": "夹杂物评级",
+            "summary": "需补充非金属夹杂物显微评级标准",
+            "confirmation_state": "owner_confirmed",
+        },
+        actor=actor,
+    )
+
+    # Overlay derived `source_summary` annotation onto `steel@0.4` MaterialBatch without altering bundle.json
+    write_evidence_annotations(
+        data_dir,
+        "steel",
+        "0.4",
+        {
+            "domain_id": "steel",
+            "version": "0.4",
+            "anchors": [
+                {
+                    "term_code": "MaterialBatch",
+                    "term_kind": "entity",
+                    "anchor_index": 0,
+                    "source_id": "E10",
+                    "location": "§2.1",
+                    "resolved_location": "§2.1 炉批定义",
+                    "quote": "A MaterialBatch tracks steel heat lot traceability.",
+                    "modeling_reason": "支撑炉次到钢卷批次追溯",
+                    "quote_kind": "source_summary",
+                    "verification_status": "summary_not_verbatim",
+                }
+            ],
+        },
+    )
+
+    ex = OntologyGraphExecutor(
+        data_dir=data_dir,
+        allowed_scopes=[{"domain_id": "steel", "version": "0.4"}],
+    )
+    insp, rc_i = ex.execute(
+        {"action": "inspect", "domain": "steel", "term": "MaterialBatch", "description": "核查钢铁材料批次证据标记"}
+    )
+    assert rc_i == 0 and insp["ok"] is True
+    assert insp["evidence"][0]["quote_kind"] == "source_summary"
+    assert insp["evidence"][0]["location"] == "§2.1 炉批定义"
+    assert insp["evidence"][0]["modeling_reason"] == "支撑炉次到钢卷批次追溯"
+
+    sr, rc_s = ex.execute(
+        {"action": "search", "domain": "steel", "query": "材料批次", "description": "检索材料批次"}
+    )
+    assert rc_s == 0 and sr["hits"][0]["evidence"][0]["quote_kind"] == "source_summary"
+
+    # offline_bash citation extractor must also apply evidence-annotations and propagate `quote_kind`
+    cites = load_bundle_citations(
+        data_dir,
+        ["MaterialBatch"],
+        scopes=[{"domain_id": "steel", "version": "0.4"}],
+    )
+    assert len(cites) == 1
+    assert cites[0]["quote_kind"] == "source_summary"
+    assert cites[0]["location"] == "§2.1 炉批定义"
+
+    # `cli query gaps` must match `ontology_graph(action="gaps")` including SQLite `owner_registered` gaps
+    gaps_tool, rc_g = ex.execute(
+        {"action": "gaps", "domain": "steel", "full": True, "description": "核查钢铁缺口"}
+    )
+    assert rc_g == 0
+    assert any(
+        g["gap_type"] == "in_graph_missing_anchor" and g["target_code"] == "MaterialBatch"
+        for g in gaps_tool["gaps"]
+    )
+    assert any(g["gap_id"] == "owner:steel:quality:inclusion" for g in gaps_tool["gaps"])
+
+    rc_cli = cli_main(
+        ["query", "gaps", "--domain", "steel", "--full", "--data-dir", str(data_dir)]
+    )
+    assert rc_cli == 0
+    cli_out = json.loads(capsys.readouterr().out)
+    assert cli_out["total_gaps"] == gaps_tool["total_gaps"]
+    assert {g["gap_id"] for g in cli_out["gaps"]} == {g["gap_id"] for g in gaps_tool["gaps"]}

@@ -1046,7 +1046,9 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
                         ? '属性'
                         : '指标'}
                 </span>
-                {activeTerm.module && <span className="tag">模块：{activeTerm.module}</span>}
+                <span className="tag">
+                  模块：{activeTerm.module || bundle.domain_name || bundle.domain_id}
+                </span>
                 {activeTerm.adoption_status && (
                   <span
                     className={`tag ${

@@ -19,6 +19,7 @@ from workbench.meta_schema.models import (
 from workbench.meta_schema.stage_gaps import (
     build_entity_ancestor_chains,
     extract_factual_gaps,
+    read_gap_states_readonly as _read_gap_states_readonly,
     resolve_term_stages,
 )
 from workbench.qa_engine.freehand_runtime import agent as fh_agent
@@ -376,44 +377,6 @@ def _read_maturity_summary(
     return out
 
 
-def _read_gap_states_readonly(
-    sqlite_path: Path, domain_id: str
-) -> dict[str, dict[str, Any]]:
-    if not sqlite_path.is_file():
-        return {}
-    try:
-        conn = sqlite3.connect(f"file:{sqlite_path}?mode=ro", uri=True, timeout=5.0)
-    except sqlite3.Error:
-        return {}
-    try:
-        rows = conn.execute(
-            """
-            SELECT gap_id, gap_type, stage, target_code, target_name,
-                   summary, evidence_detail, confirmation_state, linked_proposal_id
-            FROM gap_states
-            WHERE domain_id = ?
-            """,
-            (domain_id,),
-        ).fetchall()
-        out: dict[str, dict[str, Any]] = {}
-        for r in rows:
-            out[str(r[0])] = {
-                "gap_type": str(r[1] or ""),
-                "stage": r[2],
-                "target_code": r[3],
-                "target_name": str(r[4] or ""),
-                "summary": str(r[5] or ""),
-                "evidence_detail": str(r[6] or ""),
-                "confirmation_state": str(r[7] or "unconfirmed"),
-                "linked_proposal_id": r[8],
-            }
-        return out
-    except sqlite3.Error:
-        return {}
-    finally:
-        conn.close()
-
-
 class OntologyGraphExecutor:
     """In-process executor for `ontology_graph` strictly confined to session-locked scopes."""
 
@@ -488,7 +451,7 @@ class OntologyGraphExecutor:
             bundle = _load_cached_bundle(self.data_dir, did, ver)
             mod_counts: dict[str, int] = {}
             for _k, term in _iter_terms(bundle, include_deprecated=False):
-                mname = term.module or "未分组"
+                mname = term.module or bundle.domain_name or bundle.domain_id
                 mod_counts[mname] = mod_counts.get(mname, 0) + 1
             counts_obj: dict[str, int] = {
                 "entity_types": sum(
@@ -580,6 +543,11 @@ class OntologyGraphExecutor:
                                 "doi": ev.get("doi"),
                                 "location": ev.get("location") or "",
                                 "quote": _clip(str(ev.get("quote") or ""), 160, False),
+                                "quote_kind": (
+                                    ev.get("quote_kind") or "verbatim_quote"
+                                    if ev.get("quote")
+                                    else ""
+                                ),
                             }.items()
                             if v
                         }
@@ -897,6 +865,7 @@ class OntologyGraphExecutor:
                     n_obj["location"] = ev0["location"]
                 if ev0.get("quote"):
                     n_obj["quote"] = _clip(str(ev0["quote"]), 200, full)
+                    n_obj["quote_kind"] = ev0.get("quote_kind") or "verbatim_quote"
             elif r_clean_note:
                 n_obj["ref"] = r_clean_note
             neighbor_rows.append((prio, n_obj))
@@ -913,7 +882,7 @@ class OntologyGraphExecutor:
             "code": term.code,
             "name": term.name,
             "kind": kind,
-            "category": term.module,
+            "category": term.module or bundle.domain_name or bundle.domain_id,
             "definition": _clip(term.definition, 320, full),
             "evidence": evs_resolved if full else evs_resolved[:4],
         }
@@ -1104,6 +1073,7 @@ class OntologyGraphExecutor:
                     sample_paths.append(
                         {
                             "hops": 1,
+                            "layer": "literature_sample",
                             "source_kind": "literature_extraction_sample",
                             "provenance_note": "文献抽取样例（非发布版正式连边）",
                             "doi": smp["doi"],

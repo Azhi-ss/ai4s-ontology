@@ -1474,3 +1474,195 @@ def test_gap_split_in_graph_missing_anchor_never_mixed_into_pending_expert_revie
     # Strictly disjoint and `in_graph_missing_anchor` is NOT counted in actionable expert-review count
     assert not ({g.target_code for g in pending} & {g.target_code for g in missing_anchor})
     assert count_actionable_gaps(gaps) == 2
+
+
+def test_review_seam_fixes_coarse_annotator_backfill_g09_local_sid_and_4th_domain(
+    tmp_path: Path,
+) -> None:
+    from workbench.corpus.manifest_builder import build_domain_corpus_artifacts
+    from workbench.corpus.release_annotator import annotate_release_evidence
+    from workbench.governance.store import sync_registry_for_domain
+
+    data_dir = tmp_path / "data"
+    corpus_dir = tmp_path / "corpus"
+    corpus_dir.mkdir()
+    actor = ActorContext(name="tester", email="tester@example.com")
+    ensure_data_git_repo(data_dir, actor)
+    init_sqlite_db(data_dir)
+
+    # 1. Dynamic 4th domain ("ceramic_test") with coarse page location ("物理第2页") in published release
+    bundle = _base_valid_bundle()
+    bundle.entity_types[1].evidence[0].location = "物理第2页"
+    write_release_snapshot(
+        data_dir=data_dir,
+        domain_id="alloy_test",
+        version=bundle.version,
+        bundle=bundle,
+        ontology_json_dict=export_kg_ontology_1(bundle),
+        domain_rules=bundle.domain_rules,
+        atlas_html="<html></html>",
+        manifest={"domain_id": "alloy_test", "version": bundle.version},
+    )
+    sync_registry_for_domain(
+        data_dir=data_dir,
+        domain_id="alloy_test",
+        display_name="合金测试域",
+        owner=actor.name,
+        head_version=bundle.version,
+    )
+
+    # Generic corpus builder must work for non-hardcoded 4th domain ("alloy_test") without ValueError
+    gen_manifest = build_domain_corpus_artifacts("alloy_test", corpus_dir, data_dir)
+    assert gen_manifest.domain_id == "alloy_test"
+
+    # Write a parsed markdown with paragraph-level heading ("## 物理第2页 ¶3") and run release_annotator
+    parsed_md_rel = "domains/alloy_test/parsed/P01.md"
+    parsed_md_path = data_dir / parsed_md_rel
+    parsed_md_path.parent.mkdir(parents=True, exist_ok=True)
+    parsed_md_path.write_text(
+        "# Alloy Paper\n\n## 物理第2页 ¶3\n\nCommercial AA6063 cast billets were homogenized at 560 °C. Cast billet homogenization at 560 °C for 6 h dissolves dendritic segregation.\n",
+        encoding="utf-8",
+    )
+    manifest = LiteratureAlignmentManifest(
+        domain_id="alloy_test",
+        baseline_version="1.0.0",
+        generated_at="2026-12-10T00:00:00Z",
+        summary={"included": 1},
+        entries=[
+            LiteratureManifestEntry(
+                source_id="P01",
+                code_number="P01",
+                doi="10.1000/alloy.2026.01",
+                inclusion_status="included",
+                sha256="a" * 64,
+                corpus_rel_path="alloy_test/p01.pdf",
+                parsed_rel_path=parsed_md_rel,
+                title="Alloy Homogenization Study",
+                kind="research_article",
+                reading_status="已读",
+                readable=True,
+            )
+        ],
+    )
+    write_literature_manifest(data_dir, "alloy_test", manifest)
+
+    ann = annotate_release_evidence(data_dir, "alloy_test")
+    cast_anc = next(a for a in ann["anchors"] if a["term_code"] == "CastBillet")
+    assert cast_anc["quote_kind"] == "verbatim_quote"
+    assert cast_anc["resolved_location"] == "物理第2页 ¶3"
+
+    # 2. Studio package with empty `location` in `modeling-notes.json` must backfill from `parsed_docs` and pass G04
+    pkg_dir = tmp_path / "studio_empty_loc"
+    pkg_dir.mkdir()
+    (pkg_dir / "ontology.json").write_text(
+        json.dumps(
+            {
+                "format": "kg-ontology-1",
+                "domain": "合金测试域",
+                "version": "1.1.0",
+                "entity_types": [
+                    {
+                        "code": "HomogenizedBillet",
+                        "name": "均匀化铸棒",
+                        "definition": "经 560 °C 保温消除枝晶偏析的铸棒。",
+                        "parent": "MaterialObj",
+                        "adoption_status": "adopted",
+                    }
+                ],
+                "relation_types": [],
+                "properties": [],
+                "parameter_catalog": [],
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    (pkg_dir / "modeling-notes.json").write_text(
+        json.dumps(
+            {
+                "scope": "均匀化铸棒增量",
+                "competency_questions": ["如何区分铸态与均匀化铸棒？"],
+                "sources": [
+                    {
+                        "id": "S1",
+                        "name": "Alloy Homogenization Study",
+                        "kind": "research_article",
+                        "doi": "10.1000/alloy.2026.01",
+                        "reading_status": "全文精读",
+                    }
+                ],
+                "terms": {
+                    "HomogenizedBillet": {
+                        "reason": "承载均匀化处理后棒材状态",
+                        "status": "正式采用",
+                        "source_kind": "文献原文支撑",
+                        "evidence": [
+                            {
+                                "source_id": "S1",
+                                "location": "",
+                                "quote": "Cast billet homogenization at 560 °C for 6 h dissolves dendritic segregation.",
+                            }
+                        ],
+                    }
+                },
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    imp_res = import_draft_from_path(data_dir, "alloy_test", pkg_dir, actor, draft_id="draft-backfill-loc")
+    assert imp_res.gate_report.passed is True
+    assert imp_res.gate_report.downgraded_codes == []
+    assert (
+        imp_res.draft.modeling_notes["terms"]["HomogenizedBillet"]["evidence"][0]["location"]
+        == "物理第2页 ¶3"
+    )
+
+    # 3. Direct TopicDraftBundle using local `S_LOCAL_P01` with `included` DOI passes G09 without false downgrade
+    local_sid_draft = TopicDraftBundle(
+        draft_id="draft-local-sid-g09",
+        domain_id="alloy_test",
+        title="局部 source_id 对齐 G09 测试",
+        baseline_version="1.0.0",
+        sources=[
+            SourceRecord(
+                id="S_LOCAL_P01",
+                name="Alloy Homogenization Study",
+                kind="research_article",
+                doi="https://doi.org/10.1000/alloy.2026.01",
+                reading_status="已读",
+            )
+        ],
+        upserts={
+            "entity_types": [
+                {
+                    "code": "DendriticFreeBillet",
+                    "name": "无偏析铸棒",
+                    "definition": "消除枝晶偏析后的铸棒。",
+                    "parent": "MaterialObj",
+                    "audit_status": "正式采用",
+                    "evidence": [
+                        {
+                            "source_id": "S_LOCAL_P01",
+                            "location": "",
+                            "quote": "Cast billet homogenization at 560 °C for 6 h dissolves dendritic segregation.",
+                            "modeling_reason": "测试局部临时号 DOI 对齐",
+                        }
+                    ],
+                }
+            ]
+        },
+    )
+    p_ls, m_ls = compute_patch(bundle, local_sid_draft)
+    doc_p01 = parse_structured_markdown(parsed_md_path.read_text(encoding="utf-8"), source_id="P01")
+    rep_ls = evaluate_structural_gate(
+        bundle,
+        p_ls,
+        m_ls,
+        literature_manifest=manifest,
+        parsed_docs={"P01": doc_p01},
+    )
+    assert rep_ls.passed is True
+    assert rep_ls.downgraded_codes == []
+    df_ent = next(e for e in m_ls.entity_types if e.code == "DendriticFreeBillet")
+    assert df_ent.evidence[0].location == "物理第2页 ¶3"

@@ -379,8 +379,13 @@ def apply_evidence_annotations_to_bundle(
         for term in collection:
             new_evs: list[EvidenceAnchor] = []
             for ev in term.evidence:
-                reason = ev.modeling_reason or term.why_needed or ""
                 ann = by_key.get((term.code, ev.source_id, ev.quote))
+                reason = (
+                    ev.modeling_reason
+                    or (str(ann.get("modeling_reason") or "") if ann is not None else "")
+                    or term.why_needed
+                    or ""
+                )
                 if ann is not None:
                     q_kind: QuoteKind = (
                         "verbatim_quote"

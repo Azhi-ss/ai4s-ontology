@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import sqlite3
 from pathlib import Path
 from typing import Any
 
@@ -398,3 +399,42 @@ def extract_factual_gaps(
         )
 
     return gaps
+
+
+def read_gap_states_readonly(
+    sqlite_path: Path, domain_id: str
+) -> dict[str, dict[str, Any]]:
+    """Read gap confirmation & owner_registered states from SQLite in read-only URI mode."""
+    if not sqlite_path.is_file():
+        return {}
+    try:
+        conn = sqlite3.connect(f"file:{sqlite_path}?mode=ro", uri=True, timeout=5.0)
+    except sqlite3.Error:
+        return {}
+    try:
+        rows = conn.execute(
+            """
+            SELECT gap_id, gap_type, stage, target_code, target_name,
+                   summary, evidence_detail, confirmation_state, linked_proposal_id
+            FROM gap_states
+            WHERE domain_id = ?
+            """,
+            (domain_id,),
+        ).fetchall()
+        out: dict[str, dict[str, Any]] = {}
+        for r in rows:
+            out[str(r[0])] = {
+                "gap_type": str(r[1] or ""),
+                "stage": r[2],
+                "target_code": r[3],
+                "target_name": str(r[4] or ""),
+                "summary": str(r[5] or ""),
+                "evidence_detail": str(r[6] or ""),
+                "confirmation_state": str(r[7] or "unconfirmed"),
+                "linked_proposal_id": r[8],
+            }
+        return out
+    except sqlite3.Error:
+        return {}
+    finally:
+        conn.close()

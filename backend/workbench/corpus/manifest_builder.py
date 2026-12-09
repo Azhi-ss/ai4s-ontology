@@ -935,6 +935,96 @@ def _build_alu_or_lfp_manifest(
     )
 
 
+def _build_generic_domain_manifest(
+    domain_id: str,
+    corpus_dir: Path,
+    data_dir: Path,
+    baseline_version: str,
+    bundle_sources: list[SourceRecord],
+) -> LiteratureAlignmentManifest:
+    """Domain-agnostic corpus manifest builder for any newly registered domain."""
+    parsed_dir = domain_dir(data_dir, domain_id) / "parsed"
+    parsed_dir.mkdir(parents=True, exist_ok=True)
+    domain_corpus_root = (
+        corpus_dir / "domains" / domain_id
+        if (corpus_dir / "domains" / domain_id).is_dir()
+        else corpus_dir / domain_id
+    )
+
+    entries: list[LiteratureManifestEntry] = []
+    unaligned: list[UnalignedSourceEntry] = []
+    used_parsed_files: set[str] = set()
+
+    for src in bundle_sources:
+        if src.id == "S0":
+            continue
+        lf = (src.local_file or "").replace("\\", "/").strip()
+        cand = (domain_corpus_root / lf) if (lf and domain_corpus_root.is_dir()) else None
+        if cand is None or not cand.is_file():
+            d_norm = normalize_doi_string(src.doi)
+            unaligned.append(
+                UnalignedSourceEntry(
+                    source_id=src.id,
+                    code_number=d_norm or src.id,
+                    doi=d_norm,
+                    title=src.name or src.id,
+                    kind=src.kind,
+                    original_local_file=src.local_file,
+                    reason="论文库未收录对应本地全文原件",
+                )
+            )
+            continue
+        slug = _safe_slug(src.id)
+        parsed_rel, resolved_title, readable, unreadable_reason = _write_parsed_file_for_entry(
+            corpus_file=cand,
+            parsed_dir=parsed_dir,
+            data_dir=data_dir,
+            slug=slug,
+            title_hint=src.name or cand.stem,
+        )
+        if parsed_rel:
+            used_parsed_files.add(Path(parsed_rel).name)
+        d_norm = normalize_doi_string(src.doi)
+        entries.append(
+            LiteratureManifestEntry(
+                source_id=src.id,
+                code_number=src.code_number or d_norm or src.id,
+                doi=d_norm,
+                inclusion_status="included",
+                exclusion_reason=None,
+                sha256=_sha256_file(cand),
+                corpus_rel_path=cand.relative_to(corpus_dir).as_posix(),
+                pdf_rel_path=cand.relative_to(corpus_dir).as_posix() if cand.suffix.lower() == ".pdf" else None,
+                parsed_rel_path=parsed_rel,
+                title=resolved_title or src.name or cand.stem,
+                kind=_normalize_manifest_kind(src.kind),
+                reading_status=src.reading_status or "已对齐全文",
+                readable=readable,
+                unreadable_reason=unreadable_reason,
+            )
+        )
+
+    for stale in parsed_dir.glob("*.md"):
+        if stale.name not in used_parsed_files:
+            stale.unlink()
+
+    inc_cnt = sum(1 for e in entries if e.inclusion_status == "included")
+    scan_cnt = sum(1 for e in entries if e.inclusion_status == "included" and not e.readable)
+    return LiteratureAlignmentManifest(
+        domain_id=domain_id,
+        baseline_version=baseline_version,
+        generated_at=utc_now_iso(),
+        summary={
+            "included": inc_cnt,
+            "excluded_pending_review": 0,
+            "unaligned": len(unaligned),
+            "unreadable_scan": scan_cnt,
+        },
+        entries=entries,
+        unaligned_sources=unaligned,
+    )
+
+
 def build_domain_corpus_artifacts(
     domain_id: str,
     corpus_dir: Path,
@@ -945,14 +1035,16 @@ def build_domain_corpus_artifacts(
     head_ver = str(meta["head_version"])
     bundle = read_release_bundle(data_dir, domain_id, head_ver, apply_annotations=False)
 
-    if domain_id == "steel":
+    if domain_id == "steel" and (corpus_dir / "raw/02").is_dir():
         manifest = _build_steel_manifest(corpus_dir, data_dir, head_ver, bundle.sources)
-    elif domain_id in ("alu", "lfp"):
+    elif domain_id in ("alu", "lfp") and (corpus_dir / "raw").is_dir():
         manifest = _build_alu_or_lfp_manifest(
             domain_id, corpus_dir, data_dir, head_ver, bundle.sources
         )
     else:
-        raise ValueError(f"Unsupported corpus builder domain: {domain_id!r}")
+        manifest = _build_generic_domain_manifest(
+            domain_id, corpus_dir, data_dir, head_ver, bundle.sources
+        )
 
     write_literature_manifest(data_dir, domain_id, manifest)
     return manifest
@@ -961,12 +1053,19 @@ def build_domain_corpus_artifacts(
 def build_all_corpus_artifacts(
     corpus_dir: Path,
     data_dir: Path,
-    domains: tuple[str, ...] = ("steel", "alu", "lfp"),
+    domains: tuple[str, ...] | None = None,
 ) -> dict[str, LiteratureAlignmentManifest]:
-    """Build literature alignment manifests and `included` parsed texts for all requested domains."""
+    """Build literature alignment manifests and `included` parsed texts for all requested (or registered) domains."""
     if not corpus_dir.is_dir():
         raise FileNotFoundError(f"Corpus directory not found: {corpus_dir}")
+    from workbench.governance.store import list_domains
+
+    target_domains = (
+        domains
+        if domains is not None
+        else tuple(str(d["id"]) for d in list_domains(data_dir))
+    )
     out: dict[str, LiteratureAlignmentManifest] = {}
-    for did in domains:
+    for did in target_domains:
         out[did] = build_domain_corpus_artifacts(did, corpus_dir, data_dir)
     return out

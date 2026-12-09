@@ -865,6 +865,7 @@ def evaluate_structural_gate(
     # ------------------------------------------------------------------
     if has_verbatim_corpus:
         docs_map = parsed_docs or {}
+        merged_source_by_id = {s.id: s for s in merged.sources}
         for _kind, term in iter_bundle_terms(merged):
             if term.lifecycle_status == "deprecated":
                 continue
@@ -881,6 +882,15 @@ def evaluate_structural_gate(
                     continue
                 sid = anchor.source_id.strip()
                 m_entry = manifest_entry_by_sid.get(sid)
+                if m_entry is None and literature_manifest is not None:
+                    src_rec = merged_source_by_id.get(sid)
+                    if src_rec is not None:
+                        m_entry = literature_manifest.find_entry(
+                            source_id=sid,
+                            doi=src_rec.doi,
+                            local_file=src_rec.local_file,
+                            code_number=src_rec.code_number,
+                        )
                 if literature_manifest is not None:
                     if m_entry is None:
                         fail_reasons.append(f"来源 '{sid}' 未在文献对齐清单中对齐到正式计入原件")

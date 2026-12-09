@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from workbench.governance.store import (
+    list_domains,
     load_domain_parsed_docs,
     read_domain_meta,
     read_literature_manifest,
@@ -17,6 +18,7 @@ from workbench.meta_schema.models import LiteratureManifestEntry, QuoteKind
 from workbench.meta_schema.structural_gate import iter_bundle_terms
 from workbench.meta_schema.verbatim_matcher import (
     VerbatimAmbiguityError,
+    is_coarse_or_empty_location,
     locate_quote_in_document,
 )
 
@@ -114,7 +116,11 @@ def annotate_release_evidence(
                 q_kind = "verbatim_quote"
                 ver_status = "verbatim_matched"
                 match_stage = hit.stage
-                resolved_loc = ev.location or hit.location
+                resolved_loc = (
+                    hit.location
+                    if is_coarse_or_empty_location(ev.location) and hit.location
+                    else (ev.location or hit.location)
+                )
                 verbatim_count += 1
             else:
                 summary_with_file_count += 1
@@ -157,10 +163,15 @@ def annotate_release_evidence(
 
 def annotate_all_published_releases(
     data_dir: Path,
-    domains: tuple[str, ...] = ("steel", "alu", "lfp"),
+    domains: tuple[str, ...] | None = None,
 ) -> dict[str, dict[str, Any]]:
-    """Run derived verbatim annotation across all requested domains' HEAD releases."""
+    """Run derived verbatim annotation across all requested (or registered) domains' HEAD releases."""
+    target_domains = (
+        domains
+        if domains is not None
+        else tuple(str(d["id"]) for d in list_domains(data_dir))
+    )
     out: dict[str, dict[str, Any]] = {}
-    for did in domains:
+    for did in target_domains:
         out[did] = annotate_release_evidence(data_dir, did)
     return out

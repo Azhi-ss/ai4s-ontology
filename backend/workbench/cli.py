@@ -36,6 +36,7 @@ from workbench.governance.store import (
 )
 from workbench.meta_schema.diff_engine import compute_patch
 from workbench.meta_schema.html_compiler import compile_offline_atlas_html
+from workbench.meta_schema.stage_gaps import read_gap_states_readonly
 from workbench.meta_schema.structural_gate import evaluate_structural_gate
 from workbench.plugin_host.bundle_importer import import_draft_from_path
 from workbench.qa_engine.graph_explorer import (
@@ -67,36 +68,7 @@ def _default_actor(
 def _read_gap_states_readonly(
     data_dir: Path, domain_id: str
 ) -> dict[str, dict[str, Any]]:
-    sqlite_path = get_sqlite_path(data_dir)
-    if not sqlite_path.exists():
-        return {}
-    try:
-        conn = sqlite3.connect(f"file:{sqlite_path}?mode=ro", uri=True, timeout=5.0)
-    except sqlite3.Error:
-        return {}
-    try:
-        rows = conn.execute(
-            """
-            SELECT gap_id, confirmation_state, linked_proposal_id, note, updated_by, updated_at
-            FROM gap_states
-            WHERE domain_id = ?
-            """,
-            (domain_id,),
-        ).fetchall()
-        out: dict[str, dict[str, Any]] = {}
-        for r in rows:
-            out[str(r[0])] = {
-                "confirmation_state": str(r[1]),
-                "linked_proposal_id": r[2],
-                "note": r[3] or "",
-                "updated_by": r[4] or "",
-                "updated_at": r[5] or "",
-            }
-        return out
-    except sqlite3.Error:
-        return {}
-    finally:
-        conn.close()
+    return read_gap_states_readonly(get_sqlite_path(data_dir), domain_id)
 
 
 def _clip_text(text: str, max_len: int, full: bool) -> str:
@@ -268,6 +240,11 @@ def _handle_query_command(args: argparse.Namespace) -> int:
                             "doi": ev.get("doi"),
                             "location": ev.get("location") or "",
                             "quote": _clip_text(str(ev.get("quote") or ""), 140, False),
+                            "quote_kind": (
+                                ev.get("quote_kind") or "verbatim_quote"
+                                if ev.get("quote")
+                                else ""
+                            ),
                         }.items()
                         if v
                     }
@@ -788,8 +765,8 @@ def main(argv: list[str] | None = None) -> int:
     p_corpus.add_argument(
         "--domains",
         nargs="*",
-        default=["steel", "alu", "lfp"],
-        help="Domains to build (default: steel alu lfp)",
+        default=None,
+        help="Domains to build (defaults to all domains registered in data-dir)",
     )
 
     p_import = sub.add_parser("import-draft", help="Import a TopicDraftBundle or export package")
@@ -892,7 +869,11 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.command == "build-corpus":
-        doms = tuple(str(d) for d in args.domains)
+        doms = (
+            tuple(str(d) for d in args.domains)
+            if args.domains
+            else tuple(str(d["id"]) for d in list_domains(args.data_dir))
+        )
         manifests = build_all_corpus_artifacts(
             corpus_dir=args.corpus_dir,
             data_dir=args.data_dir,

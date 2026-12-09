@@ -402,15 +402,16 @@ class LiteratureAlignmentManifest(BaseModel):
                 by_sid.setdefault(alias_id, entry)
         return by_sid
 
-    def find_excluded_entry(
+    def find_entry(
         self,
         *,
         source_id: str = "",
         doi: str | None = None,
         local_file: str | None = None,
         code_number: str | None = None,
+        inclusion_status: InclusionStatus | None = None,
     ) -> LiteratureManifestEntry | None:
-        """Return matching `excluded_pending_review` entry by ID, normalized DOI, filename, or code_number."""
+        """Return matching manifest entry by ID, normalized DOI, filename, or code_number."""
         sid = (source_id or "").strip()
         norm_doi = (doi or "").strip().lower()
         for prefix in (
@@ -431,7 +432,7 @@ class LiteratureAlignmentManifest(BaseModel):
         code_clean = (code_number or "").strip().lower()
 
         for entry in self.entries:
-            if entry.inclusion_status != "excluded_pending_review":
+            if inclusion_status is not None and entry.inclusion_status != inclusion_status:
                 continue
             if sid and (sid == entry.source_id or sid in entry.alias_source_ids):
                 return entry
@@ -444,6 +445,23 @@ class LiteratureAlignmentManifest(BaseModel):
                 if lf_name == corpus_fname or lf_name == entry.code_number.strip().lower():
                     return entry
         return None
+
+    def find_excluded_entry(
+        self,
+        *,
+        source_id: str = "",
+        doi: str | None = None,
+        local_file: str | None = None,
+        code_number: str | None = None,
+    ) -> LiteratureManifestEntry | None:
+        """Return matching `excluded_pending_review` entry by ID, normalized DOI, filename, or code_number."""
+        return self.find_entry(
+            source_id=source_id,
+            doi=doi,
+            local_file=local_file,
+            code_number=code_number,
+            inclusion_status="excluded_pending_review",
+        )
 
 
 # ---------------------------------------------------------------------------

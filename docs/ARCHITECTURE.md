@@ -63,12 +63,18 @@ ontology-workbench/
 │   │   ├── config.py                        # ONTOLOGY_DATA_DIR, WORKBENCH_OWNER, LLM API 可选配置
 │   │   ├── actor.py                         # ActorContext 依赖注入（免登录单 Owner 真实签名，预留 SSO 替换点）
 │   │   ├── meta_schema/                     # 模块 ①：元模型（Meta-Schema）、转换器与结构门禁
-│   │   │   ├── models.py                    # OntologyBundle, KgOntology1, OntologyPatch, TopicDraftBundle, StageMappingSpec
+│   │   │   ├── models.py                    # OntologyBundle, KgOntology1, OntologyPatch, TopicDraftBundle, StageMappingSpec, LiteratureAlignmentManifest
 │   │   │   ├── converter.py                 # ZIP03（发布版 JSON + 导出包/HTML #ontology-data）↔ OntologyBundle ↔ kg-ontology-1 无损转换
+│   │   │   ├── evidence_mappers.py          # 四种历史/Skill 证据格式确定性统一映射与派生 evidence-annotations 只读叠加
+│   │   │   ├── verbatim_matcher.py          # 四项归一化连续逐字引句匹配与结构化 Markdown 章节/页码反查定位
 │   │   │   ├── diff_engine.py               # subgraph_upsert（默认）与 full_snapshot 两种 Diff 计算 + 自动变基（Patch Rebase）
-│   │   │   ├── structural_gate.py           # StructuralGate 六项确定性校验（唯一性/引用闭合/继承无环/端点合法/正式项证据非空/禁连废弃项）
-│   │   │   ├── stage_gaps.py                # StageMappingSpec 继承链四环节映射 + 三源可核事实 GapCandidate 纯函数提取（governance 与 qa_engine 共享单一真相源）
+│   │   │   ├── structural_gate.py           # StructuralGate G01–G10 确定性门禁（含 G09 逐字引句核验与 G11 独立复核接口预留）
+│   │   │   ├── stage_gaps.py                # StageMappingSpec 继承链四环节映射 + 两类不混计缺口纯函数提取（governance 与 qa_engine 共享单一真相源）
 │   │   │   └── html_compiler.py             # Offline Atlas Snapshot 编译器（内嵌 ECharts + bundle 数据，产出零外链单文件 HTML）
+│   │   ├── corpus/                          # 文献对齐清单、结构化全文解析器与发布版派生证据标注器
+│   │   │   ├── parsers.py                   # JATS XML / HTML / PDF 结构化 Markdown 解析与扫描件识别
+│   │   │   ├── manifest_builder.py          # 领域文献对齐清单（literature-manifest.json）与正式计入解析文本生成
+│   │   │   └── release_annotator.py         # 发布版无侵入派生逐字核验标注（evidence-annotations/<version>.json）
 │   │   ├── governance/                      # 模块 ②：TBox 本体治理、成熟度/缺口与单负责人版本发版后端
 │   │   │   ├── snapshot_store.py            # 纯资产数据仓文件快照持久化
 │   │   │   ├── state_db.py                  # SQLite WAL 治理状态库（proposals / review_events / gap_states）

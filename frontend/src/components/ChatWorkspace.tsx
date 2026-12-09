@@ -1370,6 +1370,8 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
                   const showQuote =
                     Boolean(cite.quote) &&
                     !(hidePlaceholder && /公共语义骨架|共性骨架/.test(cite.quote || ''));
+                  const isSummaryQuote =
+                    cite.quote_kind === 'source_summary' || cite.source_id === 'S0';
                   const citeDomainLabel = cite.domain_id
                     ? getDomainDisplayName(cite.domain_id)
                     : '';
@@ -1377,22 +1379,54 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
                     <div
                       key={`${cite.domain_id}-${cite.version}-${cite.code}-${idx}`}
                       className="evidence-anchor-item"
+                      data-testid={
+                        showQuote
+                          ? isSummaryQuote
+                            ? 'qa-citation-item-summary'
+                            : 'qa-citation-item-verbatim'
+                          : 'qa-citation-item'
+                      }
                     >
                       <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
                         <strong>{cite.name}</strong>
-                        <span className="tag">
-                          {citeDomainLabel || cite.domain_id} · {cite.version}
-                        </span>
+                        <div className="row-wrap">
+                          {showQuote && (
+                            <span
+                              className={`tag ${isSummaryQuote ? 'tag-warning' : ''}`}
+                              data-testid={
+                                isSummaryQuote
+                                  ? 'qa-badge-source-summary'
+                                  : 'qa-badge-verbatim-quote'
+                              }
+                            >
+                              {isSummaryQuote ? '来源摘要' : '原文引句'}
+                            </span>
+                          )}
+                          <span className="tag">
+                            {citeDomainLabel || cite.domain_id} · {cite.version}
+                          </span>
+                        </div>
                       </div>
                       <span className="meta-text code-id">{cite.code}</span>
                       {cite.definition && (
                         <p className="meta-text prose-measure">{cite.definition}</p>
                       )}
-                      {showQuote && (
-                        <blockquote className="evidence-quote wrap-anywhere">
-                          “{cite.quote}”
-                        </blockquote>
-                      )}
+                      {showQuote &&
+                        (isSummaryQuote ? (
+                          <div
+                            className="evidence-summary wrap-anywhere"
+                            data-testid="qa-citation-summary-text"
+                          >
+                            {cite.quote}
+                          </div>
+                        ) : (
+                          <blockquote
+                            className="evidence-quote wrap-anywhere"
+                            data-testid="qa-citation-verbatim-quote"
+                          >
+                            “{cite.quote}”
+                          </blockquote>
+                        ))}
                       {!hidePlaceholder &&
                         (cite.doi || cite.source_id || cite.source_note) && (
                           <span className="meta-text wrap-anywhere">

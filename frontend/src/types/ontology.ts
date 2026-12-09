@@ -414,6 +414,7 @@ export interface AgentCitation {
   doi?: string | null;
   location?: string;
   quote?: string;
+  quote_kind?: QuoteKind;
   source_note?: string;
 }
 
