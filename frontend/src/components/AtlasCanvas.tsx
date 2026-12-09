@@ -870,6 +870,7 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
                   className={`tree-row ${isSelected ? 'is-selected' : ''} ${
                     isDeprecated ? 'is-deprecated' : ''
                   }`}
+                  title={entity.code}
                   style={{ paddingLeft: `${8 + Math.min(depth, 5) * 14}px` }}
                   onClick={() => onSelectCode(entity.code)}
                 >
@@ -915,6 +916,7 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
                     className={`tree-row ${activeTerm?.code === rel.code ? 'is-selected' : ''} ${
                       rel.lifecycle_status === 'deprecated' ? 'is-deprecated' : ''
                     }`}
+                    title={rel.code}
                     onClick={() => onSelectCode(rel.code)}
                   >
                     <span className="wrap-anywhere">{rel.name}</span>
@@ -933,6 +935,7 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
                     type="button"
                     data-code={prop.code}
                     className={`tree-row ${activeTerm?.code === prop.code ? 'is-selected' : ''}`}
+                    title={prop.code}
                     onClick={() => onSelectCode(prop.code)}
                   >
                     <span className="wrap-anywhere">{prop.name}</span>
@@ -951,6 +954,7 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
                     type="button"
                     data-code={param.code}
                     className={`tree-row ${activeTerm?.code === param.code ? 'is-selected' : ''}`}
+                    title={param.code}
                     onClick={() => onSelectCode(param.code)}
                   >
                     <span className="wrap-anywhere">{param.name}</span>
