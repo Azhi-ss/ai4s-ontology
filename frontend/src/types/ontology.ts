@@ -436,11 +436,18 @@ export interface AgentChatMessage {
   error?: string;
 }
 
+export interface AgentScope {
+  domain_id: string;
+  version: string;
+}
+
 export interface AgentSessionSummary {
   session_id: string;
   title: string;
   domain_id: string;
   version: string;
+  scopes?: AgentScope[];
+  scope_locked?: boolean;
   created_at: string;
   updated_at: string;
   last_context_pct?: number;

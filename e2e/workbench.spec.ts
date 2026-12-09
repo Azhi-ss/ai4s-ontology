@@ -289,15 +289,15 @@ test.describe.serial('Ontology Workbench End-to-End Verification (E2E-01 to E2E-
       '<img src=x onerror="window.__xss_fired=true"><script>window.__xss_script=true</script>',
     ];
 
-    await page.route('**/api/v1/domains/lfp/agent/chat', async (route) => {
+    await page.route('**/api/v1/agent/chat', async (route) => {
       const sseBody = [
-        `event: meta\ndata: ${JSON.stringify({ session_id: 'mock-md-sess', model: 'mock-md' })}\n\n`,
+        `event: meta\ndata: ${JSON.stringify({ session_id: 'mock-md-sess', scopes: [{ domain_id: 'lfp', version: '1.0.0+import.13' }], scope_locked: true, model: 'mock-md' })}\n\n`,
         `event: tool_start\ndata: ${JSON.stringify({ id: 'mock-tc-1', tool: 'bash', command: 'python -m workbench.cli query detail --domain lfp --term 喷雾干燥', description: '查询喷雾干燥的概念定义与文献样例' })}\n\n`,
         `event: tool_end\ndata: ${JSON.stringify({ id: 'mock-tc-1', tool: 'bash', command: 'python -m workbench.cli query detail --domain lfp --term 喷雾干燥', description: '查询喷雾干燥的概念定义与文献样例', exit_code: 0, output: '{"found":true}', truncated: false, duration_ms: 12 })}\n\n`,
         ...streamedMarkdown.map((chunk) => `event: delta\ndata: ${JSON.stringify({ text: chunk })}\n\n`),
         `event: citations\ndata: ${JSON.stringify({ citations: [{ code: 'E28ec1092f3', name: '喷雾干燥', domain_id: 'lfp', version: '1.0.0+import.13', source_id: 'LFPP_6326ba4a7a', doi: '10.1038/s41598-025-99729-8' }, { code: 'E3792dae1dc', name: '工艺执行', domain_id: 'lfp', version: '1.0.0+import.13', source_id: 'S0', source_note: 'S0' }], draft_files: [] })}\n\n`,
         `event: metrics\ndata: ${JSON.stringify({ tokens_in: 120, tokens_out: 80, context_used_pct: 1.2, context_window: 128000, elapsed_sec: 0.4, bash_calls: 1, estimated_cost_usd: 0.0001 })}\n\n`,
-        `event: done\ndata: ${JSON.stringify({ session_id: 'mock-md-sess', mode: 'online_freehand_bash', refused: false, model: 'mock-md' })}\n\n`,
+        `event: done\ndata: ${JSON.stringify({ session_id: 'mock-md-sess', scopes: [{ domain_id: 'lfp', version: '1.0.0+import.13' }], scope_locked: true, mode: 'online_freehand_bash', refused: false, model: 'mock-md' })}\n\n`,
       ].join('');
       await route.fulfill({
         status: 200,
@@ -340,12 +340,124 @@ test.describe.serial('Ontology Workbench End-to-End Verification (E2E-01 to E2E-
     await expect(page.getByTestId('atlas-detail-panel')).toContainText('喷雾干燥');
 
     // Unroute mock & verify strict refusal against real backend
-    await page.unroute('**/api/v1/domains/lfp/agent/chat');
+    await page.unroute('**/api/v1/agent/chat');
     await page.getByTestId('nav-chat').click();
     await page.getByTestId('btn-new-session').click();
     await page.getByTestId('agent-chat-input').fill('暗物质超光速反应釜参数是什么？');
     await page.getByTestId('btn-agent-send').click();
     await expect(page.getByTestId('agent-msg-assistant').last()).toContainText('拒答');
+  });
+
+  test('E2E-04B: Explicit multi-graph scope selector, session-level locking, cross-graph sessions & cross-graph locate', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await page.getByTestId('domain-selector').selectOption('lfp');
+    await page.getByTestId('nav-chat').click();
+
+    // 1. Existing LFP sessions from E2E-04 remain visible even after switching global top-bar domain to steel/alu
+    const sessionList = page.getByTestId('chat-session-list');
+    await expect(sessionList).toContainText('喷雾干燥到水分测定');
+    const initialSessionCount = await sessionList.locator('.chat-session-item').count();
+    expect(initialSessionCount).toBeGreaterThanOrEqual(1);
+
+    await page.getByTestId('domain-selector').selectOption('steel');
+    await expect(sessionList).toContainText('喷雾干燥到水分测定');
+
+    // 2. Repeated clicks on "新建对话" enter clean unlocked draft without creating duplicate empty sessions
+    await page.getByTestId('btn-new-session').click();
+    await page.getByTestId('btn-new-session').click();
+    await expect(sessionList.locator('.chat-session-item')).toHaveCount(initialSessionCount);
+
+    // 3. Explicit scope selector visible with per-domain toggle + version select + zero-selection guard
+    const scopeSelector = page.getByTestId('qa-scope-selector');
+    await expect(scopeSelector).toBeVisible();
+    await expect(scopeSelector).toContainText('选择本次对话回答所依据的本体图谱（发送首问后锁定）');
+    await expect(page.getByTestId('qa-scope-option-steel')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('qa-scope-version-steel')).toHaveValue('0.4');
+    await expect(page.getByTestId('qa-scope-version-lfp')).toHaveValue('1.0.0+import.13');
+
+    // Unchecking the only selected graph disables send and displays lightweight hint
+    await page.getByTestId('qa-scope-option-steel').click();
+    await expect(page.getByTestId('qa-scope-empty-hint')).toContainText('请至少选择一个本体图谱');
+    await page.getByTestId('agent-chat-input').fill('对比 材料批次 与 喷雾干燥 的定义与文献依据');
+    await expect(page.getByTestId('btn-agent-send')).toBeDisabled();
+
+    // Select all published graphs, then uncheck alu -> steel + lfp multi-graph selection
+    await page.getByTestId('qa-scope-select-all').click();
+    await expect(page.getByTestId('qa-scope-select-all')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('qa-scope-option-steel')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('qa-scope-option-alu')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('qa-scope-option-lfp')).toHaveAttribute('aria-pressed', 'true');
+
+    await page.getByTestId('qa-scope-option-alu').click();
+    await expect(page.getByTestId('qa-scope-option-alu')).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.getByTestId('btn-agent-send')).toBeEnabled();
+
+    // Zero overflow on unlocked scope selector across 1440 / 768 / 390 viewports
+    for (const [w, h] of [
+      [1440, 900],
+      [768, 1024],
+      [390, 844],
+    ]) {
+      await page.setViewportSize({ width: w, height: h });
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > window.innerWidth,
+      );
+      expect(overflow, `Expected no overflow in unlocked scope selector at ${w}px`).toBe(false);
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    // 4. Send first multi-graph question -> immediately locks scope & switches to read-only locked bar
+    await page.getByTestId('btn-agent-send').click();
+    await expect(page.getByTestId('qa-scope-selector')).toBeHidden();
+    const lockedBar = page.getByTestId('qa-scope-locked-bar');
+    await expect(lockedBar).toBeVisible();
+    await expect(lockedBar).toContainText('已锁定图谱');
+    await expect(lockedBar).toContainText('0.4');
+    await expect(lockedBar).toContainText('1.0.0+import.13');
+    await expect(page.getByTestId('btn-new-chat-switch-scope')).toBeVisible();
+
+    // Verify multi-graph citations from BOTH steel (MaterialBatch) and lfp (E28ec1092f3)
+    const citationsCol = page.getByTestId('chat-evidence-sidebar');
+    await expect(citationsCol).toContainText('材料批次');
+    await expect(citationsCol).toContainText('喷雾干燥');
+    await expect(citationsCol).toContainText('0.4');
+    await expect(citationsCol).toContainText('1.0.0+import.13');
+    await expect(citationsCol).not.toContainText('来源：S0');
+
+    // Zero overflow in locked scope bar state across 1440 / 768 / 390
+    for (const [w, h] of [
+      [1440, 900],
+      [768, 1024],
+      [390, 844],
+    ]) {
+      await page.setViewportSize({ width: w, height: h });
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > window.innerWidth,
+      );
+      expect(overflow, `Expected no overflow in locked scope bar at ${w}px`).toBe(false);
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    // 5. Switch global top bar to alu -> session & locked bar stay intact; clicking "在图谱中定位" on steel citation switches top bar to steel@0.4 & focuses MaterialBatch
+    await page.getByTestId('domain-selector').selectOption('alu');
+    await expect(lockedBar).toBeVisible();
+    await expect(citationsCol).toContainText('材料批次');
+
+    await page.getByTestId('btn-locate-in-atlas-MaterialBatch').click();
+    await expect(page.getByTestId('nav-atlas')).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByTestId('domain-selector')).toHaveValue('steel');
+    await expect(page.getByTestId('version-selector')).toHaveValue('0.4');
+    await expect(page.getByTestId('atlas-detail-panel')).toContainText('材料批次');
+    await expect(page.getByTestId('atlas-detail-panel')).toContainText('MaterialBatch');
+
+    // 6. Return to chat & click "新建对话切换图谱" -> unlocked selector reappears
+    await page.getByTestId('nav-chat').click();
+    await expect(page.getByTestId('qa-scope-locked-bar')).toBeVisible();
+    await page.getByTestId('btn-new-chat-switch-scope').click();
+    await expect(page.getByTestId('qa-scope-selector')).toBeVisible();
+    await expect(page.getByTestId('qa-scope-locked-bar')).toBeHidden();
   });
 
   test('E2E-05: Modal draft import, Gate block, mandatory review comment, subgraph_upsert release + Git tag + offline HTML', async ({

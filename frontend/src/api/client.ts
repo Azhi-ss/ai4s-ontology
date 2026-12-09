@@ -2,6 +2,7 @@ import type {
   AgentBashStep,
   AgentCitation,
   AgentConfigStatus,
+  AgentScope,
   AgentSessionDetail,
   AgentSessionSummary,
   AgentTurnMetrics,
@@ -348,12 +349,31 @@ export const apiClient = {
     return requestJson<{ sessions: AgentSessionSummary[] }>(`${API_BASE}/agent/sessions${qs}`);
   },
 
-  createAgentSession(payload: { domain_id: string; version?: string; title?: string }) {
+  createAgentSession(payload: {
+    domain_id?: string;
+    version?: string;
+    scopes?: AgentScope[];
+    title?: string;
+  }) {
     return requestJson<{ session: AgentSessionDetail }>(`${API_BASE}/agent/sessions`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     });
+  },
+
+  patchAgentSession(
+    sessionId: string,
+    payload: { scopes?: AgentScope[]; title?: string },
+  ) {
+    return requestJson<{ session: AgentSessionDetail }>(
+      `${API_BASE}/agent/sessions/${encodeURIComponent(sessionId)}`,
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      },
+    );
   },
 
   getAgentSession(sessionId: string) {
@@ -391,29 +411,32 @@ export interface AgentStreamCallbacks {
   onDelta?: (text: string) => void;
   onCitations?: (citations: AgentCitation[], draftFiles: string[]) => void;
   onMetrics?: (metrics: AgentTurnMetrics) => void;
-  onDone?: (done: { session_id?: string; mode?: string; refused?: boolean; model?: string }) => void;
+  onDone?: (done: {
+    session_id?: string;
+    scopes?: AgentScope[];
+    scope_locked?: boolean;
+    mode?: string;
+    refused?: boolean;
+    model?: string;
+  }) => void;
 }
 
 export async function streamAgentChat(
-  domainId: string,
   payload: {
     messages: Array<{ role: 'user' | 'assistant'; content: string }>;
-    version: string;
+    scopes?: AgentScope[];
     session_id?: string;
     force_offline?: boolean;
   },
   callbacks: AgentStreamCallbacks,
   signal?: AbortSignal,
 ): Promise<void> {
-  const response = await fetch(
-    `${API_BASE}/domains/${encodeURIComponent(domainId)}/agent/chat`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-      signal,
-    },
-  );
+  const response = await fetch(`${API_BASE}/agent/chat`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+    signal,
+  });
   if (!response.ok || !response.body) {
     const errText = await response.text().catch(() => '');
     throw new Error(errText || `Agent 流式请求失败 (${response.status})`);
@@ -482,6 +505,9 @@ export async function streamAgentChat(
     } else if (eventType === 'done') {
       callbacks.onDone?.({
         session_id: typeof parsed.session_id === 'string' ? parsed.session_id : undefined,
+        scopes: Array.isArray(parsed.scopes) ? (parsed.scopes as AgentScope[]) : undefined,
+        scope_locked:
+          typeof parsed.scope_locked === 'boolean' ? parsed.scope_locked : undefined,
         mode: typeof parsed.mode === 'string' ? parsed.mode : undefined,
         refused: Boolean(parsed.refused),
         model: typeof parsed.model === 'string' ? parsed.model : undefined,

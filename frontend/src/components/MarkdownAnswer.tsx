@@ -5,7 +5,12 @@ interface MarkdownAnswerProps {
   content: string;
   citations: AgentCitation[];
   termNameByCode: Map<string, string>;
-  onLocateInAtlas: (code: string, targetDomainId?: string) => void;
+  onLocateInAtlas: (code: string, targetDomainId?: string, targetVersion?: string) => void;
+}
+
+interface CitationLocateMeta {
+  domainId?: string;
+  version?: string;
 }
 
 const SAFE_URL_RE = /^(?:https?:\/\/|mailto:)/i;
@@ -14,9 +19,9 @@ const CHIP_OR_INLINE_RE =
 
 function renderInlineTokens(
   text: string,
-  domainByCode: Map<string, string>,
+  citationMetaByCode: Map<string, CitationLocateMeta>,
   termNameByCode: Map<string, string>,
-  onLocateInAtlas: (code: string, targetDomainId?: string) => void,
+  onLocateInAtlas: (code: string, targetDomainId?: string, targetVersion?: string) => void,
   keyPrefix: string,
 ): React.ReactNode[] {
   const nodes: React.ReactNode[] = [];
@@ -43,14 +48,15 @@ function renderInlineTokens(
       // [名称 · code] chip
       const label = match[2].trim();
       const code = match[3].trim();
-      if (termNameByCode.has(code) || domainByCode.has(code)) {
+      if (termNameByCode.has(code) || citationMetaByCode.has(code)) {
+        const meta = citationMetaByCode.get(code);
         nodes.push(
           <button
             key={key}
             type="button"
             className="concept-chip"
             data-testid={`agent-concept-chip-${code}`}
-            onClick={() => onLocateInAtlas(code, domainByCode.get(code))}
+            onClick={() => onLocateInAtlas(code, meta?.domainId, meta?.version)}
           >
             <span>{label}</span>
             <span className="code-id">{code}</span>
@@ -62,18 +68,20 @@ function renderInlineTokens(
     } else if (match[4] !== undefined && match[5] !== undefined) {
       // [code @ version | source] chip
       const code = match[4].trim();
+      const parsedVer = match[5].split('|')[0]?.trim() || undefined;
       const known =
         termNameByCode.has(code) ||
-        domainByCode.has(code) ||
+        citationMetaByCode.has(code) ||
         /^[A-Za-z][A-Za-z0-9_:-]{1,}$/.test(code);
       if (known) {
+        const meta = citationMetaByCode.get(code);
         nodes.push(
           <button
             key={key}
             type="button"
             className="concept-chip"
             data-testid={`agent-concept-chip-${code}`}
-            onClick={() => onLocateInAtlas(code, domainByCode.get(code))}
+            onClick={() => onLocateInAtlas(code, meta?.domainId, meta?.version ?? parsedVer)}
           >
             {match[0]}
           </button>,
@@ -96,7 +104,7 @@ function renderInlineTokens(
           >
             {renderInlineTokens(
               linkLabel,
-              domainByCode,
+              citationMetaByCode,
               termNameByCode,
               onLocateInAtlas,
               `${key}-a`,
@@ -112,7 +120,7 @@ function renderInlineTokens(
         <strong key={key}>
           {renderInlineTokens(
             match[8],
-            domainByCode,
+            citationMetaByCode,
             termNameByCode,
             onLocateInAtlas,
             `${key}-b`,
@@ -125,7 +133,7 @@ function renderInlineTokens(
         <em key={key}>
           {renderInlineTokens(
             match[9],
-            domainByCode,
+            citationMetaByCode,
             termNameByCode,
             onLocateInAtlas,
             `${key}-i`,
@@ -167,9 +175,14 @@ export const MarkdownAnswer: React.FC<MarkdownAnswerProps> = ({
 }) => {
   if (!content) return null;
 
-  const domainByCode = new Map<string, string>();
+  const citationMetaByCode = new Map<string, CitationLocateMeta>();
   for (const c of citations) {
-    if (c.code && c.domain_id) domainByCode.set(c.code, c.domain_id);
+    if (c.code) {
+      citationMetaByCode.set(c.code, {
+        domainId: c.domain_id,
+        version: c.version,
+      });
+    }
   }
 
   const lines = content.replace(/\r\n?/g, '\n').split('\n');
@@ -178,7 +191,7 @@ export const MarkdownAnswer: React.FC<MarkdownAnswerProps> = ({
   let blockKey = 0;
 
   const renderInline = (text: string, prefix: string) =>
-    renderInlineTokens(text, domainByCode, termNameByCode, onLocateInAtlas, prefix);
+    renderInlineTokens(text, citationMetaByCode, termNameByCode, onLocateInAtlas, prefix);
 
   while (idx < lines.length) {
     const line = lines[idx];

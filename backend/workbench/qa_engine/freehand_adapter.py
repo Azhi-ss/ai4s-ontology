@@ -18,11 +18,11 @@ from workbench.qa_engine.llm_config import RuntimeLlmConfig
 from workbench.qa_engine.offline_bash import (
     approx_tokens,
     compute_turn_metrics,
-    extract_cited_codes,
+    extract_cited_codes_with_hints,
     format_evidence_ref,
     infer_refusal,
     load_bundle_citations,
-    plan_offline_queries,
+    plan_offline_queries_for_scopes,
     sse_frame,
 )
 from workbench.qa_engine.sandbox import (
@@ -34,6 +34,7 @@ from workbench.qa_engine.sessions import (
     create_session,
     get_session_dir,
     list_session_draft_files,
+    lock_session_scope,
     save_session_turn,
 )
 
@@ -43,31 +44,66 @@ _TIMEOUT_TAIL_RE = re.compile(r"\n?\[killed after \d+s timeout\]\s*$")
 _SENTINEL = object()
 
 
-def build_domain_context_block(
-    domain_id: str, domain_name: str, version: str
-) -> str:
-    """First-message <context> block (FreeHand AGENTS.md convention, <=150 words)."""
+def build_scopes_context_block(scopes: list[dict[str, str]]) -> str:
+    """First-message <context> block listing session-locked scopes (<=180 words)."""
+    norm: list[dict[str, str]] = []
+    for s in scopes:
+        did = str(s.get("domain_id") or "").strip()
+        if not did:
+            continue
+        ver = str(s.get("version") or "").strip()
+        dname = str(s.get("display_name") or s.get("domain_name") or did).strip()
+        norm.append({"domain_id": did, "version": ver, "display_name": dname})
+    if not norm:
+        return ""
+
+    scope_lines = "\n".join(
+        f"- {s['display_name']} (domain={s['domain_id']}, version={s['version']})"
+        for s in norm
+    )
+    if len(norm) > 1:
+        cite_rule = (
+            "Stay strictly within locked scopes (unselected graphs are sandbox-blocked). "
+            "Explicitly label each finding and citation with its graph name and version, "
+            "citing `[code @ version | 出处/DOI]` (and `[名称 · code]`). "
+            "If absent from all locked scopes, reply「当前本体版本未收录」."
+        )
+    else:
+        cite_rule = (
+            "Stay strictly within the locked scope (unselected graphs are sandbox-blocked). "
+            "Cite every ontology claim as `[code @ version | 出处/DOI]` (and `[名称 · code]`). "
+            "If absent, reply「当前本体版本未收录」."
+        )
+
     return (
         "<context>\n"
         "<environment>\n"
-        f"Active domain: {domain_name} (id={domain_id}, release={version}).\n"
-        "$ONTOLOGY_DATA_DIR (read-only): registry.json, domains/<id>/{domain.json,stage-mapping.json,"
-        "maturity.json,history-audits/,releases/<ver>/{bundle.json,ontology.json,domain-rules.txt}}.\n"
+        "Locked ontology scopes (session-locked):\n"
+        f"{scope_lines}\n"
+        "$ONTOLOGY_DATA_DIR (read-only): registry.json, domains/<id>/releases/<ver>/{bundle.json,ontology.json,domain-rules.txt}.\n"
         "cwd is your writable session workspace (notes.md, candidate draft JSONs).\n"
         "</environment>\n"
         "<project_instructions>\n"
-        "Read-only CLI helpers (prefer these over raw JSON scans):\n"
+        "Read-only CLI helpers (pass --domain and --version):\n"
         "- `python -m workbench.cli query domains`\n"
-        "- `python -m workbench.cli query search --domain <id> --q <kw>`\n"
-        "- `python -m workbench.cli query detail --domain <id> --term <name_or_code>`\n"
-        "- `python -m workbench.cli query paths --domain <id> --start <term> [--target <term>] [--max-hops 6]`\n"
-        "- `python -m workbench.cli query samples --domain <id> [--q <kw>]`\n"
-        "- `python -m workbench.cli query gaps --domain <id>`\n"
-        "- `python -m workbench.cli query rules --domain <id>`\n"
-        "Cross-domain inspection is welcome. Cite every ontology claim as `[code @ version | 出处/DOI]` "
-        "(and `[名称 · code]`). If not recorded in the ontology, reply「当前本体版本未收录」instead of guessing.\n"
+        "- `python -m workbench.cli query search --domain <id> --version <ver> --q <kw>`\n"
+        "- `python -m workbench.cli query detail --domain <id> --version <ver> --term <name_or_code>`\n"
+        "- `python -m workbench.cli query paths --domain <id> --version <ver> --start <term> [--target <term>] [--max-hops 6]`\n"
+        "- `python -m workbench.cli query samples --domain <id> --version <ver> [--q <kw>]`\n"
+        "- `python -m workbench.cli query gaps --domain <id> --version <ver>`\n"
+        "- `python -m workbench.cli query rules --domain <id> --version <ver>`\n"
+        f"{cite_rule}\n"
         "</project_instructions>\n"
         "</context>\n\n"
+    )
+
+
+def build_domain_context_block(
+    domain_id: str, domain_name: str, version: str
+) -> str:
+    """Single-domain wrapper around build_scopes_context_block (<=150 words)."""
+    return build_scopes_context_block(
+        [{"domain_id": domain_id, "display_name": domain_name, "version": version}]
     )
 
 
@@ -111,11 +147,14 @@ def build_freehand_config(
     repo_root: Path,
     session_dir: Path,
     runtime_llm: RuntimeLlmConfig,
+    allowed_scopes: list[dict[str, str]] | None = None,
     max_turns: int = 24,
     max_cost_usd: float = 1.0,
 ) -> dict[str, Any]:
     """Build FreeHand config.json payload (NEVER contains any API key or secret)."""
-    strict_env = build_strict_env(data_dir, repo_root, session_dir)
+    strict_env = build_strict_env(
+        data_dir, repo_root, session_dir, allowed_scopes=allowed_scopes
+    )
     effort_env = (os.environ.get("ONTOLOGY_LLM_REASONING_EFFORT") or "").strip()
     reasoning_effort: str | None = effort_env if effort_env else "medium"
     if reasoning_effort.lower() in {"none", "null", "off"}:
@@ -165,6 +204,7 @@ def prepare_freehand_agent(
     repo_root: Path,
     session_dir: Path,
     runtime_llm: RuntimeLlmConfig,
+    allowed_scopes: list[dict[str, str]] | None = None,
     provider_override: Any | None = None,
     max_turns: int = 24,
     max_cost_usd: float = 1.0,
@@ -177,6 +217,7 @@ def prepare_freehand_agent(
         repo_root=repo_root,
         session_dir=session_dir,
         runtime_llm=runtime_llm,
+        allowed_scopes=allowed_scopes,
         max_turns=max_turns,
         max_cost_usd=max_cost_usd,
     )
@@ -193,6 +234,7 @@ def prepare_freehand_agent(
         repo_root=repo_root,
         session_dir=session_dir,
         trace_dir=agent.trace.dir,
+        allowed_scopes=allowed_scopes,
     )
 
     # Keep API key strictly in backend process memory — never write it to files or child env.
@@ -213,7 +255,9 @@ def _strip_freehand_tail(tool_output: str) -> str:
     return cleaned.strip()
 
 
-def _parse_tool_meta(result_text: str, hook_info: tuple[int, int] | None, fallback_ms: int) -> tuple[int, int, bool]:
+def _parse_tool_meta(
+    result_text: str, hook_info: tuple[int, int] | None, fallback_ms: int
+) -> tuple[int, int, bool]:
     truncated = ("chars truncated" in result_text) or ("bytes omitted" in result_text)
     if hook_info is not None:
         return hook_info[0], hook_info[1], truncated
@@ -222,28 +266,53 @@ def _parse_tool_meta(result_text: str, hook_info: tuple[int, int] | None, fallba
         return int(m.group(1)), int(round(float(m.group(2)) * 1000)), truncated
     if _TIMEOUT_TAIL_RE.search(result_text):
         return 124, fallback_ms, True
-    return 1 if "failed (" in result_text or "invalid argument" in result_text else 0, fallback_ms, truncated
+    return (
+        1 if "failed (" in result_text or "invalid argument" in result_text else 0,
+        fallback_ms,
+        truncated,
+    )
 
 
 class ScriptedOfflineChatProvider(fh_providers.Chat):
-    """Scripted Chat provider for offline/test runs (exercises full FreeHand + sandbox loop without API calls)."""
+    """Scripted Chat provider for offline/test runs across 1..N locked scopes without API calls."""
 
     def __init__(
         self,
         *,
         data_dir: Path,
-        domain_id: str,
-        domain_name: str,
-        version: str,
+        domain_id: str = "",
+        domain_name: str = "",
+        version: str = "",
+        scopes: list[dict[str, str]] | None = None,
         question: str,
     ) -> None:
         self.data_dir = data_dir
-        self.domain_id = domain_id
-        self.domain_name = domain_name
-        self.version = version
+        if scopes:
+            self.scopes = [
+                {
+                    "domain_id": str(s["domain_id"]).strip(),
+                    "version": str(s.get("version") or "").strip(),
+                    "display_name": str(
+                        s.get("display_name") or s.get("domain_name") or s["domain_id"]
+                    ).strip(),
+                }
+                for s in scopes
+                if s.get("domain_id")
+            ]
+        else:
+            self.scopes = [
+                {
+                    "domain_id": domain_id,
+                    "version": version,
+                    "display_name": domain_name or domain_id,
+                }
+            ]
+        self.domain_id = self.scopes[0]["domain_id"]
+        self.domain_name = self.scopes[0]["display_name"]
+        self.version = self.scopes[0]["version"]
+        self._display_by_domain = {s["domain_id"]: s["display_name"] for s in self.scopes}
         self.question = question.strip()
         self._round = 0
-        self._checked_siblings = False
         self._base_item_count = 0
 
     def _collect_turn_tool_outputs(self, items: list[dict[str, Any]]) -> list[str]:
@@ -253,8 +322,15 @@ class ScriptedOfflineChatProvider(fh_providers.Chat):
             if it.get("role") == "tool"
         ]
 
+    def _scope_prefix(self, dom: str, ver: str) -> str:
+        if len(self.scopes) <= 1:
+            return ""
+        dname = self._display_by_domain.get(dom, dom)
+        return f"【{dname} ({dom} @ {ver})】"
+
     def _extract_sections(self, outputs: list[str]) -> list[str]:
         sections: list[str] = []
+        multi = len(self.scopes) > 1
         for raw in outputs:
             cleaned = _strip_freehand_tail(raw)
             if not cleaned.startswith("{"):
@@ -265,7 +341,8 @@ class ScriptedOfflineChatProvider(fh_providers.Chat):
                 continue
             dom = str(parsed.get("domain_id") or self.domain_id)
             ver = str(parsed.get("version") or self.version)
-            dom_tag = f" ({dom})" if dom != self.domain_id else ""
+            prefix = self._scope_prefix(dom, ver)
+            dom_tag = f" ({self._display_by_domain.get(dom, dom)} · {dom} @ {ver})" if multi else ""
             if parsed.get("paths") or parsed.get("schema_constraint_paths"):
                 recorded_rows = [
                     p
@@ -283,23 +360,23 @@ class ScriptedOfflineChatProvider(fh_providers.Chat):
                         f"[{n['name']} · {n['code']}]" for n in p0.get("nodes", [])
                     )
                     heading = (
-                        f"**模式层允许关系路径（本体约束，不是事实，{p0['hops']} 跳）：**"
+                        f"{prefix}**模式层允许关系路径（本体约束，不是事实，{p0['hops']} 跳）：**"
                         if p0.get("layer") == "schema_constraint"
-                        else f"**已收录关联路径（{p0['hops']} 跳）：**"
+                        else f"{prefix}**已收录关联路径（{p0['hops']} 跳）：**"
                     )
                     sections.append(f"{heading}\n{chain}")
                 for s0 in sample_rows[:2]:
                     ref_parts = [p for p in (s0.get("doi"), s0.get("location")) if p]
                     ref_tag = f"（{' / '.join(ref_parts)}）" if ref_parts else ""
                     sections.append(
-                        f"**文献样例（{s0.get('note') or '文献样例，不是本体断言'}）{ref_tag}：**\n{s0.get('summary') or ''}"
+                        f"{prefix}**文献样例（{s0.get('note') or '文献样例，不是本体断言'}）{ref_tag}：**\n{s0.get('summary') or ''}"
                     )
                 for sc in schema_rows[:2]:
                     chain = " → ".join(
                         f"[{n['name']} · {n['code']}]" for n in sc.get("nodes", [])
                     )
                     sections.append(
-                        f"**模式层允许关系路径（本体约束，不是事实，{sc['hops']} 跳）：**\n{chain}"
+                        f"{prefix}**模式层允许关系路径（本体约束，不是事实，{sc['hops']} 跳）：**\n{chain}"
                     )
             elif parsed.get("allowed_schema_relations"):
                 rel_lines = []
@@ -311,14 +388,15 @@ class ScriptedOfflineChatProvider(fh_providers.Chat):
                     )
                 if rel_lines:
                     sections.append(
-                        "**模式层允许关系（本体约束，不是事实）：**\n" + "\n".join(rel_lines)
+                        f"{prefix}**模式层允许关系（本体约束，不是事实）：**\n" + "\n".join(rel_lines)
                     )
             elif parsed.get("found"):
-                ev = (parsed.get("evidence") or [{}])[0]
+                ev_list = parsed.get("evidence") or []
+                ev = ev_list[0] if ev_list else {}
                 ref = format_evidence_ref(ev, parsed.get("source_note") or "")
                 if ref:
                     sections.append(
-                        f"- **[{parsed['name']} · {parsed['code']}]**{dom_tag}："
+                        f"- {prefix}**[{parsed['name']} · {parsed['code']}]**{dom_tag}："
                         f"{parsed.get('definition') or '已受控词项'} [{parsed['code']} @ {ver} | {ref}]"
                     )
             elif parsed.get("hits"):
@@ -327,7 +405,7 @@ class ScriptedOfflineChatProvider(fh_providers.Chat):
                     ref = format_evidence_ref(ev_l[0] if ev_l else {}, h.get("source_note") or "")
                     if ref:
                         sections.append(
-                            f"- **[{h['name']} · {h['code']}]**{dom_tag}："
+                            f"- {prefix}**[{h['name']} · {h['code']}]**{dom_tag}："
                             f"{h.get('definition') or '已受控词项'} [{h['code']} @ {ver} | {ref}]"
                         )
         return sections
@@ -341,8 +419,8 @@ class ScriptedOfflineChatProvider(fh_providers.Chat):
         if self._round == 0:
             self._base_item_count = len(agent.items)
             self._round += 1
-            planned = plan_offline_queries(
-                self.data_dir, self.domain_id, self.version, self.question
+            planned = plan_offline_queries_for_scopes(
+                self.data_dir, self.scopes, self.question
             )
             tool_calls = [
                 {
@@ -377,50 +455,16 @@ class ScriptedOfflineChatProvider(fh_providers.Chat):
         outputs = self._collect_turn_tool_outputs(agent.items)
         sections = self._extract_sections(outputs)
 
-        if not sections and not self._checked_siblings and (self.data_dir / "domains").is_dir():
-            self._checked_siblings = True
-            search_arg = json.dumps(self.question[:32], ensure_ascii=False)
-            sib_calls: list[dict[str, Any]] = []
-            for idx, sib in enumerate(sorted((self.data_dir / "domains").iterdir()), start=1):
-                if not sib.is_dir() or sib.name == self.domain_id or not (sib / "domain.json").is_file():
-                    continue
-                cmd = f"python -m workbench.cli query search --domain {sib.name} --q {search_arg}"
-                sib_calls.append(
-                    {
-                        "id": f"call_offline_sib_{idx}",
-                        "type": "function",
-                        "function": {
-                            "name": "bash",
-                            "arguments": json.dumps(
-                                {"command": cmd, "description": f"跨领域检索 {sib.name} 本体词项"},
-                                ensure_ascii=False,
-                            ),
-                        },
-                    }
-                )
-            if sib_calls:
-                msg = {"role": "assistant", "content": "", "tool_calls": sib_calls}
-                out_tok = approx_tokens(json.dumps(sib_calls, ensure_ascii=False))
-                return {
-                    "output": msg,
-                    "usage": {
-                        "input_tokens": in_tok,
-                        "input_tokens_details": {"cached_tokens": cached_tok, "cache_write_tokens": 0},
-                        "output_tokens": out_tok,
-                        "output_tokens_details": {"reasoning_tokens": 0},
-                    },
-                    "model": agent.cfg.get("model"),
-                    "status": "completed",
-                    "refusal": None,
-                    "incomplete_details": None,
-                }
-
         if sections:
             answer = "\n\n".join(sections)
         else:
+            locked_desc = "、".join(
+                f"`{s['display_name']} ({s['domain_id']} @ {s['version']})`"
+                for s in self.scopes
+            )
             answer = (
-                f"当前本体版本未收录：在 `{self.domain_name} ({self.domain_id} @ {self.version})` "
-                f"及各注册领域中未检索到与「{self.question}」匹配且带有效文献/来源依据的受控词项。"
+                f"当前本体版本未收录：在已锁定的图谱范围 {locked_desc} "
+                f"中未检索到与「{self.question}」匹配且带有效文献/来源依据的受控词项。"
             )
 
         for i in range(0, len(answer), 24):
@@ -448,9 +492,10 @@ def stream_freehand_agent_chat(
     *,
     data_dir: Path,
     repo_root: Path,
-    domain_id: str,
-    domain_name: str,
-    version: str,
+    domain_id: str = "",
+    domain_name: str = "",
+    version: str = "",
+    scopes: list[dict[str, str]] | None = None,
     messages: list[dict[str, str]],
     runtime_llm: RuntimeLlmConfig,
     session_id: str | None = None,
@@ -458,8 +503,43 @@ def stream_freehand_agent_chat(
 ) -> Iterator[str]:
     """Stream a user turn through vendored FreeHand Agent inside mandatory OS sandbox."""
     started = time.monotonic()
+
+    effective_scopes: list[dict[str, str]] = []
+    if scopes:
+        for sc in scopes:
+            did = str(sc.get("domain_id") or "").strip()
+            if not did:
+                continue
+            effective_scopes.append(
+                {
+                    "domain_id": did,
+                    "version": str(sc.get("version") or "").strip(),
+                    "display_name": str(
+                        sc.get("display_name") or sc.get("domain_name") or did
+                    ).strip(),
+                }
+            )
+    if not effective_scopes and domain_id:
+        effective_scopes = [
+            {
+                "domain_id": domain_id,
+                "version": version,
+                "display_name": domain_name or domain_id,
+            }
+        ]
+
+    persisted_scopes = [
+        {"domain_id": s["domain_id"], "version": s["version"]} for s in effective_scopes
+    ]
+    primary = effective_scopes[0]
+    primary_domain_id = primary["domain_id"]
+    primary_domain_name = primary["display_name"]
+    primary_version = primary["version"]
+
     session_info = create_session(
-        data_dir, domain_id=domain_id, version=version, session_id=session_id
+        data_dir,
+        scopes=persisted_scopes,
+        session_id=session_id,
     )
     sid = str(session_info["session_id"])
     sdir = get_session_dir(data_dir, sid)
@@ -471,13 +551,18 @@ def stream_freehand_agent_chat(
             user_text = str(msg["content"]).strip()
             break
 
+    if sandbox_status.available:
+        lock_session_scope(data_dir, sid, scopes=persisted_scopes)
+
     yield sse_frame(
         "meta",
         {
             "session_id": sid,
-            "domain_id": domain_id,
-            "domain_name": domain_name,
-            "version": version,
+            "domain_id": primary_domain_id,
+            "domain_name": primary_domain_name,
+            "version": primary_version,
+            "scopes": persisted_scopes,
+            "scope_locked": bool(sandbox_status.available or session_info.get("scope_locked")),
             "online": runtime_llm.online,
             "model": runtime_llm.model,
             "sandbox": sandbox_status.to_dict(),
@@ -501,6 +586,8 @@ def stream_freehand_agent_chat(
             "done",
             {
                 "session_id": sid,
+                "scopes": persisted_scopes,
+                "scope_locked": True,
                 "mode": "sandbox_unavailable",
                 "refused": True,
                 "model": runtime_llm.model,
@@ -516,9 +603,7 @@ def stream_freehand_agent_chat(
     if is_offline:
         effective_provider = ScriptedOfflineChatProvider(
             data_dir=data_dir,
-            domain_id=domain_id,
-            domain_name=domain_name,
-            version=version,
+            scopes=effective_scopes,
             question=user_text,
         )
 
@@ -527,12 +612,13 @@ def stream_freehand_agent_chat(
         repo_root=repo_root,
         session_dir=sdir,
         runtime_llm=runtime_llm,
+        allowed_scopes=persisted_scopes,
         provider_override=effective_provider,
     )
 
-    # First turn of session carries domain instructions in a FreeHand-style <context> block.
+    # First turn of session carries locked graph scopes & CLI instructions in a <context> block.
     if not agent.items:
-        submit_text = build_domain_context_block(domain_id, domain_name, version) + user_text
+        submit_text = build_scopes_context_block(effective_scopes) + user_text
     else:
         submit_text = user_text
 
@@ -585,9 +671,15 @@ def stream_freehand_agent_chat(
         elif kind == "tool_end":
             args = data.get("args") if isinstance(data.get("args"), dict) else {}
             result_text = str(data.get("result") or "")
-            call_id = str(active_tool.get("id") or f"bash_{agent.meta.get('turn', 0)}_{tool_counter}")
-            fallback_ms = int(round((time.monotonic() - float(active_tool.get("t0") or time.monotonic())) * 1000))
-            rc, dur_ms, truncated = _parse_tool_meta(result_text, last_bash_hook["last"], fallback_ms)
+            call_id = str(
+                active_tool.get("id") or f"bash_{agent.meta.get('turn', 0)}_{tool_counter}"
+            )
+            fallback_ms = int(
+                round((time.monotonic() - float(active_tool.get("t0") or time.monotonic())) * 1000)
+            )
+            rc, dur_ms, truncated = _parse_tool_meta(
+                result_text, last_bash_hook["last"], fallback_ms
+            )
             last_bash_hook["last"] = None
             step_rec = {
                 "id": call_id,
@@ -603,7 +695,9 @@ def stream_freehand_agent_chat(
             }
             tool_steps.append(step_rec)
             trace_outputs.append(result_text)
-            ev_queue.put(sse_frame("tool_end", {k: v for k, v in step_rec.items() if k != "status"}))
+            ev_queue.put(
+                sse_frame("tool_end", {k: v for k, v in step_rec.items() if k != "status"})
+            )
 
     agent.post_bash_hook = _on_post_bash
     agent.observer = _on_observe
@@ -670,8 +764,12 @@ def stream_freehand_agent_chat(
 
     tokens_in = int(agent.meta.get("input_tokens", 0)) - int(before_meta.get("input_tokens", 0))
     tokens_out = int(agent.meta.get("output_tokens", 0)) - int(before_meta.get("output_tokens", 0))
-    cached_tokens = int(agent.meta.get("cached_tokens", 0)) - int(before_meta.get("cached_tokens", 0))
-    reasoning_tokens = int(agent.meta.get("reasoning_tokens", 0)) - int(before_meta.get("reasoning_tokens", 0))
+    cached_tokens = int(agent.meta.get("cached_tokens", 0)) - int(
+        before_meta.get("cached_tokens", 0)
+    )
+    reasoning_tokens = int(agent.meta.get("reasoning_tokens", 0)) - int(
+        before_meta.get("reasoning_tokens", 0)
+    )
     bash_calls = int(agent.meta.get("bash_calls", 0)) - int(before_meta.get("bash_calls", 0))
     model_calls = int(agent.meta.get("model_calls", 0)) - int(before_meta.get("model_calls", 0))
     context_tokens = int(agent.meta.get("last_context_tokens") or 0)
@@ -687,17 +785,27 @@ def stream_freehand_agent_chat(
     cost_known = bool(agent.meta.get("cost_known", True))
     cost_delta: float | None = (
         round(
-            max(0.0, float(agent.meta.get("cost_usd", 0.0)) - float(before_meta.get("cost_usd", 0.0))),
+            max(
+                0.0,
+                float(agent.meta.get("cost_usd", 0.0)) - float(before_meta.get("cost_usd", 0.0)),
+            ),
             6,
         )
         if cost_known and not is_offline
         else None
     )
 
+    cited_codes, code_hints = extract_cited_codes_with_hints(answer_text, trace_outputs)
     citations = load_bundle_citations(
-        data_dir, extract_cited_codes(answer_text, trace_outputs), domain_id
+        data_dir,
+        cited_codes,
+        primary_domain_id,
+        scopes=persisted_scopes,
+        code_hints=code_hints,
     )
-    refused = infer_refusal(answer_text, citations) or (status == "error" and not interrupted_midstream)
+    refused = infer_refusal(answer_text, citations) or (
+        status == "error" and not interrupted_midstream
+    )
     if refused and not citations:
         citations = []
 
@@ -728,8 +836,7 @@ def stream_freehand_agent_chat(
     save_session_turn(
         data_dir,
         sid,
-        domain_id=domain_id,
-        version=version,
+        scopes=persisted_scopes,
         user_text=user_text,
         assistant_record={
             "id": f"a_{int(time.time() * 1000)}",
@@ -750,6 +857,8 @@ def stream_freehand_agent_chat(
         "done",
         {
             "session_id": sid,
+            "scopes": persisted_scopes,
+            "scope_locked": True,
             "mode": mode_name,
             "refused": refused,
             "model": runtime_llm.model,

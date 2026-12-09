@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sqlite3
 import sys
 from pathlib import Path
@@ -22,6 +23,7 @@ from workbench.governance.store import (
     domain_dir,
     get_sqlite_path,
     list_domains,
+    read_domain_meta,
     read_draft_artifacts,
     read_maturity,
     read_release_atlas_html,
@@ -41,6 +43,10 @@ from workbench.qa_engine.graph_explorer import (
     is_placeholder_source,
     resolve_term_code,
     search_tbox,
+)
+from workbench.qa_engine.offline_bash import (
+    enforce_scope_allowed,
+    parse_allowed_scopes,
 )
 
 
@@ -161,9 +167,48 @@ def _handle_query_command(args: argparse.Namespace) -> int:
     data_dir: Path = args.data_dir
     action: str = args.query_action
     full: bool = bool(getattr(args, "full", False))
+    allowed_scopes = parse_allowed_scopes(os.environ.get("WORKBENCH_ALLOWED_SCOPES"))
 
     if action == "domains":
         rows: list[dict[str, Any]] = []
+        if allowed_scopes:
+            for did, ver in allowed_scopes:
+                dom_meta = read_domain_meta(data_dir, did)
+                bundle = read_release_bundle(data_dir, did, ver or None)
+                maturity = read_maturity(data_dir, did)
+                rows.append(
+                    {
+                        "id": did,
+                        "display_name": dom_meta.get("display_name") or bundle.domain_name or did,
+                        "version": bundle.version,
+                        "head_version": dom_meta.get("head_version") or bundle.version,
+                        "counts": {
+                            "entity_types": len(bundle.entity_types),
+                            "relation_types": len(bundle.relation_types),
+                            "properties": len(bundle.properties),
+                            "parameter_catalog": len(bundle.parameter_catalog),
+                            "sources": len(bundle.sources),
+                        },
+                        "maturity": {
+                            st: {"level": cell.level, "source_kind": cell.source_kind}
+                            for st, cell in maturity.items()
+                        },
+                    }
+                )
+            print(
+                _format_cli_json(
+                    {
+                        "domains": rows,
+                        "scope_locked": True,
+                        "allowed_scopes": [
+                            {"domain_id": d, "version": v} for d, v in allowed_scopes
+                        ],
+                    },
+                    full,
+                )
+            )
+            return 0
+
         for dom in list_domains(data_dir):
             did = str(dom["id"])
             maturity = read_maturity(data_dir, did)
@@ -183,8 +228,27 @@ def _handle_query_command(args: argparse.Namespace) -> int:
         return 0
 
     domain_id: str = args.domain
+    try:
+        effective_version = enforce_scope_allowed(domain_id, args.version)
+    except PermissionError as exc:
+        print(
+            _format_cli_json(
+                {
+                    "error": str(exc),
+                    "domain_id": domain_id,
+                    "version": args.version,
+                    "allowed_scopes": [
+                        {"domain_id": d, "version": v} for d, v in allowed_scopes
+                    ],
+                },
+                full,
+            ),
+            file=sys.stderr,
+        )
+        return 1
+
     dom_path = domain_dir(data_dir, domain_id)
-    bundle = read_release_bundle(data_dir, domain_id, args.version)
+    bundle = read_release_bundle(data_dir, domain_id, effective_version)
     sqlite_path = get_sqlite_path(data_dir)
     placeholder_ids = {s.id for s in bundle.sources if is_placeholder_source(s)}
 
