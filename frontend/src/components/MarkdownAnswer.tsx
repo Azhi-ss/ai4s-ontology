@@ -6,6 +6,11 @@ interface MarkdownAnswerProps {
   citations: AgentCitation[];
   termNameByCode: Map<string, string>;
   onLocateInAtlas: (code: string, targetDomainId?: string, targetVersion?: string) => void;
+  onOpenLiterature?: (req: {
+    domainId?: string;
+    sourceId: string;
+    location?: string;
+  }) => void;
 }
 
 interface CitationLocateMeta {
@@ -13,15 +18,35 @@ interface CitationLocateMeta {
   version?: string;
 }
 
+interface LiteratureChipMeta {
+  domainId?: string;
+  sourceId: string;
+  location?: string;
+}
+
 const SAFE_URL_RE = /^(?:https?:\/\/|mailto:)/i;
-const CHIP_OR_INLINE_RE =
-  /`([^`\n]+)`|\[([^\]|@]+?)\s·\s([A-Za-z0-9_:-]+)(?:\s*((?:@|\|)[^\]]*))?\]|\[([A-Za-z0-9_:-]+)\s@\s([^\]]+)\]|\[([^\]]+)\]\(([^)\s]+)\)|\*\*([^*]+?)\*\*|\*([^*\n]+?)\*/g;
+const CHIP_OR_INLINE_RE = new RegExp(
+  [
+    '`(?<inlineCode>[^`\\n]+)`',
+    '\\[(?:文献|论文|原文)\\s*[:：]\\s*(?<litId>[A-Za-z0-9_.:-]+)(?:\\s*@\\s*(?<litDom>[^\\]|]+))?(?:\\s*\\|\\s*(?<litLoc>[^\\]]+))?\\]',
+    '\\[(?<namedLabel>[^\\]|@]+?)\\s·\\s(?<namedCode>[A-Za-z0-9_:-]+)(?:\\s*(?<namedSuffix>(?:@|\\|)[^\\]]*))?\\]',
+    '\\[(?<atCode>[A-Za-z0-9_:-]+)\\s@\\s(?<atRhs>[^\\]]+)\\]',
+    '\\[(?<linkLabel>[^\\]]+)\\]\\((?<linkHref>[^)\\s]+)\\)',
+    '\\*\\*(?<boldBody>[^*]+?)\\*\\*',
+    '\\*(?<italicBody>[^*\\n]+?)\\*',
+  ].join('|'),
+  'g',
+);
 
 function renderInlineTokens(
   text: string,
   citationMetaByCode: Map<string, CitationLocateMeta>,
+  literatureMetaBySourceId: Map<string, LiteratureChipMeta>,
   termNameByCode: Map<string, string>,
   onLocateInAtlas: (code: string, targetDomainId?: string, targetVersion?: string) => void,
+  onOpenLiterature:
+    | ((req: { domainId?: string; sourceId: string; location?: string }) => void)
+    | undefined,
   keyPrefix: string,
 ): React.ReactNode[] {
   const nodes: React.ReactNode[] = [];
@@ -36,19 +61,63 @@ function renderInlineTokens(
     }
 
     const key = `${keyPrefix}-${tokenIdx++}`;
+    const g = (match.groups ?? {}) as Record<string, string | undefined>;
 
-    if (match[1] !== undefined) {
-      // Inline code
+    if (g.inlineCode !== undefined) {
+      const unescapedBracket = g.inlineCode.trim().replace(/\\\|/g, '|');
+      if (unescapedBracket.startsWith('[') && unescapedBracket.endsWith(']')) {
+        const innerChip = renderInlineTokens(
+          unescapedBracket,
+          citationMetaByCode,
+          literatureMetaBySourceId,
+          termNameByCode,
+          onLocateInAtlas,
+          onOpenLiterature,
+          `${key}-chip`,
+        );
+        if (innerChip.length === 1 && React.isValidElement(innerChip[0])) {
+          nodes.push(innerChip[0]);
+          lastIndex = regex.lastIndex;
+          continue;
+        }
+      }
       nodes.push(
         <code key={key} className="md-inline-code">
-          {match[1]}
+          {g.inlineCode}
         </code>,
       );
-    } else if (match[2] !== undefined && match[3] !== undefined) {
-      // [名称 · code] or [名称 · code @ version | source] chip
-      const label = match[2].trim();
-      const code = match[3].trim();
-      const rawSuffix = match[4]?.trim() || '';
+    } else if (g.litId !== undefined) {
+      const srcId = g.litId.trim();
+      const domHint = g.litDom?.trim() || undefined;
+      const locHint = g.litLoc?.trim() || undefined;
+      const litMeta = literatureMetaBySourceId.get(srcId);
+      if (onOpenLiterature) {
+        nodes.push(
+          <button
+            key={key}
+            type="button"
+            className="concept-chip"
+            data-testid={`agent-literature-chip-${srcId}`}
+            onClick={() =>
+              onOpenLiterature({
+                domainId: domHint || litMeta?.domainId,
+                sourceId: litMeta?.sourceId || srcId,
+                location: locHint || litMeta?.location,
+              })
+            }
+          >
+            <span>文献</span>
+            <span>{srcId}</span>
+            {locHint ? <span>· {locHint}</span> : null}
+          </button>,
+        );
+      } else {
+        nodes.push(match[0]);
+      }
+    } else if (g.namedLabel !== undefined && g.namedCode !== undefined) {
+      const label = g.namedLabel.trim();
+      const code = g.namedCode.trim();
+      const rawSuffix = g.namedSuffix?.trim() || '';
       const parsedVer = rawSuffix.startsWith('@')
         ? rawSuffix.slice(1).split('|')[0]?.trim() || undefined
         : undefined;
@@ -74,34 +143,59 @@ function renderInlineTokens(
       } else {
         nodes.push(match[0]);
       }
-    } else if (match[5] !== undefined && match[6] !== undefined) {
-      // [code @ version | source] chip
-      const code = match[5].trim();
-      const parsedVer = match[6].split('|')[0]?.trim() || undefined;
-      const known =
-        termNameByCode.has(code) ||
-        citationMetaByCode.has(code) ||
-        /^[A-Za-z][A-Za-z0-9_:-]{1,}$/.test(code);
-      if (known) {
-        const meta = citationMetaByCode.get(code);
+    } else if (g.atCode !== undefined && g.atRhs !== undefined) {
+      const code = g.atCode.trim();
+      const rhsParts = g.atRhs.split('|');
+      const parsedVer = rhsParts[0]?.trim() || undefined;
+      const rhsLoc = rhsParts[1]?.trim() || undefined;
+      const litOnly =
+        !termNameByCode.has(code) &&
+        !citationMetaByCode.has(code) &&
+        literatureMetaBySourceId.has(code);
+      if (litOnly && onOpenLiterature) {
+        const litMeta = literatureMetaBySourceId.get(code)!;
         nodes.push(
           <button
             key={key}
             type="button"
             className="concept-chip"
-            data-testid={`agent-concept-chip-${code}`}
-            onClick={() => onLocateInAtlas(code, meta?.domainId, meta?.version ?? parsedVer)}
+            data-testid={`agent-literature-chip-${code}`}
+            onClick={() =>
+              onOpenLiterature({
+                domainId: litMeta.domainId || parsedVer,
+                sourceId: litMeta.sourceId,
+                location: rhsLoc || litMeta.location,
+              })
+            }
           >
             {match[0]}
           </button>,
         );
       } else {
-        nodes.push(match[0]);
+        const known =
+          termNameByCode.has(code) ||
+          citationMetaByCode.has(code) ||
+          /^[A-Za-z][A-Za-z0-9_:-]{1,}$/.test(code);
+        if (known) {
+          const meta = citationMetaByCode.get(code);
+          nodes.push(
+            <button
+              key={key}
+              type="button"
+              className="concept-chip"
+              data-testid={`agent-concept-chip-${code}`}
+              onClick={() => onLocateInAtlas(code, meta?.domainId, meta?.version ?? parsedVer)}
+            >
+              {match[0]}
+            </button>,
+          );
+        } else {
+          nodes.push(match[0]);
+        }
       }
-    } else if (match[7] !== undefined && match[8] !== undefined) {
-      // Markdown link — strictly allow only http(s)/mailto to block javascript:/data:
-      const linkLabel = match[7];
-      const href = match[8].trim();
+    } else if (g.linkLabel !== undefined && g.linkHref !== undefined) {
+      const linkLabel = g.linkLabel;
+      const href = g.linkHref.trim();
       if (SAFE_URL_RE.test(href)) {
         nodes.push(
           <a
@@ -114,8 +208,10 @@ function renderInlineTokens(
             {renderInlineTokens(
               linkLabel,
               citationMetaByCode,
+              literatureMetaBySourceId,
               termNameByCode,
               onLocateInAtlas,
+              onOpenLiterature,
               `${key}-a`,
             )}
           </a>,
@@ -123,28 +219,30 @@ function renderInlineTokens(
       } else {
         nodes.push(match[0]);
       }
-    } else if (match[9] !== undefined) {
-      // Bold **...** (recursively parse inline chips/links inside bold)
+    } else if (g.boldBody !== undefined) {
       nodes.push(
         <strong key={key}>
           {renderInlineTokens(
-            match[9],
+            g.boldBody,
             citationMetaByCode,
+            literatureMetaBySourceId,
             termNameByCode,
             onLocateInAtlas,
+            onOpenLiterature,
             `${key}-b`,
           )}
         </strong>,
       );
-    } else if (match[10] !== undefined) {
-      // Italic *...*
+    } else if (g.italicBody !== undefined) {
       nodes.push(
         <em key={key}>
           {renderInlineTokens(
-            match[10],
+            g.italicBody,
             citationMetaByCode,
+            literatureMetaBySourceId,
             termNameByCode,
             onLocateInAtlas,
+            onOpenLiterature,
             `${key}-i`,
           )}
         </em>,
@@ -162,8 +260,27 @@ function renderInlineTokens(
 }
 
 function splitTableRow(line: string): string[] {
-  const trimmed = line.trim().replace(/^\|/, '').replace(/\|$/, '');
-  return trimmed.split('|').map((cell) => cell.trim());
+  const trimmed = line.trim().replace(/^\|/, '').replace(/(?<!\\)\|$/, '');
+  const cells: string[] = [];
+  let buf = '';
+  let inBackticks = false;
+  for (let i = 0; i < trimmed.length; i += 1) {
+    const ch = trimmed[i];
+    if (ch === '`' && (i === 0 || trimmed[i - 1] !== '\\')) {
+      inBackticks = !inBackticks;
+      buf += ch;
+    } else if (ch === '\\' && i + 1 < trimmed.length && trimmed[i + 1] === '|') {
+      buf += '|';
+      i += 1;
+    } else if (ch === '|' && !inBackticks) {
+      cells.push(buf.trim());
+      buf = '';
+    } else {
+      buf += ch;
+    }
+  }
+  cells.push(buf.trim());
+  return cells;
 }
 
 function isTableSeparatorLine(line: string): boolean {
@@ -181,16 +298,33 @@ export const MarkdownAnswer: React.FC<MarkdownAnswerProps> = ({
   citations,
   termNameByCode,
   onLocateInAtlas,
+  onOpenLiterature,
 }) => {
   if (!content) return null;
 
   const citationMetaByCode = new Map<string, CitationLocateMeta>();
+  const literatureMetaBySourceId = new Map<string, LiteratureChipMeta>();
   for (const c of citations) {
     if (c.code) {
       citationMetaByCode.set(c.code, {
         domainId: c.domain_id,
         version: c.version,
       });
+    }
+    const sid = (c.canonical_source_id || c.source_id || '').trim();
+    if (sid && sid !== 'S0') {
+      literatureMetaBySourceId.set(sid, {
+        domainId: c.domain_id,
+        sourceId: sid,
+        location: c.location,
+      });
+      if (c.source_id && c.source_id !== sid) {
+        literatureMetaBySourceId.set(c.source_id, {
+          domainId: c.domain_id,
+          sourceId: sid,
+          location: c.location,
+        });
+      }
     }
   }
 
@@ -200,7 +334,15 @@ export const MarkdownAnswer: React.FC<MarkdownAnswerProps> = ({
   let blockKey = 0;
 
   const renderInline = (text: string, prefix: string) =>
-    renderInlineTokens(text, citationMetaByCode, termNameByCode, onLocateInAtlas, prefix);
+    renderInlineTokens(
+      text,
+      citationMetaByCode,
+      literatureMetaBySourceId,
+      termNameByCode,
+      onLocateInAtlas,
+      onOpenLiterature,
+      prefix,
+    );
 
   while (idx < lines.length) {
     const line = lines[idx];

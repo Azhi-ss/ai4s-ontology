@@ -60,11 +60,45 @@ def format_allowed_scopes_env(allowed_scopes: list[dict[str, str]] | None) -> st
     return ",".join(tokens)
 
 
+def _resolve_corpus_deny_paths(
+    data_real: Path,
+    repo_real: Path,
+    sess_real: Path,
+) -> list[Path]:
+    """Return raw corpus root paths to explicitly deny inside QA bash sandbox (protects excluded_pending_review)."""
+    candidates: list[Path] = [Path("/Users/dp/Projects/ontology-workbench-corpus")]
+    for env_key in ("ONTOLOGY_CORPUS_DIR", "WORKBENCH_CORPUS_DIR"):
+        raw_val = (os.environ.get(env_key) or "").strip()
+        if raw_val:
+            candidates.append(Path(raw_val))
+    out: list[Path] = []
+    protected_roots = (data_real, repo_real, sess_real)
+    for cand in candidates:
+        real_c = cand.resolve()
+        if any(root == real_c or root.is_relative_to(real_c) for root in protected_roots):
+            continue
+        if real_c not in out:
+            out.append(real_c)
+    return out
+
+
+def _read_head_version_fallback(domain_entry: Path) -> str:
+    djson = domain_entry / "domain.json"
+    if not djson.is_file():
+        return ""
+    try:
+        import json
+
+        return str(json.loads(djson.read_text(encoding="utf-8")).get("head_version") or "").strip()
+    except Exception:
+        return ""
+
+
 def _collect_denied_scope_paths(
     data_real: Path, allowed_scopes: list[dict[str, str]] | None
 ) -> list[Path]:
-    """Compute unselected domain directories and unselected release subdirectories to deny."""
-    if not allowed_scopes:
+    """Compute unselected domain directories, drafts, and unselected release/annotation paths to deny (fail-closed on [])."""
+    if allowed_scopes is None:
         return []
     allowed_domains: set[str] = set()
     allowed_versions_by_domain: dict[str, set[str]] = {}
@@ -77,10 +111,16 @@ def _collect_denied_scope_paths(
         if ver:
             allowed_versions_by_domain.setdefault(did, set()).add(ver)
 
-    if not allowed_domains:
-        return []
-
     domains_root = data_real / "domains"
+    if not allowed_domains:
+        # Fail-closed: allowed_scopes=[] blocks all domain assets and registry
+        denied_all: list[Path] = [
+            domains_root.resolve() if domains_root.exists() else domains_root,
+        ]
+        reg_file = data_real / "registry.json"
+        denied_all.append(reg_file.resolve() if reg_file.exists() else reg_file)
+        return denied_all
+
     if not domains_root.is_dir():
         return []
 
@@ -91,13 +131,30 @@ def _collect_denied_scope_paths(
         if entry.name not in allowed_domains:
             denied.append(entry.resolve())
             continue
-        allowed_vers = allowed_versions_by_domain.get(entry.name) or set()
+        # Block unapproved drafts directory inside QA sandbox
+        drafts_sub = entry / "drafts"
+        if drafts_sub.exists():
+            denied.append(drafts_sub.resolve())
+        allowed_vers = set(allowed_versions_by_domain.get(entry.name) or set())
+        if not allowed_vers:
+            head_ver = _read_head_version_fallback(entry)
+            if head_ver:
+                allowed_vers.add(head_ver)
         if allowed_vers:
             rel_root = entry / "releases"
             if rel_root.is_dir():
                 for rel_entry in sorted(rel_root.iterdir()):
                     if rel_entry.is_dir() and rel_entry.name not in allowed_vers:
                         denied.append(rel_entry.resolve())
+            ann_root = entry / "evidence-annotations"
+            if ann_root.is_dir():
+                for ann_entry in sorted(ann_root.iterdir()):
+                    if (
+                        ann_entry.is_file()
+                        and ann_entry.suffix == ".json"
+                        and ann_entry.stem not in allowed_vers
+                    ):
+                        denied.append(ann_entry.resolve())
     return denied
 
 
@@ -105,21 +162,38 @@ def _sbpl_path(path: Path) -> str:
     return str(path).replace("\\", "\\\\").replace('"', '\\"')
 
 
+def _format_sbpl_deny_rules(paths: list[Path]) -> str:
+    """Format deduplicated Seatbelt `(literal ...)` / `(subpath ...)` file-read deny rules."""
+    seen: list[Path] = []
+    for p in paths:
+        if p not in seen:
+            seen.append(p)
+    return "\n".join(
+        f'  (literal "{_sbpl_path(p)}")'
+        if p.is_file() or p.suffix == ".json"
+        else f'  (subpath "{_sbpl_path(p)}")'
+        for p in seen
+    )
+
+
 def _build_docker_scope_args(
     data_real: Path, allowed_scopes: list[dict[str, str]] | None
 ) -> tuple[list[str], list[str]]:
-    """Build tmpfs mask mounts and WORKBENCH_ALLOWED_SCOPES env args for Docker sandboxes."""
+    """Build tmpfs/file mask mounts and WORKBENCH_ALLOWED_SCOPES env args for Docker sandboxes."""
     extra_mounts: list[str] = []
     extra_envs: list[str] = []
-    scopes_env = format_allowed_scopes_env(allowed_scopes)
-    if scopes_env:
+    if allowed_scopes is not None:
+        scopes_env = format_allowed_scopes_env(allowed_scopes)
         extra_envs.extend(["-e", f"WORKBENCH_ALLOWED_SCOPES={scopes_env}"])
     for denied in _collect_denied_scope_paths(data_real, allowed_scopes):
         try:
             rel = denied.relative_to(data_real)
-            extra_mounts.extend(
-                ["--mount", f"type=tmpfs,destination=/data/{rel.as_posix()},tmpfs-mode=000"]
-            )
+            if denied.is_file() or denied.suffix == ".json":
+                extra_mounts.extend(["-v", f"/dev/null:/data/{rel.as_posix()}:ro"])
+            else:
+                extra_mounts.extend(
+                    ["--mount", f"type=tmpfs,destination=/data/{rel.as_posix()},tmpfs-mode=000"]
+                )
         except ValueError:
             continue
     return extra_mounts, extra_envs
@@ -181,9 +255,8 @@ def _build_clean_env(
         "ONTOLOGY_DATA_DIR": str(data_dir.resolve()),
         "PYTHONPATH": str((repo_root.resolve() / "backend")),
     }
-    scopes_env = format_allowed_scopes_env(allowed_scopes)
-    if scopes_env:
-        env["WORKBENCH_ALLOWED_SCOPES"] = scopes_env
+    if allowed_scopes is not None:
+        env["WORKBENCH_ALLOWED_SCOPES"] = format_allowed_scopes_env(allowed_scopes)
     return env
 
 
@@ -200,8 +273,14 @@ def _build_seatbelt_profile(
     venv_py = repo_real / "backend" / ".venv" / "bin" / "python"
     py_real_dir = venv_py.resolve().parents[1] if venv_py.exists() else venv_py.parent
 
-    extra_denies = _collect_denied_scope_paths(data_real, allowed_scopes)
-    extra_deny_rules = "".join(f'\n  (subpath "{_sbpl_path(p)}")' for p in extra_denies)
+    deny_paths: list[Path] = [
+        data_real / ".git",
+        data_real / ".workbench" / "llm_config.json",
+        data_real / ".workbench" / "sessions",
+        *_collect_denied_scope_paths(data_real, allowed_scopes),
+        *_resolve_corpus_deny_paths(data_real, repo_real, sess_real),
+    ]
+    deny_rules_str = _format_sbpl_deny_rules(deny_paths)
 
     return f"""(version 1)
 (deny default)
@@ -228,8 +307,7 @@ def _build_seatbelt_profile(
   (subpath "{sess_real}")
 )
 (deny file-read*
-  (literal "{data_real}/.workbench/llm_config.json")
-  (subpath "{data_real}/.workbench/sessions"){extra_deny_rules}
+{deny_rules_str}
 )
 (allow file-read*
   (subpath "{sess_real}")
@@ -269,6 +347,8 @@ def build_docker_argv(
         "--pids-limit=64",
         "-v",
         f"{data_real}:/data:ro",
+        "--mount",
+        "type=tmpfs,destination=/data/.git,tmpfs-mode=000",
         "--mount",
         "type=tmpfs,destination=/data/.workbench/sessions,tmpfs-mode=000",
         "-v",
@@ -409,9 +489,8 @@ def build_strict_env(
         "PYTHONPATH": str(repo_root.resolve() / "backend"),
         "FREEHAND_SESSION": str(sess_real),
     }
-    scopes_env = format_allowed_scopes_env(allowed_scopes)
-    if scopes_env:
-        env["WORKBENCH_ALLOWED_SCOPES"] = scopes_env
+    if allowed_scopes is not None:
+        env["WORKBENCH_ALLOWED_SCOPES"] = format_allowed_scopes_env(allowed_scopes)
     return env
 
 
@@ -441,15 +520,12 @@ def build_strict_seatbelt_profile(
 
     py_rules = "\n".join(f'  (subpath "{p}")' for p in py_dirs)
 
-    deny_read_paths: list[Path] = [workbench_real]
+    deny_read_paths: list[Path] = [workbench_real, data_real / ".git"]
     if trace_dir is not None:
-        t_real = trace_dir.resolve()
-        if t_real not in deny_read_paths:
-            deny_read_paths.append(t_real)
-    for denied_scope in _collect_denied_scope_paths(data_real, allowed_scopes):
-        if denied_scope not in deny_read_paths:
-            deny_read_paths.append(denied_scope)
-    deny_read_rules = "\n".join(f'  (subpath "{_sbpl_path(p)}")' for p in deny_read_paths)
+        deny_read_paths.append(trace_dir.resolve())
+    deny_read_paths.extend(_collect_denied_scope_paths(data_real, allowed_scopes))
+    deny_read_paths.extend(_resolve_corpus_deny_paths(data_real, repo_real, sess_real))
+    deny_read_rules = _format_sbpl_deny_rules(deny_read_paths)
 
     return f"""(version 1)
 (deny default)
@@ -519,6 +595,8 @@ def build_strict_docker_argv(
         "--pids-limit=64",
         "-v",
         f"{data_real}:/data:ro",
+        "--mount",
+        "type=tmpfs,destination=/data/.git,tmpfs-mode=000",
         "--mount",
         "type=tmpfs,destination=/data/.workbench,tmpfs-mode=000",
         *extra_mounts,

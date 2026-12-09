@@ -4,6 +4,7 @@ import { getExportHtmlUrl } from '../api/client';
 import { getAtlasChartPalette } from '../styles/themeTokens';
 import type {
   EntityType,
+  LiteratureOpenRequest,
   OntologyBundle,
   PatchEntry,
   ProcessStageId,
@@ -11,6 +12,7 @@ import type {
   StageFilterId,
   UnifiedTermItem,
 } from '../types/ontology';
+import { LiteratureReaderDrawer } from './LiteratureReaderDrawer';
 
 const STAGE_LABELS: Record<StageFilterId, string> = {
   all: '全部',
@@ -118,6 +120,7 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
   const [showAllLabels, setShowAllLabels] = useState(false);
   const [graphCenterOverride, setGraphCenterOverride] = useState<string | null>(null);
   const [collapsedCodes, setCollapsedCodes] = useState<Set<string>>(new Set());
+  const [litRequest, setLitRequest] = useState<LiteratureOpenRequest | null>(null);
 
   const chartHostRef = useRef<HTMLDivElement | null>(null);
   const chartInstanceRef = useRef<echarts.ECharts | null>(null);
@@ -1199,6 +1202,46 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
                         ) : (
                           <span className="meta-text">（无连续原文引句）</span>
                         )}
+                        {ev.source_id && ev.source_id !== 'S0' && (
+                          <div className="row-wrap">
+                            <button
+                              type="button"
+                              data-testid={`atlas-btn-view-text-${ev.source_id}`}
+                              onClick={() =>
+                                setLitRequest({
+                                  domainId: bundle.domain_id || domainId,
+                                  sourceId: ev.source_id,
+                                  location: ev.location,
+                                  quote: ev.quote,
+                                  quoteKind: ev.quote_kind,
+                                  initialTab: 'text',
+                                  fallbackTitle: src?.name ?? null,
+                                  fallbackDoi: ev.doi ?? src?.doi ?? null,
+                                })
+                              }
+                            >
+                              查看原文段落
+                            </button>
+                            <button
+                              type="button"
+                              data-testid={`atlas-btn-view-pdf-${ev.source_id}`}
+                              onClick={() =>
+                                setLitRequest({
+                                  domainId: bundle.domain_id || domainId,
+                                  sourceId: ev.source_id,
+                                  location: ev.location,
+                                  quote: ev.quote,
+                                  quoteKind: ev.quote_kind,
+                                  initialTab: 'pdf',
+                                  fallbackTitle: src?.name ?? null,
+                                  fallbackDoi: ev.doi ?? src?.doi ?? null,
+                                })
+                              }
+                            >
+                              预览原版 PDF
+                            </button>
+                          </div>
+                        )}
                       </div>
                     );
                   })
@@ -1216,6 +1259,12 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
           )}
         </aside>
       </div>
+
+      <LiteratureReaderDrawer
+        request={litRequest}
+        domainDisplayName={bundle?.domain_name}
+        onClose={() => setLitRequest(null)}
+      />
     </section>
   );
 };

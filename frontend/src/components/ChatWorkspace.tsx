@@ -7,8 +7,13 @@ import type {
   AgentScope,
   AgentSessionSummary,
   DomainInfo,
+  LiteratureOpenRequest,
   OntologyBundle,
 } from '../types/ontology';
+import {
+  LiteratureReaderDrawer,
+  resolvePdfUnavailableMessage,
+} from './LiteratureReaderDrawer';
 import { MarkdownAnswer } from './MarkdownAnswer';
 
 function isPlaceholderSource(
@@ -101,6 +106,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
   const [streaming, setStreaming] = useState(false);
   const [importingFile, setImportingFile] = useState<string | null>(null);
   const [importNotice, setImportNotice] = useState<string | null>(null);
+  const [litRequest, setLitRequest] = useState<LiteratureOpenRequest | null>(null);
 
   const abortRef = useRef<AbortController | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
@@ -685,6 +691,54 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
     }
   };
 
+  const handleOpenCitationLiterature = useCallback(
+    (cite: AgentCitation, initialTab: 'text' | 'pdf') => {
+      const targetDomain =
+        cite.domain_id || selectedScopes[0]?.domain_id || domainId;
+      const targetSourceId = (cite.canonical_source_id || cite.source_id || '').trim();
+      if (!targetDomain || !targetSourceId) return;
+      setLitRequest({
+        domainId: targetDomain,
+        sourceId: targetSourceId,
+        sessionId: activeSessionId,
+        location: cite.location,
+        quote: cite.quote,
+        quoteKind: cite.quote_kind,
+        pdfPage: cite.pdf_page ?? null,
+        initialTab,
+        fallbackTitle: cite.source_title ?? cite.name,
+        fallbackDoi: cite.doi ?? null,
+      });
+    },
+    [selectedScopes, domainId, activeSessionId],
+  );
+
+  const handleOpenInlineLiterature = useCallback(
+    (req: { domainId?: string; sourceId: string; location?: string }) => {
+      const targetDomain =
+        req.domainId || selectedScopes[0]?.domain_id || domainId;
+      if (!targetDomain || !req.sourceId) return;
+      const matchedCite = activeCitations.find(
+        (c) =>
+          (c.canonical_source_id === req.sourceId || c.source_id === req.sourceId) &&
+          (!req.domainId || c.domain_id === req.domainId),
+      );
+      setLitRequest({
+        domainId: targetDomain,
+        sourceId: req.sourceId,
+        sessionId: activeSessionId,
+        location: req.location ?? matchedCite?.location,
+        quote: matchedCite?.quote,
+        quoteKind: matchedCite?.quote_kind,
+        pdfPage: matchedCite?.pdf_page ?? null,
+        initialTab: 'text',
+        fallbackTitle: matchedCite?.source_title ?? matchedCite?.name ?? null,
+        fallbackDoi: matchedCite?.doi ?? null,
+      });
+    },
+    [selectedScopes, domainId, activeSessionId, activeCitations],
+  );
+
   const handleImportDraft = async (filename: string) => {
     if (!activeSessionId) return;
     setImportingFile(filename);
@@ -1229,6 +1283,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
                           citations={msg.citations ?? []}
                           termNameByCode={termNameByCode}
                           onLocateInAtlas={onLocateInAtlas}
+                          onOpenLiterature={handleOpenInlineLiterature}
                         />
                       ) : msg.streaming ? (
                         <span className="meta-text">
@@ -1375,9 +1430,27 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
                   const citeDomainLabel = cite.domain_id
                     ? getDomainDisplayName(cite.domain_id)
                     : '';
+                  const isLiteratureCard =
+                    cite.citation_type === 'literature' || !cite.code;
+                  const effectiveSourceId = (
+                    cite.canonical_source_id ||
+                    cite.source_id ||
+                    ''
+                  ).trim();
+                  const canInspectSource =
+                    !hidePlaceholder &&
+                    Boolean(effectiveSourceId) &&
+                    Boolean(cite.domain_id || selectedScopes[0]?.domain_id || domainId);
+                  const pdfExplicitlyUnavailable = cite.has_pdf === false;
+                  const pdfUnavailableHint = pdfExplicitlyUnavailable
+                    ? resolvePdfUnavailableMessage({
+                        reason: cite.pdf_unavailable_reason,
+                        sourceFormat: cite.source_format,
+                      })
+                    : null;
                   return (
                     <div
-                      key={`${cite.domain_id}-${cite.version}-${cite.code}-${idx}`}
+                      key={`${cite.domain_id}-${cite.version}-${cite.code || effectiveSourceId}-${cite.location || ''}-${idx}`}
                       className="evidence-anchor-item"
                       data-testid={
                         showQuote
@@ -1388,8 +1461,13 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
                       }
                     >
                       <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
-                        <strong>{cite.name}</strong>
+                        <strong className="wrap-anywhere">{cite.name}</strong>
                         <div className="row-wrap">
+                          {isLiteratureCard && (
+                            <span className="tag" data-testid="qa-badge-literature-item">
+                              文献原文
+                            </span>
+                          )}
                           {showQuote && (
                             <span
                               className={`tag ${isSummaryQuote ? 'tag-warning' : ''}`}
@@ -1407,9 +1485,28 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
                           </span>
                         </div>
                       </div>
-                      <span className="meta-text code-id">{cite.code}</span>
+                      {cite.code ? (
+                        isLiteratureCard && cite.concept_name ? (
+                          <span className="meta-text wrap-anywhere">
+                            关联概念：{cite.concept_name} (
+                            <span className="code-id">{cite.code}</span>)
+                          </span>
+                        ) : (
+                          <span className="meta-text code-id wrap-anywhere">{cite.code}</span>
+                        )
+                      ) : effectiveSourceId ? (
+                        <span className="meta-text wrap-anywhere">{effectiveSourceId}</span>
+                      ) : null}
                       {cite.definition && (
                         <p className="meta-text prose-measure">{cite.definition}</p>
+                      )}
+                      {cite.location && !hidePlaceholder && (
+                        <span
+                          className="meta-text wrap-anywhere"
+                          data-testid="qa-citation-location"
+                        >
+                          位置：{cite.location}
+                        </span>
                       )}
                       {showQuote &&
                         (isSummaryQuote ? (
@@ -1431,21 +1528,56 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
                         (cite.doi || cite.source_id || cite.source_note) && (
                           <span className="meta-text wrap-anywhere">
                             来源：
-                            {cite.doi
-                              ? `${cite.source_id} · ${cite.doi}`
-                              : cite.source_id || cite.source_note}
+                            {cite.source_title && cite.source_id
+                              ? `${cite.source_id} · ${cite.source_title}`
+                              : cite.doi && cite.source_id
+                                ? `${cite.source_id} · ${cite.doi}`
+                                : cite.source_id || cite.source_note}
+                            {cite.source_title && cite.doi ? ` (${cite.doi})` : ''}
                           </span>
                         )}
-                      <div>
-                        <button
-                          type="button"
-                          data-testid={`btn-locate-in-atlas-${cite.code}`}
-                          onClick={() =>
-                            onLocateInAtlas(cite.code, cite.domain_id, cite.version)
-                          }
+                      {pdfUnavailableHint && canInspectSource && (
+                        <span
+                          className="meta-text wrap-anywhere"
+                          data-testid="qa-citation-pdf-unavailable-hint"
                         >
-                          在图谱中定位
-                        </button>
+                          {pdfUnavailableHint}
+                        </span>
+                      )}
+                      <div className="row-wrap">
+                        {canInspectSource && (
+                          <>
+                            <button
+                              type="button"
+                              data-testid={`btn-view-paper-text-${cite.source_id}`}
+                              data-citation-action="view-text"
+                              onClick={() => handleOpenCitationLiterature(cite, 'text')}
+                            >
+                              查看原文段落
+                            </button>
+                            <button
+                              type="button"
+                              data-testid={`btn-view-paper-pdf-${cite.source_id}`}
+                              data-citation-action="view-pdf"
+                              disabled={pdfExplicitlyUnavailable}
+                              title={pdfUnavailableHint ?? '内嵌预览原版 PDF'}
+                              onClick={() => handleOpenCitationLiterature(cite, 'pdf')}
+                            >
+                              预览原版 PDF
+                            </button>
+                          </>
+                        )}
+                        {cite.code && (
+                          <button
+                            type="button"
+                            data-testid={`btn-locate-in-atlas-${cite.code}`}
+                            onClick={() =>
+                              onLocateInAtlas(cite.code, cite.domain_id, cite.version)
+                            }
+                          >
+                            在图谱中定位
+                          </button>
+                        )}
                       </div>
                     </div>
                   );
@@ -1455,6 +1587,14 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
           </aside>
         )}
       </div>
+
+      <LiteratureReaderDrawer
+        request={litRequest}
+        domainDisplayName={
+          litRequest ? getDomainDisplayName(litRequest.domainId) : undefined
+        }
+        onClose={() => setLitRequest(null)}
+      />
     </section>
   );
 };

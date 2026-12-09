@@ -111,6 +111,12 @@ def _deterministic_synthesis(
             hit.get("source_note", ""),
         )
         ev_first = hit["evidence"][0] if hit.get("evidence") else {}
+        quote_kind_val = (
+            ev_first.get("quote_kind") or "verbatim_quote"
+            if ev_first.get("quote")
+            else "source_summary"
+        )
+        is_summary = quote_kind_val == "source_summary" or ev_first.get("source_id") == "S0"
         citations.append(
             {
                 "code": hit["code"],
@@ -120,17 +126,21 @@ def _deterministic_synthesis(
                 "doi": ev_first.get("doi"),
                 "location": ev_first.get("location", ""),
                 "quote": ev_first.get("quote", ""),
+                "quote_kind": "source_summary" if is_summary else "verbatim_quote",
                 "citation_tag": cite,
             }
         )
         extra = ""
         if hit.get("units"):
             extra = f"（单位：{', '.join(hit['units'])}）"
-        quote_snip = (
-            f" 原文引句：\"{ev_first['quote']}\""
-            if ev_first.get("quote")
-            else ""
-        )
+        if ev_first.get("quote"):
+            quote_snip = (
+                f" 来源摘要（非论文原话）：{ev_first['quote']}"
+                if is_summary
+                else f" 原文引句：\"{ev_first['quote']}\""
+            )
+        else:
+            quote_snip = ""
         lines.append(
             f"- **{hit['name']}** ({hit['kind']}) {cite}{extra}：{hit.get('definition') or hit.get('why_needed') or ''}{quote_snip}"
         )
@@ -245,8 +255,9 @@ def answer_tbox_question(
                         {
                             "role": "system",
                             "content": (
-                                "你是行业本体（TBox）证据问答助手。只能依据给定的检索结果、允许关系路径和原文引句回答问题，"
-                                "每个结论必须保留 [code @ version | source_id/DOI] 格式引用；若给定证据不足以回答，必须以“拒答：”开头明确拒答。"
+                                "你是行业本体（TBox）证据问答助手。只能依据给定的检索结果、允许关系路径和证据回答问题，"
+                                "每个结论必须保留 [code @ version | source_id/DOI] 格式引用；仅原文引句（verbatim_quote）允许加引号，"
+                                "来源摘要（source_summary）必须标明为来源摘要/归纳且严禁加引号伪装成论文原话；若给定证据不足以回答，必须以“拒答：”开头明确拒答。"
                             ),
                         },
                         {

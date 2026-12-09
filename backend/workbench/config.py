@@ -8,6 +8,7 @@ from pathlib import Path
 from pydantic import BaseModel, Field
 
 DEFAULT_DATA_DIR = Path("/Users/dp/Projects/ontology-workbench-data")
+DEFAULT_CORPUS_DIR = Path("/Users/dp/Projects/ontology-workbench-corpus")
 DEFAULT_OWNER_NAME = "dp"
 DEFAULT_OWNER_EMAIL = "dp@dpdeMacBook-Pro-5.local"
 DEFAULT_LLM_MODEL = "gpt-4o-mini"
@@ -19,9 +20,10 @@ def _compute_repo_root() -> Path:
 
 
 class WorkbenchSettings(BaseModel):
-    """Runtime settings for Ontology Workbench (ADR 0009, 0010)."""
+    """Runtime settings for Ontology Workbench (ADR 0009, 0010, 0012)."""
 
     data_dir: Path = DEFAULT_DATA_DIR
+    corpus_dir: Path = DEFAULT_CORPUS_DIR
     owner_name: str = DEFAULT_OWNER_NAME
     owner_email: str = DEFAULT_OWNER_EMAIL
     trust_actor_headers: bool = False
@@ -51,6 +53,12 @@ class WorkbenchSettings(BaseModel):
         repo_root = _compute_repo_root()
         raw_data_dir = os.environ.get("ONTOLOGY_DATA_DIR", "").strip()
         data_dir = Path(raw_data_dir) if raw_data_dir else DEFAULT_DATA_DIR
+
+        raw_corpus_dir = (
+            os.environ.get("ONTOLOGY_CORPUS_DIR", "").strip()
+            or os.environ.get("WORKBENCH_CORPUS_DIR", "").strip()
+        )
+        corpus_dir = Path(raw_corpus_dir) if raw_corpus_dir else DEFAULT_CORPUS_DIR
 
         owner_name = os.environ.get("WORKBENCH_OWNER", "").strip() or DEFAULT_OWNER_NAME
         owner_email = (
@@ -83,6 +91,7 @@ class WorkbenchSettings(BaseModel):
 
         return cls(
             data_dir=data_dir,
+            corpus_dir=corpus_dir,
             owner_name=owner_name,
             owner_email=owner_email,
             trust_actor_headers=trust_actor_headers,

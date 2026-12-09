@@ -782,4 +782,160 @@ test.describe.serial('Ontology Workbench End-to-End Verification (E2E-01 to E2E-
     await expect(gateReport).toContainText('EsummaryOnly01');
     await expect(gateReport).toContainText('G09');
   });
+
+  test('E2E-07: Paper fulltext QA citation drawer (highlighted paragraph + inline PDF preview + excluded/cross-scope 403 + 1440/768/390 overflow)', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await page.getByTestId('domain-selector').selectOption('lfp');
+    await page.getByTestId('version-selector').selectOption('1.0.0+import.13');
+    await page.getByTestId('nav-chat').click();
+    await page.getByTestId('btn-new-session').click();
+
+    // 1. Ask about 喷雾干燥 on LFP -> verify citation card shows verbatim quote, location, and paper action buttons
+    await page
+      .getByTestId('agent-chat-input')
+      .fill('喷雾干燥的定义与制备参数原文依据是什么？');
+    await page.getByTestId('btn-agent-send').click();
+
+    await expect(page.locator('button.btn-primary')).toHaveCount(1);
+    const citationsCol = page.getByTestId('chat-evidence-sidebar');
+    await expect(citationsCol.getByTestId('qa-badge-verbatim-quote').first()).toHaveText(
+      '原文引句',
+    );
+    await expect(citationsCol.getByTestId('qa-citation-location').first()).toContainText(
+      'LFP preparation ¶1',
+    );
+    await expect(citationsCol.getByTestId('qa-citation-verbatim-quote').first()).toContainText(
+      'the slurry was spray dried to obtain the precursor',
+    );
+
+    const viewTextBtn = citationsCol.getByTestId('btn-view-paper-text-LFPP_6326ba4a7a').first();
+    const viewPdfBtn = citationsCol.getByTestId('btn-view-paper-pdf-LFPP_6326ba4a7a').first();
+    await expect(viewTextBtn).toBeVisible();
+    await expect(viewPdfBtn).toBeEnabled();
+
+    // 2. Click "查看原文段落" -> opens LiteratureReaderDrawer with highlighted target paragraph & quote mark
+    await viewTextBtn.click();
+    const drawer = page.getByTestId('literature-reader-drawer');
+    await expect(drawer).toBeVisible();
+    await expect(drawer.getByTestId('lit-drawer-title')).toContainText(
+      'Effect of impurities in FePO4 raw materials',
+    );
+    await expect(drawer.getByTestId('lit-drawer-doi')).toContainText(
+      '10.1038/s41598-025-99729-8',
+    );
+    await expect(drawer.getByTestId('lit-drawer-location')).toContainText(
+      'LFP preparation ¶1',
+    );
+    const highlightedBlock = drawer.getByTestId('lit-block-highlighted');
+    await expect(highlightedBlock).toBeVisible();
+    await expect(highlightedBlock.getByTestId('lit-target-badge')).toHaveText('命中段落');
+    await expect(highlightedBlock.getByTestId('lit-quote-highlight')).toContainText(
+      'the slurry was spray dried to obtain the precursor',
+    );
+
+    // Zero horizontal overflow across 1440 / 768 / 390 while parsed fulltext drawer is open
+    for (const [w, h] of [
+      [1440, 900],
+      [768, 1024],
+      [390, 844],
+    ]) {
+      await page.setViewportSize({ width: w, height: h });
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > window.innerWidth,
+      );
+      expect(overflow, `Expected no overflow in parsed text drawer at ${w}px`).toBe(false);
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    // 3. Switch to "原版 PDF" preview tab -> verify inline PDF iframe & open-in-new-tab link
+    await drawer.getByTestId('btn-lit-tab-pdf').click();
+    const pdfIframe = drawer.getByTestId('lit-pdf-iframe');
+    await expect(pdfIframe).toBeVisible();
+    const iframeSrc = await pdfIframe.getAttribute('src');
+    expect(iframeSrc).toContain('/api/v1/domains/lfp/literature/LFPP_6326ba4a7a/pdf');
+    await expect(drawer.getByTestId('link-open-pdf-new-tab')).toHaveAttribute(
+      'href',
+      /\/api\/v1\/domains\/lfp\/literature\/LFPP_6326ba4a7a\/pdf/,
+    );
+
+    for (const [w, h] of [
+      [1440, 900],
+      [768, 1024],
+      [390, 844],
+    ]) {
+      await page.setViewportSize({ width: w, height: h });
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > window.innerWidth,
+      );
+      expect(overflow, `Expected no overflow in PDF preview drawer at ${w}px`).toBe(false);
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    // Capture locked LFP session_id from iframe src for cross-scope API boundary verification
+    const sidMatch = (iframeSrc || '').match(/session_id=([^&#]+)/);
+    const lfpLockedSessionId = sidMatch ? decodeURIComponent(sidMatch[1]) : '';
+    expect(lfpLockedSessionId.length).toBeGreaterThan(4);
+
+    await drawer.getByTestId('btn-close-lit-drawer').click();
+    await expect(drawer).toBeHidden();
+
+    // 4. Steel 0.4 question -> verify source_summary honesty (no fake quotation marks) + PDF preview
+    await page.getByTestId('domain-selector').selectOption('steel');
+    await page.getByTestId('btn-new-session').click();
+    await page.getByTestId('agent-chat-input').fill('请说明 材料批次 的定义与来源依据');
+    await page.getByTestId('btn-agent-send').click();
+
+    await expect(citationsCol.getByTestId('qa-badge-source-summary').first()).toHaveText(
+      '来源摘要',
+    );
+    const steelSummaryCardText = await citationsCol
+      .getByTestId('qa-citation-summary-text')
+      .first()
+      .innerText();
+    expect(steelSummaryCardText.trim().startsWith('“')).toBe(false);
+    expect(steelSummaryCardText.trim().endsWith('”')).toBe(false);
+    const steelAnswerBody = await page.getByTestId('agent-answer-body').last().innerText();
+    expect(steelAnswerBody).toContain('来源摘要');
+    expect(steelAnswerBody).not.toContain('“试验钢熔炼');
+
+    // 5. Security API checks: valid inline PDF stream, excluded_pending_review 403, cross-scope session 403, non-PDF 404
+    const pdfResp = await page.request.get(
+      '/api/v1/domains/lfp/literature/LFPP_6326ba4a7a/pdf',
+    );
+    expect(pdfResp.status()).toBe(200);
+    expect(pdfResp.headers()['content-type']).toContain('application/pdf');
+    expect(pdfResp.headers()['content-disposition']).toContain('inline');
+    const pdfHead = (await pdfResp.body()).subarray(0, 5).toString('utf-8');
+    expect(pdfHead).toBe('%PDF-');
+
+    const exclDetailResp = await page.request.get(
+      '/api/v1/domains/lfp/literature/LFPP_c62a767f1a',
+    );
+    expect(exclDetailResp.status()).toBe(403);
+    const exclPdfResp = await page.request.get(
+      '/api/v1/domains/lfp/literature/LFPP_c62a767f1a/pdf',
+    );
+    expect(exclPdfResp.status()).toBe(403);
+
+    const crossScopeDetail = await page.request.get(
+      `/api/v1/domains/steel/literature/E10?session_id=${encodeURIComponent(lfpLockedSessionId)}`,
+    );
+    expect(crossScopeDetail.status()).toBe(403);
+    const crossScopePdf = await page.request.get(
+      `/api/v1/domains/steel/literature/E10/pdf?session_id=${encodeURIComponent(lfpLockedSessionId)}`,
+    );
+    expect(crossScopePdf.status()).toBe(403);
+
+    const noPdfDetail = await page.request.get(
+      '/api/v1/domains/alu/literature/BONNELL_EXTRUSION_PROCESS',
+    );
+    expect(noPdfDetail.status()).toBe(200);
+    expect((await noPdfDetail.json()).has_pdf).toBe(false);
+    const noPdfStream = await page.request.get(
+      '/api/v1/domains/alu/literature/BONNELL_EXTRUSION_PROCESS/pdf',
+    );
+    expect(noPdfStream.status()).toBe(404);
+  });
 });

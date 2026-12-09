@@ -49,6 +49,12 @@ from workbench.qa_engine.graph_explorer import (
     resolve_term_code,
     search_tbox,
 )
+from workbench.qa_engine.literature_reader import (
+    LiteratureAccessDeniedError,
+    LiteratureNotFoundError,
+    read_included_paper,
+    search_included_literature,
+)
 from workbench.qa_engine.offline_bash import (
     enforce_scope_allowed,
     parse_allowed_scopes,
@@ -95,11 +101,13 @@ def _handle_query_command(args: argparse.Namespace) -> int:
     data_dir: Path = args.data_dir
     action: str = args.query_action
     full: bool = bool(getattr(args, "full", False))
-    allowed_scopes = parse_allowed_scopes(os.environ.get("WORKBENCH_ALLOWED_SCOPES"))
+    raw_allowed_env = os.environ.get("WORKBENCH_ALLOWED_SCOPES")
+    scope_enforced = raw_allowed_env is not None
+    allowed_scopes = parse_allowed_scopes(raw_allowed_env)
 
     if action == "domains":
         rows: list[dict[str, Any]] = []
-        if allowed_scopes:
+        if scope_enforced:
             for did, ver in allowed_scopes:
                 dom_meta = read_domain_meta(data_dir, did)
                 bundle = read_release_bundle(data_dir, did, ver or None)
@@ -153,6 +161,89 @@ def _handle_query_command(args: argparse.Namespace) -> int:
                 }
             )
         print(_format_cli_json({"domains": rows}, full))
+        return 0
+
+    if action == "papers":
+        sqlite_path_p = get_sqlite_path(data_dir)
+        req_domain = (getattr(args, "domain", None) or "").strip()
+        req_version = getattr(args, "version", None)
+        target_scopes: list[tuple[str, str | None]] = []
+        try:
+            if req_domain:
+                eff_v = enforce_scope_allowed(req_domain, req_version)
+                target_scopes = [(req_domain, eff_v)]
+            elif scope_enforced:
+                if not allowed_scopes:
+                    raise PermissionError(
+                        "越权查询被拒绝：当前会话未授权任何本体图谱范围（fail-closed）。"
+                    )
+                target_scopes = [(d, v or None) for d, v in allowed_scopes]
+            else:
+                target_scopes = [(str(dom["id"]), None) for dom in list_domains(data_dir)]
+            payload_papers = search_included_literature(
+                data_dir=data_dir,
+                scopes=target_scopes,
+                query=getattr(args, "q", None),
+                source_id=getattr(args, "source_id", None),
+                doi=getattr(args, "doi", None),
+                concept=getattr(args, "term", None),
+                limit=getattr(args, "limit", 12),
+                full=full,
+                sqlite_path=sqlite_path_p if sqlite_path_p.exists() else None,
+            )
+        except (PermissionError, LiteratureAccessDeniedError, LiteratureNotFoundError, ValueError) as exc:
+            print(
+                _format_cli_json(
+                    {
+                        "error": str(exc),
+                        "domain_id": req_domain or None,
+                        "allowed_scopes": [
+                            {"domain_id": d, "version": v} for d, v in allowed_scopes
+                        ],
+                    },
+                    full,
+                ),
+                file=sys.stderr,
+            )
+            return 1
+        print(_format_cli_json(payload_papers, full))
+        return 0
+
+    if action == "paper":
+        paper_domain = str(args.domain).strip()
+        try:
+            eff_v_paper = enforce_scope_allowed(paper_domain, args.version)
+            payload_paper = read_included_paper(
+                data_dir=data_dir,
+                domain_id=paper_domain,
+                source_id=args.source_id,
+                version=eff_v_paper,
+                toc_only=bool(getattr(args, "toc", False)),
+                section=getattr(args, "section", None),
+                location=getattr(args, "location", None),
+                paragraphs=getattr(args, "paragraphs", None),
+                page=getattr(args, "page", None),
+                quote=getattr(args, "quote", None),
+                window=int(getattr(args, "window", 1)),
+                full=full,
+            )
+        except (PermissionError, LiteratureAccessDeniedError, LiteratureNotFoundError, ValueError) as exc:
+            print(
+                _format_cli_json(
+                    {
+                        "error": str(exc),
+                        "domain_id": paper_domain,
+                        "source_id": args.source_id,
+                        "allowed_scopes": [
+                            {"domain_id": d, "version": v} for d, v in allowed_scopes
+                        ],
+                    },
+                    full,
+                ),
+                file=sys.stderr,
+            )
+            return 1
+        print(_format_cli_json(payload_paper, full))
         return 0
 
     domain_id: str = args.domain
@@ -851,6 +942,37 @@ def main(argv: list[str] | None = None) -> int:
     q_rules.add_argument("--version", type=str, default=None)
     q_rules.add_argument("--full", action="store_true", help="Return untruncated rules text")
     q_rules.add_argument("--data-dir", type=Path, default=settings.data_dir)
+
+    q_papers = q_sub.add_parser(
+        "papers",
+        help="List or search included domain literature manifests and parsed fulltext Markdowns",
+    )
+    q_papers.add_argument("--domain", type=str, default=None, help="Domain ID (defaults to locked scopes)")
+    q_papers.add_argument("--version", type=str, default=None)
+    q_papers.add_argument("--q", type=str, default=None, help="Keyword, phrase, title, or DOI query")
+    q_papers.add_argument("--term", "--concept", dest="term", type=str, default=None, help="Filter by ontology concept code or name")
+    q_papers.add_argument("--source-id", dest="source_id", type=str, default=None, help="Filter by source_id or code_number")
+    q_papers.add_argument("--doi", type=str, default=None, help="Filter by DOI")
+    q_papers.add_argument("--limit", type=int, default=12)
+    q_papers.add_argument("--full", action="store_true", help="Return untruncated context snippets")
+    q_papers.add_argument("--data-dir", type=Path, default=settings.data_dir)
+
+    q_paper = q_sub.add_parser(
+        "paper",
+        help="Read TOC or verbatim sections/paragraphs/pages of an included paper",
+    )
+    q_paper.add_argument("--domain", required=True, help="Domain ID")
+    q_paper.add_argument("--source-id", "--id", dest="source_id", required=True, help="Included paper source_id, alias, code_number, or DOI")
+    q_paper.add_argument("--version", type=str, default=None)
+    q_paper.add_argument("--toc", action="store_true", help="Return only metadata and section/page table of contents")
+    q_paper.add_argument("--section", type=str, default=None, help="Filter by section heading")
+    q_paper.add_argument("--paragraphs", "--para", dest="paragraphs", type=str, default=None, help="Paragraph range (e.g. '¶1-¶5' or '3')")
+    q_paper.add_argument("--page", type=str, default=None, help="Physical PDF page or range (e.g. '4' or '4-6')")
+    q_paper.add_argument("--location", type=str, default=None, help="Canonical location string (e.g. 'Results ¶1' or '物理第4页 ¶2')")
+    q_paper.add_argument("--quote", type=str, default=None, help="Locate block containing verbatim quote substring")
+    q_paper.add_argument("--window", type=int, default=1, help="Context paragraph window around target location/quote")
+    q_paper.add_argument("--full", action="store_true", help="Return all matching blocks without truncation")
+    q_paper.add_argument("--data-dir", type=Path, default=settings.data_dir)
 
     args = parser.parse_args(argv)
 
