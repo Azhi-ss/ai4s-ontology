@@ -1,10 +1,12 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { apiClient, streamAgentChat } from '../api/client';
 import type {
   AgentChatMessage,
   AgentCitation,
   AgentConfigStatus,
+  AgentScope,
   AgentSessionSummary,
+  DomainInfo,
   OntologyBundle,
 } from '../types/ontology';
 import { MarkdownAnswer } from './MarkdownAnswer';
@@ -24,18 +26,45 @@ function isPlaceholderSource(
   );
 }
 
+function normalizeSessionScopes(session: {
+  scopes?: AgentScope[];
+  domain_id?: string;
+  version?: string;
+}): AgentScope[] {
+  if (Array.isArray(session.scopes) && session.scopes.length > 0) {
+    const out: AgentScope[] = [];
+    const seen = new Set<string>();
+    for (const s of session.scopes) {
+      const did = (s.domain_id || '').trim();
+      const ver = (s.version || '').trim();
+      if (!did) continue;
+      const key = `${did}@${ver}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({ domain_id: did, version: ver });
+    }
+    if (out.length > 0) return out;
+  }
+  if (session.domain_id) {
+    return [{ domain_id: session.domain_id, version: session.version ?? '' }];
+  }
+  return [];
+}
+
 interface ChatWorkspaceProps {
+  domains: DomainInfo[];
   domainId: string;
   domainName: string;
   version: string;
   bundle: OntologyBundle | null;
   initialPrompt?: string;
   onClearInitialPrompt?: () => void;
-  onLocateInAtlas: (code: string, targetDomainId?: string) => void;
+  onLocateInAtlas: (code: string, targetDomainId?: string, targetVersion?: string) => void;
   onDraftImported?: (draftId: string) => void;
 }
 
 export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
+  domains,
   domainId,
   domainName,
   version,
@@ -61,6 +90,13 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
   const [sessions, setSessions] = useState<AgentSessionSummary[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [messages, setMessages] = useState<AgentChatMessage[]>([]);
+  const [selectedScopes, setSelectedScopes] = useState<AgentScope[]>(() =>
+    domainId && version ? [{ domain_id: domainId, version }] : [],
+  );
+  const [scopeLocked, setScopeLocked] = useState<boolean>(false);
+  const [versionChoiceByDomain, setVersionChoiceByDomain] = useState<Record<string, string>>({});
+  const [scopeSyncError, setScopeSyncError] = useState<string | null>(null);
+
   const [input, setInput] = useState('');
   const [streaming, setStreaming] = useState(false);
   const [importingFile, setImportingFile] = useState<string | null>(null);
@@ -68,6 +104,91 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
 
   const abortRef = useRef<AbortController | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const skipAutoSelectRef = useRef<boolean>(Boolean(initialPrompt));
+  const userTouchedDraftScopeRef = useRef<boolean>(false);
+
+  const domainMap = useMemo(() => {
+    const map = new Map<string, DomainInfo>();
+    for (const d of domains) {
+      map.set(d.id, d);
+    }
+    return map;
+  }, [domains]);
+
+  const buildDefaultDraftScopes = useCallback((): AgentScope[] => {
+    if (domainId) {
+      const dom = domainMap.get(domainId);
+      const ver = version || dom?.head_version || '';
+      if (ver) return [{ domain_id: domainId, version: ver }];
+    }
+    if (domains.length > 0) {
+      return [{ domain_id: domains[0].id, version: domains[0].head_version }];
+    }
+    return [];
+  }, [domainId, version, domainMap, domains]);
+
+  // Keep per-domain version choices seeded from published domains
+  useEffect(() => {
+    if (domains.length === 0) return;
+    setVersionChoiceByDomain((prev) => {
+      const next = { ...prev };
+      let changed = false;
+      for (const d of domains) {
+        const current = next[d.id];
+        if (!current || (d.release_versions.length > 0 && !d.release_versions.includes(current))) {
+          next[d.id] =
+            d.id === domainId && version && d.release_versions.includes(version)
+              ? version
+              : d.head_version;
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [domains, domainId, version]);
+
+  // Seed default draft scope once domains arrive (only if still in untouched empty draft)
+  useEffect(() => {
+    if (
+      activeSessionId === null &&
+      !scopeLocked &&
+      messages.length === 0 &&
+      selectedScopes.length === 0 &&
+      !userTouchedDraftScopeRef.current
+    ) {
+      const defaults = buildDefaultDraftScopes();
+      if (defaults.length > 0) {
+        setSelectedScopes(defaults);
+      }
+    }
+  }, [
+    activeSessionId,
+    scopeLocked,
+    messages.length,
+    selectedScopes.length,
+    buildDefaultDraftScopes,
+  ]);
+
+  const getDomainDisplayName = useCallback(
+    (did: string): string => {
+      const found = domainMap.get(did);
+      if (found?.display_name) return found.display_name;
+      if (did === domainId && domainName) return domainName;
+      return did;
+    },
+    [domainMap, domainId, domainName],
+  );
+
+  const formatCompactScopes = useCallback(
+    (scopesList: AgentScope[]): string => {
+      if (scopesList.length === 0) return '未选图谱';
+      const names = scopesList.map((s) => getDomainDisplayName(s.domain_id));
+      if (names.length === 1) return names[0];
+      if (names.length <= 2) return `${names[0]} + ${names[1]}`;
+      return `${names[0]} + ${names[1]} 等${names.length}个`;
+    },
+    [getDomainDisplayName],
+  );
 
   const termNameByCode = useMemo(() => {
     const map = new Map<string, string>();
@@ -83,11 +204,33 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
     return map;
   }, [bundle]);
 
+  const isLocked = scopeLocked || messages.length > 0;
+  const selectedDomainSet = useMemo(
+    () => new Set(selectedScopes.map((s) => s.domain_id)),
+    [selectedScopes],
+  );
+  const isAllSelected =
+    domains.length > 0 && domains.every((d) => selectedDomainSet.has(d.id));
+
   const starterPrompts = useMemo(() => {
-    const entities = (bundle?.entity_types ?? []).filter(
+    if (selectedScopes.length > 1) {
+      const names = selectedScopes.map((s) => getDomainDisplayName(s.domain_id));
+      return [
+        `对比 ${names.join(' 与 ')} 在工艺过程与表征指标命名上的共性与差异`,
+        `分别列出已选图谱（${names.join('、')}）的核心实体层级与主要关系约束`,
+        `总结已选图谱各自的待补缺口与四环节成熟度现状`,
+      ];
+    }
+    const primaryScope = selectedScopes[0];
+    const primaryDid = primaryScope?.domain_id ?? domainId;
+    const primaryVer = primaryScope?.version ?? version;
+    const primaryName = getDomainDisplayName(primaryDid);
+    const matchingBundle = bundle && bundle.domain_id === primaryDid ? bundle : null;
+
+    const entities = (matchingBundle?.entity_types ?? []).filter(
       (e) => e.lifecycle_status !== 'deprecated',
     );
-    const params = (bundle?.parameter_catalog ?? []).filter(
+    const params = (matchingBundle?.parameter_catalog ?? []).filter(
       (p) => p.lifecycle_status !== 'deprecated',
     );
     const leafEnt = entities.length > 2 ? entities[entities.length - 1] : entities[0];
@@ -98,11 +241,12 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
         `${leafEnt.name}到${firstParam.name}有哪些允许关系路径？引用了哪些论文或标准依据？`,
       );
     }
-    prompts.push(`当前 ${domainName}（${version}）有哪些待补缺口与四环节成熟度状态？`);
-    prompts.push(`对比当前工作台各材料领域在工艺过程与表征指标命名上的共性与差异`);
-    prompts.push(`读取 ${domainName} 的 domain-rules.txt，总结关键抽取边界与单位约束`);
+    if (primaryName) {
+      prompts.push(`当前 ${primaryName}（${primaryVer}）有哪些待补缺口与四环节成熟度状态？`);
+      prompts.push(`读取 ${primaryName} 的 domain-rules.txt，总结关键抽取边界与单位约束`);
+    }
     return prompts.slice(0, 4);
-  }, [bundle, domainName, version]);
+  }, [selectedScopes, bundle, domainId, version, getDomainDisplayName]);
 
   const loadConfig = async () => {
     try {
@@ -121,37 +265,78 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
     }
   };
 
-  const loadSessions = async (preferSessionId?: string | null) => {
-    try {
-      const res = await apiClient.listAgentSessions();
-      const rows = res.sessions ?? [];
-      setSessions(rows);
-      const targetId = preferSessionId ?? activeSessionId;
-      if (targetId && rows.some((r) => r.session_id === targetId)) {
-        const det = await apiClient.getAgentSession(targetId);
-        setActiveSessionId(det.session.session_id);
-        setMessages(det.session.messages ?? []);
-      } else if (!preferSessionId && rows.length > 0 && !activeSessionId) {
-        const det = await apiClient.getAgentSession(rows[0].session_id);
-        setActiveSessionId(det.session.session_id);
-        setMessages(det.session.messages ?? []);
+  const applyLoadedSession = useCallback((det: {
+    session_id: string;
+    domain_id: string;
+    version: string;
+    scopes?: AgentScope[];
+    scope_locked?: boolean;
+    messages?: AgentChatMessage[];
+  }) => {
+    const loadedMsgs = det.messages ?? [];
+    const loadedScopes = normalizeSessionScopes(det);
+    const locked = Boolean(det.scope_locked || loadedMsgs.length > 0);
+    setActiveSessionId(det.session_id);
+    setMessages(loadedMsgs);
+    setSelectedScopes(loadedScopes);
+    setScopeLocked(locked);
+    setScopeSyncError(null);
+    userTouchedDraftScopeRef.current = true;
+    setVersionChoiceByDomain((prev) => {
+      const next = { ...prev };
+      for (const sc of loadedScopes) {
+        if (sc.version) next[sc.domain_id] = sc.version;
       }
-    } catch {
-      // Ignore session list failure
-    }
-  };
+      return next;
+    });
+  }, []);
+
+  const loadSessions = useCallback(
+    async (preferSessionId?: string | null) => {
+      try {
+        // Always load ALL sessions across all graphs (no domain_id filter)
+        const res = await apiClient.listAgentSessions();
+        const rows = res.sessions ?? [];
+        setSessions(rows);
+        const targetId = preferSessionId ?? activeSessionId;
+        if (targetId && rows.some((r) => r.session_id === targetId)) {
+          const det = await apiClient.getAgentSession(targetId);
+          applyLoadedSession(det.session);
+        } else if (
+          !preferSessionId &&
+          rows.length > 0 &&
+          !activeSessionId &&
+          !skipAutoSelectRef.current
+        ) {
+          const det = await apiClient.getAgentSession(rows[0].session_id);
+          applyLoadedSession(det.session);
+        }
+      } catch {
+        // Ignore session list failure
+      }
+    },
+    [activeSessionId, applyLoadedSession],
+  );
 
   useEffect(() => {
     void loadConfig();
     void loadSessions();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
     if (initialPrompt) {
+      skipAutoSelectRef.current = true;
+      userTouchedDraftScopeRef.current = false;
+      setActiveSessionId(null);
+      setMessages([]);
+      setScopeLocked(false);
+      setScopeSyncError(null);
+      setSelectedScopes(buildDefaultDraftScopes());
       setInput(initialPrompt);
       onClearInitialPrompt?.();
     }
-  }, [initialPrompt, onClearInitialPrompt]);
+  }, [initialPrompt, onClearInitialPrompt, buildDefaultDraftScopes]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
@@ -170,30 +355,110 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
   const handleSelectSession = async (sessionId: string) => {
     if (streaming) return;
     setImportNotice(null);
+    setScopeSyncError(null);
+    skipAutoSelectRef.current = false;
     try {
       const det = await apiClient.getAgentSession(sessionId);
-      setActiveSessionId(det.session.session_id);
-      setMessages(det.session.messages ?? []);
+      applyLoadedSession(det.session);
     } catch {
       // Ignore
     }
   };
 
-  const handleCreateSession = async () => {
+  // Clean unlocked draft state — repeated clicks never create duplicate empty sessions
+  const handleStartNewDraft = () => {
     if (streaming) return;
     setImportNotice(null);
+    setScopeSyncError(null);
+    skipAutoSelectRef.current = true;
+    userTouchedDraftScopeRef.current = false;
+    setActiveSessionId(null);
+    setMessages([]);
+    setScopeLocked(false);
+    const defaults = buildDefaultDraftScopes();
+    setSelectedScopes(defaults);
+    if (domainId && version) {
+      setVersionChoiceByDomain((prev) => ({ ...prev, [domainId]: version }));
+    }
+  };
+
+  const syncUnlockedSessionScopes = async (nextScopes: AgentScope[]) => {
+    if (!activeSessionId || isLocked || nextScopes.length === 0) return;
     try {
-      const res = await apiClient.createAgentSession({
-        domain_id: domainId,
-        version,
-        title: `${domainName} 新对话`,
+      const updated = await apiClient.patchAgentSession(activeSessionId, {
+        scopes: nextScopes,
       });
-      setActiveSessionId(res.session.session_id);
-      setMessages([]);
-      await loadSessions(res.session.session_id);
-    } catch {
-      setActiveSessionId(null);
-      setMessages([]);
+      setScopeSyncError(null);
+      setSessions((prev) =>
+        prev.map((s) =>
+          s.session_id === activeSessionId
+            ? {
+                ...s,
+                title: updated.session.title,
+                domain_id: updated.session.domain_id,
+                version: updated.session.version,
+                scopes: updated.session.scopes,
+                scope_locked: updated.session.scope_locked,
+                updated_at: updated.session.updated_at,
+              }
+            : s,
+        ),
+      );
+    } catch (err) {
+      setScopeSyncError(err instanceof Error ? err.message : '更新会话图谱范围失败');
+    }
+  };
+
+  const handleToggleScopeDomain = (dom: DomainInfo) => {
+    if (isLocked || streaming) return;
+    userTouchedDraftScopeRef.current = true;
+    setScopeSyncError(null);
+    const exists = selectedScopes.some((s) => s.domain_id === dom.id);
+    let nextScopes: AgentScope[];
+    if (exists) {
+      nextScopes = selectedScopes.filter((s) => s.domain_id !== dom.id);
+    } else {
+      const chosenVer = versionChoiceByDomain[dom.id] || dom.head_version;
+      const ordered: AgentScope[] = [];
+      for (const d of domains) {
+        if (d.id === dom.id) {
+          ordered.push({ domain_id: d.id, version: chosenVer });
+        } else {
+          const prevSc = selectedScopes.find((s) => s.domain_id === d.id);
+          if (prevSc) ordered.push(prevSc);
+        }
+      }
+      nextScopes = ordered;
+    }
+    setSelectedScopes(nextScopes);
+    void syncUnlockedSessionScopes(nextScopes);
+  };
+
+  const handleToggleAllScopes = () => {
+    if (isLocked || streaming) return;
+    userTouchedDraftScopeRef.current = true;
+    setScopeSyncError(null);
+    const nextScopes: AgentScope[] = isAllSelected
+      ? []
+      : domains.map((d) => ({
+          domain_id: d.id,
+          version: versionChoiceByDomain[d.id] || d.head_version,
+        }));
+    setSelectedScopes(nextScopes);
+    void syncUnlockedSessionScopes(nextScopes);
+  };
+
+  const handleChangeScopeVersion = (dom: DomainInfo, nextVer: string) => {
+    if (isLocked || streaming) return;
+    userTouchedDraftScopeRef.current = true;
+    setScopeSyncError(null);
+    setVersionChoiceByDomain((prev) => ({ ...prev, [dom.id]: nextVer }));
+    if (selectedScopes.some((s) => s.domain_id === dom.id)) {
+      const nextScopes = selectedScopes.map((s) =>
+        s.domain_id === dom.id ? { ...s, version: nextVer } : s,
+      );
+      setSelectedScopes(nextScopes);
+      void syncUnlockedSessionScopes(nextScopes);
     }
   };
 
@@ -206,11 +471,9 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
       if (activeSessionId === sessionId) {
         if (next.length > 0) {
           const det = await apiClient.getAgentSession(next[0].session_id);
-          setActiveSessionId(det.session.session_id);
-          setMessages(det.session.messages ?? []);
+          applyLoadedSession(det.session);
         } else {
-          setActiveSessionId(null);
-          setMessages([]);
+          handleStartNewDraft();
         }
       }
     } catch {
@@ -265,24 +528,16 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
 
   const handleSend = async (overrideQuestion?: string) => {
     const text = (overrideQuestion ?? input).trim();
-    if (!text || streaming) return;
+    if (!text || streaming || selectedScopes.length === 0) return;
     if (!overrideQuestion) setInput('');
     setImportNotice(null);
+    setScopeSyncError(null);
 
     let sid = activeSessionId;
-    if (!sid) {
-      try {
-        const created = await apiClient.createAgentSession({
-          domain_id: domainId,
-          version,
-          title: text.slice(0, 28),
-        });
-        sid = created.session.session_id;
-        setActiveSessionId(sid);
-      } catch {
-        sid = undefined as unknown as string;
-      }
-    }
+    const lockedScopesSnapshot = [...selectedScopes];
+
+    // Lock immediately on first user question submission
+    setScopeLocked(true);
 
     const userMsg: AgentChatMessage = {
       id: `u_${Date.now()}`,
@@ -316,13 +571,22 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
 
     try {
       await streamAgentChat(
-        domainId,
-        { messages: historyPayload, version, session_id: sid ?? undefined },
+        {
+          messages: historyPayload,
+          scopes: lockedScopesSnapshot,
+          session_id: sid ?? undefined,
+        },
         {
           onMeta: (meta) => {
             if (typeof meta.session_id === 'string') {
               sid = meta.session_id;
               setActiveSessionId(meta.session_id);
+            }
+            if (Array.isArray(meta.scopes) && meta.scopes.length > 0) {
+              setSelectedScopes(meta.scopes as AgentScope[]);
+            }
+            if (meta.scope_locked === true) {
+              setScopeLocked(true);
             }
             const mName = typeof meta.model === 'string' ? meta.model : undefined;
             if (mName) {
@@ -380,6 +644,10 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
           },
           onDone: (doneInfo) => {
             if (doneInfo.session_id) sid = doneInfo.session_id;
+            if (doneInfo.scopes && doneInfo.scopes.length > 0) {
+              setSelectedScopes(doneInfo.scopes);
+            }
+            setScopeLocked(true);
             setMessages((prev) =>
               prev.map((m) =>
                 m.id === asstId
@@ -421,9 +689,10 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
     if (!activeSessionId) return;
     setImportingFile(filename);
     setImportNotice(null);
+    const targetDomainId = selectedScopes[0]?.domain_id || domainId;
     try {
       const res = await apiClient.importSessionDraft(activeSessionId, {
-        domain_id: domainId,
+        domain_id: targetDomainId,
         filename,
       });
       setImportNotice(`已将 ${filename} 导入审阅草稿 ${res.draft.draft_id}`);
@@ -443,6 +712,13 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
     .filter(Boolean)
     .join(' ');
 
+  const toolbarScopeSummary =
+    selectedScopes.length === 1
+      ? `${getDomainDisplayName(selectedScopes[0].domain_id)} · ${selectedScopes[0].version}`
+      : selectedScopes.length > 1
+        ? `已选 ${selectedScopes.length} 个图谱`
+        : '未选图谱';
+
   return (
     <section
       className="page-surface"
@@ -453,8 +729,8 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
       <div className="surface-toolbar">
         <div className="row-wrap">
           <h2 style={{ fontSize: '16px', fontWeight: 700 }}>智能问答</h2>
-          <span className="tag">
-            {domainName} · {version}
+          <span className="tag" data-testid="qa-toolbar-scope-summary">
+            {toolbarScopeSummary}
           </span>
           <span className="tag" data-testid="agent-model-status">
             {agentConfig?.online ? `模型：${agentConfig.model}` : '离线沙箱引擎'}
@@ -600,7 +876,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
 
       {/* 3-Column Continuous Workspace */}
       <div className={gridClassName}>
-        {/* Left: Collapsible Sessions Sidebar */}
+        {/* Left: Collapsible Cross-Graph Sessions Sidebar */}
         {showSessionCol && (
           <aside
             className="chat-session-sidebar"
@@ -610,7 +886,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
             <button
               type="button"
               data-testid="btn-new-session"
-              onClick={() => void handleCreateSession()}
+              onClick={handleStartNewDraft}
               disabled={streaming}
             >
               新建对话
@@ -619,11 +895,12 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
             <div className="chat-session-list" data-testid="chat-session-list">
               {sessions.length === 0 ? (
                 <p className="meta-text">
-                  暂无历史会话，提问或点击「新建对话」开始（支持自管理 transcript.json 与 notes.md）。
+                  暂无历史会话，选择本体图谱并提问即可开始（跨图谱历史会话全部保留在此）。
                 </p>
               ) : (
                 sessions.map((s) => {
                   const selected = s.session_id === activeSessionId;
+                  const sessionScopes = normalizeSessionScopes(s);
                   return (
                     <div
                       key={s.session_id}
@@ -635,12 +912,20 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
                         className="chat-session-select-btn"
                         onClick={() => void handleSelectSession(s.session_id)}
                       >
-                        <span
-                          className="wrap-anywhere"
-                          style={{ fontWeight: selected ? 600 : 400 }}
-                        >
-                          {s.title || s.session_id}
-                        </span>
+                        <div className="chat-session-btn-body">
+                          <span
+                            className="wrap-anywhere"
+                            style={{ fontWeight: selected ? 600 : 400 }}
+                          >
+                            {s.title || s.session_id}
+                          </span>
+                          <span
+                            className="chat-session-scope-badge wrap-anywhere"
+                            data-testid={`chat-session-scope-${s.session_id}`}
+                          >
+                            {formatCompactScopes(sessionScopes)}
+                          </span>
+                        </div>
                       </button>
                       <button
                         type="button"
@@ -660,22 +945,146 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
           </aside>
         )}
 
-        {/* Center: Streaming Conversation */}
+        {/* Center: Streaming Conversation + Explicit Scope Selector / Locked Bar */}
         <div
           className="chat-main-stream"
           data-testid="chat-main-stream"
           aria-label="对话流"
         >
+          {/* Read-only Locked Scope Bar once session has started */}
+          {isLocked && (
+            <div
+              className="qa-scope-locked-bar"
+              data-testid="qa-scope-locked-bar"
+              role="region"
+              aria-label="已锁定图谱范围"
+            >
+              <div className="row-wrap" style={{ minWidth: 0, flex: '1 1 auto' }}>
+                <span className="field-label">已锁定图谱：</span>
+                {selectedScopes.map((sc) => (
+                  <span
+                    key={`${sc.domain_id}@${sc.version}`}
+                    className="tag tag-selected"
+                  >
+                    {getDomainDisplayName(sc.domain_id)} · {sc.version}
+                  </span>
+                ))}
+              </div>
+              <button
+                type="button"
+                data-testid="btn-new-chat-switch-scope"
+                onClick={handleStartNewDraft}
+                disabled={streaming}
+              >
+                新建对话切换图谱
+              </button>
+            </div>
+          )}
+
           <div className="chat-messages-scroll" data-testid="agent-message-list">
             {messages.length === 0 ? (
               <div className="stack-md">
+                {/* Explicit Graph Scope Selector (visible before first message) */}
+                {!isLocked && (
+                  <div
+                    className="subtle-region qa-scope-selector"
+                    data-testid="qa-scope-selector"
+                    role="region"
+                    aria-label="本体图谱范围选择器"
+                  >
+                    <div className="qa-scope-header">
+                      <strong className="wrap-anywhere">
+                        选择本次对话回答所依据的本体图谱（发送首问后锁定）
+                      </strong>
+                      <button
+                        type="button"
+                        data-testid="qa-scope-select-all"
+                        className={isAllSelected ? 'is-selected' : ''}
+                        aria-pressed={isAllSelected}
+                        disabled={streaming || domains.length === 0}
+                        onClick={handleToggleAllScopes}
+                      >
+                        全部已发布图谱
+                      </button>
+                    </div>
+
+                    <div className="qa-scope-options">
+                      {domains.map((dom) => {
+                        const activeSc = selectedScopes.find((s) => s.domain_id === dom.id);
+                        const checked = Boolean(activeSc);
+                        const versions =
+                          dom.release_versions.length > 0
+                            ? dom.release_versions
+                            : [dom.head_version];
+                        const chosenVersion =
+                          activeSc?.version ||
+                          versionChoiceByDomain[dom.id] ||
+                          dom.head_version;
+                        return (
+                          <div
+                            key={dom.id}
+                            className={`qa-scope-option-row ${checked ? 'is-selected' : ''}`}
+                          >
+                            <button
+                              type="button"
+                              className={`qa-scope-pill ${checked ? 'is-selected' : ''}`}
+                              data-testid={`qa-scope-option-${dom.id}`}
+                              aria-pressed={checked}
+                              disabled={streaming}
+                              onClick={() => handleToggleScopeDomain(dom)}
+                            >
+                              <span className="qa-scope-check" aria-hidden="true">
+                                {checked ? '✓' : ''}
+                              </span>
+                              <span className="wrap-anywhere">{dom.display_name}</span>
+                            </button>
+                            <select
+                              className="qa-scope-version-select"
+                              data-testid={`qa-scope-version-${dom.id}`}
+                              aria-label={`${dom.display_name} 版本`}
+                              value={chosenVersion}
+                              disabled={streaming}
+                              onChange={(e) =>
+                                handleChangeScopeVersion(dom, e.target.value)
+                              }
+                            >
+                              {versions.map((ver) => (
+                                <option key={ver} value={ver}>
+                                  {ver}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {selectedScopes.length === 0 && (
+                      <p
+                        className="qa-scope-empty-hint"
+                        data-testid="qa-scope-empty-hint"
+                        role="status"
+                      >
+                        请至少选择一个本体图谱
+                      </p>
+                    )}
+
+                    {scopeSyncError && (
+                      <p className="meta-text" role="alert">
+                        {scopeSyncError}
+                      </p>
+                    )}
+                  </div>
+                )}
+
                 <div className="subtle-region stack-sm">
                   <strong>沙箱受控问答</strong>
                   <p className="meta-text prose-measure">
                     模型仅通过受控 <code>bash</code> 工具在只读数据仓（
-                    <code>$ONTOLOGY_DATA_DIR</code>）中自主检索、追踪路径并核对原文依据，无网络与密钥访问权限。
+                    <code>$ONTOLOGY_DATA_DIR</code>）中检索当前会话选定的本体图谱并核对原文依据，未选图谱由系统沙箱隔离，无网络与密钥访问权限。
                   </p>
                 </div>
+
                 <div className="chat-starter-grid">
                   {starterPrompts.map((promptText, idx) => (
                     <button
@@ -683,6 +1092,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
                       type="button"
                       className="agent-starter-btn"
                       data-testid="agent-starter-prompt"
+                      disabled={streaming || selectedScopes.length === 0}
                       onClick={() => void handleSend(promptText)}
                     >
                       {promptText}
@@ -736,7 +1146,10 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
                                   className="row-wrap"
                                   style={{ justifyContent: 'space-between' }}
                                 >
-                                  <div className="stack-sm" style={{ minWidth: 0, flex: '1 1 240px' }}>
+                                  <div
+                                    className="stack-sm"
+                                    style={{ minWidth: 0, flex: '1 1 240px' }}
+                                  >
                                     {t.description ? (
                                       <>
                                         <strong className="wrap-anywhere">
@@ -747,7 +1160,10 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
                                         </code>
                                       </>
                                     ) : (
-                                      <code className="wrap-anywhere" style={{ fontWeight: 600 }}>
+                                      <code
+                                        className="wrap-anywhere"
+                                        style={{ fontWeight: 600 }}
+                                      >
                                         $ {t.command}
                                       </code>
                                     )}
@@ -797,7 +1213,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
                         />
                       ) : msg.streaming ? (
                         <span className="meta-text">
-                          正在沙箱内检索本体数据仓并推演有据结论…
+                          正在沙箱内检索已选本体图谱并推演有据结论…
                         </span>
                       ) : null}
                     </div>
@@ -875,7 +1291,9 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
             />
             <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
               <span className="meta-text">
-                会话记录保存至 transcript.json · 支持在图谱中定位引用概念
+                {selectedScopes.length === 0
+                  ? '请至少选择一个本体图谱后再发送提问'
+                  : '会话记录保存至 transcript.json · 支持在图谱中定位引用概念'}
               </span>
               <div className="row-wrap">
                 {streaming && (
@@ -892,7 +1310,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
                   type="submit"
                   className="btn-primary"
                   data-testid="btn-agent-send"
-                  disabled={streaming || !input.trim()}
+                  disabled={streaming || !input.trim() || selectedScopes.length === 0}
                 >
                   {streaming ? '推演中…' : '发送提问'}
                 </button>
@@ -915,7 +1333,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
             <div className="chat-evidence-scroll" data-testid="agent-citations">
               {activeCitations.length === 0 ? (
                 <p className="meta-text">
-                  回答中引用的本体概念、版本、原文引句与 DOI 将展示在此，支持点击定位回图谱。
+                  回答中引用的本体概念、所属图谱与版本、原文引句与 DOI 将展示在此，支持点击跨图谱定位回图谱。
                 </p>
               ) : (
                 activeCitations.map((cite, idx) => {
@@ -927,15 +1345,18 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
                   const showQuote =
                     Boolean(cite.quote) &&
                     !(hidePlaceholder && /公共语义骨架|共性骨架/.test(cite.quote || ''));
+                  const citeDomainLabel = cite.domain_id
+                    ? getDomainDisplayName(cite.domain_id)
+                    : '';
                   return (
                     <div
-                      key={`${cite.domain_id}-${cite.code}-${idx}`}
+                      key={`${cite.domain_id}-${cite.version}-${cite.code}-${idx}`}
                       className="evidence-anchor-item"
                     >
                       <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
                         <strong>{cite.name}</strong>
                         <span className="tag">
-                          {cite.domain_id} · {cite.version}
+                          {citeDomainLabel || cite.domain_id} · {cite.version}
                         </span>
                       </div>
                       <span className="meta-text code-id">{cite.code}</span>
@@ -947,19 +1368,22 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
                           “{cite.quote}”
                         </blockquote>
                       )}
-                      {!hidePlaceholder && (cite.doi || cite.source_id || cite.source_note) && (
-                        <span className="meta-text wrap-anywhere">
-                          来源：
-                          {cite.doi
-                            ? `${cite.source_id} · ${cite.doi}`
-                            : cite.source_id || cite.source_note}
-                        </span>
-                      )}
+                      {!hidePlaceholder &&
+                        (cite.doi || cite.source_id || cite.source_note) && (
+                          <span className="meta-text wrap-anywhere">
+                            来源：
+                            {cite.doi
+                              ? `${cite.source_id} · ${cite.doi}`
+                              : cite.source_id || cite.source_note}
+                          </span>
+                        )}
                       <div>
                         <button
                           type="button"
                           data-testid={`btn-locate-in-atlas-${cite.code}`}
-                          onClick={() => onLocateInAtlas(cite.code, cite.domain_id)}
+                          onClick={() =>
+                            onLocateInAtlas(cite.code, cite.domain_id, cite.version)
+                          }
                         >
                           在图谱中定位
                         </button>

@@ -42,6 +42,89 @@ class SandboxExecResult:
     backend: str
 
 
+def format_allowed_scopes_env(allowed_scopes: list[dict[str, str]] | None) -> str:
+    """Serialize locked graph scopes to non-sensitive WORKBENCH_ALLOWED_SCOPES env string."""
+    if not allowed_scopes:
+        return ""
+    tokens: list[str] = []
+    seen: set[str] = set()
+    for item in allowed_scopes:
+        did = str(item.get("domain_id") or "").strip()
+        ver = str(item.get("version") or "").strip()
+        if not did:
+            continue
+        tok = f"{did}@{ver}" if ver else did
+        if tok not in seen:
+            seen.add(tok)
+            tokens.append(tok)
+    return ",".join(tokens)
+
+
+def _collect_denied_scope_paths(
+    data_real: Path, allowed_scopes: list[dict[str, str]] | None
+) -> list[Path]:
+    """Compute unselected domain directories and unselected release subdirectories to deny."""
+    if not allowed_scopes:
+        return []
+    allowed_domains: set[str] = set()
+    allowed_versions_by_domain: dict[str, set[str]] = {}
+    for item in allowed_scopes:
+        did = str(item.get("domain_id") or "").strip()
+        ver = str(item.get("version") or "").strip()
+        if not did:
+            continue
+        allowed_domains.add(did)
+        if ver:
+            allowed_versions_by_domain.setdefault(did, set()).add(ver)
+
+    if not allowed_domains:
+        return []
+
+    domains_root = data_real / "domains"
+    if not domains_root.is_dir():
+        return []
+
+    denied: list[Path] = []
+    for entry in sorted(domains_root.iterdir()):
+        if not entry.is_dir():
+            continue
+        if entry.name not in allowed_domains:
+            denied.append(entry.resolve())
+            continue
+        allowed_vers = allowed_versions_by_domain.get(entry.name) or set()
+        if allowed_vers:
+            rel_root = entry / "releases"
+            if rel_root.is_dir():
+                for rel_entry in sorted(rel_root.iterdir()):
+                    if rel_entry.is_dir() and rel_entry.name not in allowed_vers:
+                        denied.append(rel_entry.resolve())
+    return denied
+
+
+def _sbpl_path(path: Path) -> str:
+    return str(path).replace("\\", "\\\\").replace('"', '\\"')
+
+
+def _build_docker_scope_args(
+    data_real: Path, allowed_scopes: list[dict[str, str]] | None
+) -> tuple[list[str], list[str]]:
+    """Build tmpfs mask mounts and WORKBENCH_ALLOWED_SCOPES env args for Docker sandboxes."""
+    extra_mounts: list[str] = []
+    extra_envs: list[str] = []
+    scopes_env = format_allowed_scopes_env(allowed_scopes)
+    if scopes_env:
+        extra_envs.extend(["-e", f"WORKBENCH_ALLOWED_SCOPES={scopes_env}"])
+    for denied in _collect_denied_scope_paths(data_real, allowed_scopes):
+        try:
+            rel = denied.relative_to(data_real)
+            extra_mounts.extend(
+                ["--mount", f"type=tmpfs,destination=/data/{rel.as_posix()},tmpfs-mode=000"]
+            )
+        except ValueError:
+            continue
+    return extra_mounts, extra_envs
+
+
 def detect_sandbox_status() -> SandboxStatus:
     """Detect mandatory sandbox backend; never falls back to unsandboxed host shell."""
     pref = (os.environ.get("WORKBENCH_SANDBOX") or "").strip().lower()
@@ -78,12 +161,18 @@ def _truncate_utf8(raw_text: str, max_bytes: int = MAX_BASH_OUTPUT_BYTES) -> tup
     return sliced + notice, True
 
 
-def _build_clean_env(data_dir: Path, repo_root: Path, session_dir: Path) -> dict[str, str]:
+def _build_clean_env(
+    data_dir: Path,
+    repo_root: Path,
+    session_dir: Path,
+    *,
+    allowed_scopes: list[dict[str, str]] | None = None,
+) -> dict[str, str]:
     sess_real = session_dir.resolve()
     tmp_dir = sess_real / ".tmp"
     tmp_dir.mkdir(parents=True, exist_ok=True)
     venv_bin = (repo_root.resolve() / "backend" / ".venv" / "bin")
-    return {
+    env = {
         "PATH": f"{venv_bin}:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
         "HOME": str(sess_real),
         "TMPDIR": str(tmp_dir),
@@ -92,16 +181,27 @@ def _build_clean_env(data_dir: Path, repo_root: Path, session_dir: Path) -> dict
         "ONTOLOGY_DATA_DIR": str(data_dir.resolve()),
         "PYTHONPATH": str((repo_root.resolve() / "backend")),
     }
+    scopes_env = format_allowed_scopes_env(allowed_scopes)
+    if scopes_env:
+        env["WORKBENCH_ALLOWED_SCOPES"] = scopes_env
+    return env
 
 
 def _build_seatbelt_profile(
-    data_dir: Path, repo_root: Path, session_dir: Path
+    data_dir: Path,
+    repo_root: Path,
+    session_dir: Path,
+    *,
+    allowed_scopes: list[dict[str, str]] | None = None,
 ) -> str:
     data_real = data_dir.resolve()
     repo_real = repo_root.resolve()
     sess_real = session_dir.resolve()
     venv_py = repo_real / "backend" / ".venv" / "bin" / "python"
     py_real_dir = venv_py.resolve().parents[1] if venv_py.exists() else venv_py.parent
+
+    extra_denies = _collect_denied_scope_paths(data_real, allowed_scopes)
+    extra_deny_rules = "".join(f'\n  (subpath "{_sbpl_path(p)}")' for p in extra_denies)
 
     return f"""(version 1)
 (deny default)
@@ -129,7 +229,7 @@ def _build_seatbelt_profile(
 )
 (deny file-read*
   (literal "{data_real}/.workbench/llm_config.json")
-  (subpath "{data_real}/.workbench/sessions")
+  (subpath "{data_real}/.workbench/sessions"){extra_deny_rules}
 )
 (allow file-read*
   (subpath "{sess_real}")
@@ -151,8 +251,12 @@ def build_docker_argv(
     data_real: Path,
     repo_real: Path,
     sess_real: Path,
+    allowed_scopes: list[dict[str, str]] | None = None,
 ) -> list[str]:
     """Build hardened Docker invocation isolating .workbench secrets and network."""
+    extra_mounts, extra_envs = _build_docker_scope_args(data_real, allowed_scopes)
+    extra_args = [*extra_mounts, *extra_envs]
+
     return [
         "docker",
         "run",
@@ -169,6 +273,7 @@ def build_docker_argv(
         "type=tmpfs,destination=/data/.workbench/sessions,tmpfs-mode=000",
         "-v",
         "/dev/null:/data/.workbench/llm_config.json:ro",
+        *extra_args,
         "-v",
         f"{repo_real}:/app:ro",
         "-v",
@@ -198,6 +303,7 @@ def run_sandboxed_bash(
     session_dir: Path,
     timeout_sec: float = DEFAULT_BASH_TIMEOUT_SEC,
     max_output_bytes: int = MAX_BASH_OUTPUT_BYTES,
+    allowed_scopes: list[dict[str, str]] | None = None,
 ) -> SandboxExecResult:
     """Execute bash inside OS sandbox (Seatbelt or Docker); refuse when unavailable."""
     status = detect_sandbox_status()
@@ -214,17 +320,25 @@ def run_sandboxed_bash(
     sess_real = session_dir.resolve()
     data_real = data_dir.resolve()
     repo_real = repo_root.resolve()
-    clean_env = _build_clean_env(data_real, repo_real, sess_real)
+    clean_env = _build_clean_env(
+        data_real, repo_real, sess_real, allowed_scopes=allowed_scopes
+    )
     started = time.monotonic()
 
     if status.backend == "seatbelt":
-        profile = _build_seatbelt_profile(data_real, repo_real, sess_real)
+        profile = _build_seatbelt_profile(
+            data_real, repo_real, sess_real, allowed_scopes=allowed_scopes
+        )
         argv = ["/usr/bin/sandbox-exec", "-p", profile, "/bin/bash", "-c", command]
         cwd = str(sess_real)
         exec_env = clean_env
     else:
         argv = build_docker_argv(
-            command, data_real=data_real, repo_real=repo_real, sess_real=sess_real
+            command,
+            data_real=data_real,
+            repo_real=repo_real,
+            sess_real=sess_real,
+            allowed_scopes=allowed_scopes,
         )
         cwd = str(sess_real)
         exec_env = {"PATH": clean_env["PATH"], "LANG": "en_US.UTF-8"}
@@ -274,14 +388,18 @@ def run_sandboxed_bash(
 
 
 def build_strict_env(
-    data_dir: Path, repo_root: Path, session_dir: Path
+    data_dir: Path,
+    repo_root: Path,
+    session_dir: Path,
+    *,
+    allowed_scopes: list[dict[str, str]] | None = None,
 ) -> dict[str, str]:
     """Return a strictly whitelisted subprocess environment with zero host secrets."""
     sess_real = session_dir.resolve()
     tmp_dir = sess_real / ".tmp"
     tmp_dir.mkdir(parents=True, exist_ok=True)
     venv_bin = repo_root.resolve() / "backend" / ".venv" / "bin"
-    return {
+    env = {
         "PATH": f"{venv_bin}:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
         "HOME": str(sess_real),
         "TMPDIR": str(tmp_dir),
@@ -291,6 +409,10 @@ def build_strict_env(
         "PYTHONPATH": str(repo_root.resolve() / "backend"),
         "FREEHAND_SESSION": str(sess_real),
     }
+    scopes_env = format_allowed_scopes_env(allowed_scopes)
+    if scopes_env:
+        env["WORKBENCH_ALLOWED_SCOPES"] = scopes_env
+    return env
 
 
 def build_strict_seatbelt_profile(
@@ -299,8 +421,9 @@ def build_strict_seatbelt_profile(
     session_dir: Path,
     *,
     trace_dir: Path | None = None,
+    allowed_scopes: list[dict[str, str]] | None = None,
 ) -> str:
-    """Build hardened Seatbelt profile denying all of .workbench/ and trace_dir except current session."""
+    """Build hardened Seatbelt profile denying .workbench/, trace_dir, and unselected graph scopes."""
     import sys
 
     data_real = data_dir.resolve()
@@ -323,7 +446,10 @@ def build_strict_seatbelt_profile(
         t_real = trace_dir.resolve()
         if t_real not in deny_read_paths:
             deny_read_paths.append(t_real)
-    deny_read_rules = "\n".join(f'  (subpath "{p}")' for p in deny_read_paths)
+    for denied_scope in _collect_denied_scope_paths(data_real, allowed_scopes):
+        if denied_scope not in deny_read_paths:
+            deny_read_paths.append(denied_scope)
+    deny_read_rules = "\n".join(f'  (subpath "{_sbpl_path(p)}")' for p in deny_read_paths)
 
     return f"""(version 1)
 (deny default)
@@ -371,12 +497,16 @@ def build_strict_docker_argv(
     data_real: Path,
     repo_real: Path,
     sess_real: Path,
+    allowed_scopes: list[dict[str, str]] | None = None,
 ) -> list[str]:
-    """Build hardened Docker invocation masking the entire /data/.workbench directory."""
+    """Build hardened Docker invocation masking /data/.workbench and unselected graph scopes."""
     if len(argv) >= 3 and argv[1] in ("-lc", "-c"):
         inner = ["/bin/bash", "-c", argv[2]]
     else:
         inner = list(argv)
+
+    extra_mounts, extra_envs = _build_docker_scope_args(data_real, allowed_scopes)
+
     return [
         "docker",
         "run",
@@ -391,6 +521,7 @@ def build_strict_docker_argv(
         f"{data_real}:/data:ro",
         "--mount",
         "type=tmpfs,destination=/data/.workbench,tmpfs-mode=000",
+        *extra_mounts,
         "-v",
         f"{repo_real}:/app:ro",
         "-v",
@@ -409,6 +540,7 @@ def build_strict_docker_argv(
         "LANG=en_US.UTF-8",
         "-e",
         "LC_ALL=en_US.UTF-8",
+        *extra_envs,
         "-w",
         "/session",
         os.environ.get("WORKBENCH_SANDBOX_IMAGE", "python:3.12-slim"),
@@ -422,6 +554,7 @@ def make_freehand_bash_wrapper(
     repo_root: Path,
     session_dir: Path,
     trace_dir: Path | None = None,
+    allowed_scopes: list[dict[str, str]] | None = None,
 ) -> Any:
     """Create a bash_argv_wrapper for FreeHand Agent.tool_bash enforcing mandatory OS sandboxing."""
 
@@ -436,11 +569,17 @@ def make_freehand_bash_wrapper(
         sess_real = session_dir.resolve()
         data_real = data_dir.resolve()
         repo_real = repo_root.resolve()
-        strict_env = build_strict_env(data_real, repo_real, sess_real)
+        strict_env = build_strict_env(
+            data_real, repo_real, sess_real, allowed_scopes=allowed_scopes
+        )
 
         if status.backend == "seatbelt":
             profile = build_strict_seatbelt_profile(
-                data_real, repo_real, sess_real, trace_dir=trace_dir
+                data_real,
+                repo_real,
+                sess_real,
+                trace_dir=trace_dir,
+                allowed_scopes=allowed_scopes,
             )
             if len(argv) >= 3 and argv[1] == "-lc":
                 inner = [argv[0], "-c", argv[2]]
@@ -453,7 +592,11 @@ def make_freehand_bash_wrapper(
             )
 
         docker_argv = build_strict_docker_argv(
-            argv, data_real=data_real, repo_real=repo_real, sess_real=sess_real
+            argv,
+            data_real=data_real,
+            repo_real=repo_real,
+            sess_real=sess_real,
+            allowed_scopes=allowed_scopes,
         )
         return (
             docker_argv,

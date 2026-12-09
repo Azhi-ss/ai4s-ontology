@@ -17,6 +17,10 @@ _RESERVED_SESSION_FILES = frozenset({"meta.json", "transcript.json", "config.jso
 _UI_MESSAGES_FILE = ".ui_messages.json"
 
 
+class ScopeLockedError(ValueError):
+    """Raised when attempting to alter graph scopes of a locked session."""
+
+
 def _utc_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
@@ -54,13 +58,103 @@ def list_session_draft_files(session_dir: Path) -> list[str]:
     return found
 
 
+def normalize_scopes(
+    scopes: list[dict[str, Any]] | None = None,
+    *,
+    domain_id: str | None = None,
+    version: str | None = None,
+) -> list[dict[str, str]]:
+    """Deduplicate and normalize non-empty [{domain_id, version}] scope entries."""
+    raw_items: list[dict[str, Any]] = []
+    if scopes is not None:
+        raw_items = list(scopes)
+    elif domain_id and str(domain_id).strip():
+        raw_items = [{"domain_id": str(domain_id).strip(), "version": str(version or "").strip()}]
+
+    out: list[dict[str, str]] = []
+    seen: set[tuple[str, str]] = set()
+    for item in raw_items:
+        if not isinstance(item, dict):
+            continue
+        did = str(item.get("domain_id") or "").strip()
+        ver = str(item.get("version") or "").strip()
+        if not did:
+            continue
+        key = (did, ver)
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append({"domain_id": did, "version": ver})
+
+    if not out:
+        raise ValueError("At least one ontology graph scope is required")
+    return out
+
+
+def scopes_signature(scopes: list[dict[str, Any]]) -> frozenset[tuple[str, str]]:
+    """Return canonical unordered signature of scopes for lock comparison."""
+    return frozenset(
+        (str(s.get("domain_id") or "").strip(), str(s.get("version") or "").strip())
+        for s in scopes
+        if isinstance(s, dict) and str(s.get("domain_id") or "").strip()
+    )
+
+
+def _is_default_title(meta: dict[str, Any]) -> bool:
+    if meta.get("is_default_title") is True:
+        return True
+    title = str(meta.get("title") or "").strip()
+    return title in {"", "新对话"} or title.endswith(" 新对话")
+
+
+def _normalize_meta_dict(session_dir: Path, raw: dict[str, Any]) -> dict[str, Any]:
+    """Normalize legacy or current meta.json into canonical schema with scopes + scope_locked."""
+    meta = dict(raw)
+    msg_count = int(meta.get("message_count") or 0)
+    if msg_count == 0 and ("scope_locked" not in meta or "message_count" not in meta):
+        ui_msgs = read_ui_messages(session_dir)
+        if ui_msgs:
+            msg_count = len(ui_msgs)
+
+    raw_scopes = meta.get("scopes")
+    norm_scopes: list[dict[str, str]] = []
+    if isinstance(raw_scopes, list) and raw_scopes:
+        try:
+            norm_scopes = normalize_scopes(raw_scopes)
+        except ValueError:
+            norm_scopes = []
+    if not norm_scopes:
+        legacy_dom = str(meta.get("domain_id") or "").strip()
+        legacy_ver = str(meta.get("version") or "").strip()
+        if legacy_dom:
+            norm_scopes = [{"domain_id": legacy_dom, "version": legacy_ver}]
+
+    raw_locked = meta.get("scope_locked")
+    scope_locked = bool(raw_locked) if isinstance(raw_locked, bool) else False
+    if msg_count > 0:
+        scope_locked = True
+
+    meta["scopes"] = norm_scopes
+    meta["scope_locked"] = scope_locked
+    meta["message_count"] = msg_count
+    if norm_scopes:
+        meta["domain_id"] = norm_scopes[0]["domain_id"]
+        meta["version"] = norm_scopes[0]["version"]
+    else:
+        meta["domain_id"] = str(meta.get("domain_id") or "")
+        meta["version"] = str(meta.get("version") or "")
+    return meta
+
+
 def create_session(
     data_dir: Path,
     *,
-    domain_id: str,
+    domain_id: str | None = None,
     version: str | None = None,
+    scopes: list[dict[str, Any]] | None = None,
     title: str | None = None,
     session_id: str | None = None,
+    is_default_title: bool | None = None,
 ) -> dict[str, Any]:
     sid = validate_session_id(session_id or f"chat_{uuid.uuid4().hex[:12]}")
     sdir = get_session_dir(data_dir, sid)
@@ -73,11 +167,22 @@ def create_session(
     if meta_path.exists():
         return get_session(data_dir, sid)
 
+    norm_scopes = normalize_scopes(scopes, domain_id=domain_id, version=version)
+    clean_title = (title or "").strip() or "新对话"
+    default_flag = (
+        bool(is_default_title)
+        if is_default_title is not None
+        else (clean_title == "新对话" or clean_title.endswith(" 新对话"))
+    )
+
     meta = {
         "session_id": sid,
-        "title": (title or "").strip() or "新对话",
-        "domain_id": domain_id,
-        "version": version or "",
+        "title": clean_title,
+        "is_default_title": default_flag,
+        "domain_id": norm_scopes[0]["domain_id"],
+        "version": norm_scopes[0]["version"],
+        "scopes": norm_scopes,
+        "scope_locked": False,
         "created_at": now,
         "updated_at": now,
         "last_context_pct": 0.0,
@@ -132,7 +237,9 @@ def read_session_meta(session_dir: Path) -> dict[str, Any]:
         return {}
     try:
         raw = json.loads(mpath.read_text(encoding="utf-8"))
-        return raw if isinstance(raw, dict) else {}
+        if not isinstance(raw, dict):
+            return {}
+        return _normalize_meta_dict(session_dir, raw)
     except Exception:
         return {}
 
@@ -146,8 +253,10 @@ def list_sessions(data_dir: Path, domain_id: str | None = None) -> list[dict[str
         meta = read_session_meta(entry)
         if not meta:
             continue
-        if domain_id and meta.get("domain_id") != domain_id:
-            continue
+        if domain_id:
+            scope_doms = {s["domain_id"] for s in meta.get("scopes") or []}
+            if domain_id not in scope_doms and meta.get("domain_id") != domain_id:
+                continue
         meta["draft_files"] = list_session_draft_files(entry)
         rows.append(meta)
     rows.sort(key=lambda r: str(r.get("updated_at") or ""), reverse=True)
@@ -160,6 +269,9 @@ def get_session(data_dir: Path, session_id: str) -> dict[str, Any]:
         raise FileNotFoundError(f"Session not found: {session_id}")
     meta = read_session_meta(sdir)
     messages = read_ui_messages(sdir)
+    if len(messages) > int(meta.get("message_count") or 0):
+        meta["message_count"] = len(messages)
+        meta["scope_locked"] = True
     notes = ""
     npath = sdir / "notes.md"
     if npath.is_file():
@@ -172,12 +284,87 @@ def get_session(data_dir: Path, session_id: str) -> dict[str, Any]:
     }
 
 
+def update_session_scopes(
+    data_dir: Path,
+    session_id: str,
+    *,
+    scopes: list[dict[str, Any]],
+    default_title: str | None = None,
+    title: str | None = None,
+) -> dict[str, Any]:
+    """Update scopes on an unlocked session; raises ScopeLockedError once locked."""
+    sdir = get_session_dir(data_dir, session_id)
+    meta_path = sdir / "meta.json"
+    if not meta_path.is_file():
+        raise FileNotFoundError(f"Session not found: {session_id}")
+    meta = read_session_meta(sdir)
+    if meta.get("scope_locked") or int(meta.get("message_count") or 0) > 0:
+        raise ScopeLockedError("该会话已锁定图谱范围，发送首问后不可修改；请新建对话切换图谱。")
+
+    norm_scopes = normalize_scopes(scopes)
+    meta["scopes"] = norm_scopes
+    meta["domain_id"] = norm_scopes[0]["domain_id"]
+    meta["version"] = norm_scopes[0]["version"]
+    if title is not None and title.strip():
+        meta["title"] = title.strip()
+        meta["is_default_title"] = False
+    elif default_title and _is_default_title(meta):
+        meta["title"] = default_title.strip()
+        meta["is_default_title"] = True
+    meta["updated_at"] = _utc_iso()
+    meta_path.write_text(json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return get_session(data_dir, session_id)
+
+
+def lock_session_scope(
+    data_dir: Path,
+    session_id: str,
+    *,
+    scopes: list[dict[str, Any]] | None = None,
+    default_title: str | None = None,
+) -> dict[str, Any]:
+    """Lock session scope when the first user prompt starts; reject mismatched scopes if already locked."""
+    sdir = get_session_dir(data_dir, session_id)
+    meta_path = sdir / "meta.json"
+    if not meta_path.is_file():
+        raise FileNotFoundError(f"Session not found: {session_id}")
+    meta = read_session_meta(sdir)
+    existing_scopes = list(meta.get("scopes") or [])
+
+    if meta.get("scope_locked") or int(meta.get("message_count") or 0) > 0:
+        if scopes is not None:
+            requested = normalize_scopes(scopes)
+            if scopes_signature(requested) != scopes_signature(existing_scopes):
+                raise ScopeLockedError(
+                    "该会话已锁定图谱范围，请求范围与已锁定范围不一致；请新建对话切换图谱。"
+                )
+        if not meta.get("scope_locked"):
+            meta["scope_locked"] = True
+            meta_path.write_text(
+                json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+            )
+        return meta
+
+    final_scopes = normalize_scopes(scopes) if scopes is not None else normalize_scopes(existing_scopes)
+    meta["scopes"] = final_scopes
+    meta["domain_id"] = final_scopes[0]["domain_id"]
+    meta["version"] = final_scopes[0]["version"]
+    meta["scope_locked"] = True
+    if default_title and _is_default_title(meta):
+        meta["title"] = default_title.strip()
+        meta["is_default_title"] = True
+    meta["updated_at"] = _utc_iso()
+    meta_path.write_text(json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return meta
+
+
 def save_session_turn(
     data_dir: Path,
     session_id: str,
     *,
-    domain_id: str,
-    version: str,
+    domain_id: str | None = None,
+    version: str | None = None,
+    scopes: list[dict[str, Any]] | None = None,
     user_text: str,
     assistant_record: dict[str, Any],
     context_used_pct: float,
@@ -188,15 +375,20 @@ def save_session_turn(
             data_dir,
             domain_id=domain_id,
             version=version,
+            scopes=scopes,
             title=user_text[:28],
             session_id=session_id,
+            is_default_title=False,
         )
     meta = read_session_meta(sdir)
     ui_messages = read_ui_messages(sdir)
     now = _utc_iso()
 
-    if not ui_messages or (meta.get("title") in {"", "新对话"}):
-        meta["title"] = user_text.strip().splitlines()[0][:28] or "新对话"
+    if not ui_messages or _is_default_title(meta):
+        first_line = user_text.strip().splitlines()[0][:28] if user_text.strip() else ""
+        if first_line:
+            meta["title"] = first_line
+            meta["is_default_title"] = False
 
     ui_messages.append(
         {
@@ -212,8 +404,18 @@ def save_session_turn(
         json.dumps(ui_messages, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
     )
-    meta["domain_id"] = domain_id
-    meta["version"] = version
+    final_scopes = (
+        normalize_scopes(scopes)
+        if scopes is not None
+        else (
+            meta.get("scopes")
+            or normalize_scopes(domain_id=domain_id, version=version)
+        )
+    )
+    meta["scopes"] = final_scopes
+    meta["scope_locked"] = True
+    meta["domain_id"] = final_scopes[0]["domain_id"]
+    meta["version"] = final_scopes[0]["version"]
     meta["updated_at"] = now
     meta["last_context_pct"] = round(context_used_pct, 1)
     meta["message_count"] = len(ui_messages)

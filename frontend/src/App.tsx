@@ -401,18 +401,29 @@ export const App: React.FC = () => {
 
         {activeNav === 'chat' && (
           <ChatWorkspace
+            domains={domains}
             domainId={selectedDomainId}
             domainName={domainName}
             version={selectedVersion}
             bundle={bundleData?.bundle ?? null}
             initialPrompt={chatInitialPrompt}
             onClearInitialPrompt={() => setChatInitialPrompt('')}
-            onLocateInAtlas={(code, targetDomainId) => {
+            onLocateInAtlas={(code, targetDomainId, targetVersion) => {
               setStageFilter('all');
-              if (targetDomainId && targetDomainId !== selectedDomainId) {
+              const nextDomainId = targetDomainId || selectedDomainId;
+              const targetDom = domains.find((d) => d.id === nextDomainId);
+              const nextVersion =
+                targetVersion && targetDom?.release_versions.includes(targetVersion)
+                  ? targetVersion
+                  : targetDom?.head_version || selectedVersion;
+              if (nextDomainId && nextDomainId !== selectedDomainId) {
                 pendingSelectedCodeRef.current = code;
-                handleSelectDomain(targetDomainId);
+                setSelectedDomainId(nextDomainId);
+                if (nextVersion) setSelectedVersion(nextVersion);
               } else {
+                if (nextVersion && nextVersion !== selectedVersion) {
+                  setSelectedVersion(nextVersion);
+                }
                 setSelectedCode(code);
               }
               setActiveNav('atlas');
