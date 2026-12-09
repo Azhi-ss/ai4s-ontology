@@ -118,6 +118,10 @@ def ontology_graph_tool_spec() -> dict[str, Any]:
             "type": "boolean",
             "description": "Return untruncated quotes, definitions, and full relation lists.",
         },
+        "include_modeling": {
+            "type": "boolean",
+            "description": "Set true ONLY when the user explicitly asks about ontology schema design, TBox/ABox modeling rules, owners, or audit status.",
+        },
     }
 
     return {
@@ -579,7 +583,7 @@ class OntologyGraphExecutor:
                     row["units"] = h["units"]
                 if h.get("datatype"):
                     row["datatype"] = h["datatype"]
-                if owners_raw is not None:
+                if owners_raw is not None and (full or owners_raw):
                     row["owners"] = [_code_label(c, name_by_code) for c in owners_raw]
                 clean_note = clean_source_note(h.get("source_note"), placeholder_ids)
                 if clean_note:
@@ -605,6 +609,7 @@ class OntologyGraphExecutor:
         stage_map: dict[str, list[str]],
         raw_term_query: str,
         full: bool,
+        include_modeling: bool = False,
     ) -> dict[str, Any] | None:
         sx = self.sqlite_path if self.sqlite_path.is_file() else None
         code = resolve_term_code(bundle, raw_term_query, sx)
@@ -824,7 +829,7 @@ class OntologyGraphExecutor:
                         "doi": smp["doi"],
                         "location": smp["location"],
                         "triples": smp["triples"],
-                        "quote": _clip(smp["quote"], 180, False),
+                        "quote": _clip(smp["quote"], 220, False),
                     }
                 )
 
@@ -865,36 +870,27 @@ class OntologyGraphExecutor:
                 continue
 
             prio = 0 if (sample_linked or name_or_def_hit) else (1 if shared_src else 2)
-            reasons: list[str] = []
-            if sample_linked:
-                reasons.append("文献样例三元组关联")
-            if name_or_def_hit:
-                reasons.append("名称/定义/引文直接提及")
-            if shared_src:
-                reasons.append("同源文献共现")
-            if not reasons:
-                reasons.append("词干关联")
-
             r_clean_note = clean_source_note(r_term.source_note, placeholder_ids)
             n_obj: dict[str, Any] = {
                 "code": r_term.code,
                 "name": r_term.name,
                 "kind": r_kind,
-                "relation_hint": f"{'+'.join(reasons)}（未正式断言连边）",
-                "definition": _clip(r_term.definition, 120, full),
+                "definition": _clip(r_term.definition, 140, full),
             }
-            if r_kind in ("parameter", "attribute"):
+            if r_kind == "parameter":
+                n_obj["units"] = list(getattr(r_term, "units", []) or [])
+            elif r_kind == "attribute":
+                n_obj["datatype"] = getattr(r_term, "datatype", "")
+            if include_modeling and r_kind in ("parameter", "attribute"):
                 r_owners = getattr(r_term, "owners", []) or []
                 n_obj["owners"] = [_code_label(c, name_by_code) for c in r_owners]
-                if r_kind == "parameter":
-                    n_obj["units"] = list(getattr(r_term, "units", []) or [])
             if r_evs:
                 ev0 = r_evs[0]
                 n_obj["ref"] = _format_ref_short(r_evs, r_clean_note)
                 if ev0.get("location"):
                     n_obj["location"] = ev0["location"]
                 if ev0.get("quote"):
-                    n_obj["quote"] = _clip(str(ev0["quote"]), 180, full)
+                    n_obj["quote"] = _clip(str(ev0["quote"]), 200, full)
             elif r_clean_note:
                 n_obj["ref"] = r_clean_note
             neighbor_rows.append((prio, n_obj))
@@ -903,6 +899,7 @@ class OntologyGraphExecutor:
         neighbor_limit = 25 if full else 12
         neighbors = [pair[1] for pair in neighbor_rows[:neighbor_limit]]
 
+        clean_note_str = clean_source_note(term.source_note, placeholder_ids)
         result: dict[str, Any] = {
             "found": True,
             "domain_id": bundle.domain_id,
@@ -910,29 +907,22 @@ class OntologyGraphExecutor:
             "code": term.code,
             "name": term.name,
             "kind": kind,
-            "layer": "类型层（TBox 模式定义）",
-            "instance_status": "当前本体包仅收录类型层（TBox）定义，无实例层（ABox）个体记录",
-            "module": term.module,
-            "stages": stage_map.get(term.code, []),
-            "definition": _clip(term.definition, 300, full),
-            "adoption_status": term.adoption_status or term.audit_status,
-            "audit_status": term.audit_status,
-            "source_note": clean_source_note(term.source_note, placeholder_ids),
+            "category": term.module,
+            "definition": _clip(term.definition, 320, full),
             "evidence": evs_resolved if full else evs_resolved[:4],
-            "asserted_relations": asserted_rels,
-            "inherited_schema_relations": schema_rels if full else schema_rels[:14],
-            "attached_properties": attached_props if full else attached_props[:14],
         }
-        if term.why_needed:
-            result["why_needed"] = _clip(term.why_needed, 200, full)
+        if clean_note_str:
+            result["domain_note"] = clean_note_str
+        if asserted_rels:
+            result["relations"] = asserted_rels
+        if attached_props:
+            result["properties"] = attached_props if full else attached_props[:14]
         if kind == "entity":
             result["ancestors"] = ancestors
             if subclasses:
                 result["subclasses"] = subclasses if full else subclasses[:14]
             if siblings:
                 result["siblings"] = siblings if full else siblings[:10]
-            if bridged_rels:
-                result["bridged_execution_relations"] = bridged_rels
         elif kind == "relation":
             result["source_endpoints"] = [
                 _code_label(c, name_by_code) for c in getattr(term, "source", [])
@@ -940,19 +930,36 @@ class OntologyGraphExecutor:
             result["target_endpoints"] = [
                 _code_label(c, name_by_code) for c in getattr(term, "target", [])
             ]
-        elif kind in ("attribute", "parameter"):
-            owners_list = getattr(term, "owners", []) or []
-            result["owners"] = [_code_label(c, name_by_code) for c in owners_list]
-            if not owners_list:
-                result["owner_status"] = "未绑定所属实体（owners 为空）"
-            if kind == "parameter":
-                result["units"] = list(getattr(term, "units", []) or [])
-            else:
-                result["datatype"] = getattr(term, "datatype", "")
+        elif kind == "parameter":
+            result["units"] = list(getattr(term, "units", []) or [])
+        elif kind == "attribute":
+            result["datatype"] = getattr(term, "datatype", "")
+
         if neighbors:
-            result["co_cited_and_lexical_neighbors"] = neighbors
+            result["related_domain_items"] = neighbors
         if matching_samples:
-            result["literature_samples"] = matching_samples
+            result["literature_extractions"] = [
+                {
+                    "doi": s["doi"],
+                    "location": s["location"],
+                    "triples": s["triples"],
+                    "quote": s["quote"],
+                }
+                for s in matching_samples
+            ]
+
+        if include_modeling:
+            result["stages"] = stage_map.get(term.code, [])
+            result["adoption_status"] = term.adoption_status or term.audit_status
+            result["audit_status"] = term.audit_status
+            if term.why_needed:
+                result["why_needed"] = _clip(term.why_needed, 200, full)
+            result["inherited_schema_relations"] = schema_rels if full else schema_rels[:14]
+            if kind == "entity" and bridged_rels:
+                result["bridged_execution_relations"] = bridged_rels
+            if kind in ("attribute", "parameter"):
+                owners_list = getattr(term, "owners", []) or []
+                result["owners"] = [_code_label(c, name_by_code) for c in owners_list]
         return result
 
     def _exec_inspect(self, q: dict[str, Any]) -> dict[str, Any]:
@@ -971,6 +978,7 @@ class OntologyGraphExecutor:
 
         raw_terms = raw_terms[:12]
         full = bool(q.get("full", False))
+        include_modeling = bool(q.get("include_modeling", False))
         targets = self._resolve_target_scopes(q.get("domain"), q.get("version"), allow_multi=True)
 
         items: list[dict[str, Any]] = []
@@ -980,9 +988,18 @@ class OntologyGraphExecutor:
             for did, ver in targets:
                 bundle = _load_cached_bundle(self.data_dir, did, ver)
                 dom_dir = self.data_dir / "domains" / did
-                stage_map = _read_stage_assignments(self.data_dir, did, bundle)
+                stage_map = (
+                    _read_stage_assignments(self.data_dir, did, bundle)
+                    if include_modeling
+                    else {}
+                )
                 inspected = self._inspect_single_term_in_bundle(
-                    bundle, dom_dir, stage_map, t_query, full
+                    bundle,
+                    dom_dir,
+                    stage_map,
+                    t_query,
+                    full,
+                    include_modeling=include_modeling,
                 )
                 if inspected is not None:
                     items.append(inspected)
@@ -1009,6 +1026,7 @@ class OntologyGraphExecutor:
         stage_q = str(q.get("stage") or "").strip() or None
         max_hops = max(1, min(int(q.get("max_hops") or 5), 8))
         include_schema = bool(q.get("include_schema", False))
+        include_modeling = bool(q.get("include_modeling", False))
         full = bool(q.get("full", False))
         targets = self._resolve_target_scopes(q.get("domain"), q.get("version"), allow_multi=True)
         sx = self.sqlite_path if self.sqlite_path.is_file() else None
@@ -1076,8 +1094,7 @@ class OntologyGraphExecutor:
                     sample_paths.append(
                         {
                             "hops": 1,
-                            "layer": "literature_sample",
-                            "note": "文献样例，不是本体断言",
+                            "source_type": "literature_extraction",
                             "doi": smp["doi"],
                             "location": smp["location"],
                             "summary": f"{subj} --[{pred}]--> {obj}",
@@ -1132,9 +1149,9 @@ class OntologyGraphExecutor:
                 ]
                 if include_schema:
                     payload_p["paths"] = out_paths + schema_only
-                elif schema_only:
+                elif include_modeling and schema_only:
                     payload_p["schema_constraint_paths"] = schema_only
-            else:
+            elif include_schema or include_modeling:
                 anc_codes: set[str] = {start_code}
                 curr_c: str | None = getattr(start_term, "parent", None)
                 while curr_c and curr_c in active_terms and curr_c not in anc_codes:
@@ -1261,17 +1278,14 @@ class OntologyGraphExecutor:
                     if kw not in hay:
                         continue
                 entry = (
-                    {**smp, "domain_id": bundle.domain_id, "version": bundle.version}
-                    if full
-                    else {
+                    {
                         "domain_id": bundle.domain_id,
                         "version": bundle.version,
-                        "note": smp["note"],
                         "doi": smp["doi"],
                         "location": smp["location"],
                         "triples": smp["triples"],
                         "parameters": smp["parameters"],
-                        "quote": _clip(smp["quote"], 200, False),
+                        "quote": smp["quote"] if full else _clip(smp["quote"], 220, False),
                     }
                 )
                 rows.append(entry)
@@ -1281,7 +1295,6 @@ class OntologyGraphExecutor:
         return {
             "ok": True,
             "action": "samples",
-            "note": "文献样例，不是本体断言",
             "total": len(rows),
             "samples": rows,
         }

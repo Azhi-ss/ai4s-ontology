@@ -15,7 +15,7 @@ interface CitationLocateMeta {
 
 const SAFE_URL_RE = /^(?:https?:\/\/|mailto:)/i;
 const CHIP_OR_INLINE_RE =
-  /`([^`\n]+)`|\[([^\]|@]+?)\s·\s([A-Za-z0-9_:-]+)\]|\[([A-Za-z0-9_:-]+)\s@\s([^\]]+)\]|\[([^\]]+)\]\(([^)\s]+)\)|\*\*([^*]+?)\*\*|\*([^*\n]+?)\*/g;
+  /`([^`\n]+)`|\[([^\]|@]+?)\s·\s([A-Za-z0-9_:-]+)(?:\s*(?:@|\|)[^\]]*)?\]|\[([A-Za-z0-9_:-]+)\s@\s([^\]]+)\]|\[([^\]]+)\]\(([^)\s]+)\)|\*\*([^*]+?)\*\*|\*([^*\n]+?)\*/g;
 
 function renderInlineTokens(
   text: string,

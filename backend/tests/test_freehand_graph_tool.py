@@ -121,13 +121,14 @@ def test_ontology_graph_executor_actions_batching_and_scope_isolation(tmp_path: 
     assert rc_ver == 1 and bad_ver["ok"] is False
     assert "越权查询被拒绝" in bad_ver["error"]
 
-    # 4. Rich inheritance-aware inspect + batch queries in one call
+    # 4. Domain-knowledge inspect (clean domain view by default; modeling diagnostics opt-in) + batch queries
     batch_res, rc_batch = ex.execute(
         {
             "description": "一次性批量核查喷雾干燥详情、路径、关系签名与规则",
             "queries": [
                 {"action": "inspect", "domain": "lfp", "terms": ["喷雾干燥", "水分"]},
-                {"action": "paths", "domain": "lfp", "start": "喷雾干燥", "target": "水分"},
+                {"action": "inspect", "domain": "lfp", "term": "喷雾干燥", "include_modeling": True},
+                {"action": "paths", "domain": "lfp", "start": "喷雾干燥", "target": "水分", "include_schema": True},
                 {"action": "relations", "domain": "lfp"},
                 {"action": "gaps", "domain": "lfp"},
                 {"action": "rules", "domain": "lfp"},
@@ -135,14 +136,22 @@ def test_ontology_graph_executor_actions_batching_and_scope_isolation(tmp_path: 
         }
     )
     assert rc_batch == 0 and batch_res["ok"] is True
-    assert batch_res["batch_count"] == 5
+    assert batch_res["batch_count"] == 6
     inspected_items = batch_res["results"][0]["items"]
     assert len(inspected_items) == 2
     spray = next(i for i in inspected_items if i["code"] == "E28ec1092f3")
     assert spray["ancestors"]
-    assert batch_res["results"][1]["paths"] or batch_res["results"][1].get("schema_constraint_paths")
-    assert batch_res["results"][2]["total_relations"] >= 1
-    assert "rules_text" in batch_res["results"][4]
+    # Default domain mode omits internal modeling noise
+    assert "asserted_relations" not in spray
+    assert "inherited_schema_relations" not in spray
+    assert "layer" not in spray
+    # Opt-in include_modeling=True exposes full schema/governance diagnostics
+    spray_modeling = batch_res["results"][1]
+    assert "inherited_schema_relations" in spray_modeling
+    assert "audit_status" in spray_modeling
+    assert batch_res["results"][2]["paths"]
+    assert batch_res["results"][3]["total_relations"] >= 1
+    assert "rules_text" in batch_res["results"][5]
 
 
 def test_freehand_agent_streams_ontology_graph_persists_output_and_truncates(tmp_path: Path) -> None:
