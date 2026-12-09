@@ -117,7 +117,7 @@ urn:kg:import:<sha256(UTF8(domain))前16位十六进制>:<code>
 | `open_questions` | `string[]` | 否 | 尚未解决的语义冲突或边界问题 |
 | `assumptions` | `string[]` | 否 | 显式工程假设，严禁冒充文献事实 |
 
-`terms[code].evidence[]` 中每条记录在契约侧至少包含有效 `source_id`（存在于 `sources`）、`location` 与非空连续原话 `quote`；进入平台后统一对齐到第 4 节的四元证据锚点结构。
+`terms[code].evidence[]` 中每条记录在契约侧至少包含有效 `source_id`（存在于 `sources`）、`location` 与非空连续原话 `quote`；进入平台后统一对齐到第 4 节的证据锚点结构。
 
 ### 2.3 平台现有元模型与契约的差异清单
 
@@ -175,9 +175,9 @@ urn:kg:import:<sha256(UTF8(domain))前16位十六进制>:<code>
 
 ## 4. 证据锚点统一规范
 
-### 4.1 统一四元结构
+### 4.1 统一结构（四要素＋引句类别标记）
 
-任何本体词项的每条证据锚点（`EvidenceAnchor`）统一收敛为以下结构：
+任何本体词项的每条证据锚点（`EvidenceAnchor`）统一收敛为以下结构：前四项是 Q20 定的四要素，`quote_kind` 是标记引句性质的附加字段。
 
 | 字段 | 类型 | 必填 | 含义与约束 |
 |---|---|---|---|
@@ -273,7 +273,7 @@ urn:kg:import:<sha256(UTF8(domain))前16位十六进制>:<code>
 | `G05` | 继承有向无环 | `entity_types` 的 `parent` 链无自环与任意长度环路 | `error`：阻断发版 |
 | `G06` | 关系端点非空与禁通配 | 活跃关系 `source[]`、`target[]` 非空；单侧覆盖活跃实体比例禁止达 `100%`（`>80%` 过宽预警） | `100%` 报 `error` 阻断；`>80%` 报 `warning` 待确认 |
 | `G07` | 属性类型与指标单位受控 | 活跃属性 `owners[]` 非空，`datatype` 属于 10 种受控值或双值以上 `enum:A\|B`（`<=500` 字）；活跃指标 `units[]` 为 `1..20` 个 `<=50` 字非空串，无量纲填 `"1"` | `error`：阻断发版 |
-| `G08` | 正式词项证据完整性 | 新增或修改的正式领域词项（非 `skeleton`）必须具备至少 1 条四元证据锚点 | 自动降为 `candidate` 并报 `warning`；拒降级则 `error` 阻断 |
+| `G08` | 正式词项证据完整性 | 新增或修改的正式领域词项（非 `skeleton`）必须具备至少 1 条完整证据锚点（第 4.1 节） | 自动降为 `candidate` 并报 `warning`；拒降级则 `error` 阻断 |
 | `G09` | 正式词项引句逐字校验 | 新增或修改正式词项的 `quote` 经 NFKC/空白/连字符归一化后，须在对应 `source_id` 原文中连续逐字命中并定位 `location` | 未命中自动降为 `candidate`（「待专家审定」）并报 `warning`；已发布三域不重做 |
 | `G10` | 软废弃隔离与整包对账确认 | 已发版编码禁物理删除（须标 `deprecated`）；活跃词项禁指向 `deprecated` 编码；`full_snapshot` 模式未逐条确认 `pending_deprecations` 禁发版 | `error`：阻断发版 |
 | `G11` | 独立大模型语义复核 | 独立复核器按 `domain-ontology-design` 核查类/实例边界、复用冲突与引文支撑度 | `warning`（建议性）：不阻断草稿入库，未过项标「待人工复核」 |
@@ -284,7 +284,7 @@ urn:kg:import:<sha256(UTF8(domain))前16位十六进制>:<code>
 
 ### 8.1 Skill Vendor 规则与三段职责
 
-平台内建本体固定串联咏欣在 `02_四个本体与图谱技能.zip`（包 SHA-256 `45c019e792b67fa55173104117d90c65c8fd1d312`）中的三套技能；**`kg-project-adapter` 不进入平台运行时**（其 `assets/reference-project/` 仅作 [`STACK-MIGRATION.md`](./STACK-MIGRATION.md) 的换栈对照底本）：
+平台内建本体固定串联咏欣在 `02_四个本体与图谱技能.zip`（包 SHA-256 `45c019e792b67fa5517310411729e353055e81be590201117d90c65c8fd1d312`）中的三套技能；**`kg-project-adapter` 不进入平台运行时**（其 `assets/reference-project/` 仅作 [`STACK-MIGRATION.md`](./STACK-MIGRATION.md) 的换栈对照底本）：
 
 1. **`materials-kg-method`（前置研究与文献核验上下文）**
    - 原文出处：`raw/02/materials-kg-method安装包/materials-kg-method/SKILL.md` 及 `references/{literature-search,fulltext-acquisition,ontology-design}.md`。
