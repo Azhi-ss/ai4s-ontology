@@ -1080,8 +1080,8 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
                 <div className="subtle-region stack-sm">
                   <strong>沙箱受控问答</strong>
                   <p className="meta-text prose-measure">
-                    模型仅通过受控 <code>bash</code> 工具在只读数据仓（
-                    <code>$ONTOLOGY_DATA_DIR</code>）中检索当前会话选定的本体图谱并核对原文依据，未选图谱由系统沙箱隔离，无网络与密钥访问权限。
+                    模型优先通过显式 <code>ontology_graph</code> 图谱工具在进程内检索已锁定本体图谱并核对原文依据，同时保留受控沙箱{' '}
+                    <code>bash</code>（<code>$ONTOLOGY_DATA_DIR</code> 只读）用于上下文整理与草稿产出，未选图谱由系统沙箱隔离，无网络与密钥访问权限。
                   </p>
                 </div>
 
@@ -1118,6 +1118,16 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
                   >
                     {(msg.tools ?? []).length > 0 && (() => {
                       const toolsList = msg.tools ?? [];
+                      const graphCount = toolsList.filter(
+                        (t) => t.tool === 'ontology_graph',
+                      ).length;
+                      const bashCount = toolsList.length - graphCount;
+                      const countLabel =
+                        graphCount > 0 && bashCount > 0
+                          ? `图谱工具 ${graphCount} 次 · 沙箱 bash ${bashCount} 次`
+                          : graphCount > 0
+                            ? `已执行 ${graphCount} 次图谱工具查询`
+                            : `已执行 ${toolsList.length} 次沙箱 bash 查询`;
                       const latestDesc = [...toolsList]
                         .reverse()
                         .find((t) => Boolean(t.description))?.description;
@@ -1129,8 +1139,8 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
                           <summary>
                             <span className="wrap-anywhere">
                               {latestDesc
-                                ? `工具调用轨迹（已执行 ${toolsList.length} 次沙箱 bash 查询）：${latestDesc}`
-                                : `工具调用轨迹：已执行 ${toolsList.length} 次沙箱 bash 查询`}
+                                ? `工具调用轨迹（${countLabel}）：${latestDesc}`
+                                : `工具调用轨迹：${countLabel}`}
                             </span>
                             {toolsList.some((t) => t.status === 'running') && (
                               <span className="tag">执行中</span>
@@ -1140,58 +1150,67 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
                             className="agent-tool-trace-list"
                             data-testid="agent-tool-trace-details"
                           >
-                            {toolsList.map((t) => (
-                              <div key={t.id} className="agent-tool-step">
-                                <div
-                                  className="row-wrap"
-                                  style={{ justifyContent: 'space-between' }}
-                                >
+                            {toolsList.map((t) => {
+                              const isGraphTool = t.tool === 'ontology_graph';
+                              const cmdDisplay = isGraphTool
+                                ? t.command
+                                : `$ ${t.command}`;
+                              return (
+                                <div key={t.id} className="agent-tool-step">
                                   <div
-                                    className="stack-sm"
-                                    style={{ minWidth: 0, flex: '1 1 240px' }}
+                                    className="row-wrap"
+                                    style={{ justifyContent: 'space-between' }}
                                   >
-                                    {t.description ? (
-                                      <>
-                                        <strong className="wrap-anywhere">
-                                          {t.description}
-                                        </strong>
-                                        <code className="meta-text wrap-anywhere">
-                                          $ {t.command}
-                                        </code>
-                                      </>
-                                    ) : (
-                                      <code
-                                        className="wrap-anywhere"
-                                        style={{ fontWeight: 600 }}
-                                      >
-                                        $ {t.command}
-                                      </code>
-                                    )}
-                                  </div>
-                                  <div className="row-wrap">
-                                    <span
-                                      className={`tag ${
-                                        t.status === 'running'
-                                          ? ''
-                                          : t.exit_code === 0
-                                            ? 'tag-success'
-                                            : 'tag-error'
-                                      }`}
+                                    <div
+                                      className="stack-sm"
+                                      style={{ minWidth: 0, flex: '1 1 240px' }}
                                     >
-                                      {t.status === 'running'
-                                        ? '运行中'
-                                        : `exit ${t.exit_code ?? 0}`}
-                                    </span>
-                                    {t.duration_ms !== undefined && (
-                                      <span className="meta-text">{t.duration_ms}ms</span>
-                                    )}
+                                      {t.description ? (
+                                        <>
+                                          <strong className="wrap-anywhere">
+                                            {t.description}
+                                          </strong>
+                                          <code className="meta-text wrap-anywhere">
+                                            {cmdDisplay}
+                                          </code>
+                                        </>
+                                      ) : (
+                                        <code
+                                          className="wrap-anywhere"
+                                          style={{ fontWeight: 600 }}
+                                        >
+                                          {cmdDisplay}
+                                        </code>
+                                      )}
+                                    </div>
+                                    <div className="row-wrap">
+                                      {isGraphTool && (
+                                        <span className="tag">图谱工具</span>
+                                      )}
+                                      <span
+                                        className={`tag ${
+                                          t.status === 'running'
+                                            ? ''
+                                            : t.exit_code === 0
+                                              ? 'tag-success'
+                                              : 'tag-error'
+                                        }`}
+                                      >
+                                        {t.status === 'running'
+                                          ? '运行中'
+                                          : `exit ${t.exit_code ?? 0}`}
+                                      </span>
+                                      {t.duration_ms !== undefined && (
+                                        <span className="meta-text">{t.duration_ms}ms</span>
+                                      )}
+                                    </div>
                                   </div>
+                                  {t.output && (
+                                    <pre className="bash-output-pre">{t.output}</pre>
+                                  )}
                                 </div>
-                                {t.output && (
-                                  <pre className="bash-output-pre">{t.output}</pre>
-                                )}
-                              </div>
-                            ))}
+                              );
+                            })}
                           </div>
                         </details>
                       );
@@ -1247,10 +1266,22 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
                         <span>
                           tokens {msg.metrics.tokens_in} / {msg.metrics.tokens_out}
                         </span>
+                        {(msg.metrics.cached_tokens ?? 0) > 0 && (
+                          <>
+                            <span>·</span>
+                            <span>缓存 {msg.metrics.cached_tokens}</span>
+                          </>
+                        )}
                         <span>·</span>
                         <span>上下文占用 {msg.metrics.context_used_pct}%</span>
                         <span>·</span>
                         <span>耗时 {msg.metrics.elapsed_sec}s</span>
+                        {(msg.metrics.graph_calls ?? 0) > 0 && (
+                          <>
+                            <span>·</span>
+                            <span>图谱 {msg.metrics.graph_calls} 次</span>
+                          </>
+                        )}
                         <span>·</span>
                         <span>bash {msg.metrics.bash_calls} 次</span>
                         {msg.metrics.estimated_cost_usd !== null &&

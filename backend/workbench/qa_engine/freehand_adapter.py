@@ -14,6 +14,13 @@ from typing import Any, Iterator
 
 from workbench.qa_engine.freehand_runtime import agent as fh_agent
 from workbench.qa_engine.freehand_runtime import providers as fh_providers
+from workbench.qa_engine.graph_tool import (
+    GRAPH_TOOL_NAME,
+    format_graph_call_summary,
+    make_freehand_graph_tool_handler,
+    ontology_graph_tool_spec,
+    synthesize_graph_description,
+)
 from workbench.qa_engine.llm_config import RuntimeLlmConfig
 from workbench.qa_engine.offline_bash import (
     approx_tokens,
@@ -78,20 +85,14 @@ def build_scopes_context_block(scopes: list[dict[str, str]]) -> str:
     return (
         "<context>\n"
         "<environment>\n"
-        "Locked ontology scopes (session-locked):\n"
+        "Locked ontology scopes:\n"
         f"{scope_lines}\n"
         "$ONTOLOGY_DATA_DIR (read-only): registry.json, domains/<id>/releases/<ver>/{bundle.json,ontology.json,domain-rules.txt}.\n"
-        "cwd is your writable session workspace (notes.md, candidate draft JSONs).\n"
+        "cwd is your writable session workspace (notes.md, candidate draft JSONs, transcript.json).\n"
         "</environment>\n"
         "<project_instructions>\n"
-        "Read-only CLI helpers (pass --domain and --version):\n"
-        "- `python -m workbench.cli query domains`\n"
-        "- `python -m workbench.cli query search --domain <id> --version <ver> --q <kw>`\n"
-        "- `python -m workbench.cli query detail --domain <id> --version <ver> --term <name_or_code>`\n"
-        "- `python -m workbench.cli query paths --domain <id> --version <ver> --start <term> [--target <term>] [--max-hops 6]`\n"
-        "- `python -m workbench.cli query samples --domain <id> --version <ver> [--q <kw>]`\n"
-        "- `python -m workbench.cli query gaps --domain <id> --version <ver>`\n"
-        "- `python -m workbench.cli query rules --domain <id> --version <ver>`\n"
+        "Primary tool: `ontology_graph` (in-memory, inheritance-aware; use `inspect`/`search`/`paths`/`relations`/`samples`/`gaps`/`rules` or `queries` batching in one turn; full JSON saved to `log/outputs/`).\n"
+        "Use `bash` for notes/drafts, `transcript.json` compaction, or `jq` slicing (CLI: `python -m workbench.cli` `query domains`, `query search`, `query detail`, `query paths`, `query samples`, `query gaps`, `query rules` `--domain <id> --version <ver>`).\n"
         f"{cite_rule}\n"
         "</project_instructions>\n"
         "</context>\n\n"
@@ -234,6 +235,12 @@ def prepare_freehand_agent(
         repo_root=repo_root,
         session_dir=session_dir,
         trace_dir=agent.trace.dir,
+        allowed_scopes=allowed_scopes,
+    )
+    agent.extra_tools = [ontology_graph_tool_spec()]
+    agent.tool_handlers[GRAPH_TOOL_NAME] = make_freehand_graph_tool_handler(
+        agent=agent,
+        data_dir=data_dir,
         allowed_scopes=allowed_scopes,
     )
 
@@ -634,6 +641,16 @@ def stream_freehand_agent_chat(
     def _on_post_bash(cmd: str, rc: int, dur: float) -> None:
         last_bash_hook["last"] = (int(rc), int(round(dur * 1000)))
 
+    def _on_graph_complete(rc: int, dur_ms: int) -> None:
+        last_bash_hook["last"] = (int(rc), int(dur_ms))
+
+    agent.tool_handlers[GRAPH_TOOL_NAME] = make_freehand_graph_tool_handler(
+        agent=agent,
+        data_dir=data_dir,
+        allowed_scopes=persisted_scopes,
+        on_complete=_on_graph_complete,
+    )
+
     def _on_observe(kind: str, data: dict[str, Any]) -> None:
         nonlocal tool_counter
         if kind == "stream":
@@ -647,10 +664,18 @@ def stream_freehand_agent_chat(
         elif kind == "tool_start":
             tool_counter += 1
             args = data.get("args") if isinstance(data.get("args"), dict) else {}
-            call_id = f"bash_{agent.meta.get('turn', 0)}_{tool_counter}"
-            cmd = str(args.get("command") or "")
-            desc = str(args.get("description") or "")
             tool_name = str(data.get("name") or "bash")
+            call_id = f"{tool_name}_{agent.meta.get('turn', 0)}_{tool_counter}"
+            cmd = (
+                str(args.get("command") or "")
+                if tool_name == "bash"
+                else format_graph_call_summary(args)
+            )
+            desc = (
+                synthesize_graph_description(args)
+                if tool_name == GRAPH_TOOL_NAME
+                else str(args.get("description") or "")
+            )
             last_bash_hook["last"] = None
             active_tool["id"] = call_id
             active_tool["t0"] = time.monotonic()
@@ -671,8 +696,9 @@ def stream_freehand_agent_chat(
         elif kind == "tool_end":
             args = data.get("args") if isinstance(data.get("args"), dict) else {}
             result_text = str(data.get("result") or "")
+            tool_name = str(data.get("name") or active_tool.get("tool") or "bash")
             call_id = str(
-                active_tool.get("id") or f"bash_{agent.meta.get('turn', 0)}_{tool_counter}"
+                active_tool.get("id") or f"{tool_name}_{agent.meta.get('turn', 0)}_{tool_counter}"
             )
             fallback_ms = int(
                 round((time.monotonic() - float(active_tool.get("t0") or time.monotonic())) * 1000)
@@ -681,10 +707,15 @@ def stream_freehand_agent_chat(
                 result_text, last_bash_hook["last"], fallback_ms
             )
             last_bash_hook["last"] = None
+            cmd_summary = (
+                str(args.get("command") or active_tool.get("command") or "")
+                if tool_name == "bash"
+                else str(active_tool.get("command") or format_graph_call_summary(args))
+            )
             step_rec = {
                 "id": call_id,
-                "tool": str(data.get("name") or active_tool.get("tool") or "bash"),
-                "command": str(args.get("command") or active_tool.get("command") or ""),
+                "tool": tool_name,
+                "command": cmd_summary,
                 "description": str(args.get("description") or active_tool.get("description") or ""),
                 "status": "done",
                 "exit_code": rc,
@@ -771,6 +802,7 @@ def stream_freehand_agent_chat(
         before_meta.get("reasoning_tokens", 0)
     )
     bash_calls = int(agent.meta.get("bash_calls", 0)) - int(before_meta.get("bash_calls", 0))
+    graph_calls = int(agent.meta.get("graph_calls", 0)) - int(before_meta.get("graph_calls", 0))
     model_calls = int(agent.meta.get("model_calls", 0)) - int(before_meta.get("model_calls", 0))
     context_tokens = int(agent.meta.get("last_context_tokens") or 0)
     turn_num = int(agent.meta.get("turn") or 0)
@@ -810,13 +842,16 @@ def stream_freehand_agent_chat(
         citations = []
 
     draft_files = list_session_draft_files(sdir)
+    step_bash_count = sum(1 for s in tool_steps if s.get("tool") == "bash")
+    step_graph_count = sum(1 for s in tool_steps if s.get("tool") == GRAPH_TOOL_NAME)
     metrics = compute_turn_metrics(
         tokens_in=tokens_in,
         tokens_out=tokens_out,
         context_tokens=context_tokens,
         runtime_llm=runtime_llm,
         elapsed_sec=time.monotonic() - started,
-        bash_calls=bash_calls or len(tool_steps),
+        bash_calls=bash_calls or step_bash_count,
+        graph_calls=graph_calls or step_graph_count,
         cached_tokens=cached_tokens,
         reasoning_tokens=reasoning_tokens,
         turn=turn_num,
