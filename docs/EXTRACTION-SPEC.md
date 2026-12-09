@@ -149,6 +149,10 @@ urn:kg:import:<sha256(UTF8(domain))前16位十六进制>:<code>
 
 - **排除项不入库**：处于「候选排除待复核」状态的文献（如铝域以复合材料为主对象或纯数值模拟的文献、LFP 域纯老化机理或分析消解文献）原件留在论文库备查，**一律不得转入数据仓解析文本目录，也不得作为正式或候选本体词项的取证来源**。
 - **解析文本标准化**：正式计入文献在入数据仓时预先生成只读结构化解析文本——JATS XML 按章节树转为带标准标题与段落序号（`¶1, ¶2...`）的 Markdown；PDF 按物理页提取带页码与段落序号的分段文本，供问答沙箱与逐字校验门禁共用。
+- **数据仓固定相对路径约定**：
+  - 域级文献对齐清单：`domains/<domain_id>/literature-manifest.json`（含 `summary`、`entries[]` 与未对齐记录 `unaligned_sources[]`）；
+  - 正式计入文献解析文本：`domains/<domain_id>/parsed/<slug>.md`（仅限 `inclusion_status == "included"` 且非不可读扫描件的文献；`parsed_rel_path` 记录相对数据仓根目录的路径）；
+  - 历史已发布快照的派生逐字核对标注：`domains/<domain_id>/evidence-annotations/<version>.json`（只读叠加 `quote_kind` 与 `resolved_location`，不修改 `domains/<domain_id>/releases/<version>/` 下的不可变发布快照）。
 
 ### 3.2 文献对齐清单字段规范
 

@@ -8,7 +8,12 @@ import type {
 } from '../types/ontology';
 
 export function isActionableGap(gap: GapCandidate): boolean {
-  if (gap.gap_type === 'missing_source_file') return false;
+  if (
+    gap.gap_type === 'missing_source_file' ||
+    gap.gap_type === 'in_graph_missing_anchor'
+  ) {
+    return false;
+  }
   if (gap.gap_type === 'owner_registered') {
     return (
       gap.confirmation_state !== 'dismissed' &&
@@ -20,7 +25,8 @@ export function isActionableGap(gap: GapCandidate): boolean {
 
 const GAP_TYPE_LABELS: Record<'all' | GapType, string> = {
   all: '全部缺口',
-  candidate_or_missing_quote: '候选/缺原文引句',
+  pending_expert_review: '待专家审定',
+  in_graph_missing_anchor: '已入图，缺证据锚点',
   historical_unconfirmed: '历史待确认项',
   missing_source_file: '来源文件未随包',
   owner_registered: '负责人登记',
@@ -69,7 +75,8 @@ export const GapDrawer: React.FC<GapDrawerProps> = ({
   const countsByType = useMemo(() => {
     const counts: Record<'all' | GapType, number> = {
       all: gaps.length,
-      candidate_or_missing_quote: 0,
+      pending_expert_review: 0,
+      in_graph_missing_anchor: 0,
       missing_source_file: 0,
       historical_unconfirmed: 0,
       owner_registered: 0,
@@ -148,8 +155,10 @@ export const GapDrawer: React.FC<GapDrawerProps> = ({
             <h2 style={{ fontSize: '18px', fontWeight: 700 }}>
               {domainName} · 缺口候选
             </h2>
-            <p className="meta-text prose-measure">
-              仅从可核事实提取：需人处理 {actionableCount} 条（计入按钮数字）；来源文件未随包按参考包归并（不计入主数字）。
+            <p className="meta-text prose-measure" data-testid="gap-split-summary">
+              待专家审定 {countsByType.pending_expert_review} 条 · 已入图，缺证据锚点{' '}
+              {countsByType.in_graph_missing_anchor} 条（两类独立统计，互不混计）；需人处理{' '}
+              {actionableCount} 条。
             </p>
           </div>
           <button type="button" onClick={onClose}>
@@ -162,7 +171,8 @@ export const GapDrawer: React.FC<GapDrawerProps> = ({
           {(
             [
               'all',
-              'candidate_or_missing_quote',
+              'pending_expert_review',
+              'in_graph_missing_anchor',
               'historical_unconfirmed',
               'missing_source_file',
               'owner_registered',

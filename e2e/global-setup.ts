@@ -12,6 +12,7 @@ export default async function globalSetup() {
 
   const pythonBin = path.join(repoRoot, 'backend/.venv/bin/python');
   const materialsDir = '/Users/dp/.orca/bots/ontology-workbench/materials';
+  const corpusDir = '/Users/dp/Projects/ontology-workbench-corpus';
 
   execFileSync(
     pythonBin,
@@ -29,4 +30,23 @@ export default async function globalSetup() {
       stdio: 'inherit',
     },
   );
+
+  if (fs.existsSync(corpusDir)) {
+    execFileSync(
+      pythonBin,
+      [
+        '-m',
+        'workbench.cli',
+        'build-corpus',
+        '--corpus-dir',
+        corpusDir,
+        '--data-dir',
+        e2eDataDir,
+      ],
+      {
+        cwd: repoRoot,
+        stdio: 'inherit',
+      },
+    );
+  }
 }

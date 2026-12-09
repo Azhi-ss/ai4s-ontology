@@ -151,8 +151,12 @@ def _merge_gap_state(
 
 
 def is_actionable_gap(gap: GapCandidate) -> bool:
-    """Return True when a gap requires human confirmation/proposal attention."""
-    if gap.gap_type == "missing_source_file":
+    """Return True when a gap requires human expert decision/proposal attention.
+
+    Note (§5.2): `in_graph_missing_anchor` ('已入图，缺证据锚点') tracks stored formal items lacking
+    verbatim quotes independently and is NEVER mixed into '待专家审定' (`pending_expert_review`).
+    """
+    if gap.gap_type in ("missing_source_file", "in_graph_missing_anchor"):
         return False
     if gap.gap_type == "owner_registered":
         return gap.confirmation_state not in ("dismissed", "linked_proposal")
@@ -160,7 +164,7 @@ def is_actionable_gap(gap: GapCandidate) -> bool:
 
 
 def count_actionable_gaps(gaps: list[GapCandidate]) -> int:
-    """Count gaps requiring human handling (excludes missing_source_file package gaps)."""
+    """Count gaps requiring human handling (excludes missing_source_file and in_graph_missing_anchor)."""
     return sum(1 for gap in gaps if is_actionable_gap(gap))
 
 
@@ -193,7 +197,9 @@ def extract_factual_gaps(
     gaps: list[GapCandidate] = []
     seen_ids: set[str] = set()
 
-    # Source 1: candidate_or_missing_quote (collapse to 1 domain-level gap when 0 formal terms exist)
+    # Source 1 (§5.2): Split into two non-overlapping categories:
+    # - `pending_expert_review` ("待专家审定"): candidate terms (collapse to 1 domain-level gap when 0 formal terms exist)
+    # - `in_graph_missing_anchor` ("已入图，缺证据锚点"): formal (non-skeleton) terms lacking a verbatim_quote anchor
     term_rows: list[tuple[str, BaseOntologyTerm, str, bool]] = []
     formal_count = 0
     candidate_terms: list[BaseOntologyTerm] = []
@@ -207,12 +213,17 @@ def extract_factual_gaps(
             if term.lifecycle_status == "deprecated":
                 continue
             category = classify_term_adoption(term)
-            missing_quote = not term.evidence and not (term.source_note or "").strip()
+            has_verbatim_anchor = any(
+                bool(ev.quote.strip())
+                and ev.quote_kind == "verbatim_quote"
+                and ev.source_id != "S0"
+                for ev in term.evidence
+            )
             if category == "formal":
                 formal_count += 1
             elif category == "candidate":
                 candidate_terms.append(term)
-            term_rows.append((kind, term, category, missing_quote))
+            term_rows.append((kind, term, category, has_verbatim_anchor))
 
     if formal_count == 0 and candidate_terms:
         sample_statuses = list(
@@ -227,7 +238,7 @@ def extract_factual_gaps(
         domain_gap = GapCandidate(
             gap_id=gap_id,
             domain_id=bundle.domain_id,
-            gap_type="candidate_or_missing_quote",
+            gap_type="pending_expert_review",
             stage=None,
             target_code=bundle.root_code,
             target_name=bundle.domain_name,
@@ -239,28 +250,42 @@ def extract_factual_gaps(
         gaps.append(_merge_gap_state(domain_gap, states))
         seen_ids.add(gap_id)
     else:
-        for kind, term, category, missing_quote in term_rows:
-            is_candidate = category == "candidate"
-            is_project_skeleton = category == "skeleton"
-            if is_candidate or (not is_project_skeleton and missing_quote):
+        for kind, term, category, has_verbatim_anchor in term_rows:
+            stages = term_stages.get(term.code, [])
+            stage = stages[0] if stages else None
+            if category == "candidate":
                 gap_id = f"gap:term:{term.code}"
-                stages = term_stages.get(term.code, [])
-                stage = stages[0] if stages else None
-                reason_parts: list[str] = []
-                if is_candidate:
-                    reason_parts.append(
-                        f"候选/待审状态: {term.audit_status or term.adoption_status}"
-                    )
-                if missing_quote:
-                    reason_parts.append("缺少 evidence 原文引句与 source_note")
+                status_text = term.audit_status or term.adoption_status or "设计候选"
                 gap = GapCandidate(
                     gap_id=gap_id,
                     domain_id=bundle.domain_id,
-                    gap_type="candidate_or_missing_quote",
+                    gap_type="pending_expert_review",
                     stage=stage,
                     target_code=term.code,
                     target_name=term.name,
-                    summary=f"[{kind}] {term.name} ({term.code})：{'；'.join(reason_parts)}",
+                    summary=f"[{kind}] {term.name} ({term.code})：待专家审定（{status_text}）",
+                    evidence_detail=term.source_note or status_text,
+                )
+                gaps.append(_merge_gap_state(gap, states))
+                seen_ids.add(gap_id)
+            elif category == "formal" and not has_verbatim_anchor:
+                gap_id = f"gap:term:{term.code}"
+                has_summary_ev = any(
+                    bool(ev.quote.strip()) and ev.source_id != "S0" for ev in term.evidence
+                )
+                detail_reason = (
+                    "已入图正式词项，当前仅有来源摘要或未对齐逐字原文引句"
+                    if has_summary_ev
+                    else "已入图正式词项，缺少逐字原文证据锚点"
+                )
+                gap = GapCandidate(
+                    gap_id=gap_id,
+                    domain_id=bundle.domain_id,
+                    gap_type="in_graph_missing_anchor",
+                    stage=stage,
+                    target_code=term.code,
+                    target_name=term.name,
+                    summary=f"[{kind}] {term.name} ({term.code})：{detail_reason}",
                     evidence_detail=term.source_note or term.audit_status or term.adoption_status,
                 )
                 gaps.append(_merge_gap_state(gap, states))

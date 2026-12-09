@@ -1,26 +1,33 @@
-"""Draft bundle importer supporting TopicDraftBundle JSON, export packages (dir/ZIP), and ontology.json."""
+"""Draft bundle importer supporting standard Studio packages (ontology.json + modeling-notes.json + domain-rules.txt), legacy HTML exhibits, TopicDraftBundle JSON, and ZIP archives (D8)."""
 
 from __future__ import annotations
 
 import io
 import json
-import uuid
-import zipfile
 from pathlib import Path
 from typing import Any, Literal
+import uuid
+import zipfile
 
 from workbench.actor import ActorContext
 from workbench.governance.release_service import submit_or_update_draft
-from workbench.governance.store import read_domain_meta, read_release_bundle, utc_now_iso
+from workbench.governance.store import (
+    load_domain_corpus,
+    read_domain_meta,
+    read_release_bundle,
+    utc_now_iso,
+)
 from workbench.meta_schema.converter import (
     extract_html_ontology_data,
     synthesize_bundle_from_sources,
 )
 from workbench.meta_schema.models import (
+    LiteratureAlignmentManifest,
     OntologyBundle,
     SourceRecord,
     TopicDraftBundle,
 )
+from workbench.meta_schema.verbatim_matcher import ParsedDocument
 from workbench.plugin_host.contract import DraftImportOptions, PluginImportResult
 
 
@@ -50,6 +57,13 @@ def _normalize_sources(raw_sources: Any) -> list[SourceRecord]:
                     url=raw.get("url"),
                     local_file=raw.get("local_file"),
                     reading_status=str(raw.get("reading_status") or ""),
+                    code_number=str(raw.get("code_number") or ""),
+                    sha256=raw.get("sha256"),
+                    inclusion_status=raw.get("inclusion_status"),
+                    exclusion_reason=raw.get("exclusion_reason"),
+                    corpus_rel_path=raw.get("corpus_rel_path"),
+                    pdf_rel_path=raw.get("pdf_rel_path"),
+                    parsed_rel_path=raw.get("parsed_rel_path"),
                 )
             )
     return out
@@ -66,6 +80,9 @@ def build_draft_from_raw_payload(
     draft_label: str | None = None,
     html_data: dict[str, Any] | None = None,
     domain_rules: str | None = None,
+    modeling_notes: dict[str, Any] | None = None,
+    manifest: LiteratureAlignmentManifest | None = None,
+    parsed_docs: dict[str, ParsedDocument] | None = None,
 ) -> TopicDraftBundle:
     """Build a TopicDraftBundle from a raw JSON payload (TopicDraftBundle, OntologyBundle, or ontology.json)."""
     now = utc_now_iso()
@@ -74,12 +91,8 @@ def build_draft_from_raw_payload(
     if "upserts" in payload or ("draft_id" in payload and "baseline_version" in payload):
         raw_copy = dict(payload)
         raw_copy["domain_id"] = domain_id
-        raw_copy["baseline_version"] = str(
-            raw_copy.get("baseline_version") or baseline.version
-        )
-        raw_copy["baseline_sha256"] = str(
-            raw_copy.get("baseline_sha256") or baseline.sha256
-        )
+        raw_copy["baseline_version"] = str(raw_copy.get("baseline_version") or baseline.version)
+        raw_copy["baseline_sha256"] = str(raw_copy.get("baseline_sha256") or baseline.sha256)
         raw_copy["draft_id"] = draft_id or str(
             raw_copy.get("draft_id") or f"draft-{uuid.uuid4().hex[:10]}"
         )
@@ -94,6 +107,8 @@ def build_draft_from_raw_payload(
         raw_copy["created_at"] = str(raw_copy.get("created_at") or now)
         if domain_rules is not None and not raw_copy.get("domain_rules"):
             raw_copy["domain_rules"] = domain_rules
+        if modeling_notes is not None and not raw_copy.get("modeling_notes"):
+            raw_copy["modeling_notes"] = modeling_notes
         return TopicDraftBundle.model_validate(raw_copy)
 
     # Case 2: Full OntologyBundle JSON
@@ -115,16 +130,24 @@ def build_draft_from_raw_payload(
             upserts=_bundle_to_upserts(bundle_obj),
             sources=list(bundle_obj.sources),
             domain_rules=domain_rules if domain_rules is not None else bundle_obj.domain_rules,
+            modeling_notes=modeling_notes,
         )
 
-    # Case 3: kg-ontology-1 or export ontology.json (+ optional HTML exhibit)
-    if html_data is not None:
+    # Case 3: kg-ontology-1 / design.json / ontology.json (+ native modeling-notes.json or legacy HTML exhibit)
+    effective_notes = modeling_notes
+    if effective_notes is None and isinstance(payload.get("modeling_notes"), dict):
+        effective_notes = payload["modeling_notes"]
+
+    if effective_notes is not None or html_data is not None:
         synthesized = synthesize_bundle_from_sources(
             domain_id=domain_id,
             release_ontology=payload,
-            html_data=html_data,
+            html_data=html_data if effective_notes is None else None,
             export_ontology=payload,
             domain_rules=domain_rules or "",
+            modeling_notes=effective_notes,
+            manifest=manifest,
+            parsed_docs=parsed_docs,
         )
         upserts = _bundle_to_upserts(synthesized)
         sources = list(synthesized.sources)
@@ -139,11 +162,15 @@ def build_draft_from_raw_payload(
         if rules_val is None and isinstance(payload.get("extraction_rules"), str):
             rules_val = payload["extraction_rules"]
 
+    topic_desc = f"Imported from ontology JSON ({payload.get('format', 'custom')})"
+    if effective_notes and isinstance(effective_notes.get("scope"), str) and effective_notes["scope"].strip():
+        topic_desc = effective_notes["scope"].strip()
+
     return TopicDraftBundle(
         draft_id=draft_id or f"draft-{uuid.uuid4().hex[:10]}",
         domain_id=domain_id,
         title=title or f"{baseline.domain_name} 导入草稿 ({payload.get('version') or 'custom'})",
-        topic_description=f"Imported from ontology JSON ({payload.get('format', 'custom')})",
+        topic_description=topic_desc,
         baseline_version=baseline.version,
         baseline_sha256=baseline.sha256,
         draft_label=draft_label or str(payload.get("version") or "imported"),
@@ -155,6 +182,7 @@ def build_draft_from_raw_payload(
         upserts=upserts,
         sources=sources,
         domain_rules=rules_val,
+        modeling_notes=effective_notes,
     )
 
 
@@ -167,35 +195,55 @@ def _import_from_directory(
     draft_id: str | None = None,
     title: str | None = None,
     draft_label: str | None = None,
-) -> TopicDraftBundle:
+    manifest: LiteratureAlignmentManifest | None = None,
+    parsed_docs: dict[str, ParsedDocument] | None = None,
+) -> tuple[TopicDraftBundle, dict[str, Any] | None]:
     ont_candidates = sorted(pkg_dir.rglob("ontology.json"))
+    if not ont_candidates:
+        ont_candidates = sorted(pkg_dir.rglob("design.json"))
     draft_candidates = sorted(pkg_dir.rglob("draft.json"))
 
     if draft_candidates:
         raw_draft = json.loads(draft_candidates[0].read_text(encoding="utf-8"))
-        return build_draft_from_raw_payload(
-            raw_draft,
-            domain_id=domain_id,
-            baseline=baseline,
-            actor=actor,
-            import_mode=import_mode,
-            draft_id=draft_id,
-            title=title,
-            draft_label=draft_label,
+        return (
+            build_draft_from_raw_payload(
+                raw_draft,
+                domain_id=domain_id,
+                baseline=baseline,
+                actor=actor,
+                import_mode=import_mode,
+                draft_id=draft_id,
+                title=title,
+                draft_label=draft_label,
+                manifest=manifest,
+                parsed_docs=parsed_docs,
+            ),
+            None,
         )
 
     if not ont_candidates:
         raise FileNotFoundError(
-            f"Neither ontology.json nor draft.json found in package directory: {pkg_dir}"
+            f"Neither ontology.json, design.json, nor draft.json found in package directory: {pkg_dir}"
         )
 
     raw_ont = json.loads(ont_candidates[0].read_text(encoding="utf-8"))
+
+    # Native D8 path: read modeling-notes.json directly when present
+    modeling_notes: dict[str, Any] | None = None
+    notes_candidates = sorted(pkg_dir.rglob("modeling-notes.json"))
+    if notes_candidates:
+        parsed_notes = json.loads(notes_candidates[0].read_text(encoding="utf-8"))
+        if isinstance(parsed_notes, dict):
+            modeling_notes = parsed_notes
+
+    # Legacy fallback path: extract `#ontology-data` from exhibit HTML only if modeling-notes.json is absent
     html_data: dict[str, Any] | None = None
-    for html_name in ("本体展示.html", "atlas.html"):
-        found = list(pkg_dir.rglob(html_name))
-        if found:
-            html_data = extract_html_ontology_data(found[0].read_text(encoding="utf-8"))
-            break
+    if modeling_notes is None:
+        for html_name in ("本体展示.html", "atlas.html"):
+            found = list(pkg_dir.rglob(html_name))
+            if found:
+                html_data = extract_html_ontology_data(found[0].read_text(encoding="utf-8"))
+                break
 
     domain_rules: str | None = None
     for rules_name in ("domain-rules.txt", "抽取规则.txt"):
@@ -204,7 +252,7 @@ def _import_from_directory(
             domain_rules = found[0].read_text(encoding="utf-8")
             break
 
-    return build_draft_from_raw_payload(
+    draft = build_draft_from_raw_payload(
         raw_ont,
         domain_id=domain_id,
         baseline=baseline,
@@ -215,7 +263,11 @@ def _import_from_directory(
         draft_label=draft_label,
         html_data=html_data,
         domain_rules=domain_rules,
+        modeling_notes=modeling_notes,
+        manifest=manifest,
+        parsed_docs=parsed_docs,
     )
+    return draft, raw_ont
 
 
 def _extract_safe_zip(zip_bytes: bytes, dest_dir: Path) -> None:
@@ -240,9 +292,14 @@ def _finalize_import(
     domain_id: str,
     draft: TopicDraftBundle,
     actor: ActorContext,
+    raw_kg_payload: dict[str, Any] | None = None,
 ) -> PluginImportResult:
     saved_draft, patch, gate_report, merged = submit_or_update_draft(
-        data_dir, domain_id, draft, actor
+        data_dir,
+        domain_id,
+        draft,
+        actor,
+        raw_kg_payload=raw_kg_payload,
     )
     return PluginImportResult(
         draft=saved_draft,
@@ -263,7 +320,9 @@ def _import_zip_bytes(
     baseline: OntologyBundle,
     actor: ActorContext,
     opts: DraftImportOptions,
-) -> TopicDraftBundle:
+    manifest: LiteratureAlignmentManifest | None = None,
+    parsed_docs: dict[str, ParsedDocument] | None = None,
+) -> tuple[TopicDraftBundle, dict[str, Any] | None]:
     import tempfile
 
     with tempfile.TemporaryDirectory() as tmpdir:
@@ -278,7 +337,17 @@ def _import_zip_bytes(
             draft_id=opts.draft_id,
             title=opts.title,
             draft_label=opts.draft_label,
+            manifest=manifest,
+            parsed_docs=parsed_docs,
         )
+
+
+def _is_raw_kg_ontology_payload(payload: dict[str, Any]) -> bool:
+    return (
+        "upserts" not in payload
+        and payload.get("bundle_format") != "ontology-bundle-1"
+        and "draft_id" not in payload
+    )
 
 
 def import_draft_from_payload(
@@ -304,7 +373,9 @@ def import_draft_from_payload(
         payload.get("baseline_version") or opts.baseline_version or meta["head_version"]
     )
     baseline = read_release_bundle(data_dir, domain_id, baseline_ver)
+    manifest, parsed_docs = load_domain_corpus(data_dir, domain_id)
 
+    is_kg_payload = _is_raw_kg_ontology_payload(payload)
     draft = build_draft_from_raw_payload(
         payload,
         domain_id=domain_id,
@@ -314,8 +385,16 @@ def import_draft_from_payload(
         draft_id=opts.draft_id,
         title=opts.title,
         draft_label=opts.draft_label,
+        manifest=manifest,
+        parsed_docs=parsed_docs,
     )
-    return _finalize_import(data_dir, domain_id, draft, actor)
+    return _finalize_import(
+        data_dir,
+        domain_id,
+        draft,
+        actor,
+        raw_kg_payload=payload if is_kg_payload else None,
+    )
 
 
 def import_draft_from_path(
@@ -329,7 +408,7 @@ def import_draft_from_path(
     draft_label: str | None = None,
     options: DraftImportOptions | None = None,
 ) -> PluginImportResult:
-    """Import a TopicDraftBundle from a local JSON file, ZIP archive, or export directory."""
+    """Import a TopicDraftBundle from a local JSON file, ZIP archive, or standard Studio package directory."""
     if not source_path.exists():
         raise FileNotFoundError(f"Import source does not exist: {source_path}")
 
@@ -343,9 +422,11 @@ def import_draft_from_path(
     baseline = read_release_bundle(
         data_dir, domain_id, str(opts.baseline_version or meta["head_version"])
     )
+    manifest, parsed_docs = load_domain_corpus(data_dir, domain_id)
 
+    raw_kg_payload: dict[str, Any] | None = None
     if source_path.is_dir():
-        draft = _import_from_directory(
+        draft, raw_kg_payload = _import_from_directory(
             source_path,
             domain_id=domain_id,
             baseline=baseline,
@@ -354,19 +435,24 @@ def import_draft_from_path(
             draft_id=opts.draft_id,
             title=opts.title,
             draft_label=opts.draft_label,
+            manifest=manifest,
+            parsed_docs=parsed_docs,
         )
     elif source_path.suffix.lower() == ".zip":
-        draft = _import_zip_bytes(
+        draft, raw_kg_payload = _import_zip_bytes(
             source_path.read_bytes(),
             domain_id=domain_id,
             baseline=baseline,
             actor=actor,
             opts=opts,
+            manifest=manifest,
+            parsed_docs=parsed_docs,
         )
     else:
         raw = json.loads(source_path.read_text(encoding="utf-8"))
         if raw.get("baseline_version") and raw["baseline_version"] != baseline.version:
             baseline = read_release_bundle(data_dir, domain_id, str(raw["baseline_version"]))
+        raw_kg_payload = raw if _is_raw_kg_ontology_payload(raw) else None
         draft = build_draft_from_raw_payload(
             raw,
             domain_id=domain_id,
@@ -376,9 +462,13 @@ def import_draft_from_path(
             draft_id=opts.draft_id,
             title=opts.title,
             draft_label=opts.draft_label,
+            manifest=manifest,
+            parsed_docs=parsed_docs,
         )
 
-    return _finalize_import(data_dir, domain_id, draft, actor)
+    return _finalize_import(
+        data_dir, domain_id, draft, actor, raw_kg_payload=raw_kg_payload
+    )
 
 
 def import_draft_from_bytes(
@@ -405,14 +495,19 @@ def import_draft_from_bytes(
         baseline = read_release_bundle(
             data_dir, domain_id, str(opts.baseline_version or meta["head_version"])
         )
-        draft = _import_zip_bytes(
+        manifest, parsed_docs = load_domain_corpus(data_dir, domain_id)
+        draft, raw_kg_payload = _import_zip_bytes(
             content,
             domain_id=domain_id,
             baseline=baseline,
             actor=actor,
             opts=opts,
+            manifest=manifest,
+            parsed_docs=parsed_docs,
         )
-        return _finalize_import(data_dir, domain_id, draft, actor)
+        return _finalize_import(
+            data_dir, domain_id, draft, actor, raw_kg_payload=raw_kg_payload
+        )
 
     payload = json.loads(content.decode("utf-8"))
     return import_draft_from_payload(

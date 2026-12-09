@@ -504,6 +504,16 @@ textarea::placeholder {
   border-radius: 0 var(--radius-control) var(--radius-control) 0;
 }
 
+.evidence-summary {
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--text-secondary);
+  border-left: 3px solid var(--line-strong);
+  background-color: var(--bg-subtle);
+  padding: 6px 10px;
+  border-radius: 0 var(--radius-control) var(--radius-control) 0;
+}
+
 .switch-label {
   display: inline-flex;
   align-items: center;

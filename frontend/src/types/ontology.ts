@@ -34,10 +34,15 @@ export interface SourceRecord {
   reading_status?: string;
 }
 
+export type QuoteKind = 'verbatim_quote' | 'source_summary';
+
 export interface EvidenceAnchor {
   source_id: string;
   location: string;
   quote: string;
+  modeling_reason?: string;
+  role?: string;
+  quote_kind?: QuoteKind;
   doi?: string | null;
 }
 
@@ -129,7 +134,8 @@ export interface MaturityMatrixResponse {
 }
 
 export type GapType =
-  | 'candidate_or_missing_quote'
+  | 'pending_expert_review'
+  | 'in_graph_missing_anchor'
   | 'missing_source_file'
   | 'historical_unconfirmed'
   | 'owner_registered';

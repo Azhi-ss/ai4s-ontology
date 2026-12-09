@@ -702,13 +702,23 @@ header {{
         const card = document.createElement("div");
         card.className = "quote-card";
         const src = sourceById[ev.source_id];
+        const isSummary = ev.quote_kind === "source_summary" || ev.source_id === "S0";
+        const badgeLabel = isSummary ? " [来源摘要]" : " [原文引句]";
         const meta = document.createElement("div");
         meta.className = "quote-meta";
-        meta.textContent = (src ? src.name : ev.source_id) + (ev.location ? " · " + ev.location : "") + (ev.doi ? " · " + ev.doi : "");
+        meta.textContent = (src ? src.name : ev.source_id) + badgeLabel + (ev.location ? " · " + ev.location : "") + (ev.doi ? " · " + ev.doi : "");
         const quote = document.createElement("div");
-        quote.textContent = ev.quote || "（无原文摘录）";
+        const rawQuote = ev.quote || "";
+        quote.textContent = rawQuote ? (isSummary ? rawQuote : "“" + rawQuote + "”") : "（无原文摘录）";
         card.appendChild(meta);
         card.appendChild(quote);
+        const reasonText = (ev.modeling_reason || ev.role || "").trim();
+        if (reasonText) {{
+          const reasonEl = document.createElement("div");
+          reasonEl.className = "quote-meta";
+          reasonEl.textContent = "角色与建模理由：" + reasonText;
+          card.appendChild(reasonEl);
+        }}
         sec.appendChild(card);
       }});
     }});

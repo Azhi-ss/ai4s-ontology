@@ -7,6 +7,7 @@ import json
 import re
 from typing import Any
 
+from workbench.meta_schema.evidence_mappers import map_modeling_notes_evidence
 from workbench.meta_schema.models import (
     EntityType,
     EvidenceAnchor,
@@ -15,12 +16,16 @@ from workbench.meta_schema.models import (
     KgOntology1Parameter,
     KgOntology1Property,
     KgOntology1Relation,
+    LiteratureAlignmentManifest,
     OntologyBundle,
     ParameterDef,
     PropertyDef,
+    QuoteKind,
     RelationType,
     SourceRecord,
+    default_project_iri,
 )
+from workbench.meta_schema.verbatim_matcher import ParsedDocument
 
 _ONTOLOGY_DATA_SCRIPT_RE = re.compile(
     r"<script\b[^>]*\bid\s*=\s*(['\"])ontology-data\1[^>]*>(.*?)</script>",
@@ -48,19 +53,35 @@ def compute_canonical_sha256(data: Any) -> str:
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
-def _parse_evidence_list(raw_evidence: Any) -> list[EvidenceAnchor]:
+def _parse_evidence_list(raw_evidence: Any, default_reason: str = "") -> list[EvidenceAnchor]:
     anchors: list[EvidenceAnchor] = []
     if not isinstance(raw_evidence, list):
         return anchors
     for entry in raw_evidence:
         if isinstance(entry, EvidenceAnchor):
-            anchors.append(entry)
+            if not entry.modeling_reason and default_reason:
+                anchors.append(entry.model_copy(update={"modeling_reason": default_reason}))
+            else:
+                anchors.append(entry)
         elif isinstance(entry, dict) and entry.get("source_id"):
+            sid = str(entry["source_id"])
+            raw_kind = entry.get("quote_kind")
+            if raw_kind in ("verbatim_quote", "source_summary"):
+                q_kind: QuoteKind = raw_kind
+            elif sid == "S0":
+                q_kind = "source_summary"
+            else:
+                q_kind = "verbatim_quote"
+            reason = str(
+                entry.get("modeling_reason") or entry.get("role") or default_reason or ""
+            )
             anchors.append(
                 EvidenceAnchor(
-                    source_id=str(entry["source_id"]),
+                    source_id=sid,
                     location=str(entry.get("location") or ""),
                     quote=str(entry.get("quote") or ""),
+                    modeling_reason=reason,
+                    quote_kind=q_kind,
                     doi=entry.get("doi"),
                 )
             )
@@ -78,7 +99,9 @@ def _dedupe_evidence(anchors: list[EvidenceAnchor]) -> list[EvidenceAnchor]:
     return result
 
 
-def _extract_design_sources(design_ontology: dict[str, Any]) -> tuple[dict[str, SourceRecord], dict[str, dict[str, Any]]]:
+def _extract_design_sources(
+    design_ontology: dict[str, Any],
+) -> tuple[dict[str, SourceRecord], dict[str, dict[str, Any]]]:
     """Extract SourceRecord objects and raw metadata dicts from design_ontology evidence sections."""
     records: dict[str, SourceRecord] = {}
     raw_by_id: dict[str, dict[str, Any]] = {}
@@ -99,7 +122,9 @@ def _extract_design_sources(design_ontology: dict[str, Any]) -> tuple[dict[str, 
                 or src_id
             )
             kind = val.get("kind") or ("standard" if "edition" in val else "research_article")
-            local_file = val.get("source_file") or val.get("original_file") or val.get("extracted_file")
+            local_file = (
+                val.get("source_file") or val.get("original_file") or val.get("extracted_file")
+            )
             reading_status = (
                 val.get("reading_summary")
                 or val.get("design_need")
@@ -120,9 +145,15 @@ def _extract_design_sources(design_ontology: dict[str, Any]) -> tuple[dict[str, 
     return records, raw_by_id
 
 
-def _build_design_evidence_anchor(ref_id: str, raw_source: dict[str, Any] | None) -> EvidenceAnchor:
+def _build_design_evidence_anchor(
+    ref_id: str, raw_source: dict[str, Any] | None, default_reason: str = ""
+) -> EvidenceAnchor:
     if not raw_source:
-        return EvidenceAnchor(source_id=ref_id)
+        return EvidenceAnchor(
+            source_id=ref_id,
+            modeling_reason=default_reason,
+            quote_kind="source_summary",
+        )
     locators = raw_source.get("locators")
     if isinstance(locators, list):
         locators_str = "; ".join(str(x) for x in locators if x)
@@ -146,6 +177,8 @@ def _build_design_evidence_anchor(ref_id: str, raw_source: dict[str, Any] | None
         source_id=ref_id,
         location=str(location),
         quote=str(quote),
+        modeling_reason=default_reason,
+        quote_kind="source_summary",
         doi=raw_source.get("doi"),
     )
 
@@ -206,8 +239,11 @@ def synthesize_bundle_from_sources(
     export_ontology: dict[str, Any] | None = None,
     design_ontology: dict[str, Any] | None = None,
     domain_rules: str = "",
+    modeling_notes: dict[str, Any] | None = None,
+    manifest: LiteratureAlignmentManifest | None = None,
+    parsed_docs: dict[str, ParsedDocument] | None = None,
 ) -> OntologyBundle:
-    """Synthesize an evidence-rich OntologyBundle from release JSON and optional exhibit/design files."""
+    """Synthesize an evidence-rich OntologyBundle from ontology.json + modeling-notes.json / exhibit HTML / design JSON."""
     version = str(release_ontology.get("version") or "0.1.0")
     sha256 = str(release_ontology.get("sha256") or compute_canonical_sha256(release_ontology))
     domain_name = str(
@@ -216,6 +252,9 @@ def synthesize_bundle_from_sources(
         or (export_ontology or {}).get("domain")
         or domain_id
     )
+
+    if not domain_rules and isinstance(release_ontology.get("extraction_rules"), str):
+        domain_rules = release_ontology["extraction_rules"]
 
     html_rows: dict[str, dict[str, Any]] = {}
     for row in (html_data or {}).get("rows") or []:
@@ -226,6 +265,16 @@ def synthesize_bundle_from_sources(
     design_by_code = _index_design_items(design_ontology)
 
     sources_by_id: dict[str, SourceRecord] = {}
+    notes_anchors_by_code: dict[str, list[EvidenceAnchor]] = {}
+    notes_meta_by_code: dict[str, dict[str, str]] = {}
+
+    if modeling_notes is not None:
+        n_sources, notes_anchors_by_code, notes_meta_by_code = map_modeling_notes_evidence(
+            modeling_notes, manifest=manifest, parsed_docs=parsed_docs
+        )
+        for n_src in n_sources:
+            sources_by_id[n_src.id] = n_src
+
     for raw_src in (html_data or {}).get("sources") or []:
         if isinstance(raw_src, dict) and raw_src.get("id"):
             src = SourceRecord(
@@ -237,7 +286,7 @@ def synthesize_bundle_from_sources(
                 local_file=raw_src.get("local_file"),
                 reading_status=str(raw_src.get("reading_status") or ""),
             )
-            sources_by_id[src.id] = src
+            sources_by_id.setdefault(src.id, src)
 
     design_raw_sources: dict[str, dict[str, Any]] = {}
     if design_ontology:
@@ -252,8 +301,11 @@ def synthesize_bundle_from_sources(
         row = html_rows.get(code, {})
         exp = export_by_code.get(code, {})
         des = design_by_code.get(code, {})
+        n_meta = notes_meta_by_code.get(code, {})
 
         module = row.get("module")
+        if module is None:
+            module = item.get("module")
         if module is None:
             module = exp.get("module")
         if module is None:
@@ -261,35 +313,58 @@ def synthesize_bundle_from_sources(
         if is_parameter and module is None:
             module = "参数目录"
 
-        why_needed = row.get("why_needed") or des.get("why_needed") or des.get("why_not_literal_field") or ""
+        why_needed = (
+            n_meta.get("reason")
+            or row.get("why_needed")
+            or item.get("why_needed")
+            or des.get("why_needed")
+            or des.get("why_not_literal_field")
+            or ""
+        )
 
-        evidence = _parse_evidence_list(row.get("evidence"))
+        evidence: list[EvidenceAnchor] = []
+        if code in notes_anchors_by_code:
+            evidence.extend(notes_anchors_by_code[code])
+        if item.get("evidence"):
+            evidence.extend(_parse_evidence_list(item.get("evidence"), default_reason=str(why_needed)))
+        if row.get("evidence"):
+            evidence.extend(_parse_evidence_list(row.get("evidence"), default_reason=str(why_needed)))
         if des.get("evidence_refs"):
             design_anchors = [
-                _build_design_evidence_anchor(str(ref_id), design_raw_sources.get(str(ref_id)))
+                _build_design_evidence_anchor(
+                    str(ref_id),
+                    design_raw_sources.get(str(ref_id)),
+                    default_reason=str(why_needed),
+                )
                 for ref_id in des.get("evidence_refs", [])
             ]
-            evidence = _dedupe_evidence([*evidence, *design_anchors])
+            evidence.extend(design_anchors)
+        evidence = _dedupe_evidence(evidence)
 
-        emmo_refs = [str(x) for x in (row.get("emmo_refs") or [])]
-        extensions = row.get("extensions") if "extensions" in row else []
+        emmo_refs = [str(x) for x in (row.get("emmo_refs") or item.get("emmo_refs") or [])]
+        extensions = row.get("extensions") if "extensions" in row else item.get("extensions", [])
         if extensions is None:
             extensions = []
 
-        display_id = row.get("id") or des.get("id")
+        display_id = row.get("id") or des.get("id") or item.get("display_id")
         audit_status = (
-            row.get("status")
+            n_meta.get("status")
+            or row.get("status")
+            or item.get("audit_status")
             or exp.get("adoption_status")
             or item.get("adoption_status")
             or des.get("status")
             or ""
         )
 
+        raw_iri = str(item.get("iri") or "").strip()
+        effective_iri = raw_iri if raw_iri else default_project_iri(domain_name, code)
+
         return {
             "code": code,
             "name": str(item.get("name") or code),
             "definition": str(item.get("definition") or ""),
-            "iri": str(item.get("iri") or ""),
+            "iri": effective_iri,
             "source_note": str(item.get("source_note") or ""),
             "adoption_status": str(item.get("adoption_status") or ""),
             "audit_status": str(audit_status),
@@ -344,12 +419,22 @@ def synthesize_bundle_from_sources(
             )
         )
 
+    root_code = (html_data or {}).get("root")
+    if root_code is None and entity_types:
+        roots = [e for e in entity_types if not e.parent]
+        if roots:
+            root_code = max(
+                roots, key=lambda r: sum(1 for x in entity_types if x.parent == r.code)
+            ).code
+        else:
+            root_code = entity_types[0].code
+
     return OntologyBundle(
         domain_id=domain_id,
         domain_name=domain_name,
         version=version,
         sha256=sha256,
-        root_code=(html_data or {}).get("root"),
+        root_code=root_code,
         entity_types=entity_types,
         relation_types=relation_types,
         properties=properties,
@@ -361,25 +446,32 @@ def synthesize_bundle_from_sources(
 
 
 def export_kg_ontology_1(bundle: OntologyBundle, include_deprecated: bool = False) -> dict[str, Any]:
-    """Project an OntologyBundle into backward-compatible kg-ontology-1 JSON dict."""
+    """Project an OntologyBundle into contract-aligned kg-ontology-1 JSON dict (D4, D7)."""
 
     def _keep(term: Any) -> bool:
         return include_deprecated or term.lifecycle_status != "deprecated"
+
+    def _clean_term_dict(d: dict[str, Any]) -> dict[str, Any]:
+        if d.get("module") is None:
+            d.pop("module", None)
+        return d
 
     projection = KgOntology1(
         version=bundle.version,
         sha256=bundle.sha256,
         domain=bundle.domain_name,
+        extraction_rules=bundle.domain_rules if bundle.domain_rules else None,
         entity_types=[
             KgOntology1Entity(
                 code=e.code,
                 name=e.name,
                 definition=e.definition,
                 parent=e.parent,
-                iri=e.iri,
+                iri=e.iri or default_project_iri(bundle.domain_name, e.code),
                 source_note=e.source_note,
                 adoption_status=e.adoption_status,
                 upstream_refs=list(e.upstream_refs),
+                module=e.module,
             )
             for e in bundle.entity_types
             if _keep(e)
@@ -391,10 +483,11 @@ def export_kg_ontology_1(bundle: OntologyBundle, include_deprecated: bool = Fals
                 definition=r.definition,
                 source=list(r.source),
                 target=list(r.target),
-                iri=r.iri,
+                iri=r.iri or default_project_iri(bundle.domain_name, r.code),
                 source_note=r.source_note,
                 adoption_status=r.adoption_status,
                 upstream_refs=list(r.upstream_refs),
+                module=r.module,
             )
             for r in bundle.relation_types
             if _keep(r)
@@ -406,10 +499,11 @@ def export_kg_ontology_1(bundle: OntologyBundle, include_deprecated: bool = Fals
                 definition=p.definition,
                 owners=list(p.owners),
                 datatype=p.datatype,
-                iri=p.iri,
+                iri=p.iri or default_project_iri(bundle.domain_name, p.code),
                 source_note=p.source_note,
                 adoption_status=p.adoption_status,
                 upstream_refs=list(p.upstream_refs),
+                module=p.module,
             )
             for p in bundle.properties
             if _keep(p)
@@ -420,16 +514,22 @@ def export_kg_ontology_1(bundle: OntologyBundle, include_deprecated: bool = Fals
                 name=param.name,
                 definition=param.definition,
                 units=list(param.units),
-                iri=param.iri,
+                iri=param.iri or default_project_iri(bundle.domain_name, param.code),
                 source_note=param.source_note,
                 adoption_status=param.adoption_status,
                 upstream_refs=list(param.upstream_refs),
+                module=param.module,
             )
             for param in bundle.parameter_catalog
             if _keep(param)
         ],
     )
-    return projection.model_dump()
+    out = projection.model_dump()
+    if out.get("extraction_rules") is None:
+        out.pop("extraction_rules", None)
+    for group in ("entity_types", "relation_types", "properties", "parameter_catalog"):
+        out[group] = [_clean_term_dict(item) for item in out[group]]
+    return out
 
 
 def bundle_to_atlas_html_payload(bundle: OntologyBundle) -> dict[str, Any]:

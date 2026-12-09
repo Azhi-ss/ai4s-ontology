@@ -15,6 +15,7 @@ from workbench.governance.git_repo import (
 from workbench.governance.store import (
     append_review_event,
     list_release_versions,
+    load_domain_corpus,
     read_domain_meta,
     read_draft_artifacts,
     read_release_bundle,
@@ -26,7 +27,11 @@ from workbench.governance.store import (
     write_release_snapshot,
 )
 from workbench.meta_schema.converter import compute_canonical_sha256, export_kg_ontology_1
-from workbench.meta_schema.diff_engine import compute_patch, rebase_draft
+from workbench.meta_schema.diff_engine import (
+    compute_patch,
+    rebase_draft,
+    sync_gate_mutations_to_draft,
+)
 from workbench.meta_schema.html_compiler import compile_offline_atlas_html
 from workbench.meta_schema.models import (
     GateReport,
@@ -93,6 +98,8 @@ def submit_or_update_draft(
     domain_id: str,
     draft: TopicDraftBundle,
     actor: ActorContext,
+    *,
+    raw_kg_payload: dict[str, Any] | None = None,
 ) -> tuple[TopicDraftBundle, OntologyPatch, GateReport, OntologyBundle]:
     """Compute patch and StructuralGate report for a draft and persist artifacts."""
     baseline = read_release_bundle(data_dir, domain_id, draft.baseline_version)
@@ -108,9 +115,30 @@ def submit_or_update_draft(
 
     patch, merged = compute_patch(baseline, normalized_draft)
     historical_codes = collect_historical_codes(data_dir, domain_id)
+    manifest, parsed_docs = load_domain_corpus(data_dir, domain_id)
     gate_report = evaluate_structural_gate(
-        baseline, patch, merged, historical_codes=historical_codes
+        baseline,
+        patch,
+        merged,
+        historical_codes=historical_codes,
+        allow_auto_downgrade=True,
+        raw_kg_payload=raw_kg_payload,
+        package_codes=normalized_draft.declared_upserted_codes(),
+        modeling_notes=normalized_draft.modeling_notes,
+        literature_manifest=manifest,
+        parsed_docs=parsed_docs,
     )
+    if any(err.rule_id == "G01" for err in gate_report.errors):
+        raise GateBlockedError(
+            gate_report,
+            "G01 包头与容量上限校验未通过，已阻断草稿导入。",
+        )
+    touched_codes = {e.code for e in patch.entries if e.op in ("add", "modify")}
+    synced_draft = sync_gate_mutations_to_draft(normalized_draft, merged, touched_codes)
+    if synced_draft is not normalized_draft:
+        normalized_draft = synced_draft
+        patch, merged = compute_patch(baseline, normalized_draft)
+
     write_draft_artifacts(
         data_dir,
         domain_id,
@@ -131,6 +159,7 @@ def submit_or_update_draft(
             "import_mode": normalized_draft.import_mode,
             "gate_passed": gate_report.passed,
             "patch_entries": len(patch.entries),
+            "downgraded_codes": gate_report.downgraded_codes,
         },
     )
     return normalized_draft, patch, gate_report, merged
@@ -188,12 +217,15 @@ def rebase_draft_to_head(
     old_baseline = read_release_bundle(data_dir, domain_id, draft.baseline_version)
     new_head = read_release_bundle(data_dir, domain_id, head_version)
     historical_codes = collect_historical_codes(data_dir, domain_id)
+    manifest, parsed_docs = load_domain_corpus(data_dir, domain_id)
 
     result = rebase_draft(
         old_baseline,
         new_head,
         draft,
         historical_codes=historical_codes,
+        literature_manifest=manifest,
+        parsed_docs=parsed_docs,
     )
     if result.success and result.updated_draft is not None:
         rebased_draft = result.updated_draft.model_copy(
@@ -259,8 +291,17 @@ def approve_and_release_draft(
 
     patch, merged = compute_patch(head_bundle, draft)
     historical_codes = collect_historical_codes(data_dir, domain_id)
+    manifest, parsed_docs = load_domain_corpus(data_dir, domain_id)
     gate_report = evaluate_structural_gate(
-        head_bundle, patch, merged, historical_codes=historical_codes
+        head_bundle,
+        patch,
+        merged,
+        historical_codes=historical_codes,
+        allow_auto_downgrade=False,
+        package_codes=draft.declared_upserted_codes(),
+        modeling_notes=draft.modeling_notes,
+        literature_manifest=manifest,
+        parsed_docs=parsed_docs,
     )
     if not gate_report.passed:
         write_draft_artifacts(

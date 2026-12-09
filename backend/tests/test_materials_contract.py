@@ -68,7 +68,13 @@ def test_bootstrap_from_materials_exact_parity_and_original_sha256(tmp_path: Pat
 
         projected = export_kg_ontology_1(bundle)
         original = json.loads(src_json.read_text(encoding="utf-8"))
-        assert projected == original
+        assert projected.get("extraction_rules") == bundle.domain_rules
+        projected_core = {k: v for k, v in projected.items() if k != "extraction_rules"}
+        for group in ("entity_types", "relation_types", "properties", "parameter_catalog"):
+            projected_core[group] = [
+                {k: v for k, v in item.items() if k != "module"} for item in projected_core[group]
+            ]
+        assert projected_core == original
 
         assert not (data_dir / "domains" / domain_id / "exhibits-original").exists()
         assert src_html.exists()

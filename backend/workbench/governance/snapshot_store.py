@@ -7,8 +7,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from workbench.meta_schema.evidence_mappers import apply_evidence_annotations_to_bundle
 from workbench.meta_schema.models import (
     GateReport,
+    LiteratureAlignmentManifest,
     MaturityCell,
     OntologyBundle,
     OntologyPatch,
@@ -16,6 +18,7 @@ from workbench.meta_schema.models import (
     StageMappingSpec,
     TopicDraftBundle,
 )
+from workbench.meta_schema.verbatim_matcher import ParsedDocument, parse_structured_markdown
 
 STAGES: tuple[ProcessStageId, ...] = ("recipe", "process", "characterize", "quality")
 
@@ -157,8 +160,102 @@ def list_domains(data_dir: Path) -> list[dict[str, Any]]:
     return result
 
 
+def read_evidence_annotations(
+    data_dir: Path, domain_id: str, version: str
+) -> dict[str, Any] | None:
+    """Read derived evidence annotations for a published release if present."""
+    path = (
+        domain_dir(data_dir, domain_id)
+        / "evidence-annotations"
+        / f"{_validate_segment(version, 'version')}.json"
+    )
+    if not path.exists():
+        return None
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def write_evidence_annotations(
+    data_dir: Path, domain_id: str, version: str, payload: dict[str, Any]
+) -> Path:
+    """Persist derived evidence annotations without modifying `releases/<version>/`."""
+    path = (
+        domain_dir(data_dir, domain_id)
+        / "evidence-annotations"
+        / f"{_validate_segment(version, 'version')}.json"
+    )
+    _write_json(path, payload)
+    return path
+
+
+def read_literature_manifest(
+    data_dir: Path, domain_id: str
+) -> LiteratureAlignmentManifest | None:
+    """Read `domains/<domain_id>/literature-manifest.json` if present."""
+    path = domain_dir(data_dir, domain_id) / "literature-manifest.json"
+    if not path.exists():
+        return None
+    return LiteratureAlignmentManifest.model_validate_json(path.read_text(encoding="utf-8"))
+
+
+def write_literature_manifest(
+    data_dir: Path, domain_id: str, manifest: LiteratureAlignmentManifest
+) -> Path:
+    """Persist `domains/<domain_id>/literature-manifest.json`."""
+    path = domain_dir(data_dir, domain_id) / "literature-manifest.json"
+    _write_json(path, manifest.model_dump(mode="json"))
+    return path
+
+
+def load_domain_parsed_docs(
+    data_dir: Path,
+    domain_id: str,
+    manifest: LiteratureAlignmentManifest | None = None,
+) -> dict[str, ParsedDocument] | None:
+    """Load parsed Markdown documents for all `included` entries of a domain."""
+    effective_manifest = manifest or read_literature_manifest(data_dir, domain_id)
+    if effective_manifest is None:
+        return None
+    docs: dict[str, ParsedDocument] = {}
+    ddir = domain_dir(data_dir, domain_id)
+    cache_by_path: dict[Path, ParsedDocument] = {}
+    for entry in effective_manifest.entries:
+        if entry.inclusion_status != "included" or not entry.parsed_rel_path:
+            continue
+        rel = Path(entry.parsed_rel_path)
+        candidate = data_dir / rel
+        if not candidate.exists():
+            candidate = ddir / rel
+        if not candidate.exists():
+            continue
+        resolved = candidate.resolve()
+        if resolved not in cache_by_path:
+            md_text = resolved.read_text(encoding="utf-8")
+            cache_by_path[resolved] = parse_structured_markdown(
+                md_text, source_id=entry.source_id
+            )
+        doc = cache_by_path[resolved]
+        docs[entry.source_id] = doc
+        for alias_id in entry.alias_source_ids:
+            docs.setdefault(alias_id, doc)
+    return docs
+
+
+def load_domain_corpus(
+    data_dir: Path,
+    domain_id: str,
+) -> tuple[LiteratureAlignmentManifest | None, dict[str, ParsedDocument] | None]:
+    """Load both the domain literature manifest and its parsed Markdown documents in one call."""
+    manifest = read_literature_manifest(data_dir, domain_id)
+    parsed_docs = load_domain_parsed_docs(data_dir, domain_id, manifest)
+    return manifest, parsed_docs
+
+
 def read_release_bundle(
-    data_dir: Path, domain_id: str, version: str | None = None
+    data_dir: Path,
+    domain_id: str,
+    version: str | None = None,
+    *,
+    apply_annotations: bool = True,
 ) -> OntologyBundle:
     """Load OntologyBundle for a release version (defaulting to head_version)."""
     if version is None:
@@ -172,7 +269,22 @@ def read_release_bundle(
     bpath = release_dir(data_dir, domain_id, version) / "bundle.json"
     if not bpath.exists():
         raise FileNotFoundError(f"Release bundle not found: {domain_id}@{version}")
-    return OntologyBundle.model_validate_json(bpath.read_text(encoding="utf-8"))
+    bundle = OntologyBundle.model_validate_json(bpath.read_text(encoding="utf-8"))
+    if apply_annotations:
+        annotations = read_evidence_annotations(data_dir, domain_id, version)
+        if annotations is not None or any(
+            ev.source_id == "S0"
+            for coll in (
+                bundle.entity_types,
+                bundle.relation_types,
+                bundle.properties,
+                bundle.parameter_catalog,
+            )
+            for t in coll
+            for ev in t.evidence
+        ):
+            bundle = apply_evidence_annotations_to_bundle(bundle, annotations)
+    return bundle
 
 
 def read_release_ontology_json(

@@ -499,6 +499,14 @@ async def import_draft(
                     title=body.get("title"),
                     draft_label=body.get("draft_label"),
                 )
+    except GateBlockedError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "message": str(exc),
+                "gate_report": exc.gate_report.model_dump(mode="json"),
+            },
+        ) from exc
     except (FileNotFoundError, ValueError, json.JSONDecodeError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 

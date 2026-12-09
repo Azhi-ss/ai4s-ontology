@@ -12,6 +12,7 @@ from typing import Any
 
 from workbench.actor import ActorContext
 from workbench.config import get_settings
+from workbench.corpus import annotate_all_published_releases, build_all_corpus_artifacts
 from workbench.governance.bootstrap import bootstrap_data_repo
 from workbench.governance.maturity_gaps import (
     count_actionable_gaps,
@@ -23,8 +24,10 @@ from workbench.governance.store import (
     domain_dir,
     get_sqlite_path,
     list_domains,
+    load_domain_parsed_docs,
     read_domain_meta,
     read_draft_artifacts,
+    read_literature_manifest,
     read_maturity,
     read_release_atlas_html,
     read_release_bundle,
@@ -819,6 +822,23 @@ def main(argv: list[str] | None = None) -> int:
     p_boot.add_argument("--owner", type=str, default=None)
     p_boot.add_argument("--email", type=str, default=None)
 
+    p_corpus = sub.add_parser(
+        "build-corpus",
+        help="Build literature alignment manifests, included parsed Markdowns, and derived release evidence annotations",
+    )
+    p_corpus.add_argument(
+        "--corpus-dir",
+        type=Path,
+        default=Path("/Users/dp/Projects/ontology-workbench-corpus"),
+    )
+    p_corpus.add_argument("--data-dir", type=Path, default=settings.data_dir)
+    p_corpus.add_argument(
+        "--domains",
+        nargs="*",
+        default=["steel", "alu", "lfp"],
+        help="Domains to build (default: steel alu lfp)",
+    )
+
     p_import = sub.add_parser("import-draft", help="Import a TopicDraftBundle or export package")
     p_import.add_argument("--domain", required=True, help="Domain ID")
     p_import.add_argument("--source", type=Path, required=True, help="Path to JSON, ZIP, or directory")
@@ -918,6 +938,30 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 0
 
+    if args.command == "build-corpus":
+        doms = tuple(str(d) for d in args.domains)
+        manifests = build_all_corpus_artifacts(
+            corpus_dir=args.corpus_dir,
+            data_dir=args.data_dir,
+            domains=doms,
+        )
+        annotations = annotate_all_published_releases(
+            data_dir=args.data_dir,
+            domains=doms,
+        )
+        summary_out = {
+            did: {
+                "manifest_summary": manifests[did].summary,
+                "unaligned_sources": [
+                    u.model_dump(mode="json") for u in manifests[did].unaligned_sources
+                ],
+                "annotation_summary": annotations[did]["summary"],
+            }
+            for did in doms
+        }
+        print(json.dumps(summary_out, ensure_ascii=False, indent=2))
+        return 0
+
     if args.command == "import-draft":
         actor = _default_actor()
         res = import_draft_from_path(
@@ -974,8 +1018,17 @@ def main(argv: list[str] | None = None) -> int:
         baseline = read_release_bundle(args.data_dir, args.domain, draft.baseline_version)
         patch, merged = compute_patch(baseline, draft)
         historical = collect_historical_codes(args.data_dir, args.domain)
+        manifest = read_literature_manifest(args.data_dir, args.domain)
+        parsed_docs = load_domain_parsed_docs(args.data_dir, args.domain, manifest)
         report = evaluate_structural_gate(
-            baseline, patch, merged, historical_codes=historical
+            baseline,
+            patch,
+            merged,
+            historical_codes=historical,
+            package_codes=draft.declared_upserted_codes(),
+            modeling_notes=draft.modeling_notes,
+            literature_manifest=manifest,
+            parsed_docs=parsed_docs,
         )
         print(json.dumps(report.model_dump(mode="json"), ensure_ascii=False, indent=2))
         return 0 if report.passed else 1

@@ -19,6 +19,7 @@ from workbench.meta_schema.models import (
     SourceRecord,
     TermKind,
     TopicDraftBundle,
+    default_project_iri,
 )
 from workbench.meta_schema.structural_gate import evaluate_structural_gate, iter_bundle_terms
 
@@ -129,6 +130,8 @@ def compute_patch(
                         )
                     )
             else:
+                if not str(normalized.get("iri") or "").strip():
+                    normalized["iri"] = default_project_iri(baseline.domain_name, code)
                 new_term = model_cls.model_validate(normalized)
                 after_dict = new_term.model_dump()
                 target_list.append(new_term)
@@ -293,6 +296,9 @@ def rebase_draft(
     new_head: OntologyBundle,
     draft: TopicDraftBundle,
     historical_codes: dict[str, tuple[str, str]] | None = None,
+    *,
+    literature_manifest: Any = None,
+    parsed_docs: Any = None,
 ) -> RebaseResult:
     """3-way rebase a TopicDraftBundle from old_baseline onto new_head, running StructuralGate."""
     old_map = {term.code: (kind, term.model_dump()) for kind, term in iter_bundle_terms(old_baseline)}
@@ -500,7 +506,16 @@ def rebase_draft(
         rebased_patch,
         rebased_merged,
         historical_codes=historical_codes,
+        package_codes=updated_draft.declared_upserted_codes(),
+        modeling_notes=updated_draft.modeling_notes,
+        literature_manifest=literature_manifest,
+        parsed_docs=parsed_docs,
     )
+    touched_codes = {e.code for e in rebased_patch.entries if e.op in ("add", "modify")}
+    synced_draft = sync_gate_mutations_to_draft(updated_draft, rebased_merged, touched_codes)
+    if synced_draft is not updated_draft:
+        updated_draft = synced_draft
+        rebased_patch, rebased_merged = compute_patch(new_head, updated_draft)
 
     return RebaseResult(
         success=True,
@@ -510,3 +525,59 @@ def rebase_draft(
         merged_bundle=rebased_merged,
         gate_report=gate_report,
     )
+
+
+def sync_gate_mutations_to_draft(
+    draft: TopicDraftBundle,
+    merged: OntologyBundle,
+    touched_codes: set[str],
+) -> TopicDraftBundle:
+    """Persist gate-applied auto-downgrades, default IRIs, and G09 back-filled locations into draft.upserts."""
+    if not touched_codes or not draft.upserts:
+        return draft
+    merged_by_code: dict[str, BaseOntologyTerm] = {}
+    for collection in (
+        merged.entity_types,
+        merged.relation_types,
+        merged.properties,
+        merged.parameter_catalog,
+    ):
+        for term in collection:
+            merged_by_code[term.code] = term
+
+    new_upserts: dict[str, list[dict[str, Any]]] = {}
+    mutated = False
+    for group_key, items in draft.upserts.items():
+        updated_items: list[dict[str, Any]] = []
+        for raw_item in items:
+            code = str(raw_item.get("code") or "")
+            if code in touched_codes and code in merged_by_code:
+                term_obj = merged_by_code[code]
+                item_copy = dict(raw_item)
+                if term_obj.iri and item_copy.get("iri") != term_obj.iri:
+                    item_copy["iri"] = term_obj.iri
+                    mutated = True
+                if (
+                    item_copy.get("adoption_status") != term_obj.adoption_status
+                    and term_obj.adoption_status
+                ):
+                    item_copy["adoption_status"] = term_obj.adoption_status
+                    mutated = True
+                if (
+                    item_copy.get("audit_status") != term_obj.audit_status
+                    and term_obj.audit_status
+                ):
+                    item_copy["audit_status"] = term_obj.audit_status
+                    mutated = True
+                if term_obj.evidence:
+                    dumped_evs = [ev.model_dump(mode="json") for ev in term_obj.evidence]
+                    if item_copy.get("evidence") != dumped_evs:
+                        item_copy["evidence"] = dumped_evs
+                        mutated = True
+                updated_items.append(item_copy)
+            else:
+                updated_items.append(raw_item)
+        new_upserts[group_key] = updated_items
+    if not mutated:
+        return draft
+    return draft.model_copy(update={"upserts": new_upserts})

@@ -74,7 +74,15 @@ def test_converter_round_trip_exact_release_equality(
     assert ceramics_bundle.entity_types[0].display_id == "C01"
 
     projected = export_kg_ontology_1(ceramics_bundle)
-    assert projected == release
+    # D7: KgOntology1 now projects optional `module` on terms and `extraction_rules` at top level
+    assert projected["extraction_rules"] == domain_rules
+    assert projected["entity_types"][0]["module"] == ceramics_bundle.entity_types[0].module
+    projected_core = {k: v for k, v in projected.items() if k != "extraction_rules"}
+    for group in ("entity_types", "relation_types", "properties", "parameter_catalog"):
+        projected_core[group] = [
+            {k: v for k, v in item.items() if k != "module"} for item in projected_core[group]
+        ]
+    assert projected_core == release
 
 
 def test_converter_include_deprecated_flag(ceramics_bundle: OntologyBundle) -> None:
@@ -208,7 +216,7 @@ def test_gate_r1_duplicate_code_and_immutable_history(ceramics_bundle: OntologyB
     patch = OntologyPatch(domain_id="ceramics_demo", baseline_version="1.0.0")
     report = evaluate_structural_gate(None, patch, bad)
     assert report.passed is False
-    assert any(e.rule_id == "R1_GLOBAL_CODE_UNIQUENESS" and e.code == "GreenCompact" for e in report.errors)
+    assert any(e.rule_id == "G03" and e.code == "GreenCompact" for e in report.errors)
 
     # Changing IRI or kind against historical_codes
     bad2 = ceramics_bundle.model_copy(deep=True)
@@ -216,7 +224,7 @@ def test_gate_r1_duplicate_code_and_immutable_history(ceramics_bundle: OntologyB
     hist = {"CeramicMaterial": ("entity", "urn:ceramics:demo:CeramicMaterial")}
     report2 = evaluate_structural_gate(ceramics_bundle, patch, bad2, historical_codes=hist)
     assert report2.passed is False
-    assert any(e.rule_id == "R1_GLOBAL_CODE_UNIQUENESS" and e.code == "CeramicMaterial" for e in report2.errors)
+    assert any(e.rule_id == "G03" and e.code == "CeramicMaterial" for e in report2.errors)
 
     # Duplicate IRI across two distinct codes -> error
     bad_dup_iri = ceramics_bundle.model_copy(deep=True)
@@ -224,7 +232,7 @@ def test_gate_r1_duplicate_code_and_immutable_history(ceramics_bundle: OntologyB
     report_dup_iri = evaluate_structural_gate(None, patch, bad_dup_iri)
     assert report_dup_iri.passed is False
     assert any(
-        e.rule_id == "R1_GLOBAL_CODE_UNIQUENESS" and "IRI" in e.message
+        e.rule_id == "G03" and "IRI" in e.message
         for e in report_dup_iri.errors
     )
 
@@ -239,7 +247,7 @@ def test_gate_r1_duplicate_code_and_immutable_history(ceramics_bundle: OntologyB
     report_hist_iri = evaluate_structural_gate(None, patch, bad_hist_iri, historical_codes=hist_cross)
     assert report_hist_iri.passed is False
     assert any(
-        e.rule_id == "R1_GLOBAL_CODE_UNIQUENESS" and e.code == "BrandNewAlias"
+        e.rule_id == "G03" and e.code == "BrandNewAlias"
         for e in report_hist_iri.errors
     )
 
@@ -259,7 +267,7 @@ def test_gate_r1_duplicate_code_and_immutable_history(ceramics_bundle: OntologyB
     )
     assert report_deleted_code.passed is False
     assert any(
-        e.rule_id == "R1_GLOBAL_CODE_UNIQUENESS" and e.code == "DeletedOldCode"
+        e.rule_id == "G03" and e.code == "DeletedOldCode"
         for e in report_deleted_code.errors
     )
 
@@ -280,7 +288,7 @@ def test_gate_r2_broken_references(ceramics_bundle: OntologyBundle) -> None:
     )
     report = evaluate_structural_gate(ceramics_bundle, patch, bad)
     assert report.passed is False
-    r2_errors = [e for e in report.errors if e.rule_id == "R2_REFERENCE_CLOSURE"]
+    r2_errors = [e for e in report.errors if e.rule_id == "G04"]
     assert len(r2_errors) >= 5
 
 
@@ -291,7 +299,7 @@ def test_gate_r3_inheritance_cycle(ceramics_bundle: OntologyBundle) -> None:
     patch = OntologyPatch(domain_id="ceramics_demo", baseline_version="1.0.0")
     report = evaluate_structural_gate(ceramics_bundle, patch, bad)
     assert report.passed is False
-    cycles = [e for e in report.errors if e.rule_id == "R3_INHERITANCE_DAG"]
+    cycles = [e for e in report.errors if e.rule_id == "G05"]
     assert len(cycles) == 1
     assert "cycle" in cycles[0].details
 
@@ -300,11 +308,11 @@ def test_gate_r3_inheritance_cycle(ceramics_bundle: OntologyBundle) -> None:
     bad_self.entity_types[0].parent = "CeramicMaterial"
     report_self = evaluate_structural_gate(ceramics_bundle, patch, bad_self)
     assert report_self.passed is False
-    assert any(e.rule_id == "R3_INHERITANCE_DAG" for e in report_self.errors)
+    assert any(e.rule_id == "G05" for e in report_self.errors)
 
 
 def test_gate_r4_endpoint_and_value_constraints(ceramics_bundle: OntologyBundle) -> None:
-    # Empty relation source, empty property datatype, empty parameter units
+    # Empty relation source (G06), empty property datatype (G07), empty parameter units (G07)
     bad = ceramics_bundle.model_copy(deep=True)
     bad.relation_types[0].source = []
     bad.properties[0].datatype = ""
@@ -312,7 +320,7 @@ def test_gate_r4_endpoint_and_value_constraints(ceramics_bundle: OntologyBundle)
     patch = OntologyPatch(domain_id="ceramics_demo", baseline_version="1.0.0")
     report = evaluate_structural_gate(ceramics_bundle, patch, bad)
     assert report.passed is False
-    r4_errors = [e for e in report.errors if e.rule_id == "R4_ENDPOINT_AND_VALUE_CONSTRAINTS"]
+    r4_errors = [e for e in report.errors if e.rule_id in ("G06", "G07")]
     assert len(r4_errors) == 3
 
     # Wildcard (>=2 entities, 100% coverage -> error even on small ontologies; >80% on >=10 -> warning)
@@ -322,7 +330,7 @@ def test_gate_r4_endpoint_and_value_constraints(ceramics_bundle: OntologyBundle)
     report_small_wide = evaluate_structural_gate(None, patch, small_wide)
     assert report_small_wide.passed is False
     assert any(
-        e.rule_id == "R4_ENDPOINT_AND_VALUE_CONSTRAINTS" and "100%" in e.message
+        e.rule_id == "G06" and "100%" in e.message
         for e in report_small_wide.errors
     )
 
@@ -339,8 +347,8 @@ def test_gate_r4_endpoint_and_value_constraints(ceramics_bundle: OntologyBundle)
     wide.relation_types[1].target = all_codes[:9]  # 90% -> warning
     report_wide = evaluate_structural_gate(None, patch, wide)
     assert report_wide.passed is False
-    assert any(e.rule_id == "R4_ENDPOINT_AND_VALUE_CONSTRAINTS" for e in report_wide.errors)
-    assert any(w.rule_id == "R4_ENDPOINT_AND_VALUE_CONSTRAINTS" for w in report_wide.warnings)
+    assert any(e.rule_id == "G06" for e in report_wide.errors)
+    assert any(w.rule_id == "G06" for w in report_wide.warnings)
 
 
 def test_gate_r5_evidence_completeness(ceramics_bundle: OntologyBundle) -> None:
@@ -384,15 +392,25 @@ def test_gate_r5_evidence_completeness(ceramics_bundle: OntologyBundle) -> None:
             ]
         },
     )
+    # 1) Refusing auto-downgrade -> G08 error blocks release
     patch, merged = compute_patch(ceramics_bundle, draft)
-    report = evaluate_structural_gate(ceramics_bundle, patch, merged)
+    report = evaluate_structural_gate(
+        ceramics_bundle, patch, merged, allow_auto_downgrade=False
+    )
     assert report.passed is False
-    assert any(e.rule_id == "R5_EVIDENCE_COMPLETENESS" and e.code == "FormalNoEv" for e in report.errors)
+    assert any(e.rule_id == "G08" and e.code == "FormalNoEv" for e in report.errors)
     assert any(
-        e.rule_id == "R5_EVIDENCE_COMPLETENESS" and e.code == "ConfirmedUnverifiedNoEv"
+        e.rule_id == "G08" and e.code == "ConfirmedUnverifiedNoEv"
         for e in report.errors
     )
-    assert any(w.rule_id == "R5_EVIDENCE_COMPLETENESS" and w.code == "CandidateNoEv" for w in report.warnings)
+    assert any(w.rule_id == "G08" and w.code == "CandidateNoEv" for w in report.warnings)
+
+    # 2) Default auto-downgrade -> G08 downgrades formal terms without anchors to candidate + warning
+    patch2, merged2 = compute_patch(ceramics_bundle, draft)
+    report2 = evaluate_structural_gate(ceramics_bundle, patch2, merged2)
+    assert report2.passed is True
+    assert set(report2.downgraded_codes) == {"FormalNoEv", "ConfirmedUnverifiedNoEv"}
+    assert any(w.rule_id == "G08" and w.code == "FormalNoEv" for w in report2.warnings)
 
 
 def test_gate_r6_soft_deprecation_isolation(ceramics_bundle: OntologyBundle) -> None:
@@ -408,7 +426,7 @@ def test_gate_r6_soft_deprecation_isolation(ceramics_bundle: OntologyBundle) -> 
     del_report = evaluate_structural_gate(ceramics_bundle, del_patch, del_merged)
     assert del_report.passed is False
     assert any(
-        e.rule_id == "R6_SOFT_DEPRECATION_ISOLATION" and e.code == "MeasurementRecord"
+        e.rule_id == "G10" and e.code == "MeasurementRecord"
         for e in del_report.errors
     )
 
@@ -424,7 +442,7 @@ def test_gate_r6_soft_deprecation_isolation(ceramics_bundle: OntologyBundle) -> 
     dep_report = evaluate_structural_gate(ceramics_bundle, dep_patch, dep_merged)
     assert dep_report.passed is False
     assert any(
-        e.rule_id == "R6_SOFT_DEPRECATION_ISOLATION" and e.code == "transformsInto"
+        e.rule_id == "G10" and e.code == "transformsInto"
         for e in dep_report.errors
     )
 
@@ -453,6 +471,7 @@ def test_subgraph_upsert_preserves_untouched_items(ceramics_bundle: OntologyBund
                     "source_note": "SRC3 §2",
                     "adoption_status": "正式采用",
                     "module": "烧结与组织",
+                    "why_needed": "区分低温粘结剂排胶与高温致密化烧结步骤。",
                     "evidence": [{"source_id": "SRC3", "location": "§2", "quote": "Debinding at 450 C."}],
                 }
             ]
@@ -498,9 +517,7 @@ def test_full_snapshot_marks_missing_active_items_pending_deprecation(
     unresolved_report = evaluate_structural_gate(ceramics_bundle, patch, merged)
     assert unresolved_report.passed is False
     assert any(
-        e.rule_id == "R6_SOFT_DEPRECATION_ISOLATION" and "pending_deprecations" in e.message
-        or "待处理" in e.message
-        or e.code in patch.pending_deprecations
+        e.rule_id == "G10" and ("pending_deprecations" in e.message or e.code in patch.pending_deprecations)
         for e in unresolved_report.errors
     )
 

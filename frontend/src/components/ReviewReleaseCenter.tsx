@@ -829,7 +829,7 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
                 {detail.gate_report.errors.length === 0 &&
                   detail.gate_report.warnings.length === 0 && (
                     <p className="meta-text">
-                      六项结构门禁规则（编码唯一、引用闭合、继承无环、端点合法、证据非空、软废弃隔离）全部通过。
+                      十项结构门禁规则（G01–G10 契约容量、语法长度、历史锁定、引用闭合、继承无环、受控类型、证据逐字校验与软废弃隔离）全部通过。
                     </p>
                   )}
               </section>

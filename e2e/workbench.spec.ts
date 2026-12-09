@@ -20,7 +20,7 @@ async function assertZeroOverflowAllTabs(page: Page, width: number, height: numb
   }
 }
 
-test.describe.serial('Ontology Workbench End-to-End Verification (E2E-01 to E2E-05)', () => {
+test.describe.serial('Ontology Workbench End-to-End Verification (E2E-01 to E2E-06)', () => {
   test('E2E-01: Three domains load, UI-SPEC v1 theme active, legacy HTML removed & 1440/768/390 zero overflow', async ({
     page,
     request,
@@ -158,10 +158,12 @@ test.describe.serial('Ontology Workbench End-to-End Verification (E2E-01 to E2E-
     await expect(steelGapDrawer).toBeVisible();
     await expect(steelGapDrawer).toContainText('全域未经专家审定');
     await expect(steelGapDrawer).toContainText('等待 04/05 参考资料包');
-    await expect(page.getByTestId('gap-filter-candidate_or_missing_quote')).toContainText('1');
+    await expect(page.getByTestId('gap-filter-pending_expert_review')).toContainText('1');
+    await expect(page.getByTestId('gap-filter-in_graph_missing_anchor')).toContainText('0');
     await steelGapDrawer.getByRole('button', { name: '关闭' }).click();
 
-    // LFP 1.0.0+import.13: 14 actionable gaps (8 candidate/missing-quote + 6 historical), excluding grouped missing_source_file
+    // LFP 1.0.0+import.13: 14 actionable gaps (8 pending_expert_review + 6 historical),
+    // while 39 in_graph_missing_anchor and 6 missing_source_file are counted separately (never mixed)
     await page.getByTestId('domain-selector').selectOption('lfp');
     await expect(page.getByTestId('version-selector')).toHaveValue('1.0.0+import.13');
     await expect(page.getByTestId('gap-actionable-badge')).toHaveText('14');
@@ -169,14 +171,21 @@ test.describe.serial('Ontology Workbench End-to-End Verification (E2E-01 to E2E-
     await page.getByTestId('btn-gap-drawer').click();
     const gapDrawer = page.getByTestId('gap-drawer');
     await expect(gapDrawer).toBeVisible();
+    await expect(page.getByTestId('gap-split-summary')).toContainText(
+      '待专家审定 8 条 · 已入图，缺证据锚点 39 条',
+    );
 
-    // Verify all 3 factual gap categories display separate counts
-    await expect(page.getByTestId('gap-filter-candidate_or_missing_quote')).toContainText('8');
+    // Verify split factual gap categories display separate non-overlapping counts
+    await expect(page.getByTestId('gap-filter-pending_expert_review')).toContainText('8');
+    await expect(page.getByTestId('gap-filter-in_graph_missing_anchor')).toContainText('39');
     await expect(page.getByTestId('gap-filter-historical_unconfirmed')).toContainText('6');
     await expect(page.getByTestId('gap-filter-missing_source_file')).toContainText('6');
 
-    await page.getByTestId('gap-filter-candidate_or_missing_quote').click();
-    await expect(gapDrawer).toContainText('candidate_or_missing_quote');
+    await page.getByTestId('gap-filter-pending_expert_review').click();
+    await expect(gapDrawer).toContainText('pending_expert_review');
+
+    await page.getByTestId('gap-filter-in_graph_missing_anchor').click();
+    await expect(gapDrawer).toContainText('in_graph_missing_anchor');
 
     await page.getByTestId('gap-filter-missing_source_file').click();
     await expect(gapDrawer).toContainText('missing_source_file');
@@ -509,7 +518,7 @@ test.describe.serial('Ontology Workbench End-to-End Verification (E2E-01 to E2E-
     await expect(page.getByTestId('draft-import-modal')).toBeHidden();
 
     await expect(page.getByTestId('structural-gate-report')).toContainText('门禁拦截');
-    await expect(page.getByTestId('structural-gate-report')).toContainText('R3_INHERITANCE_DAG');
+    await expect(page.getByTestId('structural-gate-report')).toContainText('G05');
     await expect(page.getByTestId('btn-approve-release')).toBeDisabled();
 
     // Reject requires mandatory review comment
@@ -660,5 +669,117 @@ test.describe.serial('Ontology Workbench End-to-End Verification (E2E-01 to E2E-
     await expect(offlinePage.locator('#inspector-body')).toContainText('EnanoPrimary01');
     expect(pageErrors).toEqual([]);
     await offlineContext.close();
+  });
+
+  test('E2E-06: Evidence quote_kind distinction (verbatim_quote vs source_summary), split gap counters & G09 auto-downgrade', async ({
+    page,
+  }) => {
+    await page.goto('/');
+
+    // 1. Verbatim quote display on LFP 1.0.0+import.13 (喷雾干燥 E28ec1092f3): quotes + location + 原文引句 badge
+    await page.getByTestId('domain-selector').selectOption('lfp');
+    await page.getByTestId('version-selector').selectOption('1.0.0+import.13');
+    await page.getByTestId('atlas-search-input').fill('喷雾干燥');
+    await page.getByTestId('atlas-tree').getByText('喷雾干燥', { exact: true }).first().click();
+
+    const evidenceSection = page.getByTestId('atlas-evidence-section');
+    await expect(evidenceSection.getByTestId('badge-verbatim-quote')).toHaveText('原文引句');
+    await expect(evidenceSection.getByTestId('evidence-location')).toContainText(
+      'LFP preparation ¶1',
+    );
+    await expect(evidenceSection.getByTestId('evidence-modeling-reason')).toBeVisible();
+    const verbatimText = await evidenceSection
+      .getByTestId('evidence-verbatim-quote')
+      .innerText();
+    expect(verbatimText.trim().startsWith('“')).toBe(true);
+    expect(verbatimText.trim().endsWith('”')).toBe(true);
+    expect(verbatimText).toContain('the slurry was spray dried to obtain the precursor');
+
+    // 2. Source summary display on LFP (喷雾干燥粉 Eedf8db47ab) and Steel 0.4 (材料批次 MaterialBatch):
+    //    NO quotation marks + 来源摘要 badge
+    await page.getByTestId('atlas-tree').getByText('喷雾干燥粉', { exact: true }).first().click();
+    await expect(evidenceSection.getByTestId('badge-source-summary')).toHaveText('来源摘要');
+    await expect(evidenceSection.getByTestId('evidence-verbatim-quote')).toHaveCount(0);
+    const lfpSummaryText = await evidenceSection
+      .getByTestId('evidence-summary-text')
+      .innerText();
+    expect(lfpSummaryText.trim().startsWith('“')).toBe(false);
+    expect(lfpSummaryText.trim().endsWith('”')).toBe(false);
+
+    await page.getByTestId('domain-selector').selectOption('steel');
+    await expect(page.getByTestId('version-selector')).toHaveValue('0.4');
+    await page.getByTestId('atlas-search-input').fill('材料批次');
+    await page.getByTestId('atlas-tree').getByText('材料批次', { exact: true }).first().click();
+    await expect(evidenceSection.getByTestId('badge-source-summary').first()).toHaveText(
+      '来源摘要',
+    );
+    await expect(evidenceSection.getByTestId('evidence-verbatim-quote')).toHaveCount(0);
+    const steelSummaryText = await evidenceSection
+      .getByTestId('evidence-summary-text')
+      .first()
+      .innerText();
+    expect(steelSummaryText.trim().startsWith('“')).toBe(false);
+    expect(steelSummaryText.trim().endsWith('”')).toBe(false);
+    await page.getByTestId('atlas-search-input').fill('');
+
+    // 3. Split gap counts on Aluminum 1.0.0+import.15: 19 待专家审定 + 6 历史待确认 = 25 actionable;
+    //    58 已入图，缺证据锚点 tracked separately without inflating actionable count
+    await page.getByTestId('domain-selector').selectOption('alu');
+    await expect(page.getByTestId('version-selector')).toHaveValue('1.0.0+import.15');
+    await expect(page.getByTestId('gap-actionable-badge')).toHaveText('25');
+    await page.getByTestId('btn-gap-drawer').click();
+    const aluDrawer = page.getByTestId('gap-drawer');
+    await expect(aluDrawer).toBeVisible();
+    await expect(page.getByTestId('gap-split-summary')).toContainText(
+      '待专家审定 19 条 · 已入图，缺证据锚点 58 条',
+    );
+    await expect(page.getByTestId('gap-filter-pending_expert_review')).toContainText('19');
+    await expect(page.getByTestId('gap-filter-in_graph_missing_anchor')).toContainText('58');
+    await page.getByTestId('gap-filter-in_graph_missing_anchor').click();
+    await expect(aluDrawer).toContainText('已入图正式词项');
+    await aluDrawer.getByRole('button', { name: '关闭' }).click();
+
+    // 4. G09 verbatim gate auto-downgrades an unverified formal term in a new draft to 设计候选
+    await page.getByTestId('domain-selector').selectOption('lfp');
+    await page.getByTestId('nav-releases').click();
+    await page.getByTestId('btn-open-import-modal').click();
+    const summaryDraftPayload = {
+      draft_id: 'e2e-g09-downgrade',
+      title: 'G09 非逐字引句自动降为候选验证',
+      draft_label: 'V0.3-g09',
+      upserts: {
+        entity_types: [
+          {
+            code: 'EsummaryOnly01',
+            name: '前驱体球形团聚颗粒',
+            definition: '喷雾干燥形成的一次纳米颗粒球形团聚中间产物，用于验证 G09 非逐字摘要自动降级。',
+            parent: 'Ef53cd7b679',
+            module: '材料',
+            audit_status: '正式采用；草稿初始拟定为正式词项',
+            evidence: [
+              {
+                source_id: 'LFPP_0107c08b61',
+                location: '3.1',
+                quote: '中文概括摘要：LFP 一次纳米颗粒呈现随机团聚现象（非原文逐字引句）',
+                modeling_reason: '区分喷雾干燥前驱体球形团聚颗粒与纳米一次晶粒',
+                doi: '10.3390/ma12060842',
+              },
+            ],
+          },
+        ],
+      },
+    };
+    await page.getByTestId('import-mode-subgraph_upsert').click();
+    await page
+      .getByTestId('draft-json-input')
+      .fill(JSON.stringify(summaryDraftPayload, null, 2));
+    await page.getByTestId('btn-import-draft-json').click();
+    await expect(page.getByTestId('draft-import-modal')).toBeHidden();
+
+    const gateReport = page.getByTestId('structural-gate-report');
+    await expect(gateReport).toContainText('门禁通过');
+    await expect(gateReport).toContainText('已自动降级为候选（待专家审定）');
+    await expect(gateReport).toContainText('EsummaryOnly01');
+    await expect(gateReport).toContainText('G09');
   });
 });

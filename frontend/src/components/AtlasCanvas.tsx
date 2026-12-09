@@ -1133,26 +1133,67 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
                 </div>
               )}
 
-              <div className="detail-section">
+              <div className="detail-section" data-testid="atlas-evidence-section">
                 <span className="field-label">
-                  证据锚点与原文引句 ({activeTerm.evidence?.length ?? 0})
+                  证据锚点 ({activeTerm.evidence?.length ?? 0})
                 </span>
                 {activeTerm.evidence && activeTerm.evidence.length > 0 ? (
                   activeTerm.evidence.map((ev, idx) => {
                     const src = sourceMap.get(ev.source_id);
+                    const isSummary =
+                      ev.quote_kind === 'source_summary' || ev.source_id === 'S0';
                     return (
-                      <div key={`${ev.source_id}-${idx}`} className="stack-sm">
+                      <div
+                        key={`${ev.source_id}-${idx}`}
+                        className="stack-sm"
+                        data-testid={
+                          isSummary ? 'evidence-item-summary' : 'evidence-item-verbatim'
+                        }
+                      >
                         <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
-                          <strong style={{ fontSize: '12px' }}>{src?.name ?? ev.source_id}</strong>
+                          <div className="row-wrap">
+                            <strong style={{ fontSize: '12px' }}>
+                              {src?.name ?? ev.source_id}
+                            </strong>
+                            <span
+                              className={`tag ${isSummary ? 'tag-warning' : ''}`}
+                              data-testid={
+                                isSummary ? 'badge-source-summary' : 'badge-verbatim-quote'
+                              }
+                            >
+                              {isSummary ? '来源摘要' : '原文引句'}
+                            </span>
+                          </div>
                           {(ev.doi || src?.doi) && (
                             <span className="meta-text">DOI: {ev.doi || src?.doi}</span>
                           )}
                         </div>
-                        {ev.location && <span className="meta-text">位置：{ev.location}</span>}
+                        {ev.location && (
+                          <span className="meta-text" data-testid="evidence-location">
+                            位置：{ev.location}
+                          </span>
+                        )}
+                        {(ev.modeling_reason || ev.role) && (
+                          <span className="meta-text wrap-anywhere" data-testid="evidence-modeling-reason">
+                            角色与理由：{ev.modeling_reason || ev.role}
+                          </span>
+                        )}
                         {ev.quote ? (
-                          <blockquote className="evidence-quote wrap-anywhere">
-                            {ev.quote}
-                          </blockquote>
+                          isSummary ? (
+                            <div
+                              className="evidence-summary wrap-anywhere"
+                              data-testid="evidence-summary-text"
+                            >
+                              {ev.quote}
+                            </div>
+                          ) : (
+                            <blockquote
+                              className="evidence-quote wrap-anywhere"
+                              data-testid="evidence-verbatim-quote"
+                            >
+                              “{ev.quote}”
+                            </blockquote>
+                          )
                         ) : (
                           <span className="meta-text">（无连续原文引句）</span>
                         )}

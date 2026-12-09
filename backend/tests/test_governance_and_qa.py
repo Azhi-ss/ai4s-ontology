@@ -441,19 +441,19 @@ def test_gaps_proposals_and_draft_lifecycle_with_git_tag(tmp_path: Path, monkeyp
     headers = {"X-Actor-Name": "alice-owner", "X-Actor-Email": "alice@example.com"}
     spoof_headers = {"X-Actor-Name": "spoofed-attacker", "X-Actor-Email": "evil@example.com"}
 
-    # 1. Gaps extraction covers 3 factual sources
+    # 1. Gaps extraction covers split factual sources (`pending_expert_review` vs `in_graph_missing_anchor`)
     gaps_resp = client.get("/api/v1/domains/lfp/gaps")
     assert gaps_resp.status_code == 200
     gaps_data = gaps_resp.json()
     gap_types = {g["gap_type"] for g in gaps_data["gaps"]}
-    assert "candidate_or_missing_quote" in gap_types
+    assert "pending_expert_review" in gap_types
     assert "missing_source_file" in gap_types
     assert "historical_unconfirmed" in gap_types
     # v1_初版.json must be excluded
     assert all("v1不应被当作当前缺口" not in g["summary"] for g in gaps_data["gaps"])
 
     # 2. Proposal creation linked to gap
-    target_gap = next(g for g in gaps_data["gaps"] if g["gap_type"] == "candidate_or_missing_quote")
+    target_gap = next(g for g in gaps_data["gaps"] if g["gap_type"] == "pending_expert_review")
     prop_resp = client.post(
         "/api/v1/domains/lfp/proposals",
         headers=headers,
@@ -555,6 +555,7 @@ def test_gaps_proposals_and_draft_lifecycle_with_git_tag(tmp_path: Path, monkeyp
                         "parent": "Ece60171d74",
                         "iri": "urn:test:Egood001",
                         "module": "材料",
+                        "why_needed": "区分按粒径分级后的粉体颗粒与未分级原料粉体。",
                         "audit_status": "正式采用；原始研究方法与结果直接支持",
                         "evidence": [
                             {
@@ -663,6 +664,7 @@ def test_gaps_proposals_and_draft_lifecycle_with_git_tag(tmp_path: Path, monkeyp
                         "parent": "Ece60171d74",
                         "iri": "urn:test:Egood002",
                         "module": "材料",
+                        "why_needed": "区分按粒径分级后的粉体颗粒与未分级原料粉体。",
                         "audit_status": "正式采用；原始研究方法与结果直接支持",
                         "evidence": [
                             {
@@ -1340,7 +1342,7 @@ def test_gap_deinflation_all_candidates_and_package_grouping(tmp_path: Path) -> 
     ddir.mkdir(parents=True, exist_ok=True)
 
     gaps = extract_factual_gaps(ddir, cand_bundle, spec, {})
-    cand_gaps = [g for g in gaps if g.gap_type == "candidate_or_missing_quote"]
+    cand_gaps = [g for g in gaps if g.gap_type == "pending_expert_review"]
     src_gaps = [g for g in gaps if g.gap_type == "missing_source_file"]
     assert len(cand_gaps) == 1
     assert "全域未经专家审定" in cand_gaps[0].summary
@@ -1350,7 +1352,7 @@ def test_gap_deinflation_all_candidates_and_package_grouping(tmp_path: Path) -> 
     assert count_actionable_gaps(gaps) == 1
 
     # 2. Domain with BOTH formal and candidate terms keeps per-term candidate breakdown,
-    # while actionable_count still excludes missing_source_file package gaps.
+    # while actionable_count still excludes missing_source_file and in_graph_missing_anchor.
     lfp_dir, _ = _setup_temp_data_repo(tmp_path / "mixed")
     lfp_bundle = _make_synthetic_lfp_bundle()
     lfp_gaps = extract_factual_gaps(
@@ -1359,11 +1361,12 @@ def test_gap_deinflation_all_candidates_and_package_grouping(tmp_path: Path) -> 
         _make_stage_spec("lfp"),
         {},
     )
-    assert any(g.target_code == "Ecandidate01" for g in lfp_gaps)
+    assert any(g.target_code == "Ecandidate01" and g.gap_type == "pending_expert_review" for g in lfp_gaps)
     assert count_actionable_gaps(lfp_gaps) == sum(
         1
         for g in lfp_gaps
-        if g.gap_type != "missing_source_file" and g.confirmation_state == "unconfirmed"
+        if g.gap_type not in ("missing_source_file", "in_graph_missing_anchor")
+        and g.confirmation_state == "unconfirmed"
     )
 
 
