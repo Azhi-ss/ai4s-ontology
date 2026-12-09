@@ -414,14 +414,11 @@ export interface AgentCitation {
 export interface AgentTurnMetrics {
   tokens_in: number;
   tokens_out: number;
-  cached_tokens?: number;
   context_used_pct: number;
   context_window: number;
   elapsed_sec: number;
   bash_calls: number;
   graph_calls?: number;
-  tool_calls?: number;
-  turn?: number;
   estimated_cost_usd?: number | null;
 }
 

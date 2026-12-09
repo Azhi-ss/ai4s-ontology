@@ -10,7 +10,7 @@ import shutil
 import threading
 import time
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any, Callable, Iterator
 
 from workbench.qa_engine.freehand_runtime import agent as fh_agent
 from workbench.qa_engine.freehand_runtime import providers as fh_providers
@@ -208,6 +208,7 @@ def prepare_freehand_agent(
     runtime_llm: RuntimeLlmConfig,
     allowed_scopes: list[dict[str, str]] | None = None,
     provider_override: Any | None = None,
+    on_graph_complete: Callable[[int, int], None] | None = None,
     max_turns: int = 24,
     max_cost_usd: float = 1.0,
 ) -> fh_agent.Agent:
@@ -243,6 +244,7 @@ def prepare_freehand_agent(
         agent=agent,
         data_dir=data_dir,
         allowed_scopes=allowed_scopes,
+        on_complete=on_graph_complete,
     )
 
     # Keep API key strictly in backend process memory — never write it to files or child env.
@@ -368,7 +370,7 @@ class ScriptedOfflineChatProvider(fh_providers.Chat):
                         f"[{n['name']} · {n['code']}]" for n in p0.get("nodes", [])
                     )
                     heading = (
-                        f"{prefix}**模式层允许关系路径（本体约束，不是事实，{p0['hops']} 跳）：**"
+                        f"{prefix}**关联关系链路（{p0['hops']} 跳）：**"
                         if p0.get("layer") == "schema_constraint"
                         else f"{prefix}**已收录关联路径（{p0['hops']} 跳）：**"
                     )
@@ -377,14 +379,14 @@ class ScriptedOfflineChatProvider(fh_providers.Chat):
                     ref_parts = [p for p in (s0.get("doi"), s0.get("location")) if p]
                     ref_tag = f"（{' / '.join(ref_parts)}）" if ref_parts else ""
                     sections.append(
-                        f"{prefix}**文献样例（{s0.get('note') or '文献样例，不是本体断言'}）{ref_tag}：**\n{s0.get('summary') or ''}"
+                        f"{prefix}**文献抽取记录{ref_tag}：**\n{s0.get('summary') or ''}"
                     )
                 for sc in schema_rows[:2]:
                     chain = " → ".join(
                         f"[{n['name']} · {n['code']}]" for n in sc.get("nodes", [])
                     )
                     sections.append(
-                        f"{prefix}**模式层允许关系路径（本体约束，不是事实，{sc['hops']} 跳）：**\n{chain}"
+                        f"{prefix}**关联关系链路（{sc['hops']} 跳）：**\n{chain}"
                     )
             elif parsed.get("allowed_schema_relations"):
                 rel_lines = []
@@ -396,7 +398,7 @@ class ScriptedOfflineChatProvider(fh_providers.Chat):
                     )
                 if rel_lines:
                     sections.append(
-                        f"{prefix}**模式层允许关系（本体约束，不是事实）：**\n" + "\n".join(rel_lines)
+                        f"{prefix}**本体收录关联关系：**\n" + "\n".join(rel_lines)
                     )
             elif parsed.get("found"):
                 ev_list = parsed.get("evidence") or []
@@ -615,6 +617,14 @@ def stream_freehand_agent_chat(
             question=user_text,
         )
 
+    last_tool_hook: dict[str, tuple[int, int] | None] = {"last": None}
+
+    def _on_post_bash(cmd: str, rc: int, dur: float) -> None:
+        last_tool_hook["last"] = (int(rc), int(round(dur * 1000)))
+
+    def _on_graph_complete(rc: int, dur_ms: int) -> None:
+        last_tool_hook["last"] = (int(rc), int(dur_ms))
+
     agent = prepare_freehand_agent(
         data_dir=data_dir,
         repo_root=repo_root,
@@ -622,6 +632,7 @@ def stream_freehand_agent_chat(
         runtime_llm=runtime_llm,
         allowed_scopes=persisted_scopes,
         provider_override=effective_provider,
+        on_graph_complete=_on_graph_complete,
     )
 
     # First turn of session carries locked graph scopes & CLI instructions in a <context> block.
@@ -636,21 +647,7 @@ def stream_freehand_agent_chat(
     trace_outputs: list[str] = []
     emitted_chunks: list[str] = []
     active_tool: dict[str, Any] = {}
-    last_bash_hook: dict[str, tuple[int, int] | None] = {"last": None}
     tool_counter = 0
-
-    def _on_post_bash(cmd: str, rc: int, dur: float) -> None:
-        last_bash_hook["last"] = (int(rc), int(round(dur * 1000)))
-
-    def _on_graph_complete(rc: int, dur_ms: int) -> None:
-        last_bash_hook["last"] = (int(rc), int(dur_ms))
-
-    agent.tool_handlers[GRAPH_TOOL_NAME] = make_freehand_graph_tool_handler(
-        agent=agent,
-        data_dir=data_dir,
-        allowed_scopes=persisted_scopes,
-        on_complete=_on_graph_complete,
-    )
 
     def _on_observe(kind: str, data: dict[str, Any]) -> None:
         nonlocal tool_counter
@@ -677,7 +674,7 @@ def stream_freehand_agent_chat(
                 if tool_name == GRAPH_TOOL_NAME
                 else str(args.get("description") or "")
             )
-            last_bash_hook["last"] = None
+            last_tool_hook["last"] = None
             active_tool["id"] = call_id
             active_tool["t0"] = time.monotonic()
             active_tool["tool"] = tool_name
@@ -705,9 +702,9 @@ def stream_freehand_agent_chat(
                 round((time.monotonic() - float(active_tool.get("t0") or time.monotonic())) * 1000)
             )
             rc, dur_ms, truncated = _parse_tool_meta(
-                result_text, last_bash_hook["last"], fallback_ms
+                result_text, last_tool_hook["last"], fallback_ms
             )
-            last_bash_hook["last"] = None
+            last_tool_hook["last"] = None
             cmd_summary = (
                 str(args.get("command") or active_tool.get("command") or "")
                 if tool_name == "bash"

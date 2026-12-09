@@ -1266,12 +1266,6 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
                         <span>
                           tokens {msg.metrics.tokens_in} / {msg.metrics.tokens_out}
                         </span>
-                        {(msg.metrics.cached_tokens ?? 0) > 0 && (
-                          <>
-                            <span>·</span>
-                            <span>缓存 {msg.metrics.cached_tokens}</span>
-                          </>
-                        )}
                         <span>·</span>
                         <span>上下文占用 {msg.metrics.context_used_pct}%</span>
                         <span>·</span>

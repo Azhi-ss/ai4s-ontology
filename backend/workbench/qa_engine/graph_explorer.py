@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 from collections import deque
 from pathlib import Path
@@ -639,3 +640,51 @@ def find_relation_paths(
         )
     )
     return results[:max_results]
+
+
+def load_literature_samples(dom_dir: Path) -> list[dict[str, Any]]:
+    """Load real paper extraction samples from history-audits/, annotated with provenance."""
+    ha_dir = dom_dir / "history-audits"
+    if not ha_dir.is_dir():
+        return []
+    candidate_files: list[Path] = []
+    primary = ha_dir / "正文到图谱真实样例.json"
+    if primary.is_file():
+        candidate_files.append(primary)
+    for extra in sorted(ha_dir.glob("*样例*.json")):
+        if extra != primary:
+            candidate_files.append(extra)
+
+    samples: list[dict[str, Any]] = []
+    seen_keys: set[tuple[str, str, str]] = set()
+    for fpath in candidate_files:
+        try:
+            raw = json.loads(fpath.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        rows = raw.get("samples") if isinstance(raw, dict) else raw
+        if not isinstance(rows, list):
+            continue
+        for item in rows:
+            if not isinstance(item, dict):
+                continue
+            doi = str(item.get("doi") or "").strip()
+            location = str(item.get("location") or "").strip()
+            quote = str(item.get("quote") or "").strip()
+            dedup_key = (doi, location, quote)
+            if dedup_key in seen_keys:
+                continue
+            seen_keys.add(dedup_key)
+            samples.append(
+                {
+                    "note": "文献样例，不是本体断言",
+                    "doi": doi,
+                    "location": location,
+                    "quote": quote,
+                    "triples": item.get("triples") if isinstance(item.get("triples"), list) else [],
+                    "parameters": (
+                        item.get("parameters") if isinstance(item.get("parameters"), list) else []
+                    ),
+                }
+            )
+    return samples
