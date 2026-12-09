@@ -10,10 +10,17 @@ import shutil
 import threading
 import time
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any, Callable, Iterator
 
 from workbench.qa_engine.freehand_runtime import agent as fh_agent
 from workbench.qa_engine.freehand_runtime import providers as fh_providers
+from workbench.qa_engine.graph_tool import (
+    GRAPH_TOOL_NAME,
+    format_graph_call_summary,
+    make_freehand_graph_tool_handler,
+    ontology_graph_tool_spec,
+    synthesize_graph_description,
+)
 from workbench.qa_engine.llm_config import RuntimeLlmConfig
 from workbench.qa_engine.offline_bash import (
     approx_tokens,
@@ -78,20 +85,15 @@ def build_scopes_context_block(scopes: list[dict[str, str]]) -> str:
     return (
         "<context>\n"
         "<environment>\n"
-        "Locked ontology scopes (session-locked):\n"
+        "Locked ontology scopes:\n"
         f"{scope_lines}\n"
         "$ONTOLOGY_DATA_DIR (read-only): registry.json, domains/<id>/releases/<ver>/{bundle.json,ontology.json,domain-rules.txt}.\n"
-        "cwd is your writable session workspace (notes.md, candidate draft JSONs).\n"
+        "cwd is your writable session workspace (notes.md, candidate draft JSONs, transcript.json).\n"
         "</environment>\n"
         "<project_instructions>\n"
-        "Read-only CLI helpers (pass --domain and --version):\n"
-        "- `python -m workbench.cli query domains`\n"
-        "- `python -m workbench.cli query search --domain <id> --version <ver> --q <kw>`\n"
-        "- `python -m workbench.cli query detail --domain <id> --version <ver> --term <name_or_code>`\n"
-        "- `python -m workbench.cli query paths --domain <id> --version <ver> --start <term> [--target <term>] [--max-hops 6]`\n"
-        "- `python -m workbench.cli query samples --domain <id> --version <ver> [--q <kw>]`\n"
-        "- `python -m workbench.cli query gaps --domain <id> --version <ver>`\n"
-        "- `python -m workbench.cli query rules --domain <id> --version <ver>`\n"
+        "Primary tool: `ontology_graph` (in-memory; use `inspect`/`search`/`paths`/`samples`/`gaps`/`rules` or `queries` batching; outputs saved to `log/outputs/`).\n"
+        "Use `bash` for notes/drafts, `transcript.json` compaction, or `jq` (CLI: `python -m workbench.cli` `query domains`, `query search`, `query detail`, `query paths`, `query samples`, `query gaps`, `query rules` `--domain <id> --version <ver>`).\n"
+        "作答规范：你面向领域工程师提供专业知识问答——直接基于本体收录的定义、原文引句、关联物料/设备/参数与文献抽取记录，用自然流畅的领域专业语言回答问题（如工序作用、输入物料、输出产物、工艺参数及上下游衔接），严禁脱离本体凭预训练知识编造；除非用户明确追问本体建模、Schema 约束或缺口治理，否则绝不在回答中出现 TBox/ABox、`asserted_relations`、`owners`、`stages`、`seed_demo`、「不是本体断言」等内部数据结构与建模术语。\n"
         f"{cite_rule}\n"
         "</project_instructions>\n"
         "</context>\n\n"
@@ -206,6 +208,7 @@ def prepare_freehand_agent(
     runtime_llm: RuntimeLlmConfig,
     allowed_scopes: list[dict[str, str]] | None = None,
     provider_override: Any | None = None,
+    on_graph_complete: Callable[[int, int], None] | None = None,
     max_turns: int = 24,
     max_cost_usd: float = 1.0,
 ) -> fh_agent.Agent:
@@ -235,6 +238,13 @@ def prepare_freehand_agent(
         session_dir=session_dir,
         trace_dir=agent.trace.dir,
         allowed_scopes=allowed_scopes,
+    )
+    agent.extra_tools = [ontology_graph_tool_spec()]
+    agent.tool_handlers[GRAPH_TOOL_NAME] = make_freehand_graph_tool_handler(
+        agent=agent,
+        data_dir=data_dir,
+        allowed_scopes=allowed_scopes,
+        on_complete=on_graph_complete,
     )
 
     # Keep API key strictly in backend process memory — never write it to files or child env.
@@ -360,7 +370,7 @@ class ScriptedOfflineChatProvider(fh_providers.Chat):
                         f"[{n['name']} · {n['code']}]" for n in p0.get("nodes", [])
                     )
                     heading = (
-                        f"{prefix}**模式层允许关系路径（本体约束，不是事实，{p0['hops']} 跳）：**"
+                        f"{prefix}**关联关系链路（{p0['hops']} 跳）：**"
                         if p0.get("layer") == "schema_constraint"
                         else f"{prefix}**已收录关联路径（{p0['hops']} 跳）：**"
                     )
@@ -369,14 +379,14 @@ class ScriptedOfflineChatProvider(fh_providers.Chat):
                     ref_parts = [p for p in (s0.get("doi"), s0.get("location")) if p]
                     ref_tag = f"（{' / '.join(ref_parts)}）" if ref_parts else ""
                     sections.append(
-                        f"{prefix}**文献样例（{s0.get('note') or '文献样例，不是本体断言'}）{ref_tag}：**\n{s0.get('summary') or ''}"
+                        f"{prefix}**文献抽取记录{ref_tag}：**\n{s0.get('summary') or ''}"
                     )
                 for sc in schema_rows[:2]:
                     chain = " → ".join(
                         f"[{n['name']} · {n['code']}]" for n in sc.get("nodes", [])
                     )
                     sections.append(
-                        f"{prefix}**模式层允许关系路径（本体约束，不是事实，{sc['hops']} 跳）：**\n{chain}"
+                        f"{prefix}**关联关系链路（{sc['hops']} 跳）：**\n{chain}"
                     )
             elif parsed.get("allowed_schema_relations"):
                 rel_lines = []
@@ -388,7 +398,7 @@ class ScriptedOfflineChatProvider(fh_providers.Chat):
                     )
                 if rel_lines:
                     sections.append(
-                        f"{prefix}**模式层允许关系（本体约束，不是事实）：**\n" + "\n".join(rel_lines)
+                        f"{prefix}**本体收录关联关系：**\n" + "\n".join(rel_lines)
                     )
             elif parsed.get("found"):
                 ev_list = parsed.get("evidence") or []
@@ -607,6 +617,14 @@ def stream_freehand_agent_chat(
             question=user_text,
         )
 
+    last_tool_hook: dict[str, tuple[int, int] | None] = {"last": None}
+
+    def _on_post_bash(cmd: str, rc: int, dur: float) -> None:
+        last_tool_hook["last"] = (int(rc), int(round(dur * 1000)))
+
+    def _on_graph_complete(rc: int, dur_ms: int) -> None:
+        last_tool_hook["last"] = (int(rc), int(dur_ms))
+
     agent = prepare_freehand_agent(
         data_dir=data_dir,
         repo_root=repo_root,
@@ -614,6 +632,7 @@ def stream_freehand_agent_chat(
         runtime_llm=runtime_llm,
         allowed_scopes=persisted_scopes,
         provider_override=effective_provider,
+        on_graph_complete=_on_graph_complete,
     )
 
     # First turn of session carries locked graph scopes & CLI instructions in a <context> block.
@@ -628,11 +647,7 @@ def stream_freehand_agent_chat(
     trace_outputs: list[str] = []
     emitted_chunks: list[str] = []
     active_tool: dict[str, Any] = {}
-    last_bash_hook: dict[str, tuple[int, int] | None] = {"last": None}
     tool_counter = 0
-
-    def _on_post_bash(cmd: str, rc: int, dur: float) -> None:
-        last_bash_hook["last"] = (int(rc), int(round(dur * 1000)))
 
     def _on_observe(kind: str, data: dict[str, Any]) -> None:
         nonlocal tool_counter
@@ -647,11 +662,19 @@ def stream_freehand_agent_chat(
         elif kind == "tool_start":
             tool_counter += 1
             args = data.get("args") if isinstance(data.get("args"), dict) else {}
-            call_id = f"bash_{agent.meta.get('turn', 0)}_{tool_counter}"
-            cmd = str(args.get("command") or "")
-            desc = str(args.get("description") or "")
             tool_name = str(data.get("name") or "bash")
-            last_bash_hook["last"] = None
+            call_id = f"{tool_name}_{agent.meta.get('turn', 0)}_{tool_counter}"
+            cmd = (
+                str(args.get("command") or "")
+                if tool_name == "bash"
+                else format_graph_call_summary(args)
+            )
+            desc = (
+                synthesize_graph_description(args)
+                if tool_name == GRAPH_TOOL_NAME
+                else str(args.get("description") or "")
+            )
+            last_tool_hook["last"] = None
             active_tool["id"] = call_id
             active_tool["t0"] = time.monotonic()
             active_tool["tool"] = tool_name
@@ -671,20 +694,26 @@ def stream_freehand_agent_chat(
         elif kind == "tool_end":
             args = data.get("args") if isinstance(data.get("args"), dict) else {}
             result_text = str(data.get("result") or "")
+            tool_name = str(data.get("name") or active_tool.get("tool") or "bash")
             call_id = str(
-                active_tool.get("id") or f"bash_{agent.meta.get('turn', 0)}_{tool_counter}"
+                active_tool.get("id") or f"{tool_name}_{agent.meta.get('turn', 0)}_{tool_counter}"
             )
             fallback_ms = int(
                 round((time.monotonic() - float(active_tool.get("t0") or time.monotonic())) * 1000)
             )
             rc, dur_ms, truncated = _parse_tool_meta(
-                result_text, last_bash_hook["last"], fallback_ms
+                result_text, last_tool_hook["last"], fallback_ms
             )
-            last_bash_hook["last"] = None
+            last_tool_hook["last"] = None
+            cmd_summary = (
+                str(args.get("command") or active_tool.get("command") or "")
+                if tool_name == "bash"
+                else str(active_tool.get("command") or format_graph_call_summary(args))
+            )
             step_rec = {
                 "id": call_id,
-                "tool": str(data.get("name") or active_tool.get("tool") or "bash"),
-                "command": str(args.get("command") or active_tool.get("command") or ""),
+                "tool": tool_name,
+                "command": cmd_summary,
                 "description": str(args.get("description") or active_tool.get("description") or ""),
                 "status": "done",
                 "exit_code": rc,
@@ -771,6 +800,7 @@ def stream_freehand_agent_chat(
         before_meta.get("reasoning_tokens", 0)
     )
     bash_calls = int(agent.meta.get("bash_calls", 0)) - int(before_meta.get("bash_calls", 0))
+    graph_calls = int(agent.meta.get("graph_calls", 0)) - int(before_meta.get("graph_calls", 0))
     model_calls = int(agent.meta.get("model_calls", 0)) - int(before_meta.get("model_calls", 0))
     context_tokens = int(agent.meta.get("last_context_tokens") or 0)
     turn_num = int(agent.meta.get("turn") or 0)
@@ -810,13 +840,16 @@ def stream_freehand_agent_chat(
         citations = []
 
     draft_files = list_session_draft_files(sdir)
+    step_bash_count = sum(1 for s in tool_steps if s.get("tool") == "bash")
+    step_graph_count = sum(1 for s in tool_steps if s.get("tool") == GRAPH_TOOL_NAME)
     metrics = compute_turn_metrics(
         tokens_in=tokens_in,
         tokens_out=tokens_out,
         context_tokens=context_tokens,
         runtime_llm=runtime_llm,
         elapsed_sec=time.monotonic() - started,
-        bash_calls=bash_calls or len(tool_steps),
+        bash_calls=bash_calls or step_bash_count,
+        graph_calls=graph_calls or step_graph_count,
         cached_tokens=cached_tokens,
         reasoning_tokens=reasoning_tokens,
         turn=turn_num,

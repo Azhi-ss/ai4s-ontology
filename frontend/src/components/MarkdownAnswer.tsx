@@ -15,7 +15,7 @@ interface CitationLocateMeta {
 
 const SAFE_URL_RE = /^(?:https?:\/\/|mailto:)/i;
 const CHIP_OR_INLINE_RE =
-  /`([^`\n]+)`|\[([^\]|@]+?)\s·\s([A-Za-z0-9_:-]+)\]|\[([A-Za-z0-9_:-]+)\s@\s([^\]]+)\]|\[([^\]]+)\]\(([^)\s]+)\)|\*\*([^*]+?)\*\*|\*([^*\n]+?)\*/g;
+  /`([^`\n]+)`|\[([^\]|@]+?)\s·\s([A-Za-z0-9_:-]+)(?:\s*((?:@|\|)[^\]]*))?\]|\[([A-Za-z0-9_:-]+)\s@\s([^\]]+)\]|\[([^\]]+)\]\(([^)\s]+)\)|\*\*([^*]+?)\*\*|\*([^*\n]+?)\*/g;
 
 function renderInlineTokens(
   text: string,
@@ -45,10 +45,18 @@ function renderInlineTokens(
         </code>,
       );
     } else if (match[2] !== undefined && match[3] !== undefined) {
-      // [名称 · code] chip
+      // [名称 · code] or [名称 · code @ version | source] chip
       const label = match[2].trim();
       const code = match[3].trim();
-      if (termNameByCode.has(code) || citationMetaByCode.has(code)) {
+      const rawSuffix = match[4]?.trim() || '';
+      const parsedVer = rawSuffix.startsWith('@')
+        ? rawSuffix.slice(1).split('|')[0]?.trim() || undefined
+        : undefined;
+      const known =
+        termNameByCode.has(code) ||
+        citationMetaByCode.has(code) ||
+        (Boolean(parsedVer) && /^[A-Za-z][A-Za-z0-9_:-]{1,}$/.test(code));
+      if (known) {
         const meta = citationMetaByCode.get(code);
         nodes.push(
           <button
@@ -56,19 +64,20 @@ function renderInlineTokens(
             type="button"
             className="concept-chip"
             data-testid={`agent-concept-chip-${code}`}
-            onClick={() => onLocateInAtlas(code, meta?.domainId, meta?.version)}
+            onClick={() => onLocateInAtlas(code, meta?.domainId, meta?.version ?? parsedVer)}
           >
             <span>{label}</span>
             <span className="code-id">{code}</span>
+            {rawSuffix ? <span className="code-id">{rawSuffix}</span> : null}
           </button>,
         );
       } else {
         nodes.push(match[0]);
       }
-    } else if (match[4] !== undefined && match[5] !== undefined) {
+    } else if (match[5] !== undefined && match[6] !== undefined) {
       // [code @ version | source] chip
-      const code = match[4].trim();
-      const parsedVer = match[5].split('|')[0]?.trim() || undefined;
+      const code = match[5].trim();
+      const parsedVer = match[6].split('|')[0]?.trim() || undefined;
       const known =
         termNameByCode.has(code) ||
         citationMetaByCode.has(code) ||
@@ -89,10 +98,10 @@ function renderInlineTokens(
       } else {
         nodes.push(match[0]);
       }
-    } else if (match[6] !== undefined && match[7] !== undefined) {
+    } else if (match[7] !== undefined && match[8] !== undefined) {
       // Markdown link — strictly allow only http(s)/mailto to block javascript:/data:
-      const linkLabel = match[6];
-      const href = match[7].trim();
+      const linkLabel = match[7];
+      const href = match[8].trim();
       if (SAFE_URL_RE.test(href)) {
         nodes.push(
           <a
@@ -114,12 +123,12 @@ function renderInlineTokens(
       } else {
         nodes.push(match[0]);
       }
-    } else if (match[8] !== undefined) {
+    } else if (match[9] !== undefined) {
       // Bold **...** (recursively parse inline chips/links inside bold)
       nodes.push(
         <strong key={key}>
           {renderInlineTokens(
-            match[8],
+            match[9],
             citationMetaByCode,
             termNameByCode,
             onLocateInAtlas,
@@ -127,12 +136,12 @@ function renderInlineTokens(
           )}
         </strong>,
       );
-    } else if (match[9] !== undefined) {
+    } else if (match[10] !== undefined) {
       // Italic *...*
       nodes.push(
         <em key={key}>
           {renderInlineTokens(
-            match[9],
+            match[10],
             citationMetaByCode,
             termNameByCode,
             onLocateInAtlas,

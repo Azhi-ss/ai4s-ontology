@@ -18,7 +18,7 @@ from workbench.qa_engine.graph_explorer import (
 from workbench.qa_engine.llm_config import RuntimeLlmConfig
 
 _CITE_CODE_RE = re.compile(
-    r"\[([A-Za-z0-9_:-]+)\s@\s([^\]]+)\]|\[[^\]|@]+?\s·\s([A-Za-z0-9_:-]+)\]"
+    r"\[([A-Za-z0-9_:-]+)\s@\s([^\]]+)\]|\[[^\]|@]+?\s·\s([A-Za-z0-9_:-]+)(?:\s*((?:@|\|)[^\]]*))?\]"
 )
 _REFUSAL_WORDS = (
     "拒答",
@@ -101,6 +101,7 @@ def compute_turn_metrics(
     runtime_llm: RuntimeLlmConfig,
     elapsed_sec: float,
     bash_calls: int,
+    graph_calls: int = 0,
     cached_tokens: int = 0,
     reasoning_tokens: int = 0,
     turn: int = 0,
@@ -126,6 +127,8 @@ def compute_turn_metrics(
         "context_window": ctx_win,
         "elapsed_sec": round(elapsed_sec, 2),
         "bash_calls": bash_calls,
+        "graph_calls": graph_calls,
+        "tool_calls": bash_calls + graph_calls,
         "turn": turn,
         "model_calls": model_calls,
         "cost_usd": cost,
@@ -304,27 +307,48 @@ def extract_cited_codes_with_hints(
             continue
         if not isinstance(parsed, dict):
             continue
-        dom = str(parsed.get("domain_id") or "").strip()
-        ver = str(parsed.get("version") or "").strip()
-        if not dom:
-            continue
-        found_in_blob: list[str] = []
-        if isinstance(parsed.get("code"), str):
-            found_in_blob.append(parsed["code"])
-        for hit in parsed.get("hits") or []:
-            if isinstance(hit, dict) and isinstance(hit.get("code"), str):
-                found_in_blob.append(hit["code"])
-        for p_item in (parsed.get("paths") or []) + (parsed.get("schema_constraint_paths") or []):
-            if isinstance(p_item, dict):
-                for nd in p_item.get("nodes") or []:
-                    if isinstance(nd, dict) and isinstance(nd.get("code"), str):
-                        found_in_blob.append(nd["code"])
-        for c in found_in_blob:
-            c_clean = c.strip()
-            if c_clean:
-                bucket = hints.setdefault(c_clean, [])
-                if (dom, ver) not in bucket:
-                    bucket.append((dom, ver))
+        def _collect_dict_hints(obj: dict[str, Any]) -> None:
+            dom = str(obj.get("domain_id") or "").strip()
+            ver = str(obj.get("version") or "").strip()
+            for hit in obj.get("hits") or []:
+                if isinstance(hit, dict) and isinstance(hit.get("code"), str):
+                    h_dom = str(hit.get("domain_id") or dom).strip()
+                    h_ver = str(hit.get("version") or ver).strip()
+                    c_h = hit["code"].strip()
+                    if c_h and h_dom:
+                        b_h = hints.setdefault(c_h, [])
+                        if (h_dom, h_ver) not in b_h:
+                            b_h.append((h_dom, h_ver))
+            if dom:
+                found_in_obj: list[str] = []
+                if isinstance(obj.get("code"), str):
+                    found_in_obj.append(obj["code"])
+                for rel_item in (obj.get("related_domain_items") or []) + (
+                    obj.get("related_terms") or []
+                ):
+                    if isinstance(rel_item, dict) and isinstance(rel_item.get("code"), str):
+                        found_in_obj.append(rel_item["code"])
+                for p_item in (
+                    (obj.get("paths") or [])
+                    + (obj.get("sample_paths") or [])
+                    + (obj.get("schema_constraint_paths") or [])
+                ):
+                    if isinstance(p_item, dict):
+                        for nd in p_item.get("nodes") or []:
+                            if isinstance(nd, dict) and isinstance(nd.get("code"), str):
+                                found_in_obj.append(nd["code"])
+                for c in found_in_obj:
+                    c_clean = c.strip()
+                    if c_clean:
+                        bucket = hints.setdefault(c_clean, [])
+                        if (dom, ver) not in bucket:
+                            bucket.append((dom, ver))
+            for sub_key in ("items", "results", "scopes", "graphs"):
+                for sub in obj.get(sub_key) or []:
+                    if isinstance(sub, dict):
+                        _collect_dict_hints(sub)
+
+        _collect_dict_hints(parsed)
 
     for m in _CITE_CODE_RE.finditer(answer_text or ""):
         code = (m.group(1) or m.group(3) or "").strip()
@@ -334,6 +358,12 @@ def extract_cited_codes_with_hints(
             codes.append(code)
         if m.group(1) and m.group(2):
             ver_part = m.group(2).split("|", 1)[0].strip()
+            if ver_part:
+                bucket = hints.setdefault(code, [])
+                if ("", ver_part) not in bucket:
+                    bucket.append(("", ver_part))
+        elif m.group(3) and m.group(4) and m.group(4).lstrip().startswith("@"):
+            ver_part = m.group(4).lstrip()[1:].split("|", 1)[0].strip()
             if ver_part:
                 bucket = hints.setdefault(code, [])
                 if ("", ver_part) not in bucket:

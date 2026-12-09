@@ -67,6 +67,7 @@ ontology-workbench/
 │   │   │   ├── converter.py                 # ZIP03（发布版 JSON + 导出包/HTML #ontology-data）↔ OntologyBundle ↔ kg-ontology-1 无损转换
 │   │   │   ├── diff_engine.py               # subgraph_upsert（默认）与 full_snapshot 两种 Diff 计算 + 自动变基（Patch Rebase）
 │   │   │   ├── structural_gate.py           # StructuralGate 六项确定性校验（唯一性/引用闭合/继承无环/端点合法/正式项证据非空/禁连废弃项）
+│   │   │   ├── stage_gaps.py                # StageMappingSpec 继承链四环节映射 + 三源可核事实 GapCandidate 纯函数提取（governance 与 qa_engine 共享单一真相源）
 │   │   │   └── html_compiler.py             # Offline Atlas Snapshot 编译器（内嵌 ECharts + bundle 数据，产出零外链单文件 HTML）
 │   │   ├── governance/                      # 模块 ②：TBox 本体治理、成熟度/缺口与单负责人版本发版后端
 │   │   │   ├── snapshot_store.py            # 纯资产数据仓文件快照持久化
@@ -86,8 +87,10 @@ ontology-workbench/
 │   │   │   ├── llm_config.py                # OpenAI 兼容模型配置加载与脱敏（严禁密钥泄露）
 │   │   │   ├── sandbox.py                   # 系统级 OS 沙箱（macOS Seatbelt / Linux Docker，禁网禁写禁读凭据）
 │   │   │   ├── sessions.py                  # 会话工作目录持久化（transcript.json / notes.md / 草稿导出）
-│   │   │   ├── offline_bash.py              # 离线沙箱 bash 确定性回退脚本引擎
-│   │   │   ├── freehand_harness.py          # FreeHand 极简单 bash ReAct 循环与 per-turn 计量（SSE + 离线回退）
+│   │   │   ├── freehand_runtime/            # Vendored microsoft/FreeHand@7d37015 原生运行时（可注入 bash_argv_wrapper 与 extra_tools/tool_handlers 扩展槽）
+│   │   │   ├── graph_tool.py                # FreeHand 显式 Function Calling 图谱工具（ontology_graph：进程内多域检索/详情/路径/样例/缺口/规则，默认领域知识视图 + 可选建模诊断）
+│   │   │   ├── freehand_adapter.py          # FreeHand 会话适配层、系统沙箱注入与 SSE 流式事件/每轮计量桥接（含离线回退）
+│   │   │   ├── offline_bash.py              # SSE 帧编码、多图谱引用抽取与离线沙箱 bash 确定性回退辅助
 │   │   │   └── tbox_qa.py                   # 单轮有据 TBox 问答接口
 │   │   ├── api/                             # FastAPI 路由层（/api/v1/...）
 │   │   └── cli.py                           # CLI：bootstrap-data / import-draft / export-html / verify-gate / query
@@ -102,7 +105,7 @@ ontology-workbench/
 │       │   ├── GapDrawer.tsx                # 缺口候选与补全建议抽屉（区分候选缺证/来源未随包/historical_unconfirmed/owner_confirmed；定位图谱节点并一键转提改）
 │       │   ├── TopicDraftStudio.tsx         # 议题结果阅读与草稿导入页（LFP V0.1 示例路径走查 + 上传/导入外部 Skill 草稿包并选 subgraph_upsert / full_snapshot）
 │       │   ├── ReviewReleaseCenter.tsx      # 审阅与版本演进中心（待审草稿/提案、结构门禁报告、图谱与字段级红绿 Diff、单 Owner 批/驳、自动变基、确认版本号发版、Git Tag 版本时间线）
-│       │   └── ChatWorkspace.tsx            # 一级独立三栏「智能问答」工作区（会话管理、FreeHand 单 bash 沙箱 SSE 流式对话与计量、概念证据卡片联动图谱定位）
+│       │   └── ChatWorkspace.tsx            # 一级独立三栏「智能问答」工作区（会话管理、FreeHand 显式 ontology_graph 图谱工具 + Seatbelt/Docker 沙箱 bash SSE 流式对话与计量、概念证据卡片联动图谱定位）
 ├── e2e/                                     # Playwright 端到端全链路验收测试
 │   ├── playwright.config.ts
 │   └── workbench.spec.ts
@@ -142,7 +145,7 @@ ontology-workbench/
    - **E2E-01 三域加载与学术图册风、旧静态 HTML 移除验证**：切换钢（`0.4`）、铝（`1.0.0+import.15`）、LFP（`1.0.0+import.13`），验证原生 Atlas 分类树、ECharts 图谱渲染、节点点击查看原文引句 `evidence` 与 `domain-rules.txt`；验证学术图册风计算样式生效、界面无 `link-original-html` 且 `/api/v1/domains/{domain}/original-html` 返回 404、`materials/` 原件 SHA-256 100% 不变。
    - **E2E-02 成熟度视图与空态联动**：打开当前域四环节抽屉与 3×4 全域成熟度视图，验证 `seed_demo` 占位标识及 `铝合金 × 质量控制` 的 `0` 级空态演示声明；点击 `LFP × 表征与检测` 联动过滤 Atlas 画布节点。
    - **E2E-03 缺口候选与节点提改**：打开缺口抽屉，核对三类事实缺口（含 `historical_unconfirmed` 标识），从缺口或具体图谱节点发起一条 `ChangeProposal`。
-   - **E2E-04 LFP V0.1 议题结果与一级「智能问答」FreeHand + Seatbelt 沙箱联动**：打开 LFP 示例议题页，验证 `V0.1 / draft_for_audit` 与发布版 `1.0.0+import.13` 分离显示及降级声明；从图谱节点点击「就该节点提问」进入一级三栏「智能问答」页，验证「沙箱已启用 (seatbelt)」、单 `bash` 工具调用轨迹（命令行与 `exit 0`）、计量条、右栏概念证据卡片「在图谱中定位」回跳 `本体图谱`，以及多会话新建/切换与严格有据拒答。
+   - **E2E-04 LFP V0.1 议题结果与一级「智能问答」FreeHand + Seatbelt 沙箱联动**：打开 LFP 示例议题页，验证 `V0.1 / draft_for_audit` 与发布版 `1.0.0+import.13` 分离显示及降级声明；从图谱节点点击「就该节点提问」进入一级三栏「智能问答」页，验证「沙箱已启用 (seatbelt)」、工具调用轨迹（离线回退走沙箱 `bash` 命令行与 `exit 0`，在线支持显式 `ontology_graph` 图谱工具 + 沙箱 `bash`）、计量条、右栏概念证据卡片「在图谱中定位」回跳 `本体图谱`，以及多会话新建/切换与严格有据拒答。
    - **E2E-05 草稿包导入、`StructuralGate` 拦截与单 Owner 批驳发版 + Git Tag + 离线 HTML 导出**：
      - 导入一份故意带环路或断链的坏补丁，验证 `StructuralGate` 准确报错并阻断发版；
      - 导入一份合法的 `subgraph_upsert` 增量草稿包（例如在测试数据仓副本中为 LFP 拆分颗粒层级或补充候选转正式条目），验证未提及的其余 150+ 实体未被误删、红绿 Diff 正确展示；

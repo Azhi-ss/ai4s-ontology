@@ -752,6 +752,8 @@ class Agent:
         self.pre_bash_hook: Callable[[str], str | None] | None = None
         self.post_bash_hook: Callable[[str, int, float], Any] | None = None
         self.bash_argv_wrapper: Callable[[list[str], str, dict[str, str]], tuple[list[str], str, dict[str, str]]] | None = None
+        self.extra_tools: list[dict[str, Any]] = []
+        self.tool_handlers: dict[str, Callable[[dict[str, Any], int], str]] = {}
         self.log_to_stderr = True
         self.login_hint = "`freehand login`"          # how the person signs in again where they are (ui: /login)
         try:
@@ -762,7 +764,7 @@ class Agent:
 
     @property
     def tools(self) -> list[dict[str, Any]]:
-        return tool_specs(self.user)
+        return [*tool_specs(self.user), *self.extra_tools]
 
     # ---- files -------------------------------------------------------------------------------------------------- #
     def log(self, msg: str) -> None:
@@ -1832,11 +1834,13 @@ class Agent:
                 self.journal("tool_call", tool=name, args=json.dumps(args, ensure_ascii=False))   # whole: replay and traces need it
                 # output: where a bash command's output is being written, for a display to show it as it comes
                 self.observe("tool_start", name=name, args=args,
-                             output=str(self.out_path(k)) if name == "bash" and result is None else None)
+                             output=str(self.out_path(k)) if (name == "bash" or name in self.tool_handlers) and result is None else None)
                 if result is None:
                     try:
                         if name == "bash":
                             result = self.tool_bash(args, k)
+                        elif name in self.tool_handlers:
+                            result = self.tool_handlers[str(name)](args, k)
                         else:
                             result = f"unknown tool {name}"
                     except Cancelled:

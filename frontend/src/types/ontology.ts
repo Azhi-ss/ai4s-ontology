@@ -424,6 +424,7 @@ export interface AgentTurnMetrics {
   context_window: number;
   elapsed_sec: number;
   bash_calls: number;
+  graph_calls?: number;
   estimated_cost_usd?: number | null;
 }
 
