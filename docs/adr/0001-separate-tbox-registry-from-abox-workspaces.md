@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: superseded by 0011-industry-ontology-and-project-graph-layers.md
 ---
 
 # 拆分本体治理中心（TBox）与下游知识工作区（ABox）

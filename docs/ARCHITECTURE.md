@@ -2,7 +2,9 @@
 
 > 状态：**架构已定稿（ADR 0001–0010 全部锁死），授权直接全栈实现＋Playwright E2E 验收＋推送 GitHub**  
 > 领域词汇唯一真源：[`../GLOSSARY.md`](../GLOSSARY.md)  
-> 架构决策记录：[`./adr/0001`](./adr/0001-separate-tbox-registry-from-abox-workspaces.md) ～ [`./adr/0010`](./adr/0010-immutable-codes-soft-deprecation-and-actor-context.md)
+> 架构决策记录：[`./adr/0001`](./adr/0001-separate-tbox-registry-from-abox-workspaces.md) ～ [`./adr/0015`](./adr/0015-shared-freehand-runtime-fulltext-qa-and-mode-scoped-network.md)  
+> 行业本体建构、证据校验与问答规范：[`./EXTRACTION-SPEC.md`](./EXTRACTION-SPEC.md)  
+> 老工作台换栈对照与排期缺口：[`./STACK-MIGRATION.md`](./STACK-MIGRATION.md)
 
 ---
 
@@ -40,6 +42,7 @@
          └── state.sqlite3                    # 单文件 SQLite（WAL + FTS5，写入数据仓 .gitignore，不污染纯资产 Git 历史；可从文件快照重建索引，同时持久化 proposals / review_events / gap_states）
      ```
    - **Git 留痕**：每次单 Owner 执行「批准并发版（Release）」，后端原子写入 `domains/<domain>/releases/<new_version>/` 并更新 `domain.json` / `registry.json`，随后在数据仓自动执行 `git add`、`git commit`（Author 取 `ActorContext`）及 `git tag <domain>/<new_version>`。
+   - **Git 外共享论文库（[`./adr/0012`](./adr/0012-external-paper-corpus-and-included-literature-alignment.md)）**：原始论文与标准原件独立存放于 Git 外只读目录 `/Users/dp/Projects/ontology-workbench-corpus`；数据仓只收录各域文献对齐清单与正式计入文献的解析文本，详见 [`./EXTRACTION-SPEC.md`](./EXTRACTION-SPEC.md) 第 3 节。
 
 ---
 
@@ -50,7 +53,9 @@ ontology-workbench/
 ├── GLOSSARY.md
 ├── docs/
 │   ├── ARCHITECTURE.md
-│   └── adr/0001..0010-*.md
+│   ├── EXTRACTION-SPEC.md                   # 行业本体建构、证据锚点、逐字校验门禁与问答规范
+│   ├── STACK-MIGRATION.md                   # 老工作台模块逐项换栈对照与排期缺口
+│   └── adr/0001..0015-*.md
 ├── backend/                                 # Python 3.11+ / FastAPI / Pydantic v2 / SQLite WAL + FTS5
 │   ├── pyproject.toml
 │   ├── workbench/
@@ -115,7 +120,7 @@ ontology-workbench/
 - **磷酸铁锂（LFP）**：`version = "1.0.0+import.13"`，合并 `工作台发布版/ontology.json`（159 / 40 / 34 / 41 = 274 条）与 `导出包/` + `本体展示.html` `#ontology-data`（274 条零偏差对齐的 `module`、`why_needed`、`evidence`、62 条 `sources[]` 及 `domain-rules.txt`）。
 - **反向投影不变量**：从初始 `OntologyBundle` 导出的 `kg-ontology-1` 在语义核心（全部 `code`、`name`、`parent`、`source`、`target`、`owners`、`datatype`、`units`、`version`、`sha256`）上与原 `工作台发布版/ontology.json` 100% 一致；平台全站 100% 基于结构化 `OntologyBundle` 原生渲染，不在数据仓保存旧静态 HTML 副本，也不对外暴露 `/original-html` 旧文档托管接口；`materials/` 原件保持只读零改动。
 
-### 3.2 `StructuralGate` 六条确定性门禁（ADR 0004, 0006, 0010）
+### 3.2 `StructuralGate` 六条确定性门禁（ADR 0004, 0006, 0010；贴合契约与逐字校验门禁扩展见 [`./EXTRACTION-SPEC.md`](./EXTRACTION-SPEC.md) 第 5、7 节）
 任何 `OntologyPatch` 在预检、变基及发版前必须执行以下检验并生成结构化报告（含 `errors[]` 阻断发版、`warnings[]` 提示确认）：
 1. **全局编码唯一性**：实体、关系、属性、指标的 `code` 全局唯一；任何在历史发布版出现过的正式 `code` 与 `iri` 不得被篡改语义类型或被已删除项重用。
 2. **引用闭合性**：`entity.parent`、`relation.source[]`、`relation.target[]`、`property.owners[]`、`replaced_by` 引用的所有 `code` 必须存在于合并后本体中。

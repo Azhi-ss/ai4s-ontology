@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: superseded by 0015-shared-freehand-runtime-fulltext-qa-and-mode-scoped-network.md
 ---
 
 # 本体治理中心内置确定性多跳检索，有据 TBox 问答不引入向量切片库
