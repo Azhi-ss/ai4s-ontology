@@ -11,6 +11,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from workbench.config import DEFAULT_CORPUS_DIR
+
+LEGACY_CORPUS_SYMLINK = Path("/Users/dp/Projects/ontology-workbench-corpus")
+
 MAX_BASH_OUTPUT_BYTES = 6144
 DEFAULT_BASH_TIMEOUT_SEC = 20.0
 
@@ -66,7 +70,7 @@ def _resolve_corpus_deny_paths(
     sess_real: Path,
 ) -> list[Path]:
     """Return raw corpus root paths to explicitly deny inside QA bash sandbox (protects excluded_pending_review)."""
-    candidates: list[Path] = [Path("/Users/dp/Projects/ontology-workbench-corpus")]
+    candidates: list[Path] = [DEFAULT_CORPUS_DIR, LEGACY_CORPUS_SYMLINK]
     for env_key in ("ONTOLOGY_CORPUS_DIR", "WORKBENCH_CORPUS_DIR"):
         raw_val = (os.environ.get(env_key) or "").strip()
         if raw_val:

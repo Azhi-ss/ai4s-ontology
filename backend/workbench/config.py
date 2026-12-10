@@ -8,7 +8,7 @@ from pathlib import Path
 from pydantic import BaseModel, Field
 
 DEFAULT_DATA_DIR = Path("/Users/dp/Projects/ontology-workbench-data")
-DEFAULT_CORPUS_DIR = Path("/Users/dp/Projects/ontology-workbench-corpus")
+DEFAULT_CORPUS_DIR = Path("/Users/dp/.orca/bots/ontology-workbench/corpus")
 DEFAULT_OWNER_NAME = "dp"
 DEFAULT_OWNER_EMAIL = "dp@dpdeMacBook-Pro-5.local"
 DEFAULT_LLM_MODEL = "gpt-4o-mini"

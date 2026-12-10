@@ -722,3 +722,30 @@ def test_literature_detail_and_pdf_preview_api_security_boundaries(tmp_path: Pat
         ).status_code
         == 403
     )
+
+
+def test_default_corpus_dir_and_symlink_alias_resolution(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Verify default corpus_dir points to ~/.orca/bots/ontology-workbench/corpus, honors env overrides, and supports symlink aliases."""
+    from workbench.config import DEFAULT_CORPUS_DIR
+
+    assert DEFAULT_CORPUS_DIR == Path("/Users/dp/.orca/bots/ontology-workbench/corpus")
+
+    monkeypatch.delenv("ONTOLOGY_CORPUS_DIR", raising=False)
+    monkeypatch.delenv("WORKBENCH_CORPUS_DIR", raising=False)
+    assert WorkbenchSettings.from_env().corpus_dir == DEFAULT_CORPUS_DIR
+
+    override_dir = tmp_path / "override_corpus"
+    monkeypatch.setenv("ONTOLOGY_CORPUS_DIR", str(override_dir))
+    assert WorkbenchSettings.from_env().corpus_dir == override_dir
+
+    data_dir, corpus_dir = _seed_corpus_and_manifests(tmp_path)
+    symlink_corpus = tmp_path / "legacy_corpus_symlink"
+    symlink_corpus.symlink_to(corpus_dir)
+
+    client = TestClient(
+        create_app(WorkbenchSettings(data_dir=data_dir, corpus_dir=symlink_corpus))
+    )
+    assert client.get("/api/v1/domains/lfp/literature/LFPP_1/pdf").status_code == 200
+    assert client.get("/api/v1/domains/lfp/literature/LFPP_EXCL_99/pdf").status_code == 403

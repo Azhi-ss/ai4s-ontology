@@ -850,7 +850,7 @@ def main(argv: list[str] | None = None) -> int:
     p_corpus.add_argument(
         "--corpus-dir",
         type=Path,
-        default=Path("/Users/dp/Projects/ontology-workbench-corpus"),
+        default=settings.corpus_dir,
     )
     p_corpus.add_argument("--data-dir", type=Path, default=settings.data_dir)
     p_corpus.add_argument(

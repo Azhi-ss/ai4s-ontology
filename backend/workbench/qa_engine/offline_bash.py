@@ -9,6 +9,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+from workbench.config import DEFAULT_CORPUS_DIR
 from workbench.meta_schema.evidence_mappers import apply_evidence_annotations_to_bundle
 from workbench.meta_schema.models import LiteratureAlignmentManifest, LiteratureManifestEntry, OntologyBundle
 from workbench.meta_schema.verbatim_matcher import (
@@ -223,7 +224,7 @@ def _resolve_host_corpus_dir(corpus_dir: Path | None = None) -> Path | None:
         os.environ.get("ONTOLOGY_CORPUS_DIR", "").strip()
         or os.environ.get("WORKBENCH_CORPUS_DIR", "").strip()
     )
-    cand = Path(raw) if raw else Path("/Users/dp/Projects/ontology-workbench-corpus")
+    cand = Path(raw) if raw else DEFAULT_CORPUS_DIR
     return cand if cand.is_dir() else None
 
 

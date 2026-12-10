@@ -4,7 +4,9 @@ import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '..');
-const e2eDataDir = '/tmp/ontology-workbench-e2e-data';
+const e2ePort = process.env.ONTOLOGY_E2E_PORT || '18765';
+const e2eDataDir = process.env.ONTOLOGY_E2E_DATA_DIR || '/tmp/ontology-workbench-e2e-data';
+const defaultCorpusDir = '/Users/dp/.orca/bots/ontology-workbench/corpus';
 
 export default defineConfig({
   testDir: __dirname,
@@ -18,23 +20,23 @@ export default defineConfig({
   reporter: [['list']],
   globalSetup: path.join(__dirname, 'global-setup.ts'),
   use: {
-    baseURL: 'http://127.0.0.1:18765',
+    baseURL: `http://127.0.0.1:${e2ePort}`,
     headless: true,
     acceptDownloads: true,
     trace: 'retain-on-failure',
     viewport: { width: 1440, height: 900 },
   },
   webServer: {
-    command: `${path.join(repoRoot, 'backend/.venv/bin/uvicorn')} workbench.main:app --host 127.0.0.1 --port 18765`,
+    command: `${path.join(repoRoot, 'backend/.venv/bin/uvicorn')} workbench.main:app --host 127.0.0.1 --port ${e2ePort}`,
     cwd: repoRoot,
-    url: 'http://127.0.0.1:18765/api/v1/health',
+    url: `http://127.0.0.1:${e2ePort}/api/v1/health`,
     reuseExistingServer: false,
     timeout: 30_000,
     env: {
       ...process.env,
       ONTOLOGY_DATA_DIR: e2eDataDir,
       ONTOLOGY_CORPUS_DIR:
-        process.env.ONTOLOGY_CORPUS_DIR || '/Users/dp/Projects/ontology-workbench-corpus',
+        process.env.ONTOLOGY_CORPUS_DIR || process.env.WORKBENCH_CORPUS_DIR || defaultCorpusDir,
       ONTOLOGY_LLM_OFFLINE: '1',
       WORKBENCH_OWNER: 'dp',
       WORKBENCH_OWNER_EMAIL: 'dp@dpdeMacBook-Pro-5.local',
