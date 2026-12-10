@@ -1031,6 +1031,7 @@ def build_domain_corpus_artifacts(
     data_dir: Path,
 ) -> LiteratureAlignmentManifest:
     """Build and write `literature-manifest.json` + `parsed/*.md` for a single domain."""
+    corpus_dir = corpus_dir.resolve()
     meta = read_domain_meta(data_dir, domain_id)
     head_ver = str(meta["head_version"])
     bundle = read_release_bundle(data_dir, domain_id, head_ver, apply_annotations=False)
@@ -1056,6 +1057,7 @@ def build_all_corpus_artifacts(
     domains: tuple[str, ...] | None = None,
 ) -> dict[str, LiteratureAlignmentManifest]:
     """Build literature alignment manifests and `included` parsed texts for all requested (or registered) domains."""
+    corpus_dir = corpus_dir.resolve()
     if not corpus_dir.is_dir():
         raise FileNotFoundError(f"Corpus directory not found: {corpus_dir}")
     from workbench.governance.store import list_domains

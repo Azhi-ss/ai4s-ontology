@@ -13,6 +13,7 @@ import type {
   DraftSummary,
   GapCandidate,
   GapConfirmationState,
+  LiteratureDetailResponse,
   MaturityMatrixResponse,
   ProcessStageId,
   QaAskResponse,
@@ -68,6 +69,24 @@ export function getExportHtmlUrl(domainId: string, version: string): string {
 
 export function getExportDraftHtmlUrl(domainId: string, draftId: string): string {
   return `${API_BASE}/domains/${encodeURIComponent(domainId)}/export-html?draft_id=${encodeURIComponent(draftId)}`;
+}
+
+export function getLiteraturePdfUrl(
+  domainId: string,
+  sourceId: string,
+  options?: { sessionId?: string | null; page?: number | null },
+): string {
+  const qs = new URLSearchParams();
+  if (options?.sessionId) {
+    qs.set('session_id', options.sessionId);
+  }
+  const queryPart = qs.toString() ? `?${qs.toString()}` : '';
+  const pageNum =
+    typeof options?.page === 'number' && Number.isFinite(options.page) && options.page >= 1
+      ? Math.floor(options.page)
+      : null;
+  const hashPart = pageNum ? `#page=${pageNum}` : '';
+  return `${API_BASE}/domains/${encodeURIComponent(domainId)}/literature/${encodeURIComponent(sourceId)}/pdf${queryPart}${hashPart}`;
 }
 
 export const apiClient = {
@@ -400,6 +419,27 @@ export const apiClient = {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       },
+    );
+  },
+
+  getLiteratureDetail(
+    domainId: string,
+    sourceId: string,
+    params?: { location?: string; quote?: string; sessionId?: string | null },
+  ) {
+    const qs = new URLSearchParams();
+    if (params?.location && params.location.trim()) {
+      qs.set('location', params.location.trim());
+    }
+    if (params?.quote && params.quote.trim()) {
+      qs.set('quote', params.quote.trim());
+    }
+    if (params?.sessionId && params.sessionId.trim()) {
+      qs.set('session_id', params.sessionId.trim());
+    }
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return requestJson<LiteratureDetailResponse>(
+      `${API_BASE}/domains/${encodeURIComponent(domainId)}/literature/${encodeURIComponent(sourceId)}${suffix}`,
     );
   },
 };

@@ -38,6 +38,8 @@ def create_app(settings: WorkbenchSettings | None = None) -> FastAPI:
         description="Cross-industry Ontology Registry, Governance, Plugin Host & QA Engine",
         lifespan=_lifespan,
     )
+    if settings is not None:
+        app.dependency_overrides[get_settings] = lambda: cfg
     app.add_middleware(
         CORSMiddleware,
         allow_origins=[

@@ -34,6 +34,12 @@ from workbench.qa_engine.graph_explorer import (
     resolve_term_code,
     search_tbox,
 )
+from workbench.qa_engine.literature_reader import (
+    LiteratureAccessDeniedError,
+    LiteratureNotFoundError,
+    read_included_paper,
+    search_included_literature,
+)
 from workbench.qa_engine.offline_bash import format_allowed_scopes_summary
 
 GRAPH_TOOL_NAME = "ontology_graph"
@@ -49,6 +55,8 @@ _ACTION_LABELS_ZH: dict[str, str] = {
     "samples": "检索文献正文到图谱抽取样例",
     "gaps": "查看成熟度与待补缺口",
     "rules": "读取领域抽取规则",
+    "papers": "检索正式计入论文清单与全文段落",
+    "paper": "精读单篇论文目录与原文段落",
 }
 
 
@@ -66,6 +74,8 @@ def ontology_graph_tool_spec() -> dict[str, Any]:
                 "samples",
                 "gaps",
                 "rules",
+                "papers",
+                "paper",
             ],
             "description": (
                 "overview: list locked scopes, counts, modules, maturity; "
@@ -76,7 +86,9 @@ def ontology_graph_tool_spec() -> dict[str, Any]:
                 "relations: list relation types (source -> target); "
                 "samples: paper text-to-graph extraction samples; "
                 "gaps: maturity & factual gap candidates; "
-                "rules: read domain-rules.txt."
+                "rules: read domain-rules.txt; "
+                "papers: list/search included literature manifests & parsed/*.md fulltext by query/term/source_id/doi; "
+                "paper: read TOC or verbatim paragraphs of an included paper by source_id + section/paragraphs/page/location."
             ),
         },
         "domain": {
@@ -137,6 +149,42 @@ def ontology_graph_tool_spec() -> dict[str, Any]:
             "type": "boolean",
             "description": "Set true ONLY when the user explicitly asks about ontology schema design, TBox/ABox modeling rules, owners, or audit status.",
         },
+        "source_id": {
+            "type": "string",
+            "description": "Included paper source_id (or code_number/alias) for `paper` or `papers`.",
+        },
+        "doi": {
+            "type": "string",
+            "description": "Optional DOI filter for `papers`.",
+        },
+        "toc": {
+            "type": "boolean",
+            "description": "For `paper`: return only metadata and section/page TOC.",
+        },
+        "section": {
+            "type": "string",
+            "description": "For `paper`: filter by section title substring.",
+        },
+        "paragraphs": {
+            "type": "string",
+            "description": "For `paper`: paragraph range (e.g. '¶1-¶5' or '3').",
+        },
+        "page": {
+            "type": "string",
+            "description": "For `paper`: physical PDF page or range (e.g. '4' or '4-6').",
+        },
+        "location": {
+            "type": "string",
+            "description": "For `paper`: target anchor location (e.g. 'Results ¶1' or '物理第4页 ¶2').",
+        },
+        "quote": {
+            "type": "string",
+            "description": "For `paper`: locate block containing verbatim quote substring.",
+        },
+        "window": {
+            "type": "integer",
+            "description": "For `paper`: context paragraph window around target location (default 1).",
+        },
     }
 
     return {
@@ -186,7 +234,8 @@ def format_graph_call_summary(args: dict[str, Any]) -> str:
                 continue
             act = str(q.get("action") or "query")
             focus = (
-                q.get("term")
+                q.get("source_id")
+                or q.get("term")
                 or (",".join(str(x) for x in q["terms"][:3]) if isinstance(q.get("terms"), list) else None)
                 or q.get("query")
                 or q.get("start")
@@ -199,7 +248,7 @@ def format_graph_call_summary(args: dict[str, Any]) -> str:
 
     act = str(args.get("action") or "overview")
     kv: list[str] = []
-    for key in ("domain", "version", "term", "query", "start", "target", "stage", "kind"):
+    for key in ("domain", "version", "source_id", "section", "paragraphs", "page", "location", "term", "query", "start", "target", "stage", "kind"):
         raw = args.get(key)
         if isinstance(raw, str) and raw.strip():
             kv.append(f"{key}={raw.strip()}")
@@ -227,7 +276,8 @@ def synthesize_graph_description(args: dict[str, Any]) -> str:
     act = str(args.get("action") or "overview").strip().lower()
     base = _ACTION_LABELS_ZH.get(act, f"执行图谱查询 {act}")
     focus = (
-        str(args.get("term") or "").strip()
+        str(args.get("source_id") or "").strip()
+        or str(args.get("term") or "").strip()
         or (
             "、".join(str(x) for x in args["terms"][:3])
             if isinstance(args.get("terms"), list) and args["terms"]
@@ -1397,6 +1447,58 @@ class OntologyGraphExecutor:
             return {"ok": True, "action": "rules", **scope_rows[0]}
         return {"ok": True, "action": "rules", "scopes": scope_rows}
 
+    def _exec_papers(self, q: dict[str, Any]) -> dict[str, Any]:
+        targets = self._resolve_target_scopes(q.get("domain"), q.get("version"))
+        if not targets:
+            return {"ok": False, "action": "papers", "error": "No target scope available."}
+        sx = self.sqlite_path if self.sqlite_path.is_file() else None
+        payload = search_included_literature(
+            data_dir=self.data_dir,
+            scopes=targets,
+            query=str(q.get("query") or "").strip() or None,
+            source_id=str(q.get("source_id") or "").strip() or None,
+            doi=str(q.get("doi") or "").strip() or None,
+            concept=str(q.get("term") or "").strip() or None,
+            limit=max(1, min(int(q.get("limit") or 12), 50)),
+            full=bool(q.get("full", False)),
+            sqlite_path=sx,
+        )
+        return {"ok": True, "action": "papers", **payload}
+
+    def _exec_paper(self, q: dict[str, Any]) -> dict[str, Any]:
+        sid = str(q.get("source_id") or q.get("term") or "").strip()
+        if not sid:
+            return {"ok": False, "action": "paper", "error": "paper requires `source_id`."}
+        targets = self._resolve_target_scopes(q.get("domain"), q.get("version"))
+        if not targets:
+            return {"ok": False, "action": "paper", "error": "No target scope available."}
+        last_err: Exception | None = None
+        for did, ver in targets:
+            try:
+                res = read_included_paper(
+                    data_dir=self.data_dir,
+                    domain_id=did,
+                    source_id=sid,
+                    version=ver,
+                    toc_only=bool(q.get("toc", False)),
+                    section=str(q.get("section") or "").strip() or None,
+                    location=str(q.get("location") or "").strip() or None,
+                    paragraphs=str(q.get("paragraphs") or "").strip() or None,
+                    page=str(q.get("page") or "").strip() or None,
+                    quote=str(q.get("quote") or q.get("query") or "").strip() or None,
+                    window=int(q.get("window") if q.get("window") is not None else 1),
+                    full=bool(q.get("full", False)),
+                )
+                return {"ok": True, "action": "paper", **res}
+            except LiteratureAccessDeniedError:
+                raise
+            except LiteratureNotFoundError as exc:
+                last_err = exc
+                continue
+        if last_err is not None:
+            raise last_err
+        return {"ok": False, "action": "paper", "error": f"Paper not found: {sid}"}
+
     def execute_single(self, q: dict[str, Any]) -> dict[str, Any]:
         act = str(q.get("action") or "overview").strip().lower()
         try:
@@ -1416,19 +1518,23 @@ class OntologyGraphExecutor:
                 return self._exec_gaps(q)
             if act == "rules":
                 return self._exec_rules(q)
+            if act == "papers":
+                return self._exec_papers(q)
+            if act == "paper":
+                return self._exec_paper(q)
             return {
                 "ok": False,
                 "action": act,
-                "error": f"Unknown action {act!r}; choose overview|search|inspect|paths|relations|samples|gaps|rules.",
+                "error": f"Unknown action {act!r}; choose overview|search|inspect|paths|relations|samples|gaps|rules|papers|paper.",
             }
-        except PermissionError as exc:
+        except (PermissionError, LiteratureAccessDeniedError) as exc:
             return {
                 "ok": False,
                 "action": act,
                 "error": str(exc),
                 "allowed_scopes": format_allowed_scopes_summary(self.allowed_pairs),
             }
-        except FileNotFoundError as exc:
+        except (FileNotFoundError, LiteratureNotFoundError, ValueError) as exc:
             return {"ok": False, "action": act, "error": str(exc)}
 
     def execute(self, args: dict[str, Any]) -> tuple[dict[str, Any], int]:

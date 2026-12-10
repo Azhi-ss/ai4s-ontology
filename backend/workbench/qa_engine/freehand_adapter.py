@@ -26,6 +26,7 @@ from workbench.qa_engine.offline_bash import (
     approx_tokens,
     compute_turn_metrics,
     extract_cited_codes_with_hints,
+    extract_turn_citations,
     format_evidence_ref,
     infer_refusal,
     load_bundle_citations,
@@ -71,14 +72,15 @@ def build_scopes_context_block(scopes: list[dict[str, str]]) -> str:
     if len(norm) > 1:
         cite_rule = (
             "Stay strictly within locked scopes (unselected graphs are sandbox-blocked). "
-            "Explicitly label each finding and citation with its graph name and version, "
-            "citing `[code @ version | 出处/DOI]` (and `[名称 · code]`). "
+            "Label each finding with graph name/version, citing `[code @ version | 出处/DOI]` "
+            "(and `[名称 · code]`) plus `[文献: source_id @ domain | location]` for paper passages. "
             "If absent from all locked scopes, reply「当前本体版本未收录」."
         )
     else:
         cite_rule = (
             "Stay strictly within the locked scope (unselected graphs are sandbox-blocked). "
-            "Cite every ontology claim as `[code @ version | 出处/DOI]` (and `[名称 · code]`). "
+            "Cite ontology claims as `[code @ version | 出处/DOI]` (and `[名称 · code]`), "
+            "and fulltext passages as `[文献: source_id @ domain | location]`. "
             "If absent, reply「当前本体版本未收录」."
         )
 
@@ -87,13 +89,13 @@ def build_scopes_context_block(scopes: list[dict[str, str]]) -> str:
         "<environment>\n"
         "Locked ontology scopes:\n"
         f"{scope_lines}\n"
-        "$ONTOLOGY_DATA_DIR (read-only): registry.json, domains/<id>/releases/<ver>/{bundle.json,ontology.json,domain-rules.txt}.\n"
+        "$ONTOLOGY_DATA_DIR (read-only): registry.json, domains/<id>/{literature-manifest.json,parsed/*.md,evidence-annotations/<ver>.json,releases/<ver>/{bundle.json,ontology.json,domain-rules.txt}}.\n"
         "cwd is your writable session workspace (notes.md, candidate draft JSONs, transcript.json).\n"
         "</environment>\n"
         "<project_instructions>\n"
-        "Primary tool: `ontology_graph` (in-memory; use `inspect`/`search`/`paths`/`samples`/`gaps`/`rules` or `queries` batching; outputs saved to `log/outputs/`).\n"
-        "Use `bash` for notes/drafts, `transcript.json` compaction, or `jq` (CLI: `python -m workbench.cli` `query domains`, `query search`, `query detail`, `query paths`, `query samples`, `query gaps`, `query rules` `--domain <id> --version <ver>`).\n"
-        "作答规范：你面向领域工程师提供专业知识问答——直接基于本体收录的定义、原文引句、关联物料/设备/参数与文献抽取记录，用自然流畅的领域专业语言回答问题（如工序作用、输入物料、输出产物、工艺参数及上下游衔接），严禁脱离本体凭预训练知识编造；当证据项标记 `quote_kind=\"source_summary\"` 时，其内容为「来源摘要」定位线索而非论文原话，严禁加引号（“…” 或 \"...\"）冒充逐字原文（仅 `quote_kind=\"verbatim_quote\"` 的逐字引句可加引号直接引用）；除非用户明确追问本体建模、Schema 约束或缺口治理，否则绝不在回答中出现 TBox/ABox、`asserted_relations`、`owners`、`stages`、`seed_demo`、「不是本体断言」等内部数据结构与建模术语。\n"
+        "Primary tool: `ontology_graph` (in-memory; `inspect`/`search`/`paths`/`papers`/`paper`/`samples`/`gaps`/`rules` or `queries` batching).\n"
+        "CLI via `bash`: `python -m workbench.cli` `query domains`, `query search`, `query detail`, `query paths`, `query papers`, `query paper`, `query samples`, `query gaps`, `query rules` `--domain <id> --version <ver>`.\n"
+        "原文检索与引文诚实硬约束：面向领域工程师作答——涉及具体工艺细节、参数机理或论文依据时，先查本体定位`source_id`再用`ontology_graph`(`paper`/`papers`)或`query paper`精读`parsed/*.md`章节段落并标注`location`（章节`¶n`或`物理第N页 ¶n`）与`[文献: source_id @ domain | location]`；严禁脱离本体与正式计入文献（`included`）凭预训练知识编造；只有来自正式计入论文`parsed/*.md`的逐字原句或`quote_kind=\"verbatim_quote\"`的锚点才允许加双引号（\"...\"或“...”）作为原文引句，对于`quote_kind=\"source_summary\"`（如钢铁0.4中文概括或环评摘要）必须明确说明为「来源摘要/归纳」，严禁加引号伪装成论文原话，更严禁把中文摘要翻译伪造成英文引号原句！除非用户追问本体建模或缺口治理，否则绝不在回答中出现TBox/ABox、`asserted_relations`、`owners`、`stages`、`seed_demo`等内部术语。\n"
         f"{cite_rule}\n"
         "</project_instructions>\n"
         "</context>\n\n"
@@ -338,6 +340,18 @@ class ScriptedOfflineChatProvider(fh_providers.Chat):
         dname = self._display_by_domain.get(dom, dom)
         return f"【{dname} ({dom} @ {ver})】"
 
+    @staticmethod
+    def _format_offline_evidence_tail(ev: dict[str, Any]) -> str:
+        ev_q = str(ev.get("quote") or "").strip()
+        if not ev_q or ev.get("source_id") == "S0":
+            return ""
+        ev_qk = ev.get("quote_kind") or "verbatim_quote"
+        ev_loc = str(ev.get("location") or "").strip()
+        loc_str = f"（{ev_loc}）" if ev_loc else ""
+        if ev_qk == "source_summary" or ev_q.endswith("…"):
+            return f"；来源摘要/归纳{loc_str}：{ev_q}"
+        return f"；原文引句{loc_str}：“{ev_q}”"
+
     def _extract_sections(self, outputs: list[str]) -> list[str]:
         sections: list[str] = []
         multi = len(self.scopes) > 1
@@ -405,19 +419,34 @@ class ScriptedOfflineChatProvider(fh_providers.Chat):
                 ev = ev_list[0] if ev_list else {}
                 ref = format_evidence_ref(ev, parsed.get("source_note") or "")
                 if ref:
+                    q_tail = self._format_offline_evidence_tail(ev)
                     sections.append(
                         f"- {prefix}**[{parsed['name']} · {parsed['code']}]**{dom_tag}："
-                        f"{parsed.get('definition') or '已受控词项'} [{parsed['code']} @ {ver} | {ref}]"
+                        f"{parsed.get('definition') or '已受控词项'}{q_tail} [{parsed['code']} @ {ver} | {ref}]"
                     )
             elif parsed.get("hits"):
                 for h in parsed["hits"][:3]:
                     ev_l = h.get("evidence") or []
-                    ref = format_evidence_ref(ev_l[0] if ev_l else {}, h.get("source_note") or "")
+                    ev0 = ev_l[0] if ev_l else {}
+                    ref = format_evidence_ref(ev0, h.get("source_note") or "")
                     if ref:
+                        q_tail = self._format_offline_evidence_tail(ev0)
                         sections.append(
                             f"- {prefix}**[{h['name']} · {h['code']}]**{dom_tag}："
-                            f"{h.get('definition') or '已受控词项'} [{h['code']} @ {ver} | {ref}]"
+                            f"{h.get('definition') or '已受控词项'}{q_tail} [{h['code']} @ {ver} | {ref}]"
                         )
+            elif parsed.get("source_id") and isinstance(parsed.get("blocks"), list):
+                p_sid = str(parsed["source_id"])
+                p_title = str(parsed.get("title") or p_sid)
+                blks = parsed.get("blocks") or []
+                if blks:
+                    b0 = blks[0]
+                    b_loc = str(b0.get("location") or "¶1")
+                    b_txt = str(b0.get("text") or "").strip()
+                    sections.append(
+                        f"- {prefix}**{p_title}**（{p_sid}）：原文段落（{b_loc}）：“{b_txt}” "
+                        f"[文献: {p_sid} @ {dom} | {b_loc}]"
+                    )
         return sections
 
     def send(self, agent: Any, token: str | None, kind: str) -> dict[str, Any]:
@@ -537,6 +566,23 @@ def stream_freehand_agent_chat(
                 "display_name": domain_name or domain_id,
             }
         ]
+
+    if not effective_scopes:
+        err_msg = "请至少锁定一个本体图谱范围后再发起问答（fail-closed）。"
+        yield sse_frame("delta", {"text": err_msg})
+        yield sse_frame("citations", {"citations": [], "draft_files": []})
+        yield sse_frame(
+            "done",
+            {
+                "session_id": session_id or "",
+                "scopes": [],
+                "scope_locked": True,
+                "mode": "scope_empty_refused",
+                "refused": True,
+                "model": runtime_llm.model,
+            },
+        )
+        return
 
     persisted_scopes = [
         {"domain_id": s["domain_id"], "version": s["version"]} for s in effective_scopes
@@ -825,13 +871,12 @@ def stream_freehand_agent_chat(
         else None
     )
 
-    cited_codes, code_hints = extract_cited_codes_with_hints(answer_text, trace_outputs)
-    citations = load_bundle_citations(
+    citations = extract_turn_citations(
         data_dir,
-        cited_codes,
+        answer_text,
+        trace_outputs,
         primary_domain_id,
         scopes=persisted_scopes,
-        code_hints=code_hints,
     )
     refused = infer_refusal(answer_text, citations) or (
         status == "error" and not interrupted_midstream

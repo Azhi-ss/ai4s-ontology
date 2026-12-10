@@ -27,6 +27,7 @@ export interface WorkbenchContextResponse {
 export interface SourceRecord {
   id: string;
   name: string;
+  title?: string | null;
   kind?: string;
   doi?: string | null;
   url?: string | null;
@@ -404,18 +405,97 @@ export interface AgentBashStep {
 }
 
 export interface AgentCitation {
+  citation_type?: 'ontology_term' | 'literature';
   code: string;
+  linked_code?: string | null;
+  concept_name?: string | null;
   name: string;
+  title?: string | null;
   kind?: string;
   domain_id?: string;
   version: string;
   definition?: string;
   source_id?: string;
+  canonical_source_id?: string;
+  source_title?: string | null;
   doi?: string | null;
   location?: string;
   quote?: string;
   quote_kind?: QuoteKind;
   source_note?: string;
+  source_format?: 'XML' | 'PDF' | 'HTML' | 'OTHER' | null;
+  has_pdf?: boolean | null;
+  pdf_page?: number | null;
+  has_parsed_text?: boolean | null;
+  pdf_unavailable_reason?: string | null;
+  unreadable_reason?: string | null;
+}
+
+export interface LiteratureSectionToc {
+  section_title: string;
+  block_count: number;
+  para_range: string;
+  pdf_page?: number | null;
+  start_block: number;
+  end_block: number;
+}
+
+export interface LiteratureBlock {
+  block_index: number;
+  section_title: string;
+  para_label: string;
+  para_no?: number | null;
+  location: string;
+  pdf_page?: number | null;
+  page_marker?: string | null;
+  text: string;
+  quote_kind?: QuoteKind;
+  is_target?: boolean;
+  highlight_quote?: string | null;
+}
+
+export interface LiteratureDetailResponse {
+  domain_id: string;
+  version: string;
+  source_id: string;
+  code_number: string;
+  alias_source_ids?: string[];
+  title: string;
+  doi?: string | null;
+  kind: string;
+  reading_status: string;
+  inclusion_status: 'included';
+  source_format: 'XML' | 'PDF' | 'HTML' | 'OTHER';
+  has_pdf: boolean;
+  pdf_url?: string | null;
+  pdf_page_count?: number | null;
+  pdf_unavailable_reason?: string | null;
+  readable: boolean;
+  has_parsed_text: boolean;
+  unreadable_reason?: string | null;
+  availability_note?: string | null;
+  total_blocks: number;
+  returned_blocks?: number;
+  target_block_index?: number | null;
+  target_pdf_page?: number | null;
+  matched_location?: string | null;
+  highlight_quote?: string | null;
+  toc: LiteratureSectionToc[];
+  sections: LiteratureSectionToc[];
+  blocks: LiteratureBlock[];
+}
+
+export interface LiteratureOpenRequest {
+  domainId: string;
+  sourceId: string;
+  sessionId?: string | null;
+  location?: string;
+  quote?: string;
+  quoteKind?: QuoteKind;
+  pdfPage?: number | null;
+  initialTab?: 'text' | 'pdf';
+  fallbackTitle?: string | null;
+  fallbackDoi?: string | null;
 }
 
 export interface AgentTurnMetrics {
