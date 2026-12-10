@@ -1,0 +1,139 @@
+{
+  "format": "kg-ontology-1",
+  "domain": "课程与教学活动",
+  "version": "1.0",
+  "entity_types": [
+    {
+      "code": "Course",
+      "name": "课程",
+      "definition": "可被多次实际教学实施、有课程代码及层次的课程对象。",
+      "parent": null,
+      "source_note": "合成演示材料中的项目工作定义，未声明官方来源或上游等价。"
+    },
+    {
+      "code": "LaboratoryCourse",
+      "name": "实验课程",
+      "definition": "以实验活动为主要教学安排的一种课程。",
+      "parent": "Course",
+      "source_note": "合成演示材料中的项目工作定义，未声明官方来源或上游等价。"
+    },
+    {
+      "code": "Person",
+      "name": "人员",
+      "definition": "参与教学业务的人员对象。",
+      "parent": null,
+      "source_note": "合成演示材料中的项目工作定义，未声明官方来源或上游等价。"
+    },
+    {
+      "code": "Teacher",
+      "name": "教师",
+      "definition": "承担主持或参与教学职责的人员。",
+      "parent": "Person",
+      "source_note": "合成演示材料中的项目工作定义，未声明官方来源或上游等价。"
+    },
+    {
+      "code": "Student",
+      "name": "学生",
+      "definition": "以学习者身份参与教学的人员。",
+      "parent": "Person",
+      "source_note": "合成演示材料中的项目工作定义，未声明官方来源或上游等价。"
+    },
+    {
+      "code": "TeachingExecution",
+      "name": "教学执行",
+      "definition": "在实际场景中实施某门课程的一次教学活动。",
+      "parent": null,
+      "source_note": "合成演示材料中的项目工作定义，未声明官方来源或上游等价。"
+    },
+    {
+      "code": "LaboratoryTeachingExecution",
+      "name": "实验教学执行",
+      "definition": "开展实验教学的一次实际教学活动。",
+      "parent": "TeachingExecution",
+      "source_note": "合成演示材料中的项目工作定义，未声明官方来源或上游等价。"
+    }
+  ],
+  "relation_types": [
+    {
+      "code": "implementsCourse",
+      "name": "实施课程",
+      "definition": "教学执行实施某一课程。",
+      "source": [
+        "TeachingExecution"
+      ],
+      "target": [
+        "Course"
+      ],
+      "source_note": "合成演示材料中的项目工作定义，未声明官方来源或上游等价。"
+    },
+    {
+      "code": "participatesInTeaching",
+      "name": "参与教学",
+      "definition": "教师或学生参与实际教学执行。",
+      "source": [
+        "Teacher",
+        "Student"
+      ],
+      "target": [
+        "TeachingExecution"
+      ],
+      "source_note": "合成演示材料中的项目工作定义，未声明官方来源或上游等价。"
+    },
+    {
+      "code": "leadsTeaching",
+      "name": "主持教学",
+      "definition": "教师主持一次实际教学执行。",
+      "source": [
+        "Teacher"
+      ],
+      "target": [
+        "TeachingExecution"
+      ],
+      "source_note": "合成演示材料中的项目工作定义，未声明官方来源或上游等价。"
+    }
+  ],
+  "properties": [
+    {
+      "code": "courseCode",
+      "name": "课程代码",
+      "definition": "课程的原始标识文本。",
+      "owners": [
+        "Course"
+      ],
+      "datatype": "xsd:string",
+      "source_note": "合成演示材料中的项目工作定义，未声明官方来源或上游等价。"
+    },
+    {
+      "code": "courseLevel",
+      "name": "课程层次",
+      "definition": "课程面向的教学层次。",
+      "owners": [
+        "Course"
+      ],
+      "datatype": "enum:本科|研究生",
+      "source_note": "合成演示材料中的项目工作定义，未声明官方来源或上游等价。"
+    },
+    {
+      "code": "executionCode",
+      "name": "执行编号",
+      "definition": "标识实际教学执行的原始编号。",
+      "owners": [
+        "TeachingExecution"
+      ],
+      "datatype": "xsd:string",
+      "source_note": "合成演示材料中的项目工作定义，未声明官方来源或上游等价。"
+    }
+  ],
+  "parameter_catalog": [
+    {
+      "code": "TeachingDuration",
+      "name": "教学时长",
+      "definition": "一次实际教学活动持续时间的原文记录。",
+      "units": [
+        "min"
+      ],
+      "source_note": "合成演示材料中的项目工作定义，未声明官方来源或上游等价。"
+    }
+  ],
+  "extraction_rules": "课程与实际教学执行分开。教师、学生是类型，张老师、某位学生是实例。课程层次是枚举属性，不为本科和研究生另建实体类。原始编号保留前导零。教学时长保留原文单位；资料使用学时但换算口径不明时保留该表达并记录待核，不擅自换算成分钟。"
+}

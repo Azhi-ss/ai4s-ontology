@@ -102,10 +102,16 @@ def is_valid_datatype(datatype: str) -> bool:
 
 
 def is_valid_units(units: list[str]) -> bool:
-    """Return True iff `units` has 1..20 non-empty strings each <=50 chars (D6)."""
+    """Return True iff `units` has 1..20 non-empty strings each <=50 chars without `enum:` prefix (D6, G07)."""
     if not isinstance(units, list) or not (MIN_UNITS_COUNT <= len(units) <= MAX_UNITS_COUNT):
         return False
-    return all(isinstance(u, str) and bool(u.strip()) and len(u) <= MAX_UNIT_LEN for u in units)
+    return all(
+        isinstance(u, str)
+        and bool(u.strip())
+        and len(u) <= MAX_UNIT_LEN
+        and not u.strip().lower().startswith("enum:")
+        for u in units
+    )
 
 
 class SourceRecord(BaseModel):
@@ -618,9 +624,9 @@ class TopicDraftBundle(BaseModel):
         "rejected",
         "needs_rebase",
     ] = "draft_for_audit"
-    generation_mode: Literal["imported_bundle", "existing_asset", "manual_patch"] = (
-        "imported_bundle"
-    )
+    generation_mode: Literal[
+        "imported_bundle", "existing_asset", "manual_patch", "online_extraction"
+    ] = "imported_bundle"
     import_mode: Literal["subgraph_upsert", "full_snapshot"] = "subgraph_upsert"
     degradation_notice: str = ""
     proposed_by: str = ""
@@ -629,10 +635,12 @@ class TopicDraftBundle(BaseModel):
     deprecate: list[dict[str, str | None]] = Field(default_factory=list)
     deprecation_decisions: dict[str, DeprecationDecision] = Field(default_factory=dict)
     explicit_deletes: list[str] = Field(default_factory=list)
+    excluded_codes: list[str] = Field(default_factory=list)
     sources: list[SourceRecord] = Field(default_factory=list)
     text_samples: list[TextToGraphSample] = Field(default_factory=list)
     domain_rules: str | None = None
     modeling_notes: dict[str, Any] | None = None
+    auto_review: dict[str, Any] | None = None
     review_comment: str = ""
     reviewed_by: str | None = None
     reviewed_at: str | None = None

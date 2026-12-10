@@ -777,7 +777,7 @@ def evaluate_structural_gate(
         if not is_valid_units(param.units):
             add_error(
                 "G07",
-                f"Parameter '{param.code}' units 必须为 1..20 个非空字符串且每项 <=50 字（无量纲填 '1'）。",
+                f"Parameter '{param.code}' units 必须为 1..20 个非空字符串且每项 <=50 字（无量纲填 '1'，严禁混入 enum: 前缀）。",
                 code=param.code,
                 field="units",
                 units=param.units,

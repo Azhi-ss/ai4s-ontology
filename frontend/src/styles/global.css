@@ -1190,6 +1190,7 @@ textarea::placeholder {
 
 .diff-table {
   width: 100%;
+  min-width: 680px;
   border-collapse: collapse;
   font-size: 13px;
 }
@@ -1219,6 +1220,166 @@ textarea::placeholder {
 .diff-row-deprecate,
 .diff-row-delete {
   background-color: var(--diff-delete-bg);
+}
+
+.diff-row-excluded {
+  background-color: var(--bg-subtle);
+  color: var(--text-tertiary);
+  opacity: 0.76;
+}
+
+.term-check-cell {
+  width: 44px;
+  white-space: nowrap;
+  padding: 2px 4px;
+}
+
+.term-check-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 32px;
+  min-height: 32px;
+  cursor: pointer;
+}
+
+@media (max-width: 780px) {
+  .term-check-label {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+.term-check-input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+/* Online Ontology Extraction Workspace (2-Column Continuous Surface) */
+.submode-tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.extraction-layout {
+  display: grid;
+  grid-template-columns: minmax(340px, 480px) minmax(0, 1fr);
+  min-height: 620px;
+}
+
+.extraction-config-pane {
+  padding: var(--space-4);
+  border-right: var(--border-1);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.extraction-progress-pane {
+  padding: var(--space-4) var(--space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.lit-upload-dropzone {
+  padding: var(--space-3);
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-inner);
+  background-color: var(--bg-canvas);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.lit-upload-dropzone.is-dragging {
+  border-color: var(--accent);
+  background-color: var(--accent-soft);
+}
+
+.lit-scroll-box {
+  max-height: 280px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.lit-candidate-item {
+  padding: 10px 12px;
+  border: var(--border-1);
+  border-radius: var(--radius-inner);
+  background-color: var(--bg-panel);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.lit-candidate-item.is-checked {
+  border-color: var(--accent);
+  background-color: var(--accent-soft);
+}
+
+.extraction-stage-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  gap: var(--space-2);
+}
+
+.extraction-stage-step {
+  padding: 8px 10px;
+  border: var(--border-1);
+  border-radius: var(--radius-control);
+  background-color: var(--bg-canvas);
+  font-size: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.extraction-stage-step.is-active {
+  border-color: var(--accent);
+  background-color: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.extraction-stage-step.is-done {
+  border-color: var(--success-border);
+  background-color: var(--success-soft);
+  color: var(--success);
+}
+
+.extraction-metrics-bar {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: var(--border-1);
+  border-radius: var(--radius-inner);
+  background-color: var(--bg-canvas);
+}
+
+.extraction-log-box {
+  max-height: 220px;
+  overflow-y: auto;
+  padding: var(--space-3);
+  border: var(--border-1);
+  border-radius: var(--radius-inner);
+  background-color: var(--bg-canvas);
+  font-size: 12px;
+  line-height: 19px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 
 /* Slide-over Drawers & Modals */
@@ -1513,11 +1674,13 @@ textarea::placeholder {
   }
   .maturity-layout,
   .releases-layout,
+  .extraction-layout,
   .two-col-split {
     grid-template-columns: 1fr;
   }
   .maturity-matrix-pane,
-  .releases-queue-pane {
+  .releases-queue-pane,
+  .extraction-config-pane {
     border-right: 0;
     border-bottom: var(--border-1);
   }
@@ -1583,6 +1746,11 @@ textarea::placeholder {
     flex: 1 1 120px;
   }
   .literature-drawer-panel {
+    padding: var(--space-3);
+  }
+  .releases-flow-pane,
+  .extraction-config-pane,
+  .extraction-progress-pane {
     padding: var(--space-3);
   }
   .lit-pdf-pane,

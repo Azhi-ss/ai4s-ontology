@@ -228,6 +228,18 @@ export type DraftStatus =
   | 'rejected'
   | 'needs_rebase';
 
+export interface AutoReviewReport {
+  reviewer_id?: string;
+  approved: boolean;
+  state?: string;
+  llm_review_round?: number;
+  advisory_converged_after_max_rounds?: boolean;
+  issues: string[];
+  reviewed_codes: string[];
+  reason: string;
+  latency_s?: number;
+}
+
 export interface TopicDraftBundle {
   draft_id: string;
   domain_id: string;
@@ -237,7 +249,7 @@ export interface TopicDraftBundle {
   baseline_sha256?: string;
   draft_label: string;
   status: DraftStatus;
-  generation_mode: 'imported_bundle' | 'existing_asset' | 'manual_patch';
+  generation_mode: 'imported_bundle' | 'existing_asset' | 'manual_patch' | 'online_extraction';
   import_mode: 'subgraph_upsert' | 'full_snapshot';
   degradation_notice: string;
   proposed_by: string;
@@ -246,9 +258,19 @@ export interface TopicDraftBundle {
   deprecate: Array<Record<string, string | null>>;
   deprecation_decisions?: Record<string, 'deprecate' | 'retain'>;
   explicit_deletes: string[];
+  excluded_codes?: string[];
   sources: SourceRecord[];
   text_samples: TextToGraphSample[];
   domain_rules?: string | null;
+  modeling_notes?: {
+    scope?: string;
+    competency_questions?: string[];
+    open_questions?: string[];
+    assumptions?: string[];
+    auto_review?: AutoReviewReport | null;
+    [key: string]: unknown;
+  } | null;
+  auto_review?: AutoReviewReport | null;
   review_comment: string;
   reviewed_by?: string | null;
   reviewed_at?: string | null;
@@ -263,7 +285,7 @@ export interface DraftSummary {
   baseline_version: string;
   draft_label: string;
   status: DraftStatus;
-  generation_mode: 'imported_bundle' | 'existing_asset' | 'manual_patch';
+  generation_mode: 'imported_bundle' | 'existing_asset' | 'manual_patch' | 'online_extraction';
   import_mode: 'subgraph_upsert' | 'full_snapshot';
   degradation_notice?: string;
   created_at?: string;
@@ -304,7 +326,162 @@ export interface ReleaseResponse {
   version: string;
   git_commit?: string;
   git_tag?: string;
+  excluded_codes?: string[];
   manifest?: Record<string, unknown>;
+}
+
+export interface ExcludedDependencyItem {
+  code: string;
+  rule_id?: string;
+  field?: string | null;
+  depends_on?: string | null;
+  message: string;
+}
+
+export interface DomainLiteratureEntry {
+  source_id: string;
+  code_number: string;
+  doi?: string | null;
+  title: string;
+  kind: string;
+  inclusion_status: 'included' | 'excluded_pending_review';
+  exclusion_reason?: string | null;
+  upload_status: 'included' | 'excluded_pending_review' | 'unreadable_scan';
+  readable: boolean;
+  unreadable_reason?: string | null;
+  source_format: 'XML' | 'PDF' | 'HTML' | 'OTHER';
+  has_pdf: boolean;
+  has_parsed_text: boolean;
+  is_uploaded: boolean;
+  reading_status: string;
+  sha256: string;
+}
+
+export interface DomainLiteratureListResponse {
+  domain_id: string;
+  baseline_version: string;
+  summary: Record<string, number>;
+  entries: DomainLiteratureEntry[];
+}
+
+export interface LiteratureUploadResponse {
+  ok: boolean;
+  deduplicated: boolean;
+  upload_status: 'included' | 'unreadable_scan';
+  readable: boolean;
+  warning?: string | null;
+  block_count: number;
+  entry: DomainLiteratureEntry;
+}
+
+export interface AcademicSearchCandidate {
+  doi?: string | null;
+  pmcid?: string | null;
+  arxiv_id?: string | null;
+  title: string;
+  authors: string[];
+  year?: number | null;
+  journal?: string;
+  abstract?: string;
+  is_oa: boolean;
+  has_jats_xml: boolean;
+  oa_pdf_url?: string | null;
+  sources_hit: string[];
+  already_in_manifest: boolean;
+  manifest_inclusion_status?: string | null;
+  manifest_source_id?: string | null;
+  fetchable_via_whitelist: boolean;
+}
+
+export interface AcademicSearchResponse {
+  query: string;
+  stub_mode?: boolean;
+  total_raw_hits: number;
+  deduplicated_count: number;
+  elapsed_ms: number;
+  source_status: Record<string, { status: string; count: number; latency_ms: number; error?: string }>;
+  results: AcademicSearchCandidate[];
+}
+
+export type ExtractionMode = 'incremental' | 'cold_start';
+export type ExtractionJobStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled';
+
+export interface ExtractionJobMetrics {
+  turns: number;
+  bash_calls: number;
+  input_tokens: number;
+  cached_tokens: number;
+  cache_hit_rate_pct: number;
+  output_tokens: number;
+  elapsed_sec: number;
+  cost_usd: number;
+  model: string;
+}
+
+export interface ExtractionFetchedPaper {
+  source_id: string;
+  title?: string;
+  doi?: string | null;
+  pmcid?: string | null;
+  format?: string;
+  block_count?: number;
+  archived_to_domain?: boolean;
+}
+
+export interface ExtractionReviewRound {
+  round: number;
+  stage?: string;
+  convergence_mode?: string;
+  added_count: number;
+  deterministic_passed: boolean;
+  auto_review_approved: boolean;
+  issues_count: number;
+  reason?: string;
+}
+
+export interface ExtractionJob {
+  job_id: string;
+  mode: ExtractionMode;
+  stub_mode?: boolean;
+  domain_id: string;
+  domain_name: string;
+  baseline_version: string;
+  draft_label: string;
+  topic: string;
+  scope_boundary?: string;
+  allow_auto_search: boolean;
+  selected_source_ids: string[];
+  proposed_by: string;
+  status: ExtractionJobStatus;
+  stage: string;
+  stage_label: string;
+  progress_logs: string[];
+  searched_queries: Array<Record<string, unknown>>;
+  fetched_papers: ExtractionFetchedPaper[];
+  review_rounds: ExtractionReviewRound[];
+  metrics: ExtractionJobMetrics;
+  draft_id?: string | null;
+  added_terms_count: number;
+  error?: string | null;
+  created_at: string;
+  started_at?: string;
+  finished_at?: string | null;
+}
+
+export interface RunningJobConflictSummary {
+  job_id: string;
+  domain_id: string;
+  domain_name?: string;
+  mode?: ExtractionMode;
+  topic?: string;
+  stage?: string;
+  stage_label?: string;
+  started_at?: string;
+}
+
+export interface ExtractionJobsListResponse {
+  active_job?: RunningJobConflictSummary | null;
+  jobs: ExtractionJob[];
 }
 
 export interface ReleasesResponse {

@@ -1,4 +1,6 @@
 import type {
+  AcademicSearchCandidate,
+  AcademicSearchResponse,
   AgentBashStep,
   AgentCitation,
   AgentConfigStatus,
@@ -8,12 +10,17 @@ import type {
   AgentTurnMetrics,
   BundleResponse,
   ChangeProposal,
+  DomainLiteratureListResponse,
   DomainRulesResponse,
   DraftDetailResponse,
   DraftSummary,
+  ExtractionJob,
+  ExtractionJobsListResponse,
+  ExtractionMode,
   GapCandidate,
   GapConfirmationState,
   LiteratureDetailResponse,
+  LiteratureUploadResponse,
   MaturityMatrixResponse,
   ProcessStageId,
   QaAskResponse,
@@ -289,7 +296,7 @@ export const apiClient = {
   releaseDraft(
     domainId: string,
     draftId: string,
-    payload: { new_version: string; release_notes: string },
+    payload: { new_version: string; release_notes: string; excluded_codes?: string[] },
   ) {
     return requestJson<ReleaseResponse>(
       `${API_BASE}/domains/${encodeURIComponent(domainId)}/drafts/${encodeURIComponent(draftId)}/release`,
@@ -298,6 +305,74 @@ export const apiClient = {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       },
+    );
+  },
+
+  getDomainLiterature(domainId: string) {
+    return requestJson<DomainLiteratureListResponse>(
+      `${API_BASE}/domains/${encodeURIComponent(domainId)}/literature`,
+    );
+  },
+
+  uploadDomainLiterature(domainId: string, formData: FormData) {
+    return requestJson<LiteratureUploadResponse>(
+      `${API_BASE}/domains/${encodeURIComponent(domainId)}/literature/upload`,
+      {
+        method: 'POST',
+        body: formData,
+      },
+    );
+  },
+
+  searchAcademicPapers(payload: {
+    query: string;
+    domain_id?: string | null;
+    limit?: number;
+    stub_mode?: boolean;
+  }) {
+    return requestJson<AcademicSearchResponse>(`${API_BASE}/extraction/search-papers`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+  },
+
+  createExtractionJob(payload: {
+    mode: ExtractionMode;
+    domain_id: string;
+    domain_name?: string;
+    baseline_version?: string;
+    topic: string;
+    scope_boundary?: string;
+    selected_source_ids?: string[];
+    selected_search_candidates?: AcademicSearchCandidate[];
+    allow_auto_search?: boolean;
+    draft_label?: string;
+    stub_mode?: boolean;
+    stub_delay_ms?: number;
+  }) {
+    return requestJson<ExtractionJob>(`${API_BASE}/extraction/jobs`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+  },
+
+  listExtractionJobs(domainId?: string | null) {
+    const qs = domainId ? `?domain_id=${encodeURIComponent(domainId)}` : '';
+    return requestJson<ExtractionJobsListResponse>(`${API_BASE}/extraction/jobs${qs}`);
+  },
+
+  getExtractionJob(jobId: string) {
+    return requestJson<ExtractionJob>(
+      `${API_BASE}/extraction/jobs/${encodeURIComponent(jobId)}`,
+    );
+  },
+
+  cancelExtractionJob(jobId: string) {
+    return requestJson<ExtractionJob>(
+      `${API_BASE}/extraction/jobs/${encodeURIComponent(jobId)}/cancel`,
+      { method: 'POST' },
     );
   },
 

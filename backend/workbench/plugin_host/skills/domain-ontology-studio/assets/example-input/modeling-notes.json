@@ -1,0 +1,236 @@
+{
+  "scope": "课程、人员与实际教学执行的初步建模；不涉及成绩、教室或排课优化。",
+  "competency_questions": [
+    "谁主持或参与哪次教学？",
+    "某次教学实施哪门课程？",
+    "课程层次及教学时长如何表示？"
+  ],
+  "sources": [
+    {
+      "id": "natural",
+      "name": "自然语言说明.txt",
+      "kind": "natural",
+      "reading_status": "已读全部合成示例"
+    },
+    {
+      "id": "table",
+      "name": "维度维值表.csv",
+      "kind": "table",
+      "reading_status": "已读全部合成示例"
+    },
+    {
+      "id": "interview",
+      "name": "专家访谈.txt",
+      "kind": "interview",
+      "reading_status": "已读全部合成示例"
+    }
+  ],
+  "dimension_mapping": [
+    {
+      "source_id": "table",
+      "location": "表格行：课程代码",
+      "dimension": "课程代码",
+      "target_code": "courseCode",
+      "representation": "string_property",
+      "reason": "按对象、字面值和带单位指标区分，不把每个维值建类。"
+    },
+    {
+      "source_id": "table",
+      "location": "表格行：课程层次",
+      "dimension": "课程层次",
+      "target_code": "courseLevel",
+      "representation": "enum_property",
+      "reason": "按对象、字面值和带单位指标区分，不把每个维值建类。"
+    },
+    {
+      "source_id": "table",
+      "location": "表格行：执行编号",
+      "dimension": "执行编号",
+      "target_code": "executionCode",
+      "representation": "string_property",
+      "reason": "按对象、字面值和带单位指标区分，不把每个维值建类。"
+    },
+    {
+      "source_id": "table",
+      "location": "表格行：教学时长",
+      "dimension": "教学时长",
+      "target_code": "TeachingDuration",
+      "representation": "metric_catalog",
+      "reason": "按对象、字面值和带单位指标区分，不把每个维值建类。"
+    }
+  ],
+  "terms": {
+    "Course": {
+      "reason": "用于回答上述教学活动问题，区分对象类型、实际执行和字面值。",
+      "status": "设计候选，未专家审定",
+      "source_kind": "synthetic_example",
+      "evidence": [
+        {
+          "source_id": "natural",
+          "location": "第2行",
+          "quote": "课程具有课程代码和课程层次。实验课程是一种课程。人员分为教师和学生。一次教学执行实施一门课程，需区分课程与实际教学执行。实验教学执行是一种教学执行。"
+        }
+      ]
+    },
+    "LaboratoryCourse": {
+      "reason": "用于回答上述教学活动问题，区分对象类型、实际执行和字面值。",
+      "status": "设计候选，未专家审定",
+      "source_kind": "synthetic_example",
+      "evidence": [
+        {
+          "source_id": "natural",
+          "location": "第2行",
+          "quote": "课程具有课程代码和课程层次。实验课程是一种课程。人员分为教师和学生。一次教学执行实施一门课程，需区分课程与实际教学执行。实验教学执行是一种教学执行。"
+        }
+      ]
+    },
+    "Person": {
+      "reason": "用于回答上述教学活动问题，区分对象类型、实际执行和字面值。",
+      "status": "设计候选，未专家审定",
+      "source_kind": "synthetic_example",
+      "evidence": [
+        {
+          "source_id": "natural",
+          "location": "第2行",
+          "quote": "课程具有课程代码和课程层次。实验课程是一种课程。人员分为教师和学生。一次教学执行实施一门课程，需区分课程与实际教学执行。实验教学执行是一种教学执行。"
+        }
+      ]
+    },
+    "Teacher": {
+      "reason": "用于回答上述教学活动问题，区分对象类型、实际执行和字面值。",
+      "status": "设计候选，未专家审定",
+      "source_kind": "synthetic_example",
+      "evidence": [
+        {
+          "source_id": "natural",
+          "location": "第2行",
+          "quote": "课程具有课程代码和课程层次。实验课程是一种课程。人员分为教师和学生。一次教学执行实施一门课程，需区分课程与实际教学执行。实验教学执行是一种教学执行。"
+        }
+      ]
+    },
+    "Student": {
+      "reason": "用于回答上述教学活动问题，区分对象类型、实际执行和字面值。",
+      "status": "设计候选，未专家审定",
+      "source_kind": "synthetic_example",
+      "evidence": [
+        {
+          "source_id": "natural",
+          "location": "第2行",
+          "quote": "课程具有课程代码和课程层次。实验课程是一种课程。人员分为教师和学生。一次教学执行实施一门课程，需区分课程与实际教学执行。实验教学执行是一种教学执行。"
+        }
+      ]
+    },
+    "TeachingExecution": {
+      "reason": "用于回答上述教学活动问题，区分对象类型、实际执行和字面值。",
+      "status": "设计候选，未专家审定",
+      "source_kind": "synthetic_example",
+      "evidence": [
+        {
+          "source_id": "natural",
+          "location": "第2行",
+          "quote": "课程具有课程代码和课程层次。实验课程是一种课程。人员分为教师和学生。一次教学执行实施一门课程，需区分课程与实际教学执行。实验教学执行是一种教学执行。"
+        }
+      ]
+    },
+    "LaboratoryTeachingExecution": {
+      "reason": "用于回答上述教学活动问题，区分对象类型、实际执行和字面值。",
+      "status": "设计候选，未专家审定",
+      "source_kind": "synthetic_example",
+      "evidence": [
+        {
+          "source_id": "natural",
+          "location": "第2行",
+          "quote": "课程具有课程代码和课程层次。实验课程是一种课程。人员分为教师和学生。一次教学执行实施一门课程，需区分课程与实际教学执行。实验教学执行是一种教学执行。"
+        }
+      ]
+    },
+    "implementsCourse": {
+      "reason": "用于回答上述教学活动问题，区分对象类型、实际执行和字面值。",
+      "status": "设计候选，未专家审定",
+      "source_kind": "synthetic_example",
+      "evidence": [
+        {
+          "source_id": "interview",
+          "location": "00:18 专家A",
+          "quote": "教师主持一次教学执行，教师和学生都可以参与教学执行。教学执行实施课程，但课程本身不是一次执行。"
+        }
+      ]
+    },
+    "participatesInTeaching": {
+      "reason": "用于回答上述教学活动问题，区分对象类型、实际执行和字面值。",
+      "status": "设计候选，未专家审定",
+      "source_kind": "synthetic_example",
+      "evidence": [
+        {
+          "source_id": "interview",
+          "location": "00:18 专家A",
+          "quote": "教师主持一次教学执行，教师和学生都可以参与教学执行。教学执行实施课程，但课程本身不是一次执行。"
+        }
+      ]
+    },
+    "leadsTeaching": {
+      "reason": "用于回答上述教学活动问题，区分对象类型、实际执行和字面值。",
+      "status": "设计候选，未专家审定",
+      "source_kind": "synthetic_example",
+      "evidence": [
+        {
+          "source_id": "interview",
+          "location": "00:18 专家A",
+          "quote": "教师主持一次教学执行，教师和学生都可以参与教学执行。教学执行实施课程，但课程本身不是一次执行。"
+        }
+      ]
+    },
+    "courseCode": {
+      "reason": "用于回答上述教学活动问题，区分对象类型、实际执行和字面值。",
+      "status": "设计候选，未专家审定",
+      "source_kind": "synthetic_example",
+      "evidence": [
+        {
+          "source_id": "table",
+          "location": "表格行：课程代码",
+          "quote": "课程代码,课程,文本,保留原始编号和前导零"
+        }
+      ]
+    },
+    "courseLevel": {
+      "reason": "用于回答上述教学活动问题，区分对象类型、实际执行和字面值。",
+      "status": "设计候选，未专家审定",
+      "source_kind": "synthetic_example",
+      "evidence": [
+        {
+          "source_id": "table",
+          "location": "表格行：课程层次",
+          "quote": "课程层次,课程,本科|研究生,课程的可选取值而非两种独立实体"
+        }
+      ]
+    },
+    "executionCode": {
+      "reason": "用于回答上述教学活动问题，区分对象类型、实际执行和字面值。",
+      "status": "设计候选，未专家审定",
+      "source_kind": "synthetic_example",
+      "evidence": [
+        {
+          "source_id": "table",
+          "location": "表格行：执行编号",
+          "quote": "执行编号,教学执行,文本,标识一次实际活动"
+        }
+      ]
+    },
+    "TeachingDuration": {
+      "reason": "用于回答上述教学活动问题，区分对象类型、实际执行和字面值。",
+      "status": "设计候选，未专家审定",
+      "source_kind": "synthetic_example",
+      "evidence": [
+        {
+          "source_id": "table",
+          "location": "表格行：教学时长",
+          "quote": "教学时长,教学执行,min,具体值在实例抽取时保存"
+        }
+      ]
+    }
+  },
+  "open_questions": [
+    "其他文献以学时记录时的单位目录与换算口径需确认。"
+  ],
+  "assumptions": []
+}

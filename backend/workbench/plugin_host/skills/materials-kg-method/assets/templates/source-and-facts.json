@@ -1,0 +1,14 @@
+{
+  "note": "自编钢铁表达示例，仅用于理解实例如何挂载；不是论文、生产参数或行业验收值。Code沿用钢铁案例，其他领域需先设计自己的本体。",
+  "source": {"knowledge_base_id": "teaching-example", "document_id": "self-authored-example", "chunk_id": "paragraph-1", "text": "热轧工序R1以工件A为输入。工件A公称厚度为2.500 mm。"},
+  "extraction_candidate": {
+    "entities": [
+      {"local_id": "a", "name": "工件A", "type": "Workpiece", "definition": "", "aliases": [], "quote": "热轧工序R1以工件A为输入。", "confidence": 0.9, "attributes": []},
+      {"local_id": "r", "name": "热轧工序R1", "type": "ProcessExecution", "definition": "", "aliases": [], "quote": "热轧工序R1以工件A为输入。", "confidence": 0.9, "attributes": []}
+    ],
+    "relations": [{"source": "r", "target": "a", "type": "hasMaterialInput", "quote": "热轧工序R1以工件A为输入。", "qualifiers": {}, "confidence": 0.9}],
+    "numeric_facts": [{"subject": "a", "metric_code": "NominalProductThickness", "metric_label": "公称厚度", "value_text": "2.500", "decimal_value": "2.500", "lower_value": null, "upper_value": null, "comparator": "eq", "unit": "mm", "basis": "unknown", "conditions": {"role": "nominal"}, "quote": "工件A公称厚度为2.500 mm。", "confidence": 0.9}],
+    "schema_candidates": [],
+    "unresolved": ["原文没有说明批号，不自动补全；公称厚度不改写为实测厚度。"]
+  }
+}

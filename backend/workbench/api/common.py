@@ -23,6 +23,8 @@ def ensure_domain_exists(data_dir: Path, domain_id: str) -> dict[str, Any]:
 
 def recommended_versions_list(head_version: str) -> list[str]:
     """Return ordered list of suggested next release versions."""
+    if head_version.strip() == "0.0.0":
+        return ["0.1.0", "0.0.1", "1.0.0"]
     v_patch = recommend_next_version(head_version, bump="patch")
     v_minor = recommend_next_version(head_version, bump="minor")
     out = [v_patch]

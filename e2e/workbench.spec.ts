@@ -939,4 +939,189 @@ test.describe.serial('Ontology Workbench End-to-End Verification (E2E-01 to E2E-
     );
     expect(noPdfStream.status()).toBe(404);
   });
+
+  test('E2E-08: Online extraction workspace (XML upload + 4-source search + 409 lock conflict + G11 review + selective term release & 1440/768/390 zero overflow)', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await page.getByTestId('domain-selector').selectOption('lfp');
+    await page.getByTestId('nav-releases').click();
+
+    // Switch to 在线建本体抽取 sub-tab inside ReviewReleaseCenter (zero top-bar DomainShell/App navigation modification)
+    await page.getByTestId('tab-online-extraction').click();
+    const workspace = page.getByTestId('online-extraction-workspace');
+    await expect(workspace).toBeVisible();
+    await expect(page.locator('button.btn-primary')).toHaveCount(1);
+
+    // 1. Upload a JATS XML paper into domain literature library
+    const sampleJatsXml = `<?xml version="1.0" encoding="UTF-8"?>
+<article>
+  <front>
+    <article-meta>
+      <article-id pub-id-type="doi">10.1000/e2e08-spray-conditioning-2026</article-id>
+      <title-group>
+        <article-title>Thermal Conditioning and Interfacial Layer Characterization of LFP Precursors</article-title>
+      </title-group>
+    </article-meta>
+  </front>
+  <body>
+    <sec>
+      <title>2.2 Thermal Conditioning Process</title>
+      <p>Controlled atmosphere thermal conditioning stabilizes intermediate precursor morphology under dry nitrogen flow prior to final sintering.</p>
+      <p>Cross-sectional electron microscopy evaluates interfacial layer uniformity across conditioned cathode powder batches.</p>
+    </sec>
+  </body>
+</article>`;
+
+    await page.getByTestId('lit-upload-file-input').setInputFiles({
+      name: 'e2e08_thermal_conditioning.xml',
+      mimeType: 'application/xml',
+      buffer: Buffer.from(sampleJatsXml, 'utf-8'),
+    });
+    await page.getByTestId('btn-lit-upload').click();
+    const uploadFeedback = page.getByTestId('lit-upload-feedback');
+    await expect(uploadFeedback).toBeVisible();
+    await expect(uploadFeedback).toContainText('文献已入库并自动勾选');
+    await expect(page.getByTestId('domain-literature-list')).toContainText(
+      'Thermal Conditioning and Interfacial Layer Characterization',
+    );
+
+    // 2. Run 4-source academic search & select first OA candidate
+    await page.getByTestId('lit-search-query-input').fill('LiFePO4 thermal conditioning');
+    await page.getByTestId('btn-lit-search').click();
+    const searchResults = page.getByTestId('lit-search-results');
+    await expect(searchResults).toBeVisible();
+    await expect(page.getByTestId('lit-search-candidate-card').first()).toBeVisible();
+    await page.getByTestId('chk-search-cand-0').check();
+
+    // Zero horizontal overflow across 1440 / 768 / 390 on online extraction panel with search candidates visible
+    for (const [w, h] of [
+      [1440, 900],
+      [768, 1024],
+      [390, 844],
+    ]) {
+      await page.setViewportSize({ width: w, height: h });
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > window.innerWidth,
+      );
+      expect(overflow, `Expected no horizontal overflow in online extraction at ${w}px`).toBe(
+        false,
+      );
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    // 3. Fill topic & start extraction job; pass stub_delay_ms=2200 to real backend on first POST so 2nd click deterministically hits real 409 lock!
+    await page
+      .getByTestId('extract-topic-input')
+      .fill('磷酸铁锂前驱体受控热调质工序与界面层表征概念补充');
+    await page
+      .getByTestId('extract-boundary-input')
+      .fill('仅抽取通用工艺工序与显微表征活动，不将具体实验批次或氮气流量数值建为类');
+
+    let jobPostCount = 0;
+    await page.route('**/api/v1/extraction/jobs', async (route) => {
+      if (route.request().method() === 'POST') {
+        jobPostCount += 1;
+        const orig = JSON.parse(route.request().postData() || '{}');
+        if (jobPostCount === 1) {
+          orig.stub_delay_ms = 2200;
+        }
+        await route.continue({ postData: JSON.stringify(orig) });
+        return;
+      }
+      await route.continue();
+    });
+
+    await page.getByTestId('btn-start-extraction').click();
+    await expect(page.getByTestId('extraction-job-panel')).toBeVisible();
+
+    // Immediately trigger a concurrent start while job #1 holds .workbench/extraction.lock -> verify 409 Conflict banner!
+    await page.getByTestId('btn-start-extraction').click();
+    const conflictBanner = page.getByTestId('extraction-lock-conflict-banner');
+    await expect(conflictBanner).toBeVisible();
+    await expect(conflictBanner).toContainText('409 Conflict');
+    await expect(conflictBanner).toContainText('运行中任务：');
+
+    await page.unroute('**/api/v1/extraction/jobs');
+
+    // Wait for extraction job completion & verify single primary CTA shifts to "查看并审阅待审草稿"
+    await expect(page.getByTestId('extraction-succeeded-banner')).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(page.getByTestId('extraction-job-status-badge')).toContainText('已完成');
+    await expect(page.locator('button.btn-primary')).toHaveCount(1);
+
+    // 4. Jump to generated pending draft -> verify G11 independent review panel, fulltext drawer & per-term checkboxes
+    await page.getByTestId('btn-jump-to-generated-draft').click();
+    await expect(page.getByTestId('structural-gate-report')).toContainText('门禁通过');
+    await expect(page.getByTestId('g11-auto-review-panel')).toBeVisible();
+    await expect(page.getByTestId('g11-auto-review-panel')).toContainText(
+      'ontology-auto-review-v1',
+    );
+    await expect(page.getByTestId('term-selection-summary')).toContainText('已选 4 / 共 4 项');
+
+    // Zero horizontal overflow across 1440 / 768 / 390 on draft review panel with G11 review & term checkboxes
+    for (const [w, h] of [
+      [1440, 900],
+      [768, 1024],
+      [390, 844],
+    ]) {
+      await page.setViewportSize({ width: w, height: h });
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > window.innerWidth,
+      );
+      expect(overflow, `Expected no horizontal overflow in selective draft review at ${w}px`).toBe(
+        false,
+      );
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    // Discover the added parent stage checkbox & leaf child step checkbox
+    const stageChk = page.locator('[data-testid^="chk-release-term-ThermalConditioningStage"]').first();
+    const stepChk = page.locator('[data-testid^="chk-release-term-ControlledAtmosphereStep"]').first();
+    const stepTestId = (await stepChk.getAttribute('data-testid')) || '';
+    const stepCode = stepTestId.replace('chk-release-term-', '');
+    const stageTestId = (await stageChk.getAttribute('data-testid')) || '';
+    const stageCode = stageTestId.replace('chk-release-term-', '');
+    expect(stepCode.length).toBeGreaterThan(5);
+    expect(stageCode.length).toBeGreaterThan(5);
+
+    // Open fulltext paragraph drawer directly from draft added-term row
+    await page.getByTestId(`btn-draft-term-paper-${stageCode}`).click();
+    const litDrawer = page.getByTestId('literature-reader-drawer');
+    await expect(litDrawer).toBeVisible();
+    await expect(litDrawer).toContainText('Thermal Conditioning');
+    await litDrawer.getByTestId('btn-close-lit-drawer').click();
+    await expect(litDrawer).toBeHidden();
+
+    // First uncheck depended-on parent stageCode & attempt release -> verify 422 dependency conflict friendly UI!
+    await stageChk.uncheck();
+    await expect(page.getByTestId('term-selection-summary')).toContainText('已选 3 / 共 4 项');
+    await page
+      .getByTestId('review-comment-input')
+      .fill('核对在线抽取词项：验证悬空依赖提示后仅剔除子步骤并发版');
+    await page.getByTestId('release-version-input').fill('1.0.0+import.15');
+    await page.getByTestId('btn-approve-release').click();
+
+    const depConflict = page.getByTestId('excluded-dependency-conflict-banner');
+    await expect(depConflict).toBeVisible();
+    await expect(depConflict).toContainText(stepCode);
+
+    // Re-check parent stageCode, uncheck 1 leaf term (stepCode), and approve release into new version 1.0.0+import.15!
+    await stageChk.check();
+    await stepChk.uncheck();
+    await expect(page.getByTestId('term-selection-summary')).toContainText('已选 3 / 共 4 项');
+    await page.getByTestId('btn-approve-release').click();
+
+    await expect(page.getByTestId('version-selector')).toHaveValue('1.0.0+import.15');
+    await expect(page.getByTestId('git-release-timeline')).toContainText('lfp/1.0.0+import.15');
+
+    // Verify in Atlas that selected stageCode is published in 1.0.0+import.15 while unchecked stepCode is excluded!
+    await page.getByTestId('nav-atlas').click();
+    await page.getByTestId('atlas-search-input').fill(stageCode);
+    await expect(page.getByTestId('atlas-tree')).toContainText('受控热调质工序');
+    await page.getByTestId('atlas-search-input').fill(stepCode);
+    await expect(page.getByTestId('atlas-tree')).not.toContainText('惰性气氛恒温段');
+    await page.getByTestId('atlas-search-input').fill('');
+  });
 });

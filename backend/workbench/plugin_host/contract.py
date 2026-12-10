@@ -35,6 +35,11 @@ class DraftImportOptions(BaseModel):
     title: str | None = None
     draft_label: str | None = None
     baseline_version: str | None = None
+    domain_name: str | None = None
+    generation_mode: Literal[
+        "imported_bundle", "existing_asset", "manual_patch", "online_extraction"
+    ] | None = None
+    auto_review: dict[str, Any] | None = None
 
 
 class PluginImportResult(BaseModel):

@@ -1,0 +1,19 @@
+{
+  "format":"kg-ontology-1",
+  "domain":"教育教学（结构示例，请替换为目标领域）",
+  "version":"1.0",
+  "entity_types":[
+    {"code":"Course","name":"课程","definition":"具有独立教学目标与内容安排的课程类别。","parent":null,"source_note":"结构示例，非官方定义。"},
+    {"code":"TeachingExecution","name":"教学执行","definition":"在特定时间组织的实际教学活动。","parent":null,"source_note":"结构示例。"}
+  ],
+  "relation_types":[
+    {"code":"implementsCourse","name":"实施课程","definition":"连接教学执行与所实施的课程。","source":["TeachingExecution"],"target":["Course"],"source_note":"结构示例。"}
+  ],
+  "properties":[
+    {"code":"courseLevel","name":"课程层次","definition":"课程面向的教学层次。","owners":["Course"],"datatype":"enum:本科|研究生","source_note":"维值通常为属性值，不逐项建类。"}
+  ],
+  "parameter_catalog":[
+    {"code":"TeachingDuration","name":"教学时长","definition":"一次实际教学活动持续的时间。","units":["min"],"source_note":"结构示例，具体值属于实例。"}
+  ],
+  "extraction_rules":"课程与实际教学执行分开；课程层次按原文记录。教学时长保留原文单位，不将学时与分钟擅自换算。"
+}
