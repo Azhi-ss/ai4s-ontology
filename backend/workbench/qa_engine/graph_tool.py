@@ -592,7 +592,12 @@ class OntologyGraphExecutor:
                                 "source_id": ev.get("source_id") or "",
                                 "doi": ev.get("doi"),
                                 "location": ev.get("location") or "",
-                                "quote": _clip(str(ev.get("quote") or ""), 160, False),
+                                "quote": (
+                                    str(ev.get("quote") or "")
+                                    if (ev.get("quote_kind") or "verbatim_quote")
+                                    == "verbatim_quote"
+                                    else _clip(str(ev.get("quote") or ""), 160, False)
+                                ),
                                 "quote_kind": (
                                     ev.get("quote_kind") or "verbatim_quote"
                                     if ev.get("quote")
@@ -823,12 +828,17 @@ class OntologyGraphExecutor:
                 my_source_ids.add(sid_ev)
             if ev.get("doi"):
                 my_dois.add(str(ev["doi"]))
+            ev_kind = ev.get("quote_kind") or "verbatim_quote"
             ev_entry: dict[str, Any] = {
                 "source_id": sid_ev,
                 "doi": ev.get("doi"),
                 "location": ev.get("location") or "",
-                "quote": _clip(str(ev.get("quote") or ""), 280, full),
-                "quote_kind": ev.get("quote_kind") or "verbatim_quote",
+                "quote": (
+                    str(ev.get("quote") or "")
+                    if ev_kind == "verbatim_quote"
+                    else _clip(str(ev.get("quote") or ""), 280, full)
+                ),
+                "quote_kind": ev_kind,
             }
             if ev.get("modeling_reason"):
                 ev_entry["modeling_reason"] = _clip(str(ev["modeling_reason"]), 180, full)
@@ -914,8 +924,13 @@ class OntologyGraphExecutor:
                 if ev0.get("location"):
                     n_obj["location"] = ev0["location"]
                 if ev0.get("quote"):
-                    n_obj["quote"] = _clip(str(ev0["quote"]), 200, full)
-                    n_obj["quote_kind"] = ev0.get("quote_kind") or "verbatim_quote"
+                    ev0_kind = ev0.get("quote_kind") or "verbatim_quote"
+                    n_obj["quote"] = (
+                        str(ev0["quote"])
+                        if ev0_kind == "verbatim_quote"
+                        else _clip(str(ev0["quote"]), 200, full)
+                    )
+                    n_obj["quote_kind"] = ev0_kind
             elif r_clean_note:
                 n_obj["ref"] = r_clean_note
             neighbor_rows.append((prio, n_obj))

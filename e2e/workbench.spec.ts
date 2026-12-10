@@ -3,8 +3,9 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const MATERIALS_DIR = '/Users/dp/.orca/bots/ontology-workbench/materials';
-const E2E_DATA_DIR = '/tmp/ontology-workbench-e2e-data';
+const MATERIALS_DIR =
+  process.env.ONTOLOGY_MATERIALS_DIR || '/Users/dp/.orca/bots/ontology-workbench/materials';
+const E2E_DATA_DIR = process.env.ONTOLOGY_E2E_DATA_DIR || '/tmp/ontology-workbench-e2e-data';
 
 async function assertZeroOverflowAllTabs(page: Page, width: number, height: number) {
   await page.setViewportSize({ width, height });

@@ -403,6 +403,7 @@ def _build_chat_streaming_response(
         stream_freehand_agent_chat(
             data_dir=settings.data_dir,
             repo_root=settings.repo_root,
+            corpus_dir=settings.corpus_dir,
             domain_id=primary["domain_id"],
             domain_name=primary["display_name"],
             version=primary["version"],

@@ -209,6 +209,7 @@ def prepare_freehand_agent(
     session_dir: Path,
     runtime_llm: RuntimeLlmConfig,
     allowed_scopes: list[dict[str, str]] | None = None,
+    corpus_dir: Path | None = None,
     provider_override: Any | None = None,
     on_graph_complete: Callable[[int, int], None] | None = None,
     max_turns: int = 24,
@@ -240,6 +241,7 @@ def prepare_freehand_agent(
         session_dir=session_dir,
         trace_dir=agent.trace.dir,
         allowed_scopes=allowed_scopes,
+        corpus_dir=corpus_dir,
     )
     agent.extra_tools = [ontology_graph_tool_spec()]
     agent.tool_handlers[GRAPH_TOOL_NAME] = make_freehand_graph_tool_handler(
@@ -531,6 +533,7 @@ def stream_freehand_agent_chat(
     *,
     data_dir: Path,
     repo_root: Path,
+    corpus_dir: Path | None = None,
     domain_id: str = "",
     domain_name: str = "",
     version: str = "",
@@ -677,6 +680,7 @@ def stream_freehand_agent_chat(
         session_dir=sdir,
         runtime_llm=runtime_llm,
         allowed_scopes=persisted_scopes,
+        corpus_dir=corpus_dir,
         provider_override=effective_provider,
         on_graph_complete=_on_graph_complete,
     )
@@ -877,6 +881,7 @@ def stream_freehand_agent_chat(
         trace_outputs,
         primary_domain_id,
         scopes=persisted_scopes,
+        corpus_dir=corpus_dir,
     )
     refused = infer_refusal(answer_text, citations) or (
         status == "error" and not interrupted_midstream

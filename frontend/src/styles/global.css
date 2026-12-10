@@ -1566,7 +1566,8 @@ textarea::placeholder {
   .chat-session-select-btn,
   .concept-chip,
   .qa-scope-pill,
-  .qa-scope-version-select {
+  .qa-scope-version-select,
+  .lit-section-select {
     min-height: 44px;
   }
   .qa-scope-option-row {

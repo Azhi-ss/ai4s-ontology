@@ -330,7 +330,11 @@ def _handle_query_command(args: argparse.Namespace) -> int:
                             "source_id": ev.get("source_id") or "",
                             "doi": ev.get("doi"),
                             "location": ev.get("location") or "",
-                            "quote": _clip_text(str(ev.get("quote") or ""), 140, False),
+                            "quote": (
+                                str(ev.get("quote") or "")
+                                if (ev.get("quote_kind") or "verbatim_quote") == "verbatim_quote"
+                                else _clip_text(str(ev.get("quote") or ""), 140, False)
+                            ),
                             "quote_kind": (
                                 ev.get("quote_kind") or "verbatim_quote"
                                 if ev.get("quote")
@@ -541,7 +545,11 @@ def _handle_query_command(args: argparse.Namespace) -> int:
             evs_resolved = [
                 {
                     **ev,
-                    "quote": _clip_text(str(ev.get("quote") or ""), 220, False),
+                    "quote": (
+                        str(ev.get("quote") or "")
+                        if (ev.get("quote_kind") or "verbatim_quote") == "verbatim_quote"
+                        else _clip_text(str(ev.get("quote") or ""), 220, False)
+                    ),
                 }
                 for ev in evs_resolved[:3]
             ]

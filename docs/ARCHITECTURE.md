@@ -42,7 +42,7 @@
          └── state.sqlite3                    # 单文件 SQLite（WAL + FTS5，写入数据仓 .gitignore，不污染纯资产 Git 历史；可从文件快照重建索引，同时持久化 proposals / review_events / gap_states）
      ```
    - **Git 留痕**：每次单 Owner 执行「批准并发版（Release）」，后端原子写入 `domains/<domain>/releases/<new_version>/` 并更新 `domain.json` / `registry.json`，随后在数据仓自动执行 `git add`、`git commit`（Author 取 `ActorContext`）及 `git tag <domain>/<new_version>`。
-   - **Git 外共享论文库（[`./adr/0012`](./adr/0012-external-paper-corpus-and-included-literature-alignment.md)）**：原始论文与标准原件独立存放于 Git 外只读目录 `/Users/dp/Projects/ontology-workbench-corpus`；数据仓只收录各域文献对齐清单与正式计入文献的解析文本，详见 [`./EXTRACTION-SPEC.md`](./EXTRACTION-SPEC.md) 第 3 节。
+   - **Git 外共享论文库（[`./adr/0012`](./adr/0012-external-paper-corpus-and-included-literature-alignment.md)）**：原始论文与标准原件独立存放于 Git 外只读目录 `/Users/dp/.orca/bots/ontology-workbench/corpus`（保留旧路径 `/Users/dp/Projects/ontology-workbench-corpus` 软链兼容）；数据仓只收录各域文献对齐清单与正式计入文献的解析文本，详见 [`./EXTRACTION-SPEC.md`](./EXTRACTION-SPEC.md) 第 3 节。
 
 ---
 

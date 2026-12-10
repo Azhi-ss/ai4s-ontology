@@ -68,9 +68,12 @@ def _resolve_corpus_deny_paths(
     data_real: Path,
     repo_real: Path,
     sess_real: Path,
+    corpus_dir: Path | None = None,
 ) -> list[Path]:
     """Return raw corpus root paths to explicitly deny inside QA bash sandbox (protects excluded_pending_review)."""
     candidates: list[Path] = [DEFAULT_CORPUS_DIR, LEGACY_CORPUS_SYMLINK]
+    if corpus_dir is not None:
+        candidates.append(corpus_dir)
     for env_key in ("ONTOLOGY_CORPUS_DIR", "WORKBENCH_CORPUS_DIR"):
         raw_val = (os.environ.get(env_key) or "").strip()
         if raw_val:
@@ -270,6 +273,7 @@ def _build_seatbelt_profile(
     session_dir: Path,
     *,
     allowed_scopes: list[dict[str, str]] | None = None,
+    corpus_dir: Path | None = None,
 ) -> str:
     data_real = data_dir.resolve()
     repo_real = repo_root.resolve()
@@ -282,7 +286,7 @@ def _build_seatbelt_profile(
         data_real / ".workbench" / "llm_config.json",
         data_real / ".workbench" / "sessions",
         *_collect_denied_scope_paths(data_real, allowed_scopes),
-        *_resolve_corpus_deny_paths(data_real, repo_real, sess_real),
+        *_resolve_corpus_deny_paths(data_real, repo_real, sess_real, corpus_dir=corpus_dir),
     ]
     deny_rules_str = _format_sbpl_deny_rules(deny_paths)
 
@@ -505,6 +509,7 @@ def build_strict_seatbelt_profile(
     *,
     trace_dir: Path | None = None,
     allowed_scopes: list[dict[str, str]] | None = None,
+    corpus_dir: Path | None = None,
 ) -> str:
     """Build hardened Seatbelt profile denying .workbench/, trace_dir, and unselected graph scopes."""
     import sys
@@ -528,7 +533,9 @@ def build_strict_seatbelt_profile(
     if trace_dir is not None:
         deny_read_paths.append(trace_dir.resolve())
     deny_read_paths.extend(_collect_denied_scope_paths(data_real, allowed_scopes))
-    deny_read_paths.extend(_resolve_corpus_deny_paths(data_real, repo_real, sess_real))
+    deny_read_paths.extend(
+        _resolve_corpus_deny_paths(data_real, repo_real, sess_real, corpus_dir=corpus_dir)
+    )
     deny_read_rules = _format_sbpl_deny_rules(deny_read_paths)
 
     return f"""(version 1)
@@ -637,6 +644,7 @@ def make_freehand_bash_wrapper(
     session_dir: Path,
     trace_dir: Path | None = None,
     allowed_scopes: list[dict[str, str]] | None = None,
+    corpus_dir: Path | None = None,
 ) -> Any:
     """Create a bash_argv_wrapper for FreeHand Agent.tool_bash enforcing mandatory OS sandboxing."""
 
@@ -662,6 +670,7 @@ def make_freehand_bash_wrapper(
                 sess_real,
                 trace_dir=trace_dir,
                 allowed_scopes=allowed_scopes,
+                corpus_dir=corpus_dir,
             )
             if len(argv) >= 3 and argv[1] == "-lc":
                 inner = [argv[0], "-c", argv[2]]

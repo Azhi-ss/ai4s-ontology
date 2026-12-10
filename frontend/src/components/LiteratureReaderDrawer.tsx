@@ -297,7 +297,7 @@ export const LiteratureReaderDrawer: React.FC<LiteratureReaderDrawerProps> = ({
               data-testid="btn-close-lit-drawer"
               onClick={onClose}
             >
-              关闭
+              关闭原文
             </button>
           </div>
 
@@ -435,6 +435,7 @@ export const LiteratureReaderDrawer: React.FC<LiteratureReaderDrawerProps> = ({
                 {detail.toc.length > 1 && (
                   <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
                     <select
+                      className="lit-section-select"
                       aria-label="按章节或物理页跳转"
                       data-testid="lit-section-select"
                       value={selectedSectionIdx}
@@ -509,7 +510,11 @@ export const LiteratureReaderDrawer: React.FC<LiteratureReaderDrawerProps> = ({
                             {isTarget
                               ? renderHighlightedParagraph(
                                   blk.text,
-                                  blk.highlight_quote ?? detail.highlight_quote ?? request.quote,
+                                  blk.highlight_quote ??
+                                    detail.highlight_quote ??
+                                    (request.quoteKind === 'source_summary'
+                                      ? undefined
+                                      : request.quote),
                                 )
                               : blk.text}
                           </p>

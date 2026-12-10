@@ -145,7 +145,7 @@ urn:kg:import:<sha256(UTF8(domain))前16位十六进制>:<code>
 |---|---|---|---|
 | 平台代码仓 | `/Users/dp/Projects/ontology-workbench` | 通用前后端代码、vendor 的三套建本体 Skill、极小合成测试数据 | 任何行业本体数据、`domain-rules.txt`、论文全文 |
 | 本体资产数据仓 | `/Users/dp/Projects/ontology-workbench-data` | 各域发布版与草稿快照、`domain-rules.txt`、**文献对齐清单**、**正式计入文献的解析文本** | 原始 PDF/XML 大文件、「候选排除待复核」文献的解析文本 |
-| 论文库（git 外） | `/Users/dp/Projects/ontology-workbench-corpus` | 跨领域共享的原始论文 PDF、JATS XML、标准页 HTML、手册原件及原始压缩包 | 运行时临时状态或可变数据库 |
+| 论文库（git 外） | `/Users/dp/.orca/bots/ontology-workbench/corpus` | 跨领域共享的原始论文 PDF、JATS XML、标准页 HTML、手册原件及原始压缩包 | 运行时临时状态或可变数据库 |
 
 - **排除项不入库**：处于「候选排除待复核」状态的文献（如铝域以复合材料为主对象或纯数值模拟的文献、LFP 域纯老化机理或分析消解文献）原件留在论文库备查，**一律不得转入数据仓解析文本目录，也不得作为正式或候选本体词项的取证来源**。
 - **解析文本标准化**：正式计入文献在入数据仓时预先生成只读结构化解析文本——JATS XML 按章节树转为带标准标题与段落序号（`¶1, ¶2...`）的 Markdown；PDF 按物理页提取带页码与段落序号的分段文本，供问答沙箱与逐字校验门禁共用。
@@ -166,7 +166,7 @@ urn:kg:import:<sha256(UTF8(domain))前16位十六进制>:<code>
 | `inclusion_status` | `string` | 是 | 受控枚举：`included`（正式计入）或 `excluded_pending_review`（候选排除待复核） |
 | `exclusion_reason` | `string \| null` | 条件 | 当 `inclusion_status == "excluded_pending_review"` 时必填排除理由 |
 | `sha256` | `string` | 是 | 论文库原始文件的完整 64 位小写十六进制 SHA-256 |
-| `corpus_rel_path` | `string` | 是 | 相对 `/Users/dp/Projects/ontology-workbench-corpus/` 的原件路径 |
+| `corpus_rel_path` | `string` | 是 | 相对 `/Users/dp/.orca/bots/ontology-workbench/corpus/` 的原件路径 |
 | `pdf_rel_path` | `string \| null` | 否 | 若主解析源为 JATS XML 且论文库同时存有同篇原版 PDF，记录对应 PDF 相对路径 |
 | `parsed_rel_path` | `string \| null` | 条件 | `included` 文献在数据仓内的解析文本相对路径；排除项固定为 `null` |
 | `title` | `string` | 是 | 文献或标准正式标题 |
@@ -321,7 +321,7 @@ urn:kg:import:<sha256(UTF8(domain))前16位十六进制>:<code>
 |---|---|---|
 | 并发度 | 多会话只读并行 | 全局单实例互斥锁（同一时间只跑 1 个抽取任务） |
 | 数据仓权限 | 只读（仅限会话锁定的 `domain@version` 及正式计入解析文本） | 基线发布版只读；输出仅写入会话草稿暂存目录，经导入器落 `drafts/` |
-| 论文库权限 | 只读挂载 `/Users/dp/Projects/ontology-workbench-corpus` | 已有原件只读；新获取开放原件经文件头与 SHA-256 核验后登记入库 |
+| 论文库权限 | 只读挂载 `/Users/dp/.orca/bots/ontology-workbench/corpus`（问答沙箱内阻断直读原件，仅后端经清单门禁提供只读预览） | 已有原件只读；新获取开放原件经文件头与 SHA-256 核验后登记入库 |
 | 网络策略 | **完全断网** | **仅放行学术源域名白名单**，其余公网与内网一律阻断 |
 
 **抽取模式学术源白名单与受限即停红线**：
