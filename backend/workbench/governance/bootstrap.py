@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import shutil
 from pathlib import Path
 from typing import Any
 
 from workbench.actor import ActorContext
+from workbench.corpus.manifest_helpers import sha256_file as _sha256_file
 from workbench.governance.git_repo import (
     commit_all_if_dirty,
     create_release_tag,
@@ -42,14 +42,6 @@ from workbench.meta_schema.models import (
     StageRule,
 )
 from workbench.plugin_host.static_fallback import build_lfp_v01_demo_draft
-
-
-def _sha256_file(path: Path) -> str:
-    h = hashlib.sha256()
-    with path.open("rb") as f:
-        for chunk in iter(lambda: f.read(65536), b""):
-            h.update(chunk)
-    return h.hexdigest()
 
 
 def _copy_if_changed(src: Path, dst: Path) -> None:

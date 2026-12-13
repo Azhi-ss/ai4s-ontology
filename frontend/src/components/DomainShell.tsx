@@ -1,7 +1,7 @@
 import React from 'react';
 import type { ActorInfo, DomainInfo } from '../types/ontology';
 
-export type NavTabId = 'atlas' | 'chat' | 'maturity' | 'releases';
+export type NavTabId = 'panorama' | 'atlas' | 'chat' | 'releases';
 
 interface DomainShellProps {
   actor: ActorInfo | string;
@@ -75,6 +75,15 @@ export const DomainShell: React.FC<DomainShellProps> = ({
       <nav className="nav-tabs" aria-label="工作台视图">
         <button
           type="button"
+          data-testid="nav-panorama"
+          className={`nav-tab ${activeNav === 'panorama' ? 'is-active' : ''}`}
+          aria-current={activeNav === 'panorama' ? 'page' : undefined}
+          onClick={() => onChangeNav('panorama')}
+        >
+          全景
+        </button>
+        <button
+          type="button"
           data-testid="nav-atlas"
           className={`nav-tab ${activeNav === 'atlas' ? 'is-active' : ''}`}
           aria-current={activeNav === 'atlas' ? 'page' : undefined}
@@ -89,16 +98,7 @@ export const DomainShell: React.FC<DomainShellProps> = ({
           aria-current={activeNav === 'chat' ? 'page' : undefined}
           onClick={() => onChangeNav('chat')}
         >
-          智能问答
-        </button>
-        <button
-          type="button"
-          data-testid="nav-maturity"
-          className={`nav-tab ${activeNav === 'maturity' ? 'is-active' : ''}`}
-          aria-current={activeNav === 'maturity' ? 'page' : undefined}
-          onClick={() => onChangeNav('maturity')}
-        >
-          成熟度
+          智能体
         </button>
         <button
           type="button"

@@ -1,0 +1,239 @@
+"""Strict macOS Seatbelt sandbox for online ontology extraction: denies public internet except localhost loopback bridge."""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+import subprocess
+import sys
+import time
+from typing import Any
+
+from workbench.config import DEFAULT_CORPUS_DIR, DEFAULT_DATA_DIR
+from workbench.qa_engine.sandbox import (
+    LEGACY_CORPUS_SYMLINK,
+    SandboxExecResult,
+    detect_sandbox_status,
+)
+
+
+def _sbpl_escape(path: Path) -> str:
+    return str(path).replace("\\", "\\\\").replace('"', '\\"')
+
+
+def build_extraction_sandbox_env(
+    *,
+    repo_root: Path,
+    session_dir: Path,
+    bridge_port: int,
+    bridge_token: str,
+) -> dict[str, str]:
+    """Build secret-free sandbox environment exposing ONLY the one-time loopback bridge endpoint."""
+    sess_real = session_dir.resolve()
+    tmp_dir = sess_real / ".tmp"
+    tmp_dir.mkdir(parents=True, exist_ok=True)
+    venv_bin = repo_root.resolve() / "backend" / ".venv" / "bin"
+    return {
+        "PATH": f"{venv_bin}:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
+        "HOME": str(sess_real),
+        "TMPDIR": str(tmp_dir),
+        "LANG": "en_US.UTF-8",
+        "LC_ALL": "en_US.UTF-8",
+        "PYTHONPATH": str(repo_root.resolve() / "backend"),
+        "FREEHAND_SESSION": str(sess_real),
+        "EXTRACTION_BRIDGE_URL": f"http://127.0.0.1:{int(bridge_port)}",
+        "EXTRACTION_BRIDGE_TOKEN": bridge_token,
+    }
+
+
+def build_extraction_seatbelt_profile(
+    *,
+    repo_root: Path,
+    session_dir: Path,
+    bridge_port: int,
+    data_dir: Path | None = None,
+    corpus_dir: Path | None = None,
+    trace_dir: Path | None = None,
+    extra_deny_paths: list[Path] | None = None,
+) -> str:
+    """Build macOS Seatbelt profile with `(deny default)` + `(deny network*)` + `(allow network-outbound (remote ip "localhost:<port>"))`.
+
+    Strictly denies reading host secrets (`~/.pi`), `data_dir` (including `.workbench`, `.git`, unselected domains),
+    `corpus_dir` (including `raw/` and `excluded_pending_review` files), and `trace_dir`, while allowing read-only
+    access to `repo_root` (including vendored `plugin_host/skills/`) and read-write access ONLY to `session_dir`.
+    """
+    repo_real = repo_root.resolve()
+    sess_real = session_dir.resolve()
+
+    py_dirs: list[Path] = []
+    venv_py = repo_real / "backend" / ".venv" / "bin" / "python"
+    if venv_py.exists():
+        py_dirs.append(venv_py.resolve().parents[1])
+        py_dirs.append((repo_real / "backend" / ".venv").resolve())
+    sys_py = Path(sys.executable).resolve().parents[1]
+    if sys_py not in py_dirs:
+        py_dirs.append(sys_py)
+
+    py_rules = "\n".join(f'  (subpath "{_sbpl_escape(p)}")' for p in py_dirs)
+
+    real_home = Path(os.path.expanduser("~"))
+    deny_candidates: list[Path] = [
+        DEFAULT_DATA_DIR,
+        DEFAULT_CORPUS_DIR,
+        LEGACY_CORPUS_SYMLINK,
+        real_home / ".pi",
+        real_home / ".ssh",
+        real_home / ".orca" / "bots" / "ontology-workbench" / "materials",
+    ]
+    if data_dir is not None:
+        deny_candidates.append(data_dir)
+    if corpus_dir is not None:
+        deny_candidates.append(corpus_dir)
+    if trace_dir is not None:
+        deny_candidates.append(trace_dir)
+    if extra_deny_paths:
+        deny_candidates.extend(extra_deny_paths)
+
+    dedup_denies: list[Path] = []
+    for cand in deny_candidates:
+        rp = cand.resolve() if cand.exists() else cand
+        # Never block repo_real itself if tests run inside a temp workspace; session_dir is explicitly re-allowed below
+        if rp == repo_real or repo_real.is_relative_to(rp):
+            continue
+        if rp not in dedup_denies:
+            dedup_denies.append(rp)
+
+    deny_rules = "\n".join(f'  (subpath "{_sbpl_escape(p)}")' for p in dedup_denies)
+
+    return f"""(version 1)
+(deny default)
+(allow process*)
+(allow signal (target self))
+(allow sysctl-read)
+(allow mach-lookup)
+(allow file-read-metadata)
+(allow file-read*
+  (literal "/")
+  (subpath "/usr")
+  (subpath "/bin")
+  (subpath "/sbin")
+  (subpath "/System")
+  (subpath "/Library")
+  (subpath "/opt/homebrew")
+  (subpath "/private/etc")
+  (subpath "/private/var/db")
+  (subpath "/private/var/select")
+  (subpath "/dev")
+{py_rules}
+  (subpath "{_sbpl_escape(repo_real)}")
+)
+(deny file-read*
+{deny_rules}
+)
+(allow file-read*
+  (subpath "{_sbpl_escape(sess_real)}")
+)
+(allow file-write*
+  (literal "/dev/null")
+  (subpath "{_sbpl_escape(sess_real)}")
+)
+(deny file-write*
+  (subpath "{_sbpl_escape(repo_real)}")
+)
+(deny network*)
+(allow network-outbound
+  (remote ip "localhost:{int(bridge_port)}")
+)
+"""
+
+
+def make_extraction_freehand_bash_wrapper(
+    *,
+    repo_root: Path,
+    session_dir: Path,
+    bridge_port: int,
+    bridge_token: str,
+    data_dir: Path | None = None,
+    corpus_dir: Path | None = None,
+    trace_dir: Path | None = None,
+    extra_deny_paths: list[Path] | None = None,
+) -> Any:
+    """Return `Agent.bash_argv_wrapper` enforcing Seatbelt with localhost-only loopback bridge access."""
+
+    def _wrap(
+        argv: list[str], cwd: str, env: dict[str, str]
+    ) -> tuple[list[str], str, dict[str, str]]:
+        status = detect_sandbox_status()
+        if not status.available or status.backend != "seatbelt":
+            raise RuntimeError(
+                f"Extraction sandbox requires macOS Seatbelt (`sandbox-exec`), got {status.backend!r}."
+            )
+        session_dir.mkdir(parents=True, exist_ok=True)
+        sess_real = session_dir.resolve()
+        strict_env = build_extraction_sandbox_env(
+            repo_root=repo_root,
+            session_dir=sess_real,
+            bridge_port=bridge_port,
+            bridge_token=bridge_token,
+        )
+        profile = build_extraction_seatbelt_profile(
+            repo_root=repo_root,
+            session_dir=sess_real,
+            bridge_port=bridge_port,
+            data_dir=data_dir,
+            corpus_dir=corpus_dir,
+            trace_dir=trace_dir,
+            extra_deny_paths=extra_deny_paths,
+        )
+        if len(argv) >= 3 and argv[1] == "-lc":
+            inner = [argv[0], "-c", argv[2]]
+        else:
+            inner = list(argv)
+        return (
+            ["/usr/bin/sandbox-exec", "-p", profile, *inner],
+            str(sess_real),
+            strict_env,
+        )
+
+    return _wrap
+
+
+def run_extraction_sandboxed_command(
+    command: str,
+    *,
+    repo_root: Path,
+    session_dir: Path,
+    bridge_port: int,
+    bridge_token: str,
+    data_dir: Path | None = None,
+    corpus_dir: Path | None = None,
+    timeout_sec: float = 20.0,
+) -> SandboxExecResult:
+    """Run a single bash command inside the extraction Seatbelt profile (used for security verification tests)."""
+    wrapper = make_extraction_freehand_bash_wrapper(
+        repo_root=repo_root,
+        session_dir=session_dir,
+        bridge_port=bridge_port,
+        bridge_token=bridge_token,
+        data_dir=data_dir,
+        corpus_dir=corpus_dir,
+    )
+    argv, cwd, exec_env = wrapper(["/bin/bash", "-lc", command], str(session_dir), {})
+    t0 = time.monotonic()
+    proc = subprocess.run(
+        argv,
+        cwd=cwd,
+        env=exec_env,
+        capture_output=True,
+        text=True,
+        timeout=timeout_sec,
+        check=False,
+    )
+    out = "\n".join(p for p in ((proc.stdout or "").strip(), (proc.stderr or "").strip()) if p)
+    return SandboxExecResult(
+        exit_code=proc.returncode,
+        output=out,
+        truncated=False,
+        duration_ms=int((time.monotonic() - t0) * 1000),
+        backend="seatbelt",
+    )

@@ -127,6 +127,7 @@ class ApproveReleaseRequest(BaseModel):
     new_version: str | None = None
     review_comment: str = ""
     release_notes: str = ""
+    excluded_codes: list[str] = Field(default_factory=list)
 
 
 class DeprecationDecisionsRequest(BaseModel):
@@ -607,9 +608,11 @@ def post_approve_release_draft(
             new_version=body.new_version,
             review_comment=comment,
             echarts_bundle_path=settings.echarts_bundle_path,
+            excluded_codes=body.excluded_codes,
         )
         res["git_commit"] = res.get("commit_sha")
         res["git_tag"] = res.get("tag")
+        res["excluded_codes"] = list(body.excluded_codes or [])
         return res
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
@@ -619,7 +622,15 @@ def post_approve_release_draft(
         raise HTTPException(
             status_code=422,
             detail={
+                "code": (
+                    "excluded_terms_dependency_conflict"
+                    if exc.excluded_codes
+                    else "structural_gate_blocked"
+                ),
                 "message": str(exc),
+                "excluded_codes": exc.excluded_codes,
+                "affected_codes": exc.affected_codes,
+                "dependencies": exc.dependencies,
                 "gate_report": exc.gate_report.model_dump(mode="json"),
             },
         ) from exc

@@ -5,11 +5,12 @@ import path from 'node:path';
 
 const MATERIALS_DIR =
   process.env.ONTOLOGY_MATERIALS_DIR || '/Users/dp/.orca/bots/ontology-workbench/materials';
-const E2E_DATA_DIR = process.env.ONTOLOGY_E2E_DATA_DIR || '/tmp/ontology-workbench-e2e-data';
+const E2E_DATA_DIR =
+  process.env.ONTOLOGY_E2E_DATA_DIR || '/tmp/ontology-workbench-e2e-data';
 
 async function assertZeroOverflowAllTabs(page: Page, width: number, height: number) {
   await page.setViewportSize({ width, height });
-  for (const tabTestId of ['nav-atlas', 'nav-chat', 'nav-maturity', 'nav-releases']) {
+  for (const tabTestId of ['nav-panorama', 'nav-atlas', 'nav-chat', 'nav-releases']) {
     await page.getByTestId(tabTestId).click();
     await expect(page.getByTestId(tabTestId)).toHaveAttribute('aria-current', 'page');
     const overflow = await page.evaluate(
@@ -27,6 +28,11 @@ test.describe.serial('Ontology Workbench End-to-End Verification (E2E-01 to E2E-
     request,
   }) => {
     await page.goto('/');
+    await expect(page.getByTestId('nav-panorama')).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByRole('button', { name: '成熟度' })).toHaveCount(0);
+    await expect(page.getByTestId('nav-chat')).toHaveText('智能体');
+    await expect(page.getByTestId('panorama-title')).toHaveText('AI4S 全景本体');
+    await page.getByTestId('nav-atlas').click();
 
     // Domain & version switching via top-bar dropdowns (UI-SPEC v1 §5)
     const domainSelect = page.getByTestId('domain-selector');
@@ -109,45 +115,210 @@ test.describe.serial('Ontology Workbench End-to-End Verification (E2E-01 to E2E-
     await page.getByTestId('nav-atlas').click();
   });
 
-  test('E2E-02: Concise 3x4 maturity matrix, alu.quality empty state, detail pane & click-through to Atlas', async ({
+  test('E2E-02: AI4S Panorama two-tier state machine (6 empty layers -> in-place expand without pan/zoom -> 4-section inspector -> linked close -> Pure L0 reset -> full panorama & clean exit)', async ({
     page,
   }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/');
+    await expect(page.getByTestId('nav-panorama')).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByRole('button', { name: '成熟度' })).toHaveCount(0);
+    await expect(page.getByTestId('panorama-title')).toHaveText('AI4S 全景本体');
 
-    // Global 3x4 maturity matrix (no separate drawer button in top bar)
-    await page.getByTestId('nav-maturity').click();
-    const matrix = page.getByTestId('maturity-matrix');
-    await expect(matrix).toBeVisible();
-    await expect(page.getByTestId('maturity-seed-notice')).toContainText('seed_demo');
-    await expect(page.getByTestId('maturity-empty-demo-legend')).toContainText(
-      'alu.quality=0 仅演示空态',
+    const canvas = page.getByTestId('panorama-canvas');
+    await expect(canvas).toBeVisible();
+    await expect(canvas).toHaveAttribute('data-ready', '1');
+
+    const stageBg = await page.locator('.panorama-stage-wrap').evaluate((el) => {
+      return getComputedStyle(el).backgroundColor;
+    });
+    expect(stageBg).toBe('rgb(255, 253, 247)');
+
+    const clickWorld = async (wx: number, wy: number) => {
+      await page.evaluate(
+        () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+      );
+      const camRaw = (await canvas.getAttribute('data-camera')) ?? '0,0,1';
+      const [cx, cy, scale] = camRaw.split(',').map(Number);
+      await canvas.click({
+        position: { x: cx + wx * scale, y: cy + wy * scale },
+      });
+    };
+
+    // 1. Default first frame: Layered tier with 6 empty short-title blocks & ONLY 2 switches
+    await expect(canvas).toHaveAttribute('data-tier', 'layered');
+    await expect(canvas).toHaveAttribute('data-visible-zones', 'M1,M2,M3,M4,M5,L05');
+    await expect(canvas).toHaveAttribute('data-expanded-zones', '');
+    await expect(canvas).toHaveAttribute('data-visible-node-count', '0');
+
+    await expect(page.getByTestId('panorama-controls').locator('button')).toHaveCount(2);
+    await expect(page.getByTestId('panorama-scope-l0')).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.getByTestId('panorama-toggle-full')).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.getByTestId('panorama-count')).toHaveCount(0);
+    await expect(page.getByTestId('panorama-legend')).toHaveCount(0);
+    await expect(page.getByTestId('panorama-zoom-controls')).toHaveCount(0);
+    await expect(page.getByTestId('panorama-toggle-pssp')).toHaveCount(0);
+    await expect(page.getByTestId('panorama-toggle-firewall')).toHaveCount(0);
+    await expect(page.getByTestId('panorama-caseA')).toHaveCount(0);
+    await expect(page.getByTestId('panorama-reset-view')).toHaveCount(0);
+    await expect(page.getByTestId('panorama-inspector')).toHaveCount(0);
+
+    const painted = await canvas.evaluate((node) => {
+      const canvasEl = node as HTMLCanvasElement;
+      const ctx = canvasEl.getContext('2d');
+      if (!ctx || canvasEl.width < 10 || canvasEl.height < 10) return 0;
+      const { data } = ctx.getImageData(0, 0, canvasEl.width, canvasEl.height);
+      let ink = 0;
+      for (let i = 0; i < data.length; i += 64) {
+        const r = data[i] ?? 0;
+        const g = data[i + 1] ?? 0;
+        const b = data[i + 2] ?? 0;
+        const a = data[i + 3] ?? 0;
+        const paper = a > 0 && r > 248 && g > 246 && b > 240;
+        if (a > 20 && !paper) ink += 1;
+      }
+      return ink;
+    });
+    expect(painted).toBeGreaterThan(25);
+
+    // 2. Click M1 layer title/blank area -> expands M1 in-place with ZERO zoom or pan
+    const cameraBefore = await canvas.getAttribute('data-camera');
+    expect(cameraBefore).toBeTruthy();
+
+    await clickWorld(120, 180); // M1 header/blank area
+    await expect(canvas).toHaveAttribute('data-expanded-zones', 'M1');
+    await expect(canvas).toHaveAttribute('data-visible-node-count', '6');
+    await expect(canvas).toHaveAttribute('data-camera', cameraBefore!);
+    await expect(page.getByTestId('panorama-inspector')).toHaveCount(0);
+
+    // Wheel event on canvas in layered tier must NOT zoom
+    await canvas.hover({ position: { x: 200, y: 200 } });
+    await page.mouse.wheel(0, -240);
+    await expect(canvas).toHaveAttribute('data-camera', cameraBefore!);
+
+    // 3. Click class card `制备与加工执行` (ProcessExecution: x=140, y=260) -> opens 4-section inspector
+    await clickWorld(140, 260);
+    const inspector = page.getByTestId('panorama-inspector');
+    await expect(inspector).toBeVisible();
+    await expect(inspector).toContainText('制备与加工执行');
+    await expect(page.getByTestId('panorama-field-def')).toContainText('形式定义');
+    await expect(page.getByTestId('panorama-field-def')).toContainText('物理化学发生体');
+    await expect(page.getByTestId('panorama-field-ext')).toContainText('外部标准对齐');
+    await expect(page.getByTestId('panorama-field-ext')).toContainText('BFO 2020:Process');
+    await expect(page.getByTestId('panorama-field-int')).toContainText('内部三域映射');
+    await expect(page.getByTestId('panorama-field-int')).toContainText('ProcessExecution');
+    await expect(page.getByTestId('panorama-field-boundary')).toContainText('防幻觉边界');
+    await expect(page.getByTestId('panorama-field-boundary')).toContainText('PlanAndProtocol');
+    await expect(canvas).toHaveAttribute('data-expanded-zones', 'M1');
+
+    // 4. Expand M2, collapse M2 (only M2 collapses, M1 & inspector stay open), then collapse M1 -> inspector closes!
+    await clickWorld(520, 180); // M2 header/blank area
+    await expect(canvas).toHaveAttribute('data-expanded-zones', 'M1,M2');
+    await expect(canvas).toHaveAttribute('data-visible-node-count', '15');
+
+    await clickWorld(520, 180); // Collapse M2 only
+    await expect(canvas).toHaveAttribute('data-expanded-zones', 'M1');
+    await expect(canvas).toHaveAttribute('data-visible-node-count', '6');
+    await expect(inspector).toBeVisible();
+
+    await clickWorld(120, 180); // Collapse M1 (hosts selected node) -> linked close!
+    await expect(canvas).toHaveAttribute('data-expanded-zones', '');
+    await expect(canvas).toHaveAttribute('data-visible-node-count', '0');
+    await expect(inspector).toHaveCount(0);
+    await expect(canvas).toHaveAttribute('data-camera', cameraBefore!);
+
+    // 5. Expand L0.5 & open L0.5 class inspector -> toggle `仅 Pure L0` ON & OFF -> L0.5 returns as empty title block
+    await clickWorld(120, 910); // L0.5 header/blank area
+    await expect(canvas).toHaveAttribute('data-expanded-zones', 'L05');
+    await expect(canvas).toHaveAttribute('data-visible-node-count', '8');
+    await clickWorld(250, 964); // MaterialBatch (`材料批次与谱系`)
+    await expect(inspector).toBeVisible();
+    await expect(inspector).toContainText('材料批次与谱系');
+
+    await page.getByTestId('panorama-scope-l0').click();
+    await expect(page.getByTestId('panorama-scope-l0')).toHaveAttribute('aria-pressed', 'true');
+    await expect(canvas).toHaveAttribute('data-visible-zones', 'M1,M2,M3,M4,M5');
+    await expect(inspector).toHaveCount(0);
+    await expect(canvas).toHaveAttribute('data-camera', cameraBefore!);
+
+    await page.getByTestId('panorama-scope-l0').click();
+    await expect(page.getByTestId('panorama-scope-l0')).toHaveAttribute('aria-pressed', 'false');
+    await expect(canvas).toHaveAttribute('data-visible-zones', 'M1,M2,M3,M4,M5,L05');
+    await expect(canvas).toHaveAttribute('data-expanded-zones', '');
+    await expect(canvas).toHaveAttribute('data-visible-node-count', '0');
+
+    // 6. Carry `仅 Pure L0` into `完整全景` -> verify PSSP=on, Firewall=off, Case=none, non-collapsible layers
+    await clickWorld(120, 180); // Expand M1 before entering full panorama
+    await expect(canvas).toHaveAttribute('data-expanded-zones', 'M1');
+    await page.getByTestId('panorama-scope-l0').click();
+    await expect(page.getByTestId('panorama-scope-l0')).toHaveAttribute('aria-pressed', 'true');
+
+    await page.getByTestId('panorama-toggle-full').click();
+    await expect(canvas).toHaveAttribute('data-tier', 'full');
+    await expect(page.getByTestId('panorama-toggle-full')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('panorama-scope-l0')).toHaveAttribute('aria-pressed', 'true');
+    await expect(canvas).toHaveAttribute('data-visible-zones', 'CAP,M1,M2,M3,M4,M5');
+    await expect(canvas).toHaveAttribute('data-visible-node-count', '32'); // 29 Pure L0 + 3 CAP plugs
+    await expect(page.getByTestId('panorama-count')).toContainText('29');
+    await expect(page.getByTestId('panorama-legend')).toBeVisible();
+    await expect(page.getByTestId('panorama-zoom-controls')).toBeVisible();
+    await expect(page.getByTestId('panorama-reset-view')).toBeVisible();
+
+    await expect(page.getByTestId('panorama-toggle-pssp')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('panorama-toggle-firewall')).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.getByTestId('panorama-caseA')).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.getByTestId('panorama-caseB')).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.getByTestId('panorama-caseC')).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.getByTestId('panorama-case-banner')).toHaveCount(0);
+
+    // Clicking M1 layer header/blank area in full panorama MUST NOT collapse M1
+    await clickWorld(120, 180);
+    await expect(canvas).toHaveAttribute('data-visible-node-count', '32');
+
+    // Zoom & node inspector work in full panorama
+    const zoom = page.getByTestId('panorama-zoom');
+    const zoomBefore = ((await zoom.textContent()) ?? '').trim();
+    await page.getByTestId('panorama-zoom-in').click();
+    await expect(zoom).not.toHaveText(zoomBefore);
+    await page.getByTestId('panorama-reset-view').click();
+
+    await page.getByTestId('panorama-caseB').click();
+    await expect(page.getByTestId('panorama-case-banner')).toBeVisible();
+
+    await clickWorld(550, 260); // MaterialEntity (`材料实体`)
+    await expect(inspector).toBeVisible();
+    await expect(inspector).toContainText('材料实体');
+
+    // 7. Press `完整全景` again -> exit to empty short-title blocks, collapse all layers & close inspector
+    await page.getByTestId('panorama-toggle-full').click();
+    await expect(canvas).toHaveAttribute('data-tier', 'layered');
+    await expect(page.getByTestId('panorama-toggle-full')).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.getByTestId('panorama-scope-l0')).toHaveAttribute('aria-pressed', 'true');
+    await expect(canvas).toHaveAttribute('data-visible-zones', 'M1,M2,M3,M4,M5');
+    await expect(canvas).toHaveAttribute('data-expanded-zones', '');
+    await expect(canvas).toHaveAttribute('data-visible-node-count', '0');
+    await expect(inspector).toHaveCount(0);
+    await expect(page.getByTestId('panorama-count')).toHaveCount(0);
+    await expect(page.getByTestId('panorama-legend')).toHaveCount(0);
+    await expect(page.getByTestId('panorama-zoom-controls')).toHaveCount(0);
+
+    // Uncheck `仅 Pure L0` -> back to 6 empty blocks
+    await page.getByTestId('panorama-scope-l0').click();
+    await expect(canvas).toHaveAttribute('data-visible-zones', 'M1,M2,M3,M4,M5,L05');
+    await expect(canvas).toHaveAttribute('data-visible-node-count', '0');
+
+    // Mobile 390x844 zero horizontal overflow
+    await page.setViewportSize({ width: 390, height: 844 });
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth + 1,
     );
-
-    const aluQualityCell = page.getByTestId('maturity-cell-alu-quality');
-    await expect(aluQualityCell).toContainText('L0 尚无本体');
-
-    // Click LFP x characterize -> right pane displays evidence/confirmer/node count -> "在图谱中查看"
-    await page.getByTestId('maturity-cell-lfp-characterize').click();
-    const detailPane = page.getByTestId('maturity-cell-detail');
-    await expect(detailPane).toContainText('L2 可审');
-    await expect(detailPane).toContainText('映射到该环节的受控条目');
-
-    // Single primary button check
-    await expect(page.locator('button.btn-primary')).toHaveCount(1);
-
-    await page.getByTestId('btn-maturity-view-in-atlas').click();
-    await expect(page.getByTestId('domain-selector')).toHaveValue('lfp');
-    await expect(page.getByTestId('stage-filter-characterize')).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
-    await expect(page.getByTestId('atlas-tree')).toContainText('检测活动');
+    expect(overflow).toBe(false);
   });
 
   test('E2E-03: De-inflated gap counts on Steel & LFP, drawer category breakdown & proposal creation', async ({
     page,
   }) => {
     await page.goto('/');
+    await page.getByTestId('nav-atlas').click();
 
     // Steel 0.4: 425 all-candidate entries collapse into 1 domain-level actionable gap (not 473)
     await page.getByTestId('domain-selector').selectOption('steel');
@@ -676,6 +847,7 @@ test.describe.serial('Ontology Workbench End-to-End Verification (E2E-01 to E2E-
     page,
   }) => {
     await page.goto('/');
+    await page.getByTestId('nav-atlas').click();
 
     // 1. Verbatim quote display on LFP 1.0.0+import.13 (喷雾干燥 E28ec1092f3): quotes + location + 原文引句 badge
     await page.getByTestId('domain-selector').selectOption('lfp');
@@ -938,5 +1110,304 @@ test.describe.serial('Ontology Workbench End-to-End Verification (E2E-01 to E2E-
       '/api/v1/domains/alu/literature/BONNELL_EXTRUSION_PROCESS/pdf',
     );
     expect(noPdfStream.status()).toBe(404);
+  });
+
+  test('E2E-08: Dual-agent hub (QA -> Builder bridge + XML upload + 2-stage paper selection + oral refinement + private draft isolation + quote drawer + 422 submit gate + clean release & back-link)', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await page.getByTestId('domain-selector').selectOption('lfp');
+
+    // 1. Verify 变更与发版 has ZERO embedded extraction form/tab
+    await page.getByTestId('nav-releases').click();
+    await expect(page.getByTestId('tab-online-extraction')).toHaveCount(0);
+    await expect(page.getByTestId('online-extraction-workspace')).toHaveCount(0);
+
+    const beforeDraftsResp = await page.request.get('/api/v1/domains/lfp/drafts');
+    expect(beforeDraftsResp.status()).toBe(200);
+    const beforeDraftCount = ((await beforeDraftsResp.json()).drafts ?? []).length;
+
+    // 2. Enter 智能体 -> verify dual-agent switcher -> ask QA & bridge gap to Builder
+    await page.getByTestId('nav-chat').click();
+    await expect(page.getByTestId('agent-mode-switcher')).toBeVisible();
+    await expect(page.getByTestId('agent-switch-qa')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('agent-switch-builder')).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+
+    await page.getByTestId('btn-new-session').click();
+    await page.getByTestId('agent-chat-input').fill('磷酸铁锂有哪些待补缺口？');
+    await page.getByTestId('btn-agent-send').click();
+    const bridgeBtn = page.getByTestId('btn-bridge-to-builder').last();
+    await expect(bridgeBtn).toBeVisible();
+    await bridgeBtn.click();
+
+    await expect(page.getByTestId('ontology-builder-workspace')).toBeVisible();
+    await expect(page.getByTestId('agent-switch-builder')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await expect(page.getByTestId('builder-chat-input')).toHaveValue(/缺口/);
+
+    // 3. Start a clean incremental LFP modeling session & upload local JATS XML into material box
+    await page.getByTestId('btn-new-builder-session').click();
+    await expect(page.getByTestId('builder-target-picker')).toBeVisible();
+    await page.getByTestId('builder-target-domain-select').selectOption('lfp');
+    await expect(page.locator('button.btn-primary')).toHaveCount(1);
+
+    const sampleJatsXml = `<?xml version="1.0" encoding="UTF-8"?>
+<article>
+  <front>
+    <article-meta>
+      <article-id pub-id-type="doi">10.1000/e2e08-spray-conditioning-2026</article-id>
+      <title-group>
+        <article-title>Thermal Conditioning and Interfacial Layer Characterization of LFP Precursors</article-title>
+      </title-group>
+    </article-meta>
+  </front>
+  <body>
+    <sec>
+      <title>2.2 Thermal Conditioning Process</title>
+      <p>Controlled atmosphere thermal conditioning stabilizes intermediate precursor morphology under dry nitrogen flow prior to final sintering.</p>
+      <p>Cross-sectional electron microscopy evaluates interfacial layer uniformity across conditioned cathode powder batches.</p>
+    </sec>
+  </body>
+</article>`;
+
+    await page.getByTestId('builder-upload-input').setInputFiles({
+      name: 'e2e08_thermal_conditioning.xml',
+      mimeType: 'application/xml',
+      buffer: Buffer.from(sampleJatsXml, 'utf-8'),
+    });
+    await expect(page.getByTestId('builder-upload-notice')).toContainText('已解析入库并挂载到本会话材料箱');
+    await expect(page.getByTestId('builder-outcome-canvas')).toBeVisible();
+    await expect(page.getByTestId('builder-materials-list')).toContainText(
+      'Thermal Conditioning and Interfacial Layer Characterization',
+    );
+
+    // 4. Turn 1: Propose topic -> 4-source search -> `awaiting_selection` candidate paper cards + locked target bar
+    await page
+      .getByTestId('builder-chat-input')
+      .fill('补充磷酸铁锂前驱体受控热调质工序与界面层表征概念，先检索候选论文供我确认');
+    await page.getByTestId('btn-builder-send').click();
+
+    await expect(page.getByTestId('builder-target-locked-bar')).toBeVisible();
+    await expect(page.getByTestId('builder-candidate-cards')).toBeVisible();
+    await expect(page.getByTestId('builder-candidate-card').first()).toBeVisible();
+    await expect(page.getByTestId('btn-confirm-selection-extract')).toBeVisible();
+    await expect(page.locator('button.btn-primary')).toHaveCount(1);
+
+    // 5. Turn 2: Click "确认选文并开始建本体" -> private draft renders in Canvas (zero public draft pollution!)
+    await page.getByTestId('btn-confirm-selection-extract').click();
+    await expect(page.getByTestId('builder-tree-summary')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId('builder-graph-canvas')).toBeVisible();
+    await expect(page.getByTestId('builder-session-status-badge')).toContainText(
+      '私有草稿就绪',
+    );
+    await expect(page.locator('button.btn-primary')).toHaveCount(1);
+
+    // Verify public `变更与发版` drafts list is NOT polluted while draft is private!
+    const midDraftsResp = await page.request.get('/api/v1/domains/lfp/drafts');
+    expect(((await midDraftsResp.json()).drafts ?? []).length).toBe(beforeDraftCount);
+
+    // 6. Turn 3: Multi-turn oral refinement -> adds property in place on the same session context
+    await page
+      .getByTestId('builder-chat-input')
+      .fill('请补充一个表征受控热调质气氛控制制度的数据属性');
+    await page.getByTestId('btn-builder-send').click();
+
+    await page.getByTestId('builder-tab-terms').click();
+    await expect(page.getByTestId('builder-term-selection-summary')).toContainText(
+      '已选 5 / 共 5 项',
+      { timeout: 20_000 },
+    );
+    await expect(page.getByTestId('builder-gate-summary')).toContainText('门禁通过');
+    await expect(page.getByTestId('builder-g11-summary')).toContainText(
+      'ontology-auto-review-v1',
+    );
+
+    // Click verbatim quote inside Canvas -> slides out LiteratureReaderDrawer with highlighted paragraph!
+    const stageChk = page
+      .locator('[data-testid^="chk-builder-term-ThermalConditioningStage"]')
+      .first();
+    const stepChk = page
+      .locator('[data-testid^="chk-builder-term-ControlledAtmosphereStep"]')
+      .first();
+    const stageCode = ((await stageChk.getAttribute('data-testid')) || '').replace(
+      'chk-builder-term-',
+      '',
+    );
+    const stepCode = ((await stepChk.getAttribute('data-testid')) || '').replace(
+      'chk-builder-term-',
+      '',
+    );
+    expect(stageCode.length).toBeGreaterThan(5);
+    expect(stepCode.length).toBeGreaterThan(5);
+
+    await page.getByTestId(`btn-builder-quote-${stageCode}`).click();
+    const litDrawer = page.getByTestId('literature-reader-drawer');
+    await expect(litDrawer).toBeVisible();
+    await expect(litDrawer).toContainText('Thermal Conditioning');
+    await litDrawer.getByTestId('btn-close-lit-drawer').click();
+    await expect(litDrawer).toBeHidden();
+
+    // Zero horizontal overflow across 1440 / 768 / 390 on Dual-Agent Builder + Canvas
+    for (const [w, h] of [
+      [1440, 900],
+      [768, 1024],
+      [390, 844],
+    ]) {
+      await page.setViewportSize({ width: w, height: h });
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > window.innerWidth,
+      );
+      expect(overflow, `Expected no horizontal overflow in ontology builder at ${w}px`).toBe(
+        false,
+      );
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    // 7. Uncheck depended-on parent `stageCode` & click "提交为待审草稿" -> verify 422 dangling block!
+    await stageChk.uncheck();
+    await expect(page.getByTestId('builder-term-selection-summary')).toContainText(
+      '已选 4 / 共 5 项',
+    );
+    await page.getByTestId('btn-submit-session-draft').click();
+    const submitConflict = page.getByTestId('builder-submit-conflict-banner');
+    await expect(submitConflict).toBeVisible();
+    await expect(submitConflict).toContainText(stepCode);
+
+    // Re-check parent `stageCode`, exclude leaf `stepCode`, and submit for audit!
+    await stageChk.check();
+    await stepChk.uncheck();
+    await expect(page.getByTestId('builder-term-selection-summary')).toContainText(
+      '已选 4 / 共 5 项',
+    );
+    await page.getByTestId('btn-submit-session-draft').click();
+    const gotoDraftBtn = page.getByTestId('btn-goto-submitted-draft');
+    await expect(gotoDraftBtn).toBeVisible();
+
+    // 8. Jump to 变更与发版 -> verify bidirectional link "回到原建本体对话" & approve release!
+    await gotoDraftBtn.click();
+    await expect(page.getByTestId('nav-releases')).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByTestId('structural-gate-report')).toContainText('门禁通过');
+    const backToBuilderBtn = page.getByTestId('btn-back-to-builder-session');
+    await expect(backToBuilderBtn).toBeVisible();
+
+    // Test round-trip back to the original builder conversation and back to releases
+    await backToBuilderBtn.click();
+    await expect(page.getByTestId('ontology-builder-workspace')).toBeVisible();
+    await page.getByTestId('btn-goto-submitted-draft').click();
+
+    await page
+      .getByTestId('review-comment-input')
+      .fill('核对多轮建本体智能体提交草稿：已剔除细粒度子段，批准发版');
+    await page.getByTestId('release-version-input').fill('1.0.0+import.15');
+    await page.getByTestId('btn-approve-release').click();
+
+    await expect(page.getByTestId('version-selector')).toHaveValue('1.0.0+import.15');
+    await expect(page.getByTestId('git-release-timeline')).toContainText(
+      'lfp/1.0.0+import.15',
+    );
+
+    await page.getByTestId('nav-atlas').click();
+    await page.getByTestId('atlas-search-input').fill(stageCode);
+    await expect(page.getByTestId('atlas-tree')).toContainText('受控热调质工序');
+    await page.getByTestId('atlas-search-input').fill(stepCode);
+    await expect(page.getByTestId('atlas-tree')).not.toContainText('惰性气氛恒温段');
+    await page.getByTestId('atlas-search-input').fill('');
+  });
+
+  test('E2E-10: 本体图谱默认全图总览、环节筛选联动与聚焦选中节点双态切换', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/');
+    await page.getByTestId('nav-atlas').click();
+    await page.getByTestId('domain-selector').selectOption('steel');
+    await expect(page.getByTestId('version-selector')).toHaveValue('0.4');
+    await expect(page.getByTestId('stage-filter-all')).toHaveAttribute('aria-pressed', 'true');
+
+    const graphPanel = page.locator('.atlas-graph-panel');
+    const graphCanvas = page.getByTestId('atlas-echarts-canvas');
+    await expect(graphCanvas).toBeVisible();
+
+    // 1. Default view is Full-Graph Overview: 112 / 112 entities & 384 edges (NOT 29 / 425)
+    await expect(graphPanel).toContainText('关系图 · 112 / 112 实体（384 连线）');
+    await expect(graphPanel).not.toContainText('29 / 425');
+    await expect(graphCanvas).toHaveAttribute('data-mode', 'full');
+    await expect(graphCanvas).toHaveAttribute('data-node-count', '112');
+    await expect(graphCanvas).toHaveAttribute('data-entity-count', '112');
+    await expect(graphCanvas).toHaveAttribute('data-edge-count', '384');
+
+    const fullModeBtn = page.getByTestId('btn-atlas-mode-full');
+    const focusModeBtn = page.getByTestId('btn-atlas-focus-selected');
+    await expect(fullModeBtn).toHaveAttribute('aria-pressed', 'true');
+    await expect(focusModeBtn).toHaveAttribute('aria-pressed', 'false');
+    await expect(graphPanel.getByRole('button', { name: '重置中心' })).toHaveCount(0);
+
+    // 2. Clicking another entity (`试样 Sample`) updates right detail panel WITHOUT cropping full graph
+    await page.getByTestId('atlas-tree').getByText('试样', { exact: true }).first().click();
+    await expect(page.getByTestId('atlas-detail-panel')).toContainText('试样');
+    await expect(page.getByTestId('atlas-detail-panel')).toContainText('Sample');
+    await expect(graphPanel).toContainText('关系图 · 112 / 112 实体（384 连线）');
+    await expect(graphCanvas).toHaveAttribute('data-node-count', '112');
+
+    // 3. Stage filter capsule (`工艺过程`) shrinks visible entity count in real time; `全部` restores 112 / 112
+    await page.getByTestId('stage-filter-process').click();
+    await expect(page.getByTestId('stage-filter-process')).toHaveAttribute('aria-pressed', 'true');
+    const filteredEntityCount = Number(await graphCanvas.getAttribute('data-entity-count'));
+    expect(filteredEntityCount).toBeGreaterThan(0);
+    expect(filteredEntityCount).toBeLessThan(112);
+    await expect(graphPanel).toContainText(`关系图 · ${filteredEntityCount} / 112 实体`);
+
+    await page.getByTestId('stage-filter-all').click();
+    await expect(graphPanel).toContainText('关系图 · 112 / 112 实体（384 连线）');
+    await expect(graphCanvas).toHaveAttribute('data-node-count', '112');
+
+    // 4. Toggle `展开属性节点` adds 110 purple data-property nodes (222 total nodes, 537 edges), uncheck restores 112
+    const expandPropsChk = page.getByTestId('toggle-expand-properties');
+    await expect(expandPropsChk).not.toBeChecked();
+    await expandPropsChk.check();
+    await expect(expandPropsChk).toBeChecked();
+    await expect(graphPanel).toContainText('关系图 · 112 / 112 实体 + 110 属性（537 连线）');
+    await expect(graphCanvas).toHaveAttribute('data-node-count', '222');
+    await expect(graphCanvas).toHaveAttribute('data-property-count', '110');
+    await expect(graphCanvas).toHaveAttribute('data-edge-count', '537');
+
+    await expandPropsChk.uncheck();
+    await expect(expandPropsChk).not.toBeChecked();
+    await expect(graphPanel).toContainText('关系图 · 112 / 112 实体（384 连线）');
+    await expect(graphCanvas).toHaveAttribute('data-node-count', '112');
+
+    // 5. Select `工艺执行` & toggle `聚焦选中节点` -> 1-hop ego neighborhood (29 nodes) & back to full graph
+    await page.getByTestId('atlas-search-input').fill('ProcessExecution');
+    await page.getByTestId('atlas-tree').getByText('工艺执行', { exact: true }).first().click();
+    await page.getByTestId('atlas-search-input').fill('');
+
+    await focusModeBtn.click();
+    await expect(focusModeBtn).toHaveAttribute('aria-pressed', 'true');
+    await expect(fullModeBtn).toHaveAttribute('aria-pressed', 'false');
+    await expect(graphCanvas).toHaveAttribute('data-mode', 'focus');
+    await expect(graphCanvas).toHaveAttribute('data-node-count', '29');
+    await expect(graphPanel).toContainText('邻域聚焦 · 29 节点（围绕 工艺执行）');
+    await expect(graphPanel.getByRole('button', { name: '重置中心' })).toHaveCount(0);
+
+    // Click `聚焦选中节点` again -> toggles off back to full 112 / 112 overview
+    await focusModeBtn.click();
+    await expect(focusModeBtn).toHaveAttribute('aria-pressed', 'false');
+    await expect(fullModeBtn).toHaveAttribute('aria-pressed', 'true');
+    await expect(graphCanvas).toHaveAttribute('data-mode', 'full');
+    await expect(graphCanvas).toHaveAttribute('data-node-count', '112');
+    await expect(graphPanel).toContainText('关系图 · 112 / 112 实体（384 连线）');
+
+    // Re-enter focus mode and click `全图总览` -> also returns cleanly to full 112 / 112 overview
+    await focusModeBtn.click();
+    await expect(graphCanvas).toHaveAttribute('data-mode', 'focus');
+    await fullModeBtn.click();
+    await expect(focusModeBtn).toHaveAttribute('aria-pressed', 'false');
+    await expect(fullModeBtn).toHaveAttribute('aria-pressed', 'true');
+    await expect(graphCanvas).toHaveAttribute('data-node-count', '112');
   });
 });

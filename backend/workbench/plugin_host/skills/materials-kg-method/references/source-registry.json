@@ -1,0 +1,2005 @@
+{
+  "snapshot_date": "2026-10-26",
+  "notice": "跨清单历史资料条目，包含重复作品与版本；非相同数量的独立全文。实际采用须核对当期版本和阅读范围。",
+  "sources": [
+    {
+      "id": "paper:P01",
+      "kind": "paper",
+      "title": "StahlDigital: Ontology‐Based Workflows for the Steel Industry",
+      "doi": "10.1002/adem.202402148",
+      "url": "https://advanced.onlinelibrary.wiley.com/doi/full/10.1002/adem.202402148",
+      "status": "verification_required",
+      "publication_dates": {
+        "published": [
+          [
+            2025,
+            2,
+            26
+          ]
+        ],
+        "published-online": [
+          [
+            2025,
+            2,
+            26
+          ]
+        ],
+        "published-print": [
+          [
+            2025,
+            4
+          ]
+        ],
+        "issued": [
+          [
+            2025,
+            2,
+            26
+          ]
+        ]
+      },
+      "why": "最贴近本项目：公开钢铁工艺本体与实验/模拟工作流，可直接研究已有设计。",
+      "design_use": "实验任务、性能、测试参数、结果；工作流包含任务、任务使用输入并产生数据。",
+      "reading_boundary": "论文PDF未取得；本体源码另行取得。按实际获取状态使用，不能据题录推定正文。",
+      "evidence_ids": [],
+      "source_snapshot": {}
+    },
+    {
+      "id": "paper:P02",
+      "kind": "paper",
+      "title": "Application of Microalloying for Controlling Recrystallization and Grain Growth During Downstream Steel Processing",
+      "doi": "10.1007/s11661-026-08172-5",
+      "url": "https://link.springer.com/article/10.1007/s11661-026-08172-5",
+      "status": "fulltext_not_obtained",
+      "publication_dates": {
+        "published": [
+          [
+            2026,
+            3,
+            12
+          ]
+        ],
+        "published-online": [
+          [
+            2026,
+            3,
+            12
+          ]
+        ],
+        "published-print": [
+          [
+            2026,
+            6
+          ]
+        ],
+        "issued": [
+          [
+            2026,
+            3,
+            12
+          ]
+        ]
+      },
+      "why": "覆盖工业钢下游处理，可补充工艺—再结晶—晶粒演变的条件结构。",
+      "design_use": "微合金元素、再结晶、晶粒长大、热循环；元素作用与热处理条件。",
+      "reading_boundary": "关键章节证据见evidence-index；downloaded只表示已取得全文，不表示逐页精读。旧题录的access_review不覆盖后续下载核查。",
+      "evidence_ids": [],
+      "source_snapshot": {}
+    },
+    {
+      "id": "paper:P03",
+      "kind": "paper",
+      "title": "A critical review of chemical heterogeneity–driven microstructure control in steels",
+      "doi": "10.1186/s42649-026-00139-5",
+      "url": "https://link.springer.com/article/10.1186/s42649-026-00139-5",
+      "status": "downloaded_open_fulltext_xml",
+      "publication_dates": {
+        "published": [
+          [
+            2026,
+            6,
+            9
+          ]
+        ],
+        "published-online": [
+          [
+            2026,
+            6,
+            9
+          ]
+        ],
+        "issued": [
+          [
+            2026,
+            6,
+            9
+          ]
+        ]
+      },
+      "why": "适合检验只存平均成分和相比例是否足够，补充阶段、分配和空间尺度。",
+      "design_use": "化学非均匀性、元素分配、成分梯度、残余奥氏体、分阶段热处理。",
+      "reading_boundary": "关键章节证据见evidence-index；downloaded只表示已取得全文，不表示逐页精读。旧题录的access_review不覆盖后续下载核查。",
+      "evidence_ids": [
+        "E06",
+        "E07",
+        "E08",
+        "E09"
+      ],
+      "source_snapshot": {
+        "sha256": "5651a8ffa8f20117f59832988b8a587772fe03dc78e3b8cc8fe69127176df38c",
+        "file": "papers/P03_PMC13250012_fulltext.xml",
+        "bytes": 195124
+      }
+    },
+    {
+      "id": "paper:P04",
+      "kind": "paper",
+      "title": "The processing, microstructure, texture, and magnetic properties of electrical steels: A review",
+      "doi": "10.1177/09506608251317143",
+      "url": "https://research.tudelft.nl/en/publications/the-processing-microstructure-texture-and-magnetic-properties-of-/",
+      "status": "verification_required",
+      "publication_dates": {
+        "published": [
+          [
+            2025,
+            3,
+            13
+          ]
+        ],
+        "published-online": [
+          [
+            2025,
+            3,
+            13
+          ]
+        ],
+        "published-print": [
+          [
+            2025,
+            8
+          ]
+        ],
+        "issued": [
+          [
+            2025,
+            3,
+            13
+          ]
+        ]
+      },
+      "why": "高相关领域综述，工序连续衔接清楚，适合验证框架能否表达非力学性能。",
+      "design_use": "取向/无取向电工钢、织构、再结晶、磁性能；前道组织作为后道条件。",
+      "reading_boundary": "关键章节证据见evidence-index；downloaded只表示已取得全文，不表示逐页精读。旧题录的access_review不覆盖后续下载核查。",
+      "evidence_ids": [],
+      "source_snapshot": {}
+    },
+    {
+      "id": "paper:P05",
+      "kind": "paper",
+      "title": "Physical Metallurgy and Mechanical Properties of Ultrahigh Strength Steels",
+      "doi": "10.1002/srin.202500537",
+      "url": "https://ira.lib.polyu.edu.hk/handle/10397/121159",
+      "status": "verification_required",
+      "publication_dates": {
+        "published": [
+          [
+            2025,
+            9,
+            17
+          ]
+        ],
+        "published-online": [
+          [
+            2025,
+            9,
+            17
+          ]
+        ],
+        "published-print": [
+          [
+            2026,
+            3
+          ]
+        ],
+        "issued": [
+          [
+            2025,
+            9,
+            17
+          ]
+        ]
+      },
+      "why": "为不同钢类、强化路径和多尺度组织提供体系化候选。",
+      "design_use": "超高强钢类别、二次硬化、马氏体时效、组织尺度与性能权衡。",
+      "reading_boundary": "关键章节证据见evidence-index；downloaded只表示已取得全文，不表示逐页精读。旧题录的access_review不覆盖后续下载核查。",
+      "evidence_ids": [],
+      "source_snapshot": {}
+    },
+    {
+      "id": "paper:P06",
+      "kind": "paper",
+      "title": "Grain refinement of dual phase steel maximizes deformation ability of martensite, leading to simultaneous enhancement of strength and ductility",
+      "doi": "10.1016/j.actamat.2025.121061",
+      "url": "https://doi.org/10.1016/j.actamat.2025.121061",
+      "status": "downloaded_public_repository_pdf",
+      "publication_dates": {
+        "published": [
+          [
+            2025,
+            6
+          ]
+        ],
+        "published-print": [
+          [
+            2025,
+            6
+          ]
+        ],
+        "issued": [
+          [
+            2025,
+            6
+          ]
+        ]
+      },
+      "why": "原始研究可验证类设计是否能容纳相尺度、局部变形与宏观性能。",
+      "design_use": "双相钢、马氏体、组织细化、局部变形、加工硬化；相级与整体结果区别。",
+      "reading_boundary": "关键章节证据见evidence-index；downloaded只表示已取得全文，不表示逐页精读。旧题录的access_review不覆盖后续下载核查。",
+      "evidence_ids": [
+        "E01",
+        "E02",
+        "E03",
+        "E04",
+        "E05"
+      ],
+      "source_snapshot": {
+        "sha256": "18a9ab97871a6c830a22d2095c024a60d07315d00eec76f133d6f12cbede0349",
+        "file": "papers/P06_institutional_repository.pdf",
+        "bytes": 12143945
+      }
+    },
+    {
+      "id": "paper:P07",
+      "kind": "paper",
+      "title": "Ductile and scalable 3 GPa steel via a hierarchical microstructural architecture",
+      "doi": "10.1038/s41467-026-74216-4",
+      "url": "https://www.nature.com/articles/s41467-026-74216-4.pdf",
+      "status": "downloaded_open_fulltext_xml",
+      "publication_dates": {
+        "published": [
+          [
+            2026,
+            6,
+            18
+          ]
+        ],
+        "published-online": [
+          [
+            2026,
+            6,
+            18
+          ]
+        ],
+        "issued": [
+          [
+            2026,
+            6,
+            18
+          ]
+        ]
+      },
+      "why": "高水平原始研究，用于验证多级组织、处理组合及不同性能指标的表达。",
+      "design_use": "马氏体时效钢、析出物、层级组织、塑性变形、屈服/伸长/韧性指标。",
+      "reading_boundary": "关键章节证据见evidence-index；downloaded只表示已取得全文，不表示逐页精读。旧题录的access_review不覆盖后续下载核查。",
+      "evidence_ids": [
+        "E10",
+        "E11",
+        "E12"
+      ],
+      "source_snapshot": {
+        "sha256": "c88f1e61fc6fced1235ccbee9d193f83234ccd7f59faecf158728001edcc37c0",
+        "file": "papers/P07_PMC13280498_fulltext.xml",
+        "bytes": 104969
+      }
+    },
+    {
+      "id": "paper:P08",
+      "kind": "paper",
+      "title": "Achieving ultrahigh strength-ductility synergy in 2.2 GPa medium-Mn steel via controlled martensite variant selection",
+      "doi": "10.1080/21663831.2026.2644296",
+      "url": "https://www.tandfonline.com/doi/full/10.1080/21663831.2026.2644296",
+      "status": "verification_required",
+      "publication_dates": {
+        "published": [
+          [
+            2026,
+            3,
+            14
+          ]
+        ],
+        "published-online": [
+          [
+            2026,
+            3,
+            14
+          ]
+        ],
+        "published-print": [
+          [
+            2026,
+            6,
+            3
+          ]
+        ],
+        "issued": [
+          [
+            2026,
+            3,
+            14
+          ]
+        ]
+      },
+      "why": "近期原始研究，适合验证变体、组织形貌与强塑性指标如何分别建模。",
+      "design_use": "原奥氏体结构、马氏体变体、残余奥氏体、滑移、强塑性。",
+      "reading_boundary": "关键章节证据见evidence-index；downloaded只表示已取得全文，不表示逐页精读。旧题录的access_review不覆盖后续下载核查。",
+      "evidence_ids": [],
+      "source_snapshot": {}
+    },
+    {
+      "id": "paper:P09",
+      "kind": "paper",
+      "title": "Effect of Cr content on hot ductility of low-alloy high-strength steel",
+      "doi": "10.1177/03019233261467075",
+      "url": "https://journals.sagepub.com/doi/10.1177/03019233261467075",
+      "status": "verification_required",
+      "publication_dates": {
+        "published": [
+          [
+            2026,
+            10,
+            13
+          ]
+        ],
+        "published-online": [
+          [
+            2026,
+            10,
+            13
+          ]
+        ],
+        "issued": [
+          [
+            2026,
+            10,
+            13
+          ]
+        ]
+      },
+      "why": "2026-10-13上线，便于检验新近论文的成分—试验—组织—结果链。",
+      "design_use": "SAPH440、Cr含量、热模拟、膨胀仪、热塑性、断面收缩率、测试温度。",
+      "reading_boundary": "关键章节证据见evidence-index；downloaded只表示已取得全文，不表示逐页精读。旧题录的access_review不覆盖后续下载核查。",
+      "evidence_ids": [],
+      "source_snapshot": {}
+    },
+    {
+      "id": "paper:P10",
+      "kind": "paper",
+      "title": "Research progress on motion of inclusions in steel during unsteady continuous casting process",
+      "doi": "10.13228/j.boyuan.issn0449-749x.20250361",
+      "url": "https://www.chinamet.cn/gyby/gt/EN/10.13228/j.boyuan.issn0449-749x.20250361",
+      "status": "downloaded_public_pdf",
+      "publication_dates": null,
+      "why": "国内专业期刊综述，补齐现有偏热处理的框架，覆盖非稳态连铸场景。",
+      "design_use": "开浇、换包、浇注结束、中间包、结晶器、流场、夹杂物迁移与去除。",
+      "reading_boundary": "关键章节证据见evidence-index；downloaded只表示已取得全文，不表示逐页精读。旧题录的access_review不覆盖后续下载核查。",
+      "evidence_ids": [
+        "E13",
+        "E14",
+        "E15"
+      ],
+      "source_snapshot": {
+        "sha256": "415badae801bf959a22cff13f7797e761455bbe7daad7a0b78f95f113ee89a56",
+        "file": "papers/P10_Research_progress_on_motion_of_inclusions_in_steel_during_unsteady_continuous_casting.pdf",
+        "bytes": 4811813,
+        "resolved_url": "https://www.chinamet.cn/gt/cn/article/pdf/preview/10.13228/j.boyuan.issn0449-749x.20250361.pdf"
+      }
+    },
+    {
+      "id": "paper:P11",
+      "kind": "paper",
+      "title": "Effect of secondary cooling water distribution on internal cracks in P91 steel Φ600 mm large round blooms",
+      "doi": "10.1051/metal/2025134",
+      "url": "https://doi.org/10.1051/metal/2025134",
+      "status": "verification_required",
+      "publication_dates": {
+        "published": [
+          [
+            2026
+          ]
+        ],
+        "published-online": [
+          [
+            2026,
+            3,
+            27
+          ]
+        ],
+        "published-print": [
+          [
+            2026
+          ]
+        ],
+        "issued": [
+          [
+            2026
+          ]
+        ]
+      },
+      "why": "明确钢种、尺寸、二冷条件与裂纹对象，适合做小样本抽取验收。",
+      "design_use": "P91钢、大圆坯、二冷配水、热状态、高温拉伸、内部裂纹。",
+      "reading_boundary": "关键章节证据见evidence-index；downloaded只表示已取得全文，不表示逐页精读。旧题录的access_review不覆盖后续下载核查。",
+      "evidence_ids": [],
+      "source_snapshot": {}
+    },
+    {
+      "id": "paper:P12",
+      "kind": "paper",
+      "title": "GB/T 10561-2023《钢中非金属夹杂物含量的测定 标准评级图显微检验法》标准解析",
+      "doi": "10.7513/j.issn.1004-7638.2024.01.029",
+      "url": "https://www.gtft.cn/cn/article/pdf/preview/10.7513/j.issn.1004-7638.2024.01.029.pdf",
+      "status": "downloaded_public_pdf",
+      "publication_dates": null,
+      "why": "帮助定位新版检验标准的变化，不能代替标准原文。",
+      "design_use": "夹杂物类型、析出相、取样、评级方法、结果表示；标准版本变化。",
+      "reading_boundary": "关键章节证据见evidence-index；downloaded只表示已取得全文，不表示逐页精读。旧题录的access_review不覆盖后续下载核查。",
+      "evidence_ids": [
+        "E16",
+        "E17",
+        "E18"
+      ],
+      "source_snapshot": {
+        "sha256": "e3eca7ca8bc6a7ff495849cb41489a062c0ddd92bb8a4a3cea8ef9bab777a197",
+        "file": "papers/P12_GB_T_10561_2023.pdf",
+        "bytes": 991232,
+        "resolved_url": "https://www.gtft.cn/cn/article/pdf/preview/10.7513/j.issn.1004-7638.2024.01.029.pdf"
+      }
+    },
+    {
+      "id": "paper:P13",
+      "kind": "paper",
+      "title": "Research Progress on Application of Machine Learning in Continuous Casting",
+      "doi": "10.3390/met15121383",
+      "url": "https://www.mdpi.com/2075-4701/15/12/1383",
+      "status": "fulltext_not_obtained",
+      "publication_dates": {
+        "published": [
+          [
+            2025,
+            12,
+            17
+          ]
+        ],
+        "published-online": [
+          [
+            2025,
+            12,
+            17
+          ]
+        ],
+        "issued": [
+          [
+            2025,
+            12,
+            17
+          ]
+        ]
+      },
+      "why": "开放获取、覆盖连铸多种应用，作为实体/数据项补漏，不作为唯一领域定义依据。",
+      "design_use": "连续铸造、过程参数、质量预测、缺陷检测、模型及验证。",
+      "reading_boundary": "关键章节证据见evidence-index；downloaded只表示已取得全文，不表示逐页精读。旧题录的access_review不覆盖后续下载核查。",
+      "evidence_ids": [],
+      "source_snapshot": {}
+    },
+    {
+      "id": "paper:P14",
+      "kind": "paper",
+      "title": "Mechanical behaviour of additively manufactured metals",
+      "doi": "10.1038/s41563-025-02459-5",
+      "url": "https://www.nature.com/articles/s41563-025-02459-5",
+      "status": "fulltext_not_obtained",
+      "publication_dates": {
+        "published": [
+          [
+            2026,
+            1,
+            16
+          ]
+        ],
+        "published-online": [
+          [
+            2026,
+            1,
+            16
+          ]
+        ],
+        "published-print": [
+          [
+            2026,
+            3
+          ]
+        ],
+        "issued": [
+          [
+            2026,
+            1,
+            16
+          ]
+        ]
+      },
+      "why": "高水平综述但不限钢铁，首版无增材范围时不优先。",
+      "design_use": "非平衡加工、多级组织、微应力、疲劳、断裂、蠕变。",
+      "reading_boundary": "关键章节证据见evidence-index；downloaded只表示已取得全文，不表示逐页精读。旧题录的access_review不覆盖后续下载核查。",
+      "evidence_ids": [],
+      "source_snapshot": {}
+    },
+    {
+      "id": "paper:P15",
+      "kind": "paper",
+      "title": "Multi-objective optimization of corrosion resistance, strength, ductility properties of weathering steel utilizing interpretable attention-based deep learning model",
+      "doi": "10.1038/s41529-025-00654-y",
+      "url": "https://www.nature.com/articles/s41529-025-00654-y",
+      "status": "fulltext_not_obtained",
+      "publication_dates": {
+        "published": [
+          [
+            2025,
+            8,
+            6
+          ]
+        ],
+        "published-online": [
+          [
+            2025,
+            8,
+            6
+          ]
+        ],
+        "issued": [
+          [
+            2025,
+            8,
+            6
+          ]
+        ]
+      },
+      "why": "补充服役/腐蚀指标及模型证据，不能将模型解释当成实验因果证明。",
+      "design_use": "耐候钢、腐蚀、强度、延性、多目标、预测与实测区分。",
+      "reading_boundary": "关键章节证据见evidence-index；downloaded只表示已取得全文，不表示逐页精读。旧题录的access_review不覆盖后续下载核查。",
+      "evidence_ids": [],
+      "source_snapshot": {}
+    },
+    {
+      "id": "standard:S01",
+      "kind": "standard-catalog",
+      "title": "GB/T 7232-2023 金属热处理 术语",
+      "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=C246A2AF536797A92A88637208E465C3",
+      "status": "metadata_or_scope_only",
+      "why": "用于统一热处理工艺名称、概念和组织术语，优先检查中文定义。",
+      "design_use": "热处理类及子类、工艺动作、组织与缺陷术语；与 EMMO 逐项映射。",
+      "reading_boundary": "官方元数据/标题及可见适用范围；未取得或精读标准正文",
+      "evidence_ids": [],
+      "source_snapshot": {}
+    },
+    {
+      "id": "standard:S02",
+      "kind": "standard-catalog",
+      "title": "GB/T 12603-2005 金属热处理工艺分类及代号",
+      "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=BF05F8679187371188E6A3CE5A9018DD",
+      "status": "metadata_or_scope_only",
+      "why": "年限较早但官方仍列现行，不能为了追新丢弃工艺分类依据。",
+      "design_use": "工艺分类、分类依据、工艺代号、代号指代关系。",
+      "reading_boundary": "官方元数据/标题及可见适用范围；未取得或精读标准正文",
+      "evidence_ids": [],
+      "source_snapshot": {}
+    },
+    {
+      "id": "standard:S03",
+      "kind": "standard-catalog",
+      "title": "GB/T 221-2008 钢铁产品牌号表示方法",
+      "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=4F94099143F20823D8CA04488481CA33",
+      "status": "metadata_or_scope_only",
+      "why": "牌号规则应来自明确标准，不能由模型凭名称猜测。",
+      "design_use": "牌号标识、命名规则、标准版本；牌号名称与材料批次区别。",
+      "reading_boundary": "官方元数据/标题及可见适用范围；未取得或精读标准正文",
+      "evidence_ids": [],
+      "source_snapshot": {}
+    },
+    {
+      "id": "standard:S04",
+      "kind": "standard-catalog",
+      "title": "GB/T 13304.1-2008 钢分类 第1部分：按化学成分分类",
+      "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=0FD5AC8A86F1216909FBD1167525D057",
+      "status": "metadata_or_scope_only",
+      "why": "建立按成分分类的权威依据，避免混合不同分类轴。",
+      "design_use": "钢类、分类轴、成分判据、分类规则。",
+      "reading_boundary": "官方元数据/标题及可见适用范围；未取得或精读标准正文",
+      "evidence_ids": [],
+      "source_snapshot": {}
+    },
+    {
+      "id": "standard:S05",
+      "kind": "standard-catalog",
+      "title": "GB/T 13304.2-2008 钢分类 第2部分：按主要质量等级和主要性能或使用特性的分类",
+      "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=FDA5E5BD8333CBA17677BD6426E901A2",
+      "status": "metadata_or_scope_only",
+      "why": "补充质量、性能和用途分类，不能将这些维度都压入单一树。",
+      "design_use": "质量类别、用途、性能特征、多维分类。",
+      "reading_boundary": "官方元数据/标题及可见适用范围；未取得或精读标准正文",
+      "evidence_ids": [],
+      "source_snapshot": {}
+    },
+    {
+      "id": "standard:S06",
+      "kind": "standard-catalog",
+      "title": "GB/T 1591-2018 低合金高强度结构钢",
+      "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=D03B384873BCBA464E179A11EE14A89E",
+      "status": "metadata_or_scope_only",
+      "why": "以具体产品标准测试牌号、技术要求、检验和交付信息是否能连接。",
+      "design_use": "牌号规范、成分要求、性能要求、交货状态及适用条件，具体条款待读。",
+      "reading_boundary": "官方元数据/标题及可见适用范围；未取得或精读标准正文",
+      "evidence_ids": [],
+      "source_snapshot": {}
+    },
+    {
+      "id": "standard:S07",
+      "kind": "standard-catalog",
+      "title": "GB/T 228.1-2021 金属材料 拉伸试验 第1部分：室温试验方法",
+      "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=199802936CD7F87F7E148344384BD6EE",
+      "status": "metadata_or_scope_only",
+      "why": "规范拉伸试验的对象与结果，区分不同强度和伸长指标。",
+      "design_use": "试样、试验方法、尺寸、控制条件、量值定义与试验报告，条款待读。",
+      "reading_boundary": "官方元数据/标题及可见适用范围；未取得或精读标准正文",
+      "evidence_ids": [],
+      "source_snapshot": {}
+    },
+    {
+      "id": "standard:S08",
+      "kind": "standard-catalog",
+      "title": "GB/T 6394-2017 金属平均晶粒度测定方法",
+      "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=B83409D8E921097A674E11ED5A66BB06",
+      "status": "metadata_or_scope_only",
+      "why": "为晶粒度方法、统计和结果表达提供依据，防止把所有尺寸量合并。",
+      "design_use": "测定方法、统计区域、晶粒度结果和报告；最新修订项目另列。",
+      "reading_boundary": "官方元数据/标题及可见适用范围；未取得或精读标准正文",
+      "evidence_ids": [],
+      "source_snapshot": {}
+    },
+    {
+      "id": "standard:S09",
+      "kind": "standard-catalog",
+      "title": "GB/T 10561-2023 钢中非金属夹杂物含量的测定 标准评级图显微检验法",
+      "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=D69DE6DCCFFF53414863506232DFDCAF",
+      "status": "metadata_or_scope_only",
+      "why": "补全夹杂物与评级体系，不能只记录材料有无夹杂物。",
+      "design_use": "夹杂物类型、评级、取样和测量结果；需取得条款后明确细节。",
+      "reading_boundary": "官方元数据/标题及可见适用范围；未取得或精读标准正文",
+      "evidence_ids": [],
+      "source_snapshot": {}
+    },
+    {
+      "id": "standard:S10",
+      "kind": "standard-catalog",
+      "title": "GB/T 4336-2016 碳素钢和中低合金钢 多元素含量的测定 火花放电原子发射光谱法（常规法）",
+      "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=3C9FAC7092E38662800F661F47FEA227",
+      "status": "metadata_or_scope_only",
+      "why": "成分数据需要检测方法依据；官方注明附1号修改单，应一起核对。",
+      "design_use": "成分测量、分析方法、元素、量值、方法版本和修改单。",
+      "reading_boundary": "官方元数据/标题及可见适用范围；未取得或精读标准正文",
+      "evidence_ids": [],
+      "source_snapshot": {}
+    },
+    {
+      "id": "standard:S11",
+      "kind": "standard-catalog",
+      "title": "GB/T 13320-2025 钢质模锻件金相组织评级图及评定方法",
+      "url": "https://std.samr.gov.cn/gb/search/gbDetailed?id=i5wmXVogc60%3D&mode=p",
+      "status": "metadata_or_scope_only",
+      "why": "2026年实施，适合检验锻件加工与组织评级的连接；替代2007版。",
+      "design_use": "锻件、组织评级、评定方法、方法版本；不可泛化为所有钢制品。",
+      "reading_boundary": "官方元数据/标题及可见适用范围；未取得或精读标准正文",
+      "evidence_ids": [],
+      "source_snapshot": {}
+    },
+    {
+      "id": "standard:S12",
+      "kind": "standard-catalog",
+      "title": "GB/T 11354-2025 钢件渗氮层深度测定和金相组织检验",
+      "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=B6EFFE1AB471F31989D5DE47B885E1DD",
+      "status": "metadata_or_scope_only",
+      "why": "2026年实施，补充表层空间位置、层深和金相检验。",
+      "design_use": "渗氮工艺、渗氮层、层深测量、位置相关组织和硬度记录。",
+      "reading_boundary": "官方元数据/标题及可见适用范围；未取得或精读标准正文",
+      "evidence_ids": [],
+      "source_snapshot": {}
+    },
+    {
+      "id": "standard:S13",
+      "kind": "standard-catalog",
+      "title": "GB/T 18876.1-2024 应用自动图像分析测定钢和其他金属中金相组织、夹杂物含量和级别的标准试验方法 第1部分：钢和其他金属中夹杂物或第二相组织含量的图像分析与体视学测定",
+      "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=7F7A403E08D03E98414EE0DE86A7BD5A",
+      "status": "metadata_or_scope_only",
+      "why": "连接金相图像、自动分析方法与第二相/夹杂物定量结果。",
+      "design_use": "图像、分析区域、第二相/夹杂物、体视学量和分析结果，参数需读正文。",
+      "reading_boundary": "官方元数据/标题及可见适用范围；未取得或精读标准正文",
+      "evidence_ids": [],
+      "source_snapshot": {}
+    },
+    {
+      "id": "standard:S14",
+      "kind": "standard-catalog",
+      "title": "GB/T 18876.2-2024 应用自动图像分析测定钢和其他金属中金相组织、夹杂物含量和级别的标准试验方法 第2部分：钢中夹杂物级别的图像分析与体视学测定",
+      "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=9A8FB752D332F875816E806191C2F1E7",
+      "status": "metadata_or_scope_only",
+      "why": "补充自动图像分析中的评级方法，区别于单纯原始图像与检测模型输出。",
+      "design_use": "夹杂物评级、评级方法、分析结果和依据标准。",
+      "reading_boundary": "官方元数据/标题及可见适用范围；未取得或精读标准正文",
+      "evidence_ids": [],
+      "source_snapshot": {}
+    },
+    {
+      "id": "standard:S15",
+      "kind": "standard-catalog",
+      "title": "GB/T 5617-2025 钢件表面淬火硬化层深度的测定",
+      "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=315EC4205F1A625066FABB8549CAEA40",
+      "status": "metadata_or_scope_only",
+      "why": "将表面处理与空间深度测量联系，防止只保留一个整体硬度数值。",
+      "design_use": "表面淬火、硬化层、深度、测量位置和判定条件。",
+      "reading_boundary": "官方元数据/标题及可见适用范围；未取得或精读标准正文",
+      "evidence_ids": [],
+      "source_snapshot": {}
+    },
+    {
+      "id": "standard:S16",
+      "kind": "standard-catalog",
+      "title": "YB/T 6395-2025 热轧生产智能管控技术要求",
+      "url": "https://std.samr.gov.cn/hb/search/stdHBDetailedCNF?id=4727BFE4181671D0E06397BE0A0A1FF9",
+      "status": "metadata_or_scope_only",
+      "why": "官方范围覆盖热轧智能管控基础、数据与应用层，适合系统范围核对。",
+      "design_use": "热轧产线、系统分层、数据与业务应用；具体设备/参数目录待正文核对。",
+      "reading_boundary": "官方元数据/标题及可见适用范围；未取得或精读标准正文",
+      "evidence_ids": [],
+      "source_snapshot": {}
+    },
+    {
+      "id": "standard:S17",
+      "kind": "standard-catalog",
+      "title": "YB/T 6471-2026 人工智能 赋能应用 钢板钢带轧制过程数据治理技术要求",
+      "url": "https://std.samr.gov.cn/hb/search/stdHBDetailedCNF?id=581CB094829E9BCDE06397BE0A0A2B6E",
+      "status": "metadata_or_scope_only",
+      "why": "直接涉及轧制过程数据分类、采集、存储和治理，可指导图谱数据层。",
+      "design_use": "数据分类、采集活动、存储、质量评价、数据治理过程。",
+      "reading_boundary": "官方元数据/标题及可见适用范围；未取得或精读标准正文",
+      "evidence_ids": [],
+      "source_snapshot": {}
+    },
+    {
+      "id": "standard:S18",
+      "kind": "standard-catalog",
+      "title": "YB/T 6472-2026 人工智能 赋能应用 钢板钢带质量缺陷追溯技术要求",
+      "url": "https://std.samr.gov.cn/hb/search/stdHBDetailedCNF?id=581CB094829F9BCDE06397BE0A0A2B6E",
+      "status": "metadata_or_scope_only",
+      "why": "范围涉及质量判定、缺陷追溯、工艺优化与知识库，与项目高度相关。",
+      "design_use": "缺陷记录、质量判定、来源数据、工艺参数、追溯过程、知识库。",
+      "reading_boundary": "官方元数据/标题及可见适用范围；未取得或精读标准正文",
+      "evidence_ids": [],
+      "source_snapshot": {}
+    },
+    {
+      "id": "standard:S19",
+      "kind": "standard-catalog",
+      "title": "YB/T 6473-2026 人工智能 赋能应用 热轧钢板表面缺陷检测系统技术要求",
+      "url": "https://std.samr.gov.cn/hb/search/stdHBDetailedCNF?id=581CB09482A09BCDE06397BE0A0A2B6E",
+      "status": "metadata_or_scope_only",
+      "why": "补充机器视觉表面检测的系统架构和性能需求，和缺陷追溯分开。",
+      "design_use": "检测设备、检测活动、表面缺陷、检测结果、系统性能。",
+      "reading_boundary": "官方元数据/标题及可见适用范围；未取得或精读标准正文",
+      "evidence_ids": [],
+      "source_snapshot": {}
+    },
+    {
+      "id": "standard:S20",
+      "kind": "standard-catalog",
+      "title": "YB/T 6479.1-2026 人工智能 赋能应用 钢产品金相检测系统 第1部分：通用要求",
+      "url": "https://std.samr.gov.cn/hb/search/stdHBDetailedCNF?id=581CB09482A49BCDE06397BE0A0A2B6E",
+      "status": "metadata_or_scope_only",
+      "why": "把传统金相检测与图像、模型和系统要求联系起来。",
+      "design_use": "金相系统、装备、数据、模型、智能应用；避免将模型输出直接当标准评级。",
+      "reading_boundary": "官方元数据/标题及可见适用范围；未取得或精读标准正文",
+      "evidence_ids": [],
+      "source_snapshot": {}
+    },
+    {
+      "id": "standard:S21",
+      "kind": "standard-catalog",
+      "title": "YB/T 6479.2-2026 人工智能 赋能应用 钢产品金相检测系统 第2部分：晶粒度",
+      "url": "https://std.samr.gov.cn/hb/search/stdHBDetailedCNF?id=581CB09482A79BCDE06397BE0A0A2B6E",
+      "status": "metadata_or_scope_only",
+      "why": "衔接晶粒度传统方法与智能检测，补充数据、模型和评级环节。",
+      "design_use": "晶粒度检测活动、数据要求、模型要求、智能评级结果。",
+      "reading_boundary": "官方元数据/标题及可见适用范围；未取得或精读标准正文",
+      "evidence_ids": [],
+      "source_snapshot": {}
+    },
+    {
+      "id": "handbook:H01",
+      "kind": "handbook-or-method-reference",
+      "title": "JRC — Iron and Steel Production BREF（官方页面标注2013年1月发布）",
+      "url": "https://bureau-industrial-transformation.jrc.ec.europa.eu/reference/iron-and-steel-production",
+      "status": "failed",
+      "why": "官方范围直接覆盖原料、焦化、烧结/球团、高炉、转炉、电炉、炉外冶金和连铸，适合作上游全流程骨架。",
+      "design_use": "原料/中间物、铁水/钢液/渣、炉次、设备、精炼和连铸工艺；后续按章节提取参数。",
+      "reading_boundary": "官方适用范围和下载入口已核查；BREF服务于欧盟BAT和环境管理，不是中国钢材产品合格判据。文件名中的2012不替代官方页面的2013发布日期。",
+      "evidence_ids": [],
+      "source_snapshot": {
+        "url": "https://bureau-industrial-transformation.jrc.ec.europa.eu/sites/default/files/2019-11/IS_Adopted_03_2012.pdf"
+      }
+    },
+    {
+      "id": "handbook:H02",
+      "kind": "handbook-or-method-reference",
+      "title": "JRC — Ferrous Metals Processing Industry BREF（2022年12月通过）",
+      "url": "https://bureau-industrial-transformation.jrc.ec.europa.eu/reference/ferrous-metals-processing-industry",
+      "status": "failed",
+      "why": "官网列出了热轧、冷轧、拉丝、连续镀层和批量镀锌的流程，能补现有热处理之外的加工链。",
+      "design_use": "铸锭/板坯/方坯、扁平材/长材、加热、除鳞、轧制、冷却卷取、酸洗、退火、平整及镀层。",
+      "reading_boundary": "已核对官方范围和流程概述，未宣称已读完整BREF。其产能阈值与排放要求属于特定监管范围，不作为本项目所有企业的强制要求。",
+      "evidence_ids": [],
+      "source_snapshot": {
+        "url": "https://bureau-industrial-transformation.jrc.ec.europa.eu/sites/default/files/2022-12/FMP%20BREF_Final%20Version.pdf"
+      }
+    },
+    {
+      "id": "handbook:H03",
+      "kind": "handbook-or-method-reference",
+      "title": "Modern Blast Furnace Ironmaking: An Introduction (Fourth Edition, 2020)",
+      "url": "https://doi.org/10.3233/stal9781643681238",
+      "status": "metadata_or_official_scope_only",
+      "why": "2020年第4版炼铁专著，优先用于高炉子域，不只靠钢铁总览。",
+      "design_use": "炉料、焦炭/煤、热风、还原、炉渣、铁水及相关操作条件。",
+      "reading_boundary": "Crossref出版社题录已核对；不是全文阅读。部分为经典较早版本，不声称是截至检索日最新版本；全文通常需出版社或图书馆授权，未购买。",
+      "evidence_ids": [],
+      "source_snapshot": {}
+    },
+    {
+      "id": "handbook:H04",
+      "kind": "handbook-or-method-reference",
+      "title": "Electric Arc Furnace for Steelmaking",
+      "url": "https://doi.org/10.1007/978-981-99-2086-0_1016",
+      "status": "metadata_or_official_scope_only",
+      "why": "2024年《The ECPH Encyclopedia of Mining and Metallurgy》的电炉炼钢条目，适合作电炉术语入口。",
+      "design_use": "电弧炉、炉次、装料、熔化、供能和过程条件；具体条目待读。",
+      "reading_boundary": "Crossref出版社题录已核对；不是全文阅读。部分为经典较早版本，不声称是截至检索日最新版本；全文通常需出版社或图书馆授权，未购买。",
+      "evidence_ids": [],
+      "source_snapshot": {}
+    },
+    {
+      "id": "handbook:H05",
+      "kind": "handbook-or-method-reference",
+      "title": "Secondary Steelmaking: Principles and Applications",
+      "url": "https://doi.org/10.1201/9781420042313",
+      "status": "metadata_or_official_scope_only",
+      "why": "炉外精炼专著，补充只用炼钢这一大类无法表达的二次冶金过程。",
+      "design_use": "精炼、传热传质、混合与处理条件、钢液质量；不凭题名臆造设备目录。",
+      "reading_boundary": "Crossref出版社题录已核对；不是全文阅读。部分为经典较早版本，不声称是截至检索日最新版本；全文通常需出版社或图书馆授权，未购买。",
+      "evidence_ids": [],
+      "source_snapshot": {}
+    },
+    {
+      "id": "handbook:H06",
+      "kind": "handbook-or-method-reference",
+      "title": "Flat Rolling Fundamentals",
+      "url": "https://doi.org/10.1201/9781482277357",
+      "status": "metadata_or_official_scope_only",
+      "why": "专门面向板带轧制，适合研究机架、道次、几何与过程量的联系。",
+      "design_use": "轧制设备、道次、力/速度/几何、工艺路线与产品特征。",
+      "reading_boundary": "Crossref出版社题录已核对；不是全文阅读。部分为经典较早版本，不声称是截至检索日最新版本；全文通常需出版社或图书馆授权，未购买。",
+      "evidence_ids": [],
+      "source_snapshot": {}
+    },
+    {
+      "id": "handbook:H07",
+      "kind": "handbook-or-method-reference",
+      "title": "Principles and Applications of Metal Rolling",
+      "url": "https://doi.org/10.1017/cbo9781139879293",
+      "status": "metadata_or_official_scope_only",
+      "why": "轧制教材及可检索章节元数据覆盖轧制实践、力学与设备系统，可补更一般的轧制框架。",
+      "design_use": "轧制方法、设备系统、道次/压下、力学量及适用条件。",
+      "reading_boundary": "Crossref出版社题录已核对；不是全文阅读。部分为经典较早版本，不声称是截至检索日最新版本；全文通常需出版社或图书馆授权，未购买。",
+      "evidence_ids": [],
+      "source_snapshot": {}
+    },
+    {
+      "id": "handbook:H08",
+      "kind": "handbook-or-method-reference",
+      "title": "Steel Heat Treating Fundamentals and Processes",
+      "url": "https://doi.org/10.31399/asm.hb.v04a.9781627081658",
+      "status": "metadata_or_official_scope_only",
+      "why": "ASM热处理卷，作为热处理原理与工艺的体系化参考；与现行中文术语标准共同使用。",
+      "design_use": "正火、退火、淬火/回火、组织转变、热循环和工艺条件。",
+      "reading_boundary": "Crossref出版社题录已核对；不是全文阅读。部分为经典较早版本，不声称是截至检索日最新版本；全文通常需出版社或图书馆授权，未购买。",
+      "evidence_ids": [],
+      "source_snapshot": {}
+    },
+    {
+      "id": "handbook:H09",
+      "kind": "handbook-or-method-reference",
+      "title": "Welding, Brazing, and Soldering",
+      "url": "https://doi.org/10.31399/asm.hb.v06.9781627081733",
+      "status": "metadata_or_official_scope_only",
+      "why": "ASM焊接卷适合构建连接工艺和接头对象体系；具体新型高强钢条件需配更新指南。",
+      "design_use": "焊接/钎焊、接头、焊材、保护环境、热影响区和质量问题。",
+      "reading_boundary": "Crossref出版社题录已核对；不是全文阅读。部分为经典较早版本，不声称是截至检索日最新版本；全文通常需出版社或图书馆授权，未购买。",
+      "evidence_ids": [],
+      "source_snapshot": {}
+    },
+    {
+      "id": "handbook:H10",
+      "kind": "handbook-or-method-reference",
+      "title": "Properties and Selection: Irons, Steels, and High-Performance Alloys",
+      "url": "https://doi.org/10.31399/asm.hb.v01.9781627081610",
+      "status": "metadata_or_official_scope_only",
+      "why": "ASM材料选择卷可补钢铁材料类别与性能框架；不把其美国材料分类直接等同中国牌号。",
+      "design_use": "钢种家族、性能、用途、材料选择轴与产品要求的区别。",
+      "reading_boundary": "Crossref出版社题录已核对；不是全文阅读。部分为经典较早版本，不声称是截至检索日最新版本；全文通常需出版社或图书馆授权，未购买。",
+      "evidence_ids": [],
+      "source_snapshot": {}
+    },
+    {
+      "id": "handbook:H11",
+      "kind": "handbook-or-method-reference",
+      "title": "Metallography and Microstructures",
+      "url": "https://doi.org/10.31399/asm.hb.v09.9781627081771",
+      "status": "metadata_or_official_scope_only",
+      "why": "金相手册可补组织、制样、表征和定量检验的分类框架。",
+      "design_use": "制样、相与组织组元、显微方法、观察尺度、组织描述和定量特征。",
+      "reading_boundary": "Crossref出版社题录已核对；不是全文阅读。部分为经典较早版本，不声称是截至检索日最新版本；全文通常需出版社或图书馆授权，未购买。",
+      "evidence_ids": [],
+      "source_snapshot": {}
+    },
+    {
+      "id": "handbook:H12",
+      "kind": "handbook-or-method-reference",
+      "title": "Failure Analysis and Prevention",
+      "url": "https://doi.org/10.31399/asm.hb.v11.9781627081801",
+      "status": "metadata_or_official_scope_only",
+      "why": "失效分析手册可帮助区分缺陷形态、形成机理、损伤和最终失效。",
+      "design_use": "缺陷/损伤/失效、调查步骤、证据、原因假设和评价；不把失效机理当作仅凭图片可确定的事实。",
+      "reading_boundary": "Crossref出版社题录已核对；不是全文阅读。部分为经典较早版本，不声称是截至检索日最新版本；全文通常需出版社或图书馆授权，未购买。",
+      "evidence_ids": [],
+      "source_snapshot": {}
+    },
+    {
+      "id": "handbook:H13",
+      "kind": "handbook-or-method-reference",
+      "title": "WorldAutoSteel — Defining Steels",
+      "url": "https://ahssinsights.org/metallurgy/defining-steels/",
+      "status": "saved official webpage; selected paragraphs",
+      "why": "公开行业指南便于核对先进高强钢的家族、命名和性能区别。",
+      "design_use": "HSLA/AHSS等钢类与组织/性能轴、材料选择。",
+      "reading_boundary": "公开专题页已获取；主要面向汽车钢，不覆盖全部钢种、牌号或中国产品标准。",
+      "evidence_ids": [],
+      "source_snapshot": {
+        "sha256": "0ad8c0bedf3f56e634156d640c1fc92ef21e133f85d74714344db32e83d2ab21",
+        "file": "项目交付与补充资料\\钢铁五类缺口_手册与规范依据_2026-10-26\\metadata\\O11.html",
+        "extracted_file": "sources\\H13_paragraphs.json"
+      }
+    },
+    {
+      "id": "handbook:H14",
+      "kind": "handbook-or-method-reference",
+      "title": "WorldAutoSteel — Resistance Spot Welding Basics",
+      "url": "https://ahssinsights.org/joining/resistance-spot-welding-basics/",
+      "status": "saved official webpage; selected paragraphs",
+      "why": "公开点焊专题可补焊接执行、设备、接头及条件记录。",
+      "design_use": "电阻点焊、焊接条件、接头/焊核、适用材料与质量。",
+      "reading_boundary": "公开专题页已获取；具体条件需依其引用研究或规范核对，不设全钢种通用焊接参数。",
+      "evidence_ids": [],
+      "source_snapshot": {
+        "sha256": "f896f9a80ced1a6d598f480ff635688a9aea3bb97518dfbb743c4c45d50507d2",
+        "file": "项目交付与补充资料\\钢铁五类缺口_手册与规范依据_2026-10-26\\metadata\\O12.html",
+        "extracted_file": "sources\\H14_paragraphs.json"
+      }
+    },
+    {
+      "id": "handbook:H15",
+      "kind": "handbook-or-method-reference",
+      "title": "WorldAutoSteel — Arc Welding Processes",
+      "url": "https://ahssinsights.org/joining/arc-welding/arc-welding-processes/",
+      "status": "saved official webpage; selected paragraphs",
+      "why": "公开电弧焊指南可与ASM卷配合，补充应用场景及方法层次。",
+      "design_use": "电弧焊方法、焊材、保护气体、设备与工艺条件。",
+      "reading_boundary": "公开页面已获取；主要是AHSS汽车应用语境，不等同所有焊接工艺规程。",
+      "evidence_ids": [],
+      "source_snapshot": {
+        "sha256": "70335e3a14900d0c72a27ed4b17852a96804b92a7aea3c2845e138b57786adc4",
+        "file": "项目交付与补充资料\\钢铁五类缺口_手册与规范依据_2026-10-26\\metadata\\O14.html",
+        "extracted_file": "sources\\H15_paragraphs.json"
+      }
+    },
+    {
+      "id": "handbook:H16",
+      "kind": "handbook-or-method-reference",
+      "title": "WorldAutoSteel — Coating-related Defect Avoidance",
+      "url": "https://ahssinsights.org/joining/coating-related-defect-avoidance/",
+      "status": "saved official webpage; selected paragraphs",
+      "why": "将镀层状态与连接过程中的质量问题联系起来，比只按焊接/镀层分表更有价值。",
+      "design_use": "涂镀层、焊接条件、缺陷、检测与预防措施的有条件关系。",
+      "reading_boundary": "公开专题页已获取；建议关系是本项目推断，具体缺陷定义与原因须逐段核对。",
+      "evidence_ids": [],
+      "source_snapshot": {
+        "sha256": "4426797f6f6fce1c12ec204efc6048eb1bdd4e48f01fc58b7796fa31a536facc",
+        "file": "项目交付与补充资料\\钢铁五类缺口_手册与规范依据_2026-10-26\\metadata\\O13.html",
+        "extracted_file": "sources\\H16_paragraphs.json"
+      }
+    },
+    {
+      "id": "handbook:H17",
+      "kind": "handbook-or-method-reference",
+      "title": "worldsteel / steeluniversity 学习资源入口",
+      "url": "https://steeluniversity.org/",
+      "status": "metadata_or_official_scope_only",
+      "why": "可用于团队补齐行业基础；本体定义仍优先引用明确技术文献和规范。",
+      "design_use": "工艺理解、培训与场景梳理。",
+      "reading_boundary": "只核查官方网站和课程入口，未确认所有课程可免费访问，不把课程首页当作具体参数定义证据。",
+      "evidence_ids": [],
+      "source_snapshot": {}
+    },
+    {
+      "id": "handbook:H18",
+      "kind": "handbook-or-method-reference",
+      "title": "W3C — OWL 2 Web Ontology Language Primer, Second Edition（2012）",
+      "url": "https://www.w3.org/TR/owl2-primer/",
+      "status": "saved official webpage; selected paragraphs",
+      "why": "用于类与实例、继承、互斥、对象属性、定义域/值域及逻辑基数等正式语义。",
+      "design_use": "继承、互斥、关系语义、数据类型、开放世界假设。",
+      "reading_boundary": "W3C Recommendation官方文档已保存；OWL定义域/值域具有推理语义，不能代替数据库式必填校验。",
+      "evidence_ids": [],
+      "source_snapshot": {
+        "sha256": "e64c94d2900e24142940cd45126651082f8e9a23e23396899f39ce4be9543630",
+        "file": "项目交付与补充资料\\钢铁五类缺口_手册与规范依据_2026-10-26\\metadata\\O06.html",
+        "extracted_file": "sources\\H18_paragraphs.json"
+      }
+    },
+    {
+      "id": "handbook:H19",
+      "kind": "handbook-or-method-reference",
+      "title": "W3C — Shapes Constraint Language, SHACL（2017）",
+      "url": "https://www.w3.org/TR/shacl/",
+      "status": "saved official webpage; selected paragraphs",
+      "why": "官方规范直接提供类、数据类型、数量、范围、模式和组合等图数据校验机制。",
+      "design_use": "sh:class、sh:datatype、sh:minCount/maxCount、数值范围、条件形状与校验报告。",
+      "reading_boundary": "已核查推荐标准和章节目录；业务必填项仍需从真实场景和标准条款确定，不能由SHACL规范自动生成。",
+      "evidence_ids": [],
+      "source_snapshot": {
+        "sha256": "ccca77caed771f42ea649c03d190b9c7ea0b82286c22c457b9edc8087c9ad0f8",
+        "file": "项目交付与补充资料\\钢铁五类缺口_手册与规范依据_2026-10-26\\metadata\\O05.html",
+        "extracted_file": "sources\\H19_paragraphs.json"
+      }
+    },
+    {
+      "id": "handbook:H20",
+      "kind": "handbook-or-method-reference",
+      "title": "BIPM — SI Brochure，第9版（2019；官方页面列2026更新）",
+      "url": "https://www.bipm.org/en/publications/si-brochure",
+      "status": "metadata_or_official_scope_only",
+      "why": "量与单位表达必须有计量依据，避免单位字符串和数值错误比较。",
+      "design_use": "SI量与单位、温标、单位符号和表达规则。",
+      "reading_boundary": "已核对官方更新和公开PDF入口；未全面读新版正文，不把当前网页更新时间等同原始第9版出版年。",
+      "evidence_ids": [],
+      "source_snapshot": {}
+    },
+    {
+      "id": "handbook:H21",
+      "kind": "handbook-or-method-reference",
+      "title": "QUDT — Quantities, Units, Dimensions and Types",
+      "url": "https://www.qudt.org/",
+      "status": "saved official webpage; selected paragraphs",
+      "why": "官方明确提供量种、单位、量纲和数据类型的语义描述，适合机器校验与单位映射参考。",
+      "design_use": "量种与单位IRI、量纲、换算及规则；结合EMMO现有单位体系选用。",
+      "reading_boundary": "官方说明已核查；尚未固定QUDT版本或验证与本项目EMMO版本的完整兼容性。",
+      "evidence_ids": [],
+      "source_snapshot": {
+        "sha256": "7e05be39a55077c5a34408595de8f655544b6d3d70c92780e0e298620da00d45",
+        "file": "项目交付与补充资料\\钢铁五类缺口_手册与规范依据_2026-10-26\\metadata\\O08.html",
+        "extracted_file": "sources\\H21_paragraphs.json"
+      }
+    },
+    {
+      "id": "handbook:H22",
+      "kind": "handbook-or-method-reference",
+      "title": "BIPM / JCGM — GUM与VIM等计量文件目录",
+      "url": "https://www.bipm.org/en/committees/jc/jcgm/publications",
+      "status": "metadata_or_official_scope_only",
+      "why": "适合补测量结果、不确定度与计量术语，避免把±或统计离散性统一解释。",
+      "design_use": "测量、不确定度、术语和结果报告约定。",
+      "reading_boundary": "官方目录已获取；具体采用哪份文件及版本需进一步选择，不声称所有文件已全文阅读。",
+      "evidence_ids": [],
+      "source_snapshot": {}
+    },
+    {
+      "id": "handbook:H23",
+      "kind": "handbook-or-method-reference",
+      "title": "GB/T 17505-2016 钢及钢产品 交货一般技术要求",
+      "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=8BDED568F8D81A8592CCD9BCA5EC943D",
+      "status": "metadata_or_official_scope_only",
+      "why": "补交货要求、产品与检验之间的连接，不能把材料分类等同交货规范。",
+      "design_use": "交付要求、订单/协议、适用产品、检验与质量判定结构",
+      "reading_boundary": "官方目录现行状态已核对，未取得/阅读标准正文；具体条款和分类尚不能据此定稿。",
+      "evidence_ids": [],
+      "source_snapshot": {}
+    },
+    {
+      "id": "handbook:H24",
+      "kind": "handbook-or-method-reference",
+      "title": "GB/T 18253-2018 钢及钢产品 检验文件的类型",
+      "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=75BDFF36F3E78F0AD38F6D9AD55D0240",
+      "status": "metadata_or_official_scope_only",
+      "why": "补产品与检验证明文件之间的来源关系。",
+      "design_use": "检验文件类别、签发/责任与文档追溯",
+      "reading_boundary": "官方目录现行状态已核对，未取得/阅读标准正文；具体条款和分类尚不能据此定稿。",
+      "evidence_ids": [],
+      "source_snapshot": {}
+    },
+    {
+      "id": "handbook:H25",
+      "kind": "handbook-or-method-reference",
+      "title": "GB/T 45164-2024 熔模铸件缺陷分类及命名",
+      "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=EEB848AE3851333F5ECCF21FE2FE64F7",
+      "status": "metadata_or_official_scope_only",
+      "why": "补一个明确产品/工艺范围的缺陷分类来源，不能当成全行业缺陷全集。",
+      "design_use": "铸造缺陷分类与命名、缺陷形态和适用工艺范围",
+      "reading_boundary": "官方目录现行状态已核对，未取得/阅读标准正文；具体条款和分类尚不能据此定稿。",
+      "evidence_ids": [],
+      "source_snapshot": {}
+    },
+    {
+      "id": "china:CN01",
+      "kind": "chinese-source",
+      "title": "焦化工艺污染防治最佳可行技术指南（试行）",
+      "url": "https://www.mee.gov.cn/gkml/hbb/bgg/201012/W020101230590346315908.pdf",
+      "status": "downloaded_pdf",
+      "why": "官方技术文件；不是产品验收标准",
+      "design_use": [
+        "V04S19"
+      ],
+      "reading_boundary": "可据正文选定页/条款设计；具体已读范围见证据索引。",
+      "evidence_ids": [
+        "V04S19"
+      ],
+      "edition": "HJ-BAT-004, 2010",
+      "source_snapshot": {
+        "sha256": "1cccf68b2e67fdb6d54eb223cf6b1cbcdd5c56319c3b82b0054796bd50ad143b",
+        "file": "originals\\CN01.pdf",
+        "extracted_file": "extracted\\CN01_pages.json",
+        "page_count": 30,
+        "bytes": 570323,
+        "edition": "HJ-BAT-004, 2010",
+        "url": "https://www.mee.gov.cn/gkml/hbb/bgg/201012/W020101230590346315908.pdf",
+        "resolved_url": "https://www.mee.gov.cn/gkml/hbb/bgg/201012/W020101230590346315908.pdf",
+        "scope_boundary": "官方技术文件；不是产品验收标准"
+      }
+    },
+    {
+      "id": "china:CN02",
+      "kind": "chinese-source",
+      "title": "炼钢工艺污染防治最佳可行技术指南（试行）",
+      "url": "https://www.mee.gov.cn/gkml/hbb/bgg/201012/W020101230590346342513.pdf",
+      "status": "downloaded_pdf",
+      "why": "官方技术文件；版本较早",
+      "design_use": [
+        "V04S01"
+      ],
+      "reading_boundary": "可据正文选定页/条款设计；具体已读范围见证据索引。",
+      "evidence_ids": [
+        "V04S01"
+      ],
+      "edition": "HJ-BAT-005, 2010",
+      "source_snapshot": {
+        "sha256": "ead4ceb2306bf04a9c065169aa173c2134386bb437d0927f9d74167b473f3567",
+        "file": "originals\\CN02.pdf",
+        "extracted_file": "extracted\\CN02_pages.json",
+        "page_count": 24,
+        "bytes": 406292,
+        "edition": "HJ-BAT-005, 2010",
+        "url": "https://www.mee.gov.cn/gkml/hbb/bgg/201012/W020101230590346342513.pdf",
+        "resolved_url": "https://www.mee.gov.cn/gkml/hbb/bgg/201012/W020101230590346342513.pdf",
+        "scope_boundary": "官方技术文件；版本较早"
+      }
+    },
+    {
+      "id": "china:CN03",
+      "kind": "chinese-source",
+      "title": "轧钢工艺污染防治最佳可行技术指南（试行）",
+      "url": "https://www.mee.gov.cn/gkml/hbb/bgg/201012/W020101230590346369353.pdf",
+      "status": "downloaded_pdf",
+      "why": "官方技术文件；版本较早",
+      "design_use": [
+        "V04S02"
+      ],
+      "reading_boundary": "可据正文选定页/条款设计；具体已读范围见证据索引。",
+      "evidence_ids": [
+        "V04S02"
+      ],
+      "edition": "HJ-BAT-006, 2010",
+      "source_snapshot": {
+        "sha256": "2a9beb35843644d832336fdb54aab2d1d0c5d605185c259fb242a6b55d0b0e06",
+        "file": "originals\\CN03.pdf",
+        "extracted_file": "extracted\\CN03_pages.json",
+        "page_count": 37,
+        "bytes": 920358,
+        "edition": "HJ-BAT-006, 2010",
+        "url": "https://www.mee.gov.cn/gkml/hbb/bgg/201012/W020101230590346369353.pdf",
+        "resolved_url": "https://www.mee.gov.cn/gkml/hbb/bgg/201012/W020101230590346369353.pdf",
+        "scope_boundary": "官方技术文件；版本较早"
+      }
+    },
+    {
+      "id": "china:CN04",
+      "kind": "chinese-source",
+      "title": "钢铁行业（高炉炼铁）清洁生产评价指标体系",
+      "url": "https://www.ndrc.gov.cn/xxgk/zcfb/gg/201901/W020190905485831767373.pdf",
+      "status": "downloaded_pdf",
+      "why": "清洁生产评价，指标值不是工艺通用控制值",
+      "design_use": [
+        "V04S03"
+      ],
+      "reading_boundary": "可据正文选定页/条款设计；具体已读范围见证据索引。",
+      "evidence_ids": [
+        "V04S03"
+      ],
+      "edition": "2018年第17号公告附件2",
+      "source_snapshot": {
+        "sha256": "64aea12eacbc96557bd5e5fc64955149e0f734a0beb3aae815895b7b06d106d9",
+        "file": "originals\\CN04.pdf",
+        "extracted_file": "extracted\\CN04_pages.json",
+        "page_count": 13,
+        "bytes": 578264,
+        "edition": "2018年第17号公告附件2",
+        "url": "https://www.ndrc.gov.cn/xxgk/zcfb/gg/201901/W020190905485831767373.pdf",
+        "resolved_url": "https://www.ndrc.gov.cn/xxgk/zcfb/gg/201901/W020190905485831767373.pdf",
+        "scope_boundary": "清洁生产评价，指标值不是工艺通用控制值"
+      }
+    },
+    {
+      "id": "china:CN05",
+      "kind": "chinese-source",
+      "title": "钢铁行业（炼钢）清洁生产评价指标体系",
+      "url": "https://www.ndrc.gov.cn/xxgk/zcfb/gg/201901/W020190905485832302585.pdf",
+      "status": "downloaded_pdf",
+      "why": "清洁生产评价，转炉与电炉核算边界不同",
+      "design_use": [
+        "V04S04"
+      ],
+      "reading_boundary": "可据正文选定页/条款设计；具体已读范围见证据索引。",
+      "evidence_ids": [
+        "V04S04"
+      ],
+      "edition": "2018年第17号公告附件3",
+      "source_snapshot": {
+        "sha256": "597dd68eff94a77309395652a99fa9c2a5a84256383410dc0eda03dc9d7bd362",
+        "file": "originals\\CN05.pdf",
+        "extracted_file": "extracted\\CN05_pages.json",
+        "page_count": 16,
+        "bytes": 686982,
+        "edition": "2018年第17号公告附件3",
+        "url": "https://www.ndrc.gov.cn/xxgk/zcfb/gg/201901/W020190905485832302585.pdf",
+        "resolved_url": "https://www.ndrc.gov.cn/xxgk/zcfb/gg/201901/W020190905485832302585.pdf",
+        "scope_boundary": "清洁生产评价，转炉与电炉核算边界不同"
+      }
+    },
+    {
+      "id": "china:CN06",
+      "kind": "chinese-source",
+      "title": "钢铁行业（钢延压加工）清洁生产评价指标体系",
+      "url": "https://www.ndrc.gov.cn/xxgk/zcfb/gg/201901/W020190905485832770263.pdf",
+      "status": "downloaded_pdf",
+      "why": "清洁生产评价，不替代产品检验要求",
+      "design_use": [],
+      "reading_boundary": "可据正文选定页/条款设计；具体已读范围见证据索引。",
+      "evidence_ids": [],
+      "edition": "2018年第17号公告附件4",
+      "source_snapshot": {
+        "sha256": "1d05c61ec449f59ff5602400983c3623c95ce2aa0d17824a9d0ef2d1a1692f44",
+        "file": "originals\\CN06.pdf",
+        "extracted_file": "extracted\\CN06_pages.json",
+        "page_count": 17,
+        "bytes": 755323,
+        "edition": "2018年第17号公告附件4",
+        "url": "https://www.ndrc.gov.cn/xxgk/zcfb/gg/201901/W020190905485832770263.pdf",
+        "resolved_url": "https://www.ndrc.gov.cn/xxgk/zcfb/gg/201901/W020190905485832770263.pdf",
+        "scope_boundary": "清洁生产评价，不替代产品检验要求"
+      }
+    },
+    {
+      "id": "china:CN07",
+      "kind": "chinese-source",
+      "title": "排污许可证申请与核发技术规范 钢铁工业",
+      "url": "https://www.mee.gov.cn/ywgz/fgbz/bz/bzwb/pwxk/201708/W020170802615487081097.pdf",
+      "status": "downloaded_pdf",
+      "why": "排污许可规范；生产设施分类可作交叉参考",
+      "design_use": [],
+      "reading_boundary": "可据正文选定页/条款设计；具体已读范围见证据索引。",
+      "evidence_ids": [],
+      "edition": "HJ 846—2017",
+      "source_snapshot": {
+        "sha256": "0d6ccab263c43b2c12cba954c5536848616b99ab5d6bd2527f3141c55d7b3ec3",
+        "file": "originals\\CN07.pdf",
+        "extracted_file": "extracted\\CN07_pages.json",
+        "page_count": 81,
+        "bytes": 627714,
+        "edition": "HJ 846—2017",
+        "url": "https://www.mee.gov.cn/ywgz/fgbz/bz/bzwb/pwxk/201708/W020170802615487081097.pdf",
+        "resolved_url": "https://www.mee.gov.cn/ywgz/fgbz/bz/bzwb/pwxk/201708/W020170802615487081097.pdf",
+        "scope_boundary": "排污许可规范；生产设施分类可作交叉参考"
+      }
+    },
+    {
+      "id": "china:CN08",
+      "kind": "chinese-source",
+      "title": "低合金高强度结构钢",
+      "url": "https://www.cnass.cn/upload/gjgfenhui/file/20230116/1673863756950244.pdf",
+      "status": "downloaded_pdf",
+      "why": "中国钢结构协会公开副本；须与官方目录核对版本，未证明再分发许可",
+      "design_use": [
+        "V04S05",
+        "V04S06",
+        "V04S07",
+        "V04S08",
+        "V04S09",
+        "V04S10",
+        "V04S11",
+        "V04S12"
+      ],
+      "reading_boundary": "可据正文选定页/条款设计；具体已读范围见证据索引。",
+      "evidence_ids": [
+        "V04S05",
+        "V04S06",
+        "V04S07",
+        "V04S08",
+        "V04S09",
+        "V04S10",
+        "V04S11",
+        "V04S12"
+      ],
+      "edition": "GB/T 1591—2018",
+      "source_snapshot": {
+        "sha256": "95215f344e7787f4bd2dd6b3d86612cfa87ed663a281c15efbc7843177a1ebc5",
+        "file": "originals\\CN08.pdf",
+        "extracted_file": "extracted\\CN08_pages.json",
+        "page_count": 22,
+        "bytes": 1410552,
+        "edition": "GB/T 1591—2018",
+        "url": "https://www.cnass.cn/upload/gjgfenhui/file/20230116/1673863756950244.pdf",
+        "resolved_url": "https://www.cnass.cn/upload/gjgfenhui/file/20230116/1673863756950244.pdf",
+        "scope_boundary": "中国钢结构协会公开副本；须与官方目录核对版本，未证明再分发许可"
+      }
+    },
+    {
+      "id": "china:CN09",
+      "kind": "chinese-source",
+      "title": "绿色设计产品评价技术规范 锚杆用热轧带肋钢筋",
+      "url": "https://www.miit.gov.cn/cms_files/filemanager/1226211233/attach/20229/3010690334be4bcf868504310090b395.pdf",
+      "status": "downloaded_pdf",
+      "why": "工信部公开标准；特定产品绿色评价，不能泛化为钢材验收",
+      "design_use": [
+        "V04S13",
+        "V04S14"
+      ],
+      "reading_boundary": "可据正文选定页/条款设计；具体已读范围见证据索引。",
+      "evidence_ids": [
+        "V04S13",
+        "V04S14"
+      ],
+      "edition": "YB/T 4904—2021",
+      "source_snapshot": {
+        "sha256": "91eedddc27796bf7ed1940108b7df67c418d19fab2a0d7e396334bb80ff9cdbb",
+        "file": "originals\\CN09.pdf",
+        "extracted_file": "extracted\\CN09_pages.json",
+        "page_count": 21,
+        "bytes": 370047,
+        "edition": "YB/T 4904—2021",
+        "url": "https://www.miit.gov.cn/cms_files/filemanager/1226211233/attach/20229/3010690334be4bcf868504310090b395.pdf",
+        "resolved_url": "https://www.miit.gov.cn/cms_files/filemanager/1226211233/attach/20229/3010690334be4bcf868504310090b395.pdf",
+        "scope_boundary": "工信部公开标准；特定产品绿色评价，不能泛化为钢材验收"
+      }
+    },
+    {
+      "id": "china:CN10",
+      "kind": "chinese-source",
+      "title": "热轧板带无头轧制技术规范（征求意见稿）",
+      "url": "https://www.chinaisa.org.cn/gxportalFile/attach/2022/06/20/1655695835236026851.pdf",
+      "status": "downloaded_pdf",
+      "why": "中国钢铁工业协会公开草案；绝不当作YB/T6098正式正文",
+      "design_use": [
+        "V04S15"
+      ],
+      "reading_boundary": "可据正文选定页/条款设计；具体已读范围见证据索引。",
+      "evidence_ids": [
+        "V04S15"
+      ],
+      "edition": "YB/T XXXX—XXXX，2022公开草案",
+      "source_snapshot": {
+        "sha256": "cd88be8a3d9a925256867f660b6e74d93a1b8b64e6facbe85e30feb0561cc40d",
+        "file": "originals\\CN10.pdf",
+        "extracted_file": "extracted\\CN10_pages.json",
+        "page_count": 8,
+        "bytes": 344832,
+        "edition": "YB/T XXXX—XXXX，2022公开草案",
+        "url": "https://www.chinaisa.org.cn/gxportalFile/attach/2022/06/20/1655695835236026851.pdf",
+        "resolved_url": "https://www.chinaisa.org.cn/gxportalFile/attach/2022/06/20/1655695835236026851.pdf",
+        "scope_boundary": "中国钢铁工业协会公开草案；绝不当作YB/T6098正式正文"
+      }
+    },
+    {
+      "id": "china:CN11",
+      "kind": "chinese-source",
+      "title": "炼铁行业系数手册",
+      "url": "https://www.mee.gov.cn/uplodfile/3110%E7%82%BC%E9%93%81%E8%A1%8C%E4%B8%9A%E7%B3%BB%E6%95%B0%E6%89%8B%E5%86%8C.pdf",
+      "status": "downloaded_pdf",
+      "why": "环境产排污系数手册，不是高炉操作手册",
+      "design_use": [
+        "V04S16"
+      ],
+      "reading_boundary": "可据正文选定页/条款设计；具体已读范围见证据索引。",
+      "evidence_ids": [
+        "V04S16"
+      ],
+      "edition": "3110 炼铁行业，官方公开手册",
+      "source_snapshot": {
+        "sha256": "ebb3a21adb39c32f612725ab48f4e1889b0aff6aad62d7db529d97efbd548924",
+        "file": "originals\\CN11.pdf",
+        "extracted_file": "extracted\\CN11_pages.json",
+        "page_count": 43,
+        "bytes": 1393890,
+        "edition": "3110 炼铁行业，官方公开手册",
+        "url": "https://www.mee.gov.cn/uplodfile/3110%E7%82%BC%E9%93%81%E8%A1%8C%E4%B8%9A%E7%B3%BB%E6%95%B0%E6%89%8B%E5%86%8C.pdf",
+        "resolved_url": "https://www.mee.gov.cn/uplodfile/3110%E7%82%BC%E9%93%81%E8%A1%8C%E4%B8%9A%E7%B3%BB%E6%95%B0%E6%89%8B%E5%86%8C.pdf",
+        "scope_boundary": "环境产排污系数手册，不是高炉操作手册"
+      }
+    },
+    {
+      "id": "china:M01",
+      "kind": "chinese-source",
+      "title": "GB/T221—2008钢铁产品牌号表示方法",
+      "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=4F94099143F20823D8CA04488481CA33",
+      "status": "metadata_page_saved",
+      "why": null,
+      "design_use": [],
+      "reading_boundary": "按获取状态记录；没有PDF不声称已读标准/手册正文。",
+      "evidence_ids": [],
+      "edition": null,
+      "source_snapshot": {
+        "sha256": "3a086b2c9d0289dab75e714f96d8a6706cacb70960cc65af0216be09d44cc96f",
+        "file": "metadata\\M01.html",
+        "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=4F94099143F20823D8CA04488481CA33",
+        "resolved_url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=4F94099143F20823D8CA04488481CA33"
+      }
+    },
+    {
+      "id": "china:M02",
+      "kind": "chinese-source",
+      "title": "GB/T17505—2016钢及钢产品交货一般技术要求",
+      "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=8BDED568F8D81A8592CCD9BCA5EC943D",
+      "status": "metadata_page_saved",
+      "why": null,
+      "design_use": [],
+      "reading_boundary": "按获取状态记录；没有PDF不声称已读标准/手册正文。",
+      "evidence_ids": [],
+      "edition": null,
+      "source_snapshot": {
+        "sha256": "1558e1db9d12622d5e9e847c2c441bf30d3a8330147e2964d4264ad6b95786ae",
+        "file": "metadata\\M02.html",
+        "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=8BDED568F8D81A8592CCD9BCA5EC943D",
+        "resolved_url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=8BDED568F8D81A8592CCD9BCA5EC943D"
+      }
+    },
+    {
+      "id": "china:M03",
+      "kind": "chinese-source",
+      "title": "GB/T18253—2018钢及钢产品检验文件的类型",
+      "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=75BDFF36F3E78F0AD38F6D9AD55D0240",
+      "status": "metadata_page_saved",
+      "why": null,
+      "design_use": [],
+      "reading_boundary": "按获取状态记录；没有PDF不声称已读标准/手册正文。",
+      "evidence_ids": [],
+      "edition": null,
+      "source_snapshot": {
+        "sha256": "3fa66945ae124faea0df56458666a6d5b94c88353e1052f916ba50f6716689d0",
+        "file": "metadata\\M03.html",
+        "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=75BDFF36F3E78F0AD38F6D9AD55D0240",
+        "resolved_url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=75BDFF36F3E78F0AD38F6D9AD55D0240"
+      }
+    },
+    {
+      "id": "china:M04",
+      "kind": "chinese-source",
+      "title": "GB/T1591官方中文与英文版本状态列表",
+      "url": "https://openstd.samr.gov.cn/bzgk/std/std_list?p.p1=0&p.p2=GBT%201591-&p.p90=circulation_date&p.p91=desc",
+      "status": "metadata_page_saved",
+      "why": null,
+      "design_use": [],
+      "reading_boundary": "按获取状态记录；没有PDF不声称已读标准/手册正文。",
+      "evidence_ids": [],
+      "edition": null,
+      "source_snapshot": {
+        "sha256": "81ae085c28f9dbf8d1e264f46fc73d180e64c4b5bf31795ba26c1cb7eba10321",
+        "file": "metadata\\M04.html",
+        "url": "https://openstd.samr.gov.cn/bzgk/std/std_list?p.p1=0&p.p2=GBT%201591-&p.p90=circulation_date&p.p91=desc",
+        "resolved_url": "https://openstd.samr.gov.cn/bzgk/std/std_list?p.p1=0&p.p2=GBT%201591-&p.p90=circulation_date&p.p91=desc"
+      }
+    },
+    {
+      "id": "china:M05",
+      "kind": "chinese-source",
+      "title": "YB/T6098—2023热轧板带无头轧制技术规范",
+      "url": "https://std.samr.gov.cn/hb/search/stdHBDetailed?id=1012013B43893075E06397BE0A0AC249",
+      "status": "metadata_page_saved",
+      "why": null,
+      "design_use": [],
+      "reading_boundary": "按获取状态记录；没有PDF不声称已读标准/手册正文。",
+      "evidence_ids": [],
+      "edition": null,
+      "source_snapshot": {
+        "sha256": "45fcd612bb06fd7112886bdf4cc8a7af2e755549c4a256d9ffbadbcc35b8c475",
+        "file": "metadata\\M05.html",
+        "url": "https://std.samr.gov.cn/hb/search/stdHBDetailed?id=1012013B43893075E06397BE0A0AC249",
+        "resolved_url": "https://std.samr.gov.cn/hb/search/stdHBDetailed?id=1012013B43893075E06397BE0A0AC249"
+      }
+    },
+    {
+      "id": "china:M06",
+      "kind": "chinese-source",
+      "title": "炼钢学，张立峰、朱苗勇，2024，ISBN9787040618389",
+      "url": "https://xuanshu.hep.com.cn/front/book/findBookDetails?bookId=65e7509974ce561611bd9d96",
+      "status": "metadata_page_saved",
+      "why": null,
+      "design_use": [],
+      "reading_boundary": "按获取状态记录；没有PDF不声称已读标准/手册正文。",
+      "evidence_ids": [],
+      "edition": null,
+      "source_snapshot": {
+        "sha256": "69d30efcbbdeca7aa45c0166cbafe180c8714d56eba1b2dbe6b3ce389f33a3d6",
+        "file": "metadata\\M06.html",
+        "url": "https://xuanshu.hep.com.cn/front/book/findBookDetails?bookId=65e7509974ce561611bd9d96",
+        "resolved_url": "https://xuanshu.hep.com.cn/front/book/findBookDetails?bookId=65e7509974ce561611bd9d96"
+      }
+    },
+    {
+      "id": "china:M07",
+      "kind": "chinese-source",
+      "title": "钢铁冶金——炼钢学（第2版）",
+      "url": "https://xuanshu.hep.com.cn/front/book/findBookDetails?bookId=63a731e7938b7cc2960ef68d",
+      "status": "metadata_page_saved",
+      "why": null,
+      "design_use": [],
+      "reading_boundary": "按获取状态记录；没有PDF不声称已读标准/手册正文。",
+      "evidence_ids": [],
+      "edition": null,
+      "source_snapshot": {
+        "sha256": "84d35373f3c6d72998d0dac9db6c890e00adc5eabf78af4bf8198d07935376bb",
+        "file": "metadata\\M07.html",
+        "url": "https://xuanshu.hep.com.cn/front/book/findBookDetails?bookId=63a731e7938b7cc2960ef68d",
+        "resolved_url": "https://xuanshu.hep.com.cn/front/book/findBookDetails?bookId=63a731e7938b7cc2960ef68d"
+      }
+    },
+    {
+      "id": "china:M08",
+      "kind": "chinese-source",
+      "title": "清洁生产指标体系发布及旧标准停止实施公告",
+      "url": "https://www.ndrc.gov.cn/xxgk/zcfb/gg/201901/t20190118_961216.html",
+      "status": "metadata_page_saved",
+      "why": null,
+      "design_use": [],
+      "reading_boundary": "按获取状态记录；没有PDF不声称已读标准/手册正文。",
+      "evidence_ids": [],
+      "edition": null,
+      "source_snapshot": {
+        "sha256": "84ecaec9371ece4da28a7f746e66320777a9f5c140c545dec0a1ddd745c194ad",
+        "file": "metadata\\M08.html",
+        "url": "https://www.ndrc.gov.cn/xxgk/zcfb/gg/201901/t20190118_961216.html",
+        "resolved_url": "https://www.ndrc.gov.cn/xxgk/zcfb/gg/201901/t20190118_961216.html"
+      }
+    },
+    {
+      "id": "china:M09",
+      "kind": "chinese-source",
+      "title": "HJ885—2018官方状态和适用范围",
+      "url": "https://std.samr.gov.cn/hb/search/stdHBDetailed?id=A2659196D70AC27EE05397BE0A0AC91F",
+      "status": "metadata_page_saved",
+      "why": null,
+      "design_use": [],
+      "reading_boundary": "按获取状态记录；没有PDF不声称已读标准/手册正文。",
+      "evidence_ids": [],
+      "edition": null,
+      "source_snapshot": {
+        "sha256": "cd269d3574470c39ca75d5c49cc925f9f034234532b249dd9dfadd7c6f3ac597",
+        "file": "metadata\\M09.html",
+        "url": "https://std.samr.gov.cn/hb/search/stdHBDetailed?id=A2659196D70AC27EE05397BE0A0AC91F",
+        "resolved_url": "https://std.samr.gov.cn/hb/search/stdHBDetailed?id=A2659196D70AC27EE05397BE0A0AC91F"
+      }
+    },
+    {
+      "id": "china:CN12",
+      "kind": "chinese-source",
+      "title": "炼钢学（2024）出版社公开样章",
+      "url": "https://xuanshu.hep.com.cn/front/book/findBookDetails?bookId=65e7509974ce561611bd9d96",
+      "status": "download_failed",
+      "why": "仅出版社授权公开样章/前辅文，不是全书",
+      "design_use": [],
+      "reading_boundary": "按获取状态记录；没有PDF不声称已读标准/手册正文。",
+      "evidence_ids": [],
+      "edition": "ISBN9787040618389",
+      "source_snapshot": {
+        "edition": "ISBN9787040618389",
+        "url": "https://xuanshu.hep.com.cn/front/book/findBookDetails?bookId=65e7509974ce561611bd9d96",
+        "scope_boundary": "仅出版社授权公开样章/前辅文，不是全书"
+      }
+    },
+    {
+      "id": "china:CN13",
+      "kind": "chinese-source",
+      "title": "炼钢学（2024）出版社公开前辅文",
+      "url": "https://xuanshu.hep.com.cn/front/book/findBookDetails?bookId=65e7509974ce561611bd9d96",
+      "status": "download_failed",
+      "why": "仅出版社授权公开样章/前辅文，不是全书",
+      "design_use": [],
+      "reading_boundary": "按获取状态记录；没有PDF不声称已读标准/手册正文。",
+      "evidence_ids": [],
+      "edition": "ISBN9787040618389",
+      "source_snapshot": {
+        "edition": "ISBN9787040618389",
+        "url": "https://xuanshu.hep.com.cn/front/book/findBookDetails?bookId=65e7509974ce561611bd9d96",
+        "scope_boundary": "仅出版社授权公开样章/前辅文，不是全书"
+      }
+    },
+    {
+      "id": "china:CN14",
+      "kind": "chinese-source",
+      "title": "宝钢热轧热处理产品手册",
+      "url": "https://ecommerce.ibaosteel.com/portal/download/manual/BRRNew.pdf",
+      "status": "download_failed",
+      "why": "企业产品与应用指南；不等于国家标准或全行业工艺规程",
+      "design_use": [],
+      "reading_boundary": "按获取状态记录；没有PDF不声称已读标准/手册正文。",
+      "evidence_ids": [],
+      "edition": "企业官方公开技术手册，版次以文件为准",
+      "source_snapshot": {
+        "edition": "企业官方公开技术手册，版次以文件为准",
+        "url": "https://ecommerce.ibaosteel.com/portal/download/manual/BRRNew.pdf",
+        "scope_boundary": "企业产品与应用指南；不等于国家标准或全行业工艺规程"
+      }
+    },
+    {
+      "id": "china:CN15",
+      "kind": "chinese-source",
+      "title": "首钢热轧产品手册",
+      "url": "https://www.shougang.com.cn/u/cms/www/202412/2024122710.pdf",
+      "status": "downloaded_pdf",
+      "why": "企业产品说明；性能是供货范围与约定，不是所有钢种通用阈值",
+      "design_use": [
+        "V04S17",
+        "V04S18"
+      ],
+      "reading_boundary": "可据正文选定页/条款设计；具体已读范围见证据索引。",
+      "evidence_ids": [
+        "V04S17",
+        "V04S18"
+      ],
+      "edition": "企业官方公开技术手册，2024目录文件",
+      "source_snapshot": {
+        "sha256": "7e723b50b809611ef055643937b72af499e2ee471f6a75cb34907603cc3d3ee8",
+        "file": "originals\\CN15.pdf",
+        "extracted_file": "extracted\\CN15_pages.json",
+        "page_count": 32,
+        "bytes": 1536728,
+        "edition": "企业官方公开技术手册，2024目录文件",
+        "url": "https://www.shougang.com.cn/u/cms/www/202412/2024122710.pdf",
+        "resolved_url": "https://www.shougang.com.cn/u/cms/www/202412/2024122710.pdf",
+        "scope_boundary": "企业产品说明；性能是供货范围与约定，不是所有钢种通用阈值"
+      }
+    },
+    {
+      "id": "china:CN16",
+      "kind": "chinese-source",
+      "title": "梅钢冷轧产品手册",
+      "url": "https://esales.baosteel.com/portal/download/manual/MeiSteel.pdf",
+      "status": "download_failed",
+      "why": "企业冷轧、镀层与产品说明；范围限其产品",
+      "design_use": [],
+      "reading_boundary": "按获取状态记录；没有PDF不声称已读标准/手册正文。",
+      "evidence_ids": [],
+      "edition": "企业官方公开技术手册，版次以文件为准",
+      "source_snapshot": {
+        "edition": "企业官方公开技术手册，版次以文件为准",
+        "url": "https://esales.baosteel.com/portal/download/manual/MeiSteel.pdf",
+        "scope_boundary": "企业冷轧、镀层与产品说明；范围限其产品"
+      }
+    },
+    {
+      "id": "china:CN17",
+      "kind": "chinese-source",
+      "title": "污染源源强核算技术指南 钢铁工业",
+      "url": "https://www.mee.gov.cn/ywgz/fgbz/bz/bzwb/wrfzjszc/201803/W020180329582067501945.pdf",
+      "status": "downloaded_pdf",
+      "why": "生态环境部公开正文，适用范围明确排除焦化、电渣炉等；不是产品验收标准",
+      "design_use": [
+        "V04S20"
+      ],
+      "reading_boundary": "可据正文选定页/条款设计；具体已读范围见证据索引。",
+      "evidence_ids": [
+        "V04S20"
+      ],
+      "edition": "HJ885—2018",
+      "source_snapshot": {
+        "sha256": "2b48322dbdc34bdd445b6888c9c3e065bc2792e2a25802aad9610cdf27713b36",
+        "file": "originals\\CN17.pdf",
+        "extracted_file": "extracted\\CN17_pages.json",
+        "page_count": 34,
+        "bytes": 441574,
+        "edition": "HJ885—2018",
+        "url": "https://www.mee.gov.cn/ywgz/fgbz/bz/bzwb/wrfzjszc/201803/W020180329582067501945.pdf",
+        "resolved_url": "https://www.mee.gov.cn/ywgz/fgbz/bz/bzwb/wrfzjszc/201803/W020180329582067501945.pdf",
+        "scope_boundary": "生态环境部公开正文，适用范围明确排除焦化、电渣炉等；不是产品验收标准"
+      }
+    },
+    {
+      "id": "china:M10",
+      "kind": "chinese-source",
+      "title": "宝钢官方产品手册下载目录",
+      "url": "https://www.ibaosteel.com/ibaosteel/productinfo/download",
+      "status": "metadata_page_saved",
+      "why": null,
+      "design_use": [],
+      "reading_boundary": "按获取状态记录；没有PDF不声称已读标准/手册正文。",
+      "evidence_ids": [],
+      "edition": null,
+      "source_snapshot": {
+        "sha256": "d4c9838cbf7ca5c33c0495858b79b5b1d43ab029fd451463d51249a2fbace2b2",
+        "file": "metadata\\M10.html",
+        "url": "https://www.ibaosteel.com/ibaosteel/productinfo/download",
+        "resolved_url": "https://www.ibaosteel.com/ibaosteel/productinfo/download"
+      }
+    },
+    {
+      "id": "china:M11",
+      "kind": "chinese-source",
+      "title": "GB/T2975—2018钢及钢产品力学性能试验取样位置及试样制备",
+      "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=2687DA56E2AC937347FC99A8AA067CBA",
+      "status": "metadata_page_saved",
+      "why": null,
+      "design_use": [],
+      "reading_boundary": "按获取状态记录；没有PDF不声称已读标准/手册正文。",
+      "evidence_ids": [],
+      "edition": null,
+      "source_snapshot": {
+        "sha256": "4fc3b9c3801b95b654af717dcf5fc522b5562dfb0b1e54a6d40e4c0c3bf2e4b4",
+        "file": "metadata\\M11.html",
+        "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=2687DA56E2AC937347FC99A8AA067CBA",
+        "resolved_url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=2687DA56E2AC937347FC99A8AA067CBA"
+      }
+    },
+    {
+      "id": "china:M12",
+      "kind": "chinese-source",
+      "title": "YB/T153—2015优质结构钢连铸坯低倍组织缺陷评级图",
+      "url": "https://std.samr.gov.cn/hb/search/stdHBDetailedCNF?id=8B1827F21AA7BB19E05397BE0A0AB44A",
+      "status": "metadata_page_saved",
+      "why": null,
+      "design_use": [],
+      "reading_boundary": "按获取状态记录；没有PDF不声称已读标准/手册正文。",
+      "evidence_ids": [],
+      "edition": null,
+      "source_snapshot": {
+        "sha256": "e9ec3176574ae2982c2603799af1e2f59b1c368d850b216dce3ae798fb436fb5",
+        "file": "metadata\\M12.html",
+        "url": "https://std.samr.gov.cn/hb/search/stdHBDetailedCNF?id=8B1827F21AA7BB19E05397BE0A0AB44A",
+        "resolved_url": "https://std.samr.gov.cn/hb/search/stdHBDetailedCNF?id=8B1827F21AA7BB19E05397BE0A0AB44A"
+      }
+    },
+    {
+      "id": "china:M13",
+      "kind": "chinese-source",
+      "title": "YB/T4002—2013连铸钢方坯低倍组织缺陷评级图",
+      "url": "https://std.samr.gov.cn/hb/search/stdHBDetailed?id=8B1827F1CAE1BB19E05397BE0A0AB44A",
+      "status": "metadata_page_saved",
+      "why": null,
+      "design_use": [],
+      "reading_boundary": "按获取状态记录；没有PDF不声称已读标准/手册正文。",
+      "evidence_ids": [],
+      "edition": null,
+      "source_snapshot": {
+        "sha256": "287c15123c22d529d4666cd1df66adb569bd275e137c7b829ef273b81b2c23d1",
+        "file": "metadata\\M13.html",
+        "url": "https://std.samr.gov.cn/hb/search/stdHBDetailed?id=8B1827F1CAE1BB19E05397BE0A0AB44A",
+        "resolved_url": "https://std.samr.gov.cn/hb/search/stdHBDetailed?id=8B1827F1CAE1BB19E05397BE0A0AB44A"
+      }
+    },
+    {
+      "id": "china:M14",
+      "kind": "chinese-source",
+      "title": "YB/T4364版本检索，需核对2025版与2014版替代关系",
+      "url": "https://std.samr.gov.cn/search/stdPage?q=YB%2FT%204364&tid=",
+      "status": "metadata_page_saved",
+      "why": null,
+      "design_use": [],
+      "reading_boundary": "按获取状态记录；没有PDF不声称已读标准/手册正文。",
+      "evidence_ids": [],
+      "edition": null,
+      "source_snapshot": {
+        "sha256": "f6c5a9a6e45cd1ecdcdabae7d3d96f2d63d6f53ea07cd253b03deec508dec25c",
+        "file": "metadata\\M14.html",
+        "url": "https://std.samr.gov.cn/search/stdPage?q=YB%2FT%204364&tid=",
+        "resolved_url": "https://std.samr.gov.cn/search/stdPage?q=YB%2FT%204364&tid="
+      }
+    },
+    {
+      "id": "china:CN18",
+      "kind": "chinese-source",
+      "title": "钢铁行业（烧结、球团）清洁生产评价指标体系",
+      "url": "https://www.ndrc.gov.cn/xxgk/zcfb/gg/201901/W020190905485831198393.pdf",
+      "status": "downloaded_pdf",
+      "why": "清洁生产评价；不把分级基准当通用工艺控制值",
+      "design_use": [],
+      "reading_boundary": "可据正文选定页/条款设计；具体已读范围见证据索引。",
+      "evidence_ids": [],
+      "edition": "2018年第17号公告附件1",
+      "source_snapshot": {
+        "sha256": "8e85d17102d55a13786f1976efcc3d2651a1c63a6bcefdeebd150ebf2ddc1e34",
+        "file": "originals\\CN18.pdf",
+        "extracted_file": "extracted\\CN18_pages.json",
+        "page_count": 16,
+        "bytes": 629181,
+        "edition": "2018年第17号公告附件1",
+        "url": "https://www.ndrc.gov.cn/xxgk/zcfb/gg/201901/W020190905485831198393.pdf",
+        "resolved_url": "https://www.ndrc.gov.cn/xxgk/zcfb/gg/201901/W020190905485831198393.pdf",
+        "scope_boundary": "清洁生产评价；不把分级基准当通用工艺控制值"
+      }
+    },
+    {
+      "id": "china:CN19",
+      "kind": "chinese-source",
+      "title": "钢铁行业（铁合金）清洁生产评价指标体系",
+      "url": "https://www.ndrc.gov.cn/xxgk/zcfb/gg/201901/W020190905485833369379.pdf",
+      "status": "downloaded_pdf",
+      "why": "铁合金范围的清洁生产评价，不能覆盖全部钢材验收",
+      "design_use": [],
+      "reading_boundary": "可据正文选定页/条款设计；具体已读范围见证据索引。",
+      "evidence_ids": [],
+      "edition": "2018年第17号公告附件5",
+      "source_snapshot": {
+        "sha256": "30f9c87c7bd08d0215b68286731cf376358ac5b9dadc45b19b19817789c3da8f",
+        "file": "originals\\CN19.pdf",
+        "extracted_file": "extracted\\CN19_pages.json",
+        "page_count": 27,
+        "bytes": 944159,
+        "edition": "2018年第17号公告附件5",
+        "url": "https://www.ndrc.gov.cn/xxgk/zcfb/gg/201901/W020190905485833369379.pdf",
+        "resolved_url": "https://www.ndrc.gov.cn/xxgk/zcfb/gg/201901/W020190905485833369379.pdf",
+        "scope_boundary": "铁合金范围的清洁生产评价，不能覆盖全部钢材验收"
+      }
+    },
+    {
+      "id": "ontology:domain-manufacturing",
+      "kind": "ontology-snapshot",
+      "title": "domain-manufacturing",
+      "url": "https://github.com/emmo-repo/domain-manufacturing",
+      "status": "source_snapshot_downloaded",
+      "why": "核对实际IRI、OWL声明、定义与候选复用模式；各仓库归属须区分。",
+      "reading_boundary": "默认分支固定提交，不是已验证兼容发行组合；不是所有术语已采用。",
+      "evidence_ids": [],
+      "source_snapshot": {
+        "repository": "https://github.com/emmo-repo/domain-manufacturing",
+        "branch": "master",
+        "commit": "4d19153da7401a496a7d79e079b7b2f71f812a1f",
+        "commit_date": "2025-12-10T20:02:47Z",
+        "archive_url": "https://codeload.github.com/emmo-repo/domain-manufacturing/zip/4d19153da7401a496a7d79e079b7b2f71f812a1f",
+        "sha256": "c68325b192ed1e4ab1b08c19580986f57c63b016c039f46eca2ddc685095df2d",
+        "bytes": 19704
+      }
+    },
+    {
+      "id": "ontology:domain-microstructure",
+      "kind": "ontology-snapshot",
+      "title": "domain-microstructure",
+      "url": "https://github.com/emmo-repo/domain-microstructure",
+      "status": "source_snapshot_downloaded",
+      "why": "核对实际IRI、OWL声明、定义与候选复用模式；各仓库归属须区分。",
+      "reading_boundary": "默认分支固定提交，不是已验证兼容发行组合；不是所有术语已采用。",
+      "evidence_ids": [],
+      "source_snapshot": {
+        "repository": "https://github.com/emmo-repo/domain-microstructure",
+        "branch": "master",
+        "commit": "c422ab53926243f4e108ae10227ce246ba67b365",
+        "commit_date": "2026-05-04T18:34:55Z",
+        "archive_url": "https://codeload.github.com/emmo-repo/domain-microstructure/zip/c422ab53926243f4e108ae10227ce246ba67b365",
+        "sha256": "0b08a727428d2f62f3b7c7be4ac5b297847de3ae62d6535a09b70a1b91e17e1b",
+        "bytes": 376176
+      }
+    },
+    {
+      "id": "ontology:EMMO",
+      "kind": "ontology-snapshot",
+      "title": "EMMO",
+      "url": "https://github.com/emmo-repo/EMMO",
+      "status": "source_snapshot_downloaded",
+      "why": "核对实际IRI、OWL声明、定义与候选复用模式；各仓库归属须区分。",
+      "reading_boundary": "默认分支固定提交，不是已验证兼容发行组合；不是所有术语已采用。",
+      "evidence_ids": [],
+      "source_snapshot": {
+        "repository": "https://github.com/emmo-repo/EMMO",
+        "branch": "master",
+        "commit": "01f1f92846b2c2e355c2c540643e22e53ae69bec",
+        "commit_date": "2026-04-09T07:06:48Z",
+        "archive_url": "https://codeload.github.com/emmo-repo/EMMO/zip/01f1f92846b2c2e355c2c540643e22e53ae69bec",
+        "sha256": "9d04be700a72106fcfa4ee0710c69bd6de78938fe8d5e4408962aaeab9d510ea",
+        "bytes": 2727631
+      }
+    },
+    {
+      "id": "ontology:ontology",
+      "kind": "ontology-snapshot",
+      "title": "ontology",
+      "url": "https://github.com/General-Process-Ontology/ontology",
+      "status": "source_snapshot_downloaded",
+      "why": "核对实际IRI、OWL声明、定义与候选复用模式；各仓库归属须区分。",
+      "reading_boundary": "默认分支固定提交，不是已验证兼容发行组合；不是所有术语已采用。",
+      "evidence_ids": [],
+      "source_snapshot": {
+        "repository": "https://github.com/General-Process-Ontology/ontology",
+        "branch": "master",
+        "commit": "ffa777808ddfa69c6587226b715632fbcc9d0b1b",
+        "commit_date": "2024-07-01T03:20:39Z",
+        "archive_url": "https://codeload.github.com/General-Process-Ontology/ontology/zip/ffa777808ddfa69c6587226b715632fbcc9d0b1b",
+        "sha256": "e8ab76e0cb0991e51c3fcb1fd24bd262971c64347490fea3e2f4c12fb5867c5f",
+        "bytes": 1050850
+      }
+    },
+    {
+      "id": "ontology:domain-characterisation-methodology",
+      "kind": "ontology-snapshot",
+      "title": "domain-characterisation-methodology",
+      "url": "https://github.com/emmo-repo/domain-characterisation-methodology",
+      "status": "source_snapshot_downloaded",
+      "why": "核对实际IRI、OWL声明、定义与候选复用模式；各仓库归属须区分。",
+      "reading_boundary": "默认分支固定提交，不是已验证兼容发行组合；不是所有术语已采用。",
+      "evidence_ids": [],
+      "source_snapshot": {
+        "repository": "https://github.com/emmo-repo/domain-characterisation-methodology",
+        "branch": "main",
+        "commit": "01520fd7bc6f76ec5ff32a051533326a198c499c",
+        "commit_date": "2026-08-03T16:39:06Z",
+        "archive_url": "https://codeload.github.com/emmo-repo/domain-characterisation-methodology/zip/01520fd7bc6f76ec5ff32a051533326a198c499c",
+        "sha256": "2dfd3c10ce420760e46f4b5732c2f5dada22235efa34570562499dbedd245239",
+        "bytes": 14859654
+      }
+    },
+    {
+      "id": "ontology:StahlDigital",
+      "kind": "ontology-snapshot",
+      "title": "StahlDigital public ontology",
+      "url": "https://github.com/materialdigital/stahldigital-ontology-public",
+      "status": "source_snapshot_downloaded",
+      "why": "钢铁领域已有本体与工作流模式对照；不能当作EMMO核心。",
+      "reading_boundary": "源码已取得；论文PDF未取得，两者状态不混同。",
+      "evidence_ids": [],
+      "source_snapshot": {
+        "repository": "https://github.com/materialdigital/stahldigital-ontology-public",
+        "branch": "main",
+        "commit": "9cec3ddb01af763a2121e26ccc709cdf264ffd77",
+        "archive_url": "https://codeload.github.com/materialdigital/stahldigital-ontology-public/zip/9cec3ddb01af763a2121e26ccc709cdf264ffd77",
+        "sha256": "27fa1ab349faa67da7ba28df38e1117cc9d3bb08686f32acba8c356d8279b3a3"
+      }
+    }
+  ]
+}

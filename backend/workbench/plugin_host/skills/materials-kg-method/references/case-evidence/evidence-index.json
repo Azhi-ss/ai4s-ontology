@@ -1,0 +1,1819 @@
+{
+  "snapshot_date": "2026-10-26",
+  "evidence": [
+    {
+      "version": "v02",
+      "id": "E01",
+      "record": {
+        "kind": "downloaded_paper_body",
+        "document_id": "P06",
+        "doi": "10.1016/j.actamat.2025.121061",
+        "source_file": "papers/P06_institutional_repository.pdf",
+        "source_sha256": "18a9ab97871a6c830a22d2095c024a60d07315d00eec76f133d6f12cbede0349",
+        "extracted_file": "extracted_text/P06_pages.json",
+        "locator_type": "PDF physical page",
+        "locators": [
+          2
+        ],
+        "source_unit_sha256": [
+          "7f367c3c0f0fc37b1094c18682c39586e552ff93323d8c17688e6cf71dd857bb"
+        ],
+        "reading_summary": "两条热处理路线具有不同奥氏体化温度、循环次数、加热/保温时间及冷却方式，支持区分路线、阶段、执行和条件。",
+        "summary_role": "Project paraphrase; source is evidence of a modelling need, not a formal ontology definition",
+        "semantic_review": "manually considered for stated design need; not independently expert validated"
+      },
+      "original_index": "项目交付与补充资料/钢铁全文阅读与本体设计_v0.2_2026-10-26/来源证据索引.json"
+    },
+    {
+      "version": "v02",
+      "id": "E02",
+      "record": {
+        "kind": "downloaded_paper_body",
+        "document_id": "P06",
+        "doi": "10.1016/j.actamat.2025.121061",
+        "source_file": "papers/P06_institutional_repository.pdf",
+        "source_sha256": "18a9ab97871a6c830a22d2095c024a60d07315d00eec76f133d6f12cbede0349",
+        "extracted_file": "extracted_text/P06_pages.json",
+        "locator_type": "PDF physical page",
+        "locators": [
+          2,
+          3
+        ],
+        "source_unit_sha256": [
+          "7f367c3c0f0fc37b1094c18682c39586e552ff93323d8c17688e6cf71dd857bb",
+          "025ddd47e841c8633b72ae9c06d1f7dfc5c2b16564198eda1775fbb5f7ed5f63"
+        ],
+        "reading_summary": "SEM/EBSD、压痕与DIC使用不同试样、区域、方法和采集条件；相尺寸、相比例及局部应变不应合并为一个材料属性。",
+        "summary_role": "Project paraphrase; source is evidence of a modelling need, not a formal ontology definition",
+        "semantic_review": "manually considered for stated design need; not independently expert validated"
+      },
+      "original_index": "项目交付与补充资料/钢铁全文阅读与本体设计_v0.2_2026-10-26/来源证据索引.json"
+    },
+    {
+      "version": "v02",
+      "id": "E03",
+      "record": {
+        "kind": "downloaded_paper_body",
+        "document_id": "P06",
+        "doi": "10.1016/j.actamat.2025.121061",
+        "source_file": "papers/P06_institutional_repository.pdf",
+        "source_sha256": "18a9ab97871a6c830a22d2095c024a60d07315d00eec76f133d6f12cbede0349",
+        "extracted_file": "extracted_text/P06_pages.json",
+        "locator_type": "PDF physical page",
+        "locators": [
+          3,
+          4
+        ],
+        "source_unit_sha256": [
+          "025ddd47e841c8633b72ae9c06d1f7dfc5c2b16564198eda1775fbb5f7ed5f63",
+          "46be0f539c18a2621cd7dc8ea748a26bdd528050fbb4b89a04039af0b241ca77"
+        ],
+        "reading_summary": "拉伸条件、重复次数和应变定义决定结果可比性；均匀延伸、总延伸与颈缩后延伸分别报告。",
+        "summary_role": "Project paraphrase; source is evidence of a modelling need, not a formal ontology definition",
+        "semantic_review": "manually considered for stated design need; not independently expert validated"
+      },
+      "original_index": "项目交付与补充资料/钢铁全文阅读与本体设计_v0.2_2026-10-26/来源证据索引.json"
+    },
+    {
+      "version": "v02",
+      "id": "E04",
+      "record": {
+        "kind": "downloaded_paper_body",
+        "document_id": "P06",
+        "doi": "10.1016/j.actamat.2025.121061",
+        "source_file": "papers/P06_institutional_repository.pdf",
+        "source_sha256": "18a9ab97871a6c830a22d2095c024a60d07315d00eec76f133d6f12cbede0349",
+        "extracted_file": "extracted_text/P06_pages.json",
+        "locator_type": "PDF physical page",
+        "locators": [
+          3
+        ],
+        "source_unit_sha256": [
+          "025ddd47e841c8633b72ae9c06d1f7dfc5c2b16564198eda1775fbb5f7ed5f63"
+        ],
+        "reading_summary": "相内应力由中子衍射测得的弹性应变与弹性常数推算，应区分测量量和计算结果。",
+        "summary_role": "Project paraphrase; source is evidence of a modelling need, not a formal ontology definition",
+        "semantic_review": "manually considered for stated design need; not independently expert validated"
+      },
+      "original_index": "项目交付与补充资料/钢铁全文阅读与本体设计_v0.2_2026-10-26/来源证据索引.json"
+    },
+    {
+      "version": "v02",
+      "id": "E05",
+      "record": {
+        "kind": "downloaded_paper_body",
+        "document_id": "P06",
+        "doi": "10.1016/j.actamat.2025.121061",
+        "source_file": "papers/P06_institutional_repository.pdf",
+        "source_sha256": "18a9ab97871a6c830a22d2095c024a60d07315d00eec76f133d6f12cbede0349",
+        "extracted_file": "extracted_text/P06_pages.json",
+        "locator_type": "PDF physical page",
+        "locators": [
+          3
+        ],
+        "source_unit_sha256": [
+          "025ddd47e841c8633b72ae9c06d1f7dfc5c2b16564198eda1775fbb5f7ed5f63"
+        ],
+        "reading_summary": "研究给出未检出残余奥氏体的观测陈述；不应将未检出直接转换成严格零含量。",
+        "summary_role": "Project paraphrase; source is evidence of a modelling need, not a formal ontology definition",
+        "semantic_review": "manually considered for stated design need; not independently expert validated"
+      },
+      "original_index": "项目交付与补充资料/钢铁全文阅读与本体设计_v0.2_2026-10-26/来源证据索引.json"
+    },
+    {
+      "version": "v02",
+      "id": "E06",
+      "record": {
+        "kind": "downloaded_paper_body",
+        "document_id": "P03",
+        "doi": "10.1186/s42649-026-00139-5",
+        "source_file": "papers/P03_PMC13250012_fulltext.xml",
+        "source_sha256": "5651a8ffa8f20117f59832988b8a587772fe03dc78e3b8cc8fe69127176df38c",
+        "extracted_file": "extracted_text/P03_paragraphs.json",
+        "locator_type": "local JATS body paragraph",
+        "locators": [
+          9,
+          10,
+          11
+        ],
+        "source_unit_sha256": [
+          "eeeae743e1fda69e9d957cc76b912d264c25b5e2646113dbc774d6c73a9bf4ac",
+          "58ce004bb1ae7074727a134b575a90d43df4b2dc0fc35f01befa1e965cdac947",
+          "d08d7a466de5622a3645c64a654642cd6684f96ff6e8a9999166488c14f01e87"
+        ],
+        "reading_summary": "不同相及珠光体组织参与化学非均匀性构建，支持区分晶相、组织组元与元素分配。",
+        "summary_role": "Project paraphrase; source is evidence of a modelling need, not a formal ontology definition",
+        "semantic_review": "manually considered for stated design need; not independently expert validated"
+      },
+      "original_index": "项目交付与补充资料/钢铁全文阅读与本体设计_v0.2_2026-10-26/来源证据索引.json"
+    },
+    {
+      "version": "v02",
+      "id": "E07",
+      "record": {
+        "kind": "downloaded_paper_body",
+        "document_id": "P03",
+        "doi": "10.1186/s42649-026-00139-5",
+        "source_file": "papers/P03_PMC13250012_fulltext.xml",
+        "source_sha256": "5651a8ffa8f20117f59832988b8a587772fe03dc78e3b8cc8fe69127176df38c",
+        "extracted_file": "extracted_text/P03_paragraphs.json",
+        "locator_type": "local JATS body paragraph",
+        "locators": [
+          30,
+          34
+        ],
+        "source_unit_sha256": [
+          "590f5abf9b63e1bfa9e9bf5c8e1b5a53251b8f2b3c9b8aa8472a5f6ef8f4ca76",
+          "fc1e1ae288498b8c2be920a8dcd15faf752fe4db59eb9a0e831a69893e32d4d3"
+        ],
+        "reading_summary": "化学非均匀性需要空间成分、富集/贫化区、表征方法及特征尺度；其梯度术语采用了特定计算定义。",
+        "summary_role": "Project paraphrase; source is evidence of a modelling need, not a formal ontology definition",
+        "semantic_review": "manually considered for stated design need; not independently expert validated"
+      },
+      "original_index": "项目交付与补充资料/钢铁全文阅读与本体设计_v0.2_2026-10-26/来源证据索引.json"
+    },
+    {
+      "version": "v02",
+      "id": "E08",
+      "record": {
+        "kind": "downloaded_paper_body",
+        "document_id": "P03",
+        "doi": "10.1186/s42649-026-00139-5",
+        "source_file": "papers/P03_PMC13250012_fulltext.xml",
+        "source_sha256": "5651a8ffa8f20117f59832988b8a587772fe03dc78e3b8cc8fe69127176df38c",
+        "extracted_file": "extracted_text/P03_paragraphs.json",
+        "locator_type": "local JATS body paragraph",
+        "locators": [
+          35,
+          36,
+          40,
+          41
+        ],
+        "source_unit_sha256": [
+          "c671b1469536b1d1417f4f5143c9b1a45aa4353ce267d61a8d5140faaa1d1d25",
+          "1920d6fd72ff7c13f8779fb7a0bc844fbc4b27a6e7c8e1634691676b7124a2da",
+          "c1e151690b8c59528634674fe72fb98826b2098ca8c091acd06fb26887a005b6",
+          "35fe353d9581987e5468191533de0cfb08eb42bc6135ad7b16a1415a3919f201"
+        ],
+        "reading_summary": "奥氏体化温度、保温时间与扩散/均匀化相联系；计算扩散距离和观测组织应保留不同形成方式。",
+        "summary_role": "Project paraphrase; source is evidence of a modelling need, not a formal ontology definition",
+        "semantic_review": "manually considered for stated design need; not independently expert validated"
+      },
+      "original_index": "项目交付与补充资料/钢铁全文阅读与本体设计_v0.2_2026-10-26/来源证据索引.json"
+    },
+    {
+      "version": "v02",
+      "id": "E09",
+      "record": {
+        "kind": "downloaded_paper_body",
+        "document_id": "P03",
+        "doi": "10.1186/s42649-026-00139-5",
+        "source_file": "papers/P03_PMC13250012_fulltext.xml",
+        "source_sha256": "5651a8ffa8f20117f59832988b8a587772fe03dc78e3b8cc8fe69127176df38c",
+        "extracted_file": "extracted_text/P03_paragraphs.json",
+        "locator_type": "local JATS body paragraph",
+        "locators": [
+          58,
+          59,
+          105
+        ],
+        "source_unit_sha256": [
+          "6091a9005e72b89c67d2972cd76da08bf86d4e8c1ea0d6e7c7ed9a14e5474f3c",
+          "229d85b9e9b3b99d2c3cdd89860c043461ff4bdfe1d81485eb694626bcd5fa02",
+          "a696267503e243192e77bfe79b051464aa50ab616bbf92c751e96bb6009fab90"
+        ],
+        "reading_summary": "不同后续热处理路径和工业可实施性存在条件边界；文献结论不应转为适用于所有钢种的无条件规则。",
+        "summary_role": "Project paraphrase; source is evidence of a modelling need, not a formal ontology definition",
+        "semantic_review": "manually considered for stated design need; not independently expert validated"
+      },
+      "original_index": "项目交付与补充资料/钢铁全文阅读与本体设计_v0.2_2026-10-26/来源证据索引.json"
+    },
+    {
+      "version": "v02",
+      "id": "E10",
+      "record": {
+        "kind": "downloaded_paper_body",
+        "document_id": "P07",
+        "doi": "10.1038/s41467-026-74216-4",
+        "source_file": "papers/P07_PMC13280498_fulltext.xml",
+        "source_sha256": "c88f1e61fc6fced1235ccbee9d193f83234ccd7f59faecf158728001edcc37c0",
+        "extracted_file": "extracted_text/P07_paragraphs.json",
+        "locator_type": "local JATS body paragraph",
+        "locators": [
+          27,
+          28,
+          29,
+          30,
+          31
+        ],
+        "source_unit_sha256": [
+          "92c4ed1d063aa7afa1ca40239cb13ec4c2d2ab90b7bc2dcce88d62c78bfc5657",
+          "382d9c05077615e9aee0430626a20903fbe7eae57dc8f2a418479cd2c7995d6f",
+          "07f06c0373c5051375a82c925002dbda141f01fc8a5b53d83508061d7859f2d8",
+          "522b3958ffad77f4c13094f313d742550d039efe0d935bdc58416eb5847c48b5",
+          "6f7c3165fa562851c15b46bfa52dce2e3ce46a1f4422c100f89e46f5c40ca4d5"
+        ],
+        "reading_summary": "试验钢熔炼、铸造、锻造或多道次冷轧、深冷及时效形成不同试样状态；名义成分不同于实测成分。",
+        "summary_role": "Project paraphrase; source is evidence of a modelling need, not a formal ontology definition",
+        "semantic_review": "manually considered for stated design need; not independently expert validated"
+      },
+      "original_index": "项目交付与补充资料/钢铁全文阅读与本体设计_v0.2_2026-10-26/来源证据索引.json"
+    },
+    {
+      "version": "v02",
+      "id": "E11",
+      "record": {
+        "kind": "downloaded_paper_body",
+        "document_id": "P07",
+        "doi": "10.1038/s41467-026-74216-4",
+        "source_file": "papers/P07_PMC13280498_fulltext.xml",
+        "source_sha256": "c88f1e61fc6fced1235ccbee9d193f83234ccd7f59faecf158728001edcc37c0",
+        "extracted_file": "extracted_text/P07_paragraphs.json",
+        "locator_type": "local JATS body paragraph",
+        "locators": [
+          32,
+          33,
+          34,
+          35
+        ],
+        "source_unit_sha256": [
+          "5e73d9260e8e93de3d01f95f3de37f67ad1612562deb6deb05764ed7162890d4",
+          "3a96eb10aedf5dd476a996466b0c320584120b335ec6c27b1bfe8d80c1af8981",
+          "77fbca4aeb9e4c12fb4a514d9880aa3638e53f1fb9f07176d14086c17837fce0",
+          "9102e3a57c14ba81d0e41933d304f878e20d0ec55a0539254812549eede38730"
+        ],
+        "reading_summary": "拉伸、断裂韧性和疲劳测试使用不同几何及控制条件，疲劳指标带应力比、频率和循环数条件。",
+        "summary_role": "Project paraphrase; source is evidence of a modelling need, not a formal ontology definition",
+        "semantic_review": "manually considered for stated design need; not independently expert validated"
+      },
+      "original_index": "项目交付与补充资料/钢铁全文阅读与本体设计_v0.2_2026-10-26/来源证据索引.json"
+    },
+    {
+      "version": "v02",
+      "id": "E12",
+      "record": {
+        "kind": "downloaded_paper_body",
+        "document_id": "P07",
+        "doi": "10.1038/s41467-026-74216-4",
+        "source_file": "papers/P07_PMC13280498_fulltext.xml",
+        "source_sha256": "c88f1e61fc6fced1235ccbee9d193f83234ccd7f59faecf158728001edcc37c0",
+        "extracted_file": "extracted_text/P07_paragraphs.json",
+        "locator_type": "local JATS body paragraph",
+        "locators": [
+          36,
+          37,
+          38,
+          39,
+          40,
+          41,
+          42,
+          43
+        ],
+        "source_unit_sha256": [
+          "b221bec9d647e9b93afed4039d4104985ec7100eb9460bb9a1cab77c1cacd44f",
+          "5bb587befe6f36b9b69f17936df606aa9af87231502ecc5a6d6933376d05f0a3",
+          "1568b9eaef89f5f43ff507d9fda5aa72eac5147c591f723088d79043735d5185",
+          "e3a519c5e5a2ca04bb41314dcfd0794fd4d21289d364afd02989c62b43a3bc0c",
+          "b00df123e1f8cae0158435d167c0bc993bfcac66782d163ea047556fef93567e",
+          "cf409737fdde047a1d7c3b997b3c0e63c19b1acd821b3573199cbef1b868687e",
+          "df08dc49220d5239a33cc428be5591f06d592ac1a97dde06bc06f9863a7370ba",
+          "1b126b6920d55b9467c0ea264611528ec5b5691308493266dc91b0d1ae96fcad"
+        ],
+        "reading_summary": "多模态表征涉及仪器、步长、制样、软件和计算模型；XRD推算位错密度，APT表征元素空间分布。",
+        "summary_role": "Project paraphrase; source is evidence of a modelling need, not a formal ontology definition",
+        "semantic_review": "manually considered for stated design need; not independently expert validated"
+      },
+      "original_index": "项目交付与补充资料/钢铁全文阅读与本体设计_v0.2_2026-10-26/来源证据索引.json"
+    },
+    {
+      "version": "v02",
+      "id": "E13",
+      "record": {
+        "kind": "downloaded_paper_body",
+        "document_id": "P10",
+        "doi": "10.13228/j.boyuan.issn0449-749x.20250361",
+        "source_file": "papers/P10_Research_progress_on_motion_of_inclusions_in_steel_during_unsteady_continuous_casting.pdf",
+        "source_sha256": "415badae801bf959a22cff13f7797e761455bbe7daad7a0b78f95f113ee89a56",
+        "extracted_file": "extracted_text/P10_pages.json",
+        "locator_type": "PDF physical page",
+        "locators": [
+          2,
+          3,
+          4
+        ],
+        "source_unit_sha256": [
+          "5b4f144748494ee4b52eea9b256750fa3243802fb8986b38364df14f83791f19",
+          "4d15f3d9148eb3ad542439a8379bc9f1ea234559a74e48843e5d6a0f15b32ba2",
+          "5a1e3e9bca78305e098aa70f4a942a00d90cfd517eca179f338ad7dc73834317"
+        ],
+        "reading_summary": "连铸开浇、换包及相关子阶段影响不同位置的钢液与铸坯；炉次、设备区位和非稳态事件需要单独追踪。",
+        "summary_role": "Project paraphrase; source is evidence of a modelling need, not a formal ontology definition",
+        "semantic_review": "manually considered for stated design need; not independently expert validated"
+      },
+      "original_index": "项目交付与补充资料/钢铁全文阅读与本体设计_v0.2_2026-10-26/来源证据索引.json"
+    },
+    {
+      "version": "v02",
+      "id": "E14",
+      "record": {
+        "kind": "downloaded_paper_body",
+        "document_id": "P10",
+        "doi": "10.13228/j.boyuan.issn0449-749x.20250361",
+        "source_file": "papers/P10_Research_progress_on_motion_of_inclusions_in_steel_during_unsteady_continuous_casting.pdf",
+        "source_sha256": "415badae801bf959a22cff13f7797e761455bbe7daad7a0b78f95f113ee89a56",
+        "extracted_file": "extracted_text/P10_pages.json",
+        "locator_type": "PDF physical page",
+        "locators": [
+          3,
+          4,
+          5,
+          6
+        ],
+        "source_unit_sha256": [
+          "4d15f3d9148eb3ad542439a8379bc9f1ea234559a74e48843e5d6a0f15b32ba2",
+          "5a1e3e9bca78305e098aa70f4a942a00d90cfd517eca179f338ad7dc73834317",
+          "0da88fc436774379303b45f1deb61ecd760818477b5901fdd08204647a815621",
+          "4028ce497e70af6bd7c52017f4d31c3e2f08aa64456becb4c5a49257a9832d39"
+        ],
+        "reading_summary": "夹杂物分布与设备区域、液位、流场和时间滞后有关；数值模拟与工业检测应分别记录。",
+        "summary_role": "Project paraphrase; source is evidence of a modelling need, not a formal ontology definition",
+        "semantic_review": "manually considered for stated design need; not independently expert validated"
+      },
+      "original_index": "项目交付与补充资料/钢铁全文阅读与本体设计_v0.2_2026-10-26/来源证据索引.json"
+    },
+    {
+      "version": "v02",
+      "id": "E15",
+      "record": {
+        "kind": "downloaded_paper_body",
+        "document_id": "P10",
+        "doi": "10.13228/j.boyuan.issn0449-749x.20250361",
+        "source_file": "papers/P10_Research_progress_on_motion_of_inclusions_in_steel_during_unsteady_continuous_casting.pdf",
+        "source_sha256": "415badae801bf959a22cff13f7797e761455bbe7daad7a0b78f95f113ee89a56",
+        "extracted_file": "extracted_text/P10_pages.json",
+        "locator_type": "PDF physical page",
+        "locators": [
+          3,
+          4
+        ],
+        "source_unit_sha256": [
+          "4d15f3d9148eb3ad542439a8379bc9f1ea234559a74e48843e5d6a0f15b32ba2",
+          "5a1e3e9bca78305e098aa70f4a942a00d90cfd517eca179f338ad7dc73834317"
+        ],
+        "reading_summary": "不同钢种、坯形尺寸及工艺下的切除范围不同，不宜把综述中的个案长度当作普遍验收规则。",
+        "summary_role": "Project paraphrase; source is evidence of a modelling need, not a formal ontology definition",
+        "semantic_review": "manually considered for stated design need; not independently expert validated"
+      },
+      "original_index": "项目交付与补充资料/钢铁全文阅读与本体设计_v0.2_2026-10-26/来源证据索引.json"
+    },
+    {
+      "version": "v02",
+      "id": "E16",
+      "record": {
+        "kind": "downloaded_paper_body",
+        "document_id": "P12",
+        "doi": "10.7513/j.issn.1004-7638.2024.01.029",
+        "source_file": "papers/P12_GB_T_10561_2023.pdf",
+        "source_sha256": "e3eca7ca8bc6a7ff495849cb41489a062c0ddd92bb8a4a3cea8ef9bab777a197",
+        "extracted_file": "extracted_text/P12_pages.json",
+        "locator_type": "PDF physical page",
+        "locators": [
+          2,
+          3
+        ],
+        "source_unit_sha256": [
+          "44534ff10995123e97e325f2ccc9758f863e58894bb61e87e0e8eec2610756e5",
+          "bccad71f6ae0d701e96ea91e80171f3076f20ca1fa9260b1059ff49c992b090b"
+        ],
+        "reading_summary": "标准解读区分夹杂物类别、形态、化学特征、取样与适用范围；本项目尚未取得该标准正文。",
+        "summary_role": "Project paraphrase; source is evidence of a modelling need, not a formal ontology definition",
+        "semantic_review": "manually considered for stated design need; not independently expert validated"
+      },
+      "original_index": "项目交付与补充资料/钢铁全文阅读与本体设计_v0.2_2026-10-26/来源证据索引.json"
+    },
+    {
+      "version": "v02",
+      "id": "E17",
+      "record": {
+        "kind": "downloaded_paper_body",
+        "document_id": "P12",
+        "doi": "10.7513/j.issn.1004-7638.2024.01.029",
+        "source_file": "papers/P12_GB_T_10561_2023.pdf",
+        "source_sha256": "e3eca7ca8bc6a7ff495849cb41489a062c0ddd92bb8a4a3cea8ef9bab777a197",
+        "extracted_file": "extracted_text/P12_pages.json",
+        "locator_type": "PDF physical page",
+        "locators": [
+          4,
+          5
+        ],
+        "source_unit_sha256": [
+          "5164c72b9f7be8468526dbd8e86d7332ce9ee64b7b7b4cf5a9c7ecc6a29fd7e2",
+          "8c52e7907adc4da9326edeb748f13fe081cb74c914b15be8ee025dd0ad207a8f"
+        ],
+        "reading_summary": "A/B检验方法、视场、粗细系列、超尺寸标记和结果形式均影响评级解释。仅凭一个级别数不能完整表达结果。",
+        "summary_role": "Project paraphrase; source is evidence of a modelling need, not a formal ontology definition",
+        "semantic_review": "manually considered for stated design need; not independently expert validated"
+      },
+      "original_index": "项目交付与补充资料/钢铁全文阅读与本体设计_v0.2_2026-10-26/来源证据索引.json"
+    },
+    {
+      "version": "v02",
+      "id": "E18",
+      "record": {
+        "kind": "downloaded_paper_body",
+        "document_id": "P12",
+        "doi": "10.7513/j.issn.1004-7638.2024.01.029",
+        "source_file": "papers/P12_GB_T_10561_2023.pdf",
+        "source_sha256": "e3eca7ca8bc6a7ff495849cb41489a062c0ddd92bb8a4a3cea8ef9bab777a197",
+        "extracted_file": "extracted_text/P12_pages.json",
+        "locator_type": "PDF physical page",
+        "locators": [
+          5,
+          6,
+          7
+        ],
+        "source_unit_sha256": [
+          "8c52e7907adc4da9326edeb748f13fe081cb74c914b15be8ee025dd0ad207a8f",
+          "a7df826274082fe434a67cfb1cdc4604c957f953f6aa3ec6f81605a8e5e5ca50",
+          "2f81849547e488a90c0788834030de0b48c2c60d62a52e122e0d604336f04a4a"
+        ],
+        "reading_summary": "评级统计及产品标准/协议要求需要关联方法和版本；测量值、评级和合格评价分别建模。",
+        "summary_role": "Project paraphrase; source is evidence of a modelling need, not a formal ontology definition",
+        "semantic_review": "manually considered for stated design need; not independently expert validated"
+      },
+      "original_index": "项目交付与补充资料/钢铁全文阅读与本体设计_v0.2_2026-10-26/来源证据索引.json"
+    },
+    {
+      "version": "v03",
+      "id": "V03S01",
+      "record": {
+        "id": "V03S01",
+        "source_id": "H01",
+        "source_title": "JRC — Iron and Steel Production BREF（官方页面标注2013年1月发布）",
+        "url": "https://bureau-industrial-transformation.jrc.ec.europa.eu/reference/iron-and-steel-production",
+        "original_file": "项目交付与补充资料\\钢铁五类缺口_手册与规范依据_2026-10-26\\metadata\\O01_page.json",
+        "original_sha256": "f4971ac755ea075e571c77ad52738bdb88a2a9fc67134f88621270529dea8389",
+        "extracted_file": "项目交付与补充资料\\钢铁本体设计_v0.3_全流程扩展_2026-10-26\\sources\\H01_scope.txt",
+        "extracted_file_lines": [
+          1
+        ],
+        "locator": "official scope, saved text line 1 (not BREF PDF)",
+        "source_units": [
+          {
+            "line": 1,
+            "text": "Iron and Steel Production | EU-BRITE Skip to main content Log in User account menu Log in en English Search Search Search European Bureau for Research on Industrial Transformation and Emissions Menu Close Menu Back Home About Reference Documents COM Documents International Activities News Job Opportunities FAQs BATIS BEST INCITE Close Select your language English Español European Commission … EU-BRITE BAT reference documents Iron and Steel Production Iron and Steel Production Status: Published Code: IS This BREF covers the processes involved in the production of iron and steel in an integrated works as well as the production of steel in electric arc furnace steelworks. The main operations covered are: • loading, unloading and handling of bulk raw materials • blending and mixing of raw materials • coke production • sintering and pelletisation of iron ore • the production of molten iron by the blast furnace route, including slag processing • the production and refining of steel using the basic oxygen process, including upstream ladle desulphurisation, downstream ladle metallurgy and slag processing • the production of steel by electric arc furnaces, including downstream ladle metallurgy and slag processing • continuous casting. Other downstream metal processing activities can be found in other BREF documents (e.g. see Ferrous Metals Processing Industry, Smitheries and Foundries Industry BREFs). Documents Download the BREF document (published in January 2013) English Download Download the BAT Conclusions (published in March 2012) English External Link Download the opinion of the IED Article 13 Forum on the proposed content of the BREF (opinion received in September 2011): Opinion English Download Annex A English Download Annex A appendix English Download Annex B English Download European Bureau for Research on Industrial Transformation and Emissions This site is managed by the Joint Research Centre Contact Footer menu Contact Accessibility About us About us European Commission Contact the European Commission Resources for partners Language policy Cookies Privacy policy Legal notice"
+          }
+        ],
+        "design_need": "炼铁、转炉、电炉、炉外精炼和连铸的工艺范围及输入输出框架。",
+        "definition_origin": "项目定义；来源支持建模需求或分类，不是来源给出的OWL定义",
+        "access_level": "official_web_body",
+        "upstream_mapping": "none"
+      },
+      "original_index": "项目交付与补充资料/钢铁本体设计_v0.3_全流程扩展_2026-10-26/来源证据索引_v0.3.json"
+    },
+    {
+      "version": "v03",
+      "id": "V03S02",
+      "record": {
+        "id": "V03S02",
+        "source_id": "H02",
+        "source_title": "JRC — Ferrous Metals Processing Industry BREF（2022年12月通过）",
+        "url": "https://bureau-industrial-transformation.jrc.ec.europa.eu/reference/ferrous-metals-processing-industry",
+        "original_file": "项目交付与补充资料\\钢铁五类缺口_手册与规范依据_2026-10-26\\metadata\\O02_page.json",
+        "original_sha256": "8df55e00ad0b036631def64bee164135fa15a9a8c09d39b5f5dad43d77574600",
+        "extracted_file": "项目交付与补充资料\\钢铁本体设计_v0.3_全流程扩展_2026-10-26\\sources\\H02_scope.txt",
+        "extracted_file_lines": [
+          1
+        ],
+        "locator": "official scope, saved text line 1 (not BREF PDF)",
+        "source_units": [
+          {
+            "line": 1,
+            "text": "Ferrous Metals Processing Industry | EU-BRITE Skip to main content Log in User account menu Log in en English Search Search Search European Bureau for Research on Industrial Transformation and Emissions Menu Close Menu Back Home About Reference Documents COM Documents International Activities News Job Opportunities FAQs BATIS BEST INCITE Close Select your language English Español European Commission … EU-BRITE BAT reference documents Ferrous Metals Processing Industry Ferrous Metals Processing Industry Status: Published Code: FMP This BREF addresses ferrous metals processing, specifically the activities under points 2.3 (a,c) and 2.6 of Annex I to the Industrial Emissions Directive 2010/75/EU: processing of ferrous metals - operation of hot rolling mills with a capacity exceeding 20 tonnes of crude steel per hour; processing of ferrous metals - application of protective fused metal coats with an input exceeding 2 tonnes of crude steel per hour; this includes hot dip coating and batch galvanising; surface treatment of ferrous metals using electrolytic or chemical processes where the volume of the treatment vats exceeds 30 m3, when it is carried out in cold rolling, wire drawing or batch galvanising. The FMP BREF is related to the IS BREF but focuses on downstream processing of semi-finished iron and steel products. It covers rolling processes through which ingots, slabs, blooms and billets obtained from continuous or ingot casting are further transformed into a variety of steel products: hot rolled coils and heavy plates produced by hot rolling of flat products; beams, rails, bars, rods, tubes and rings produced by hot rolling of long products; cold rolled coils produced by cold rolling. The FMP BREF also describes the processes involved in wire drawing, hot dip coating of sheets and wires and batch galvanising. Overview of major processes In hot rolling, the size, shape and metallurgical properties of the steel slabs, blooms, billets or ingots are changed by repeatedly compressing the hot metal as temperatures ranging from 1 050 °C to 1 300 °C between electrically powered rollers. Hot rolling mills usually comprise the following process steps: surface rectification (scarfing and grinding); reheating to rolling temperature; descaling; rolling ; cooling, coiling and finishing. In cold rolling, the properties of hot rolled strip products, e.g. thickness and mechanical characteristics, are changed by compression between rollers, without previous heating of the input. The processing steps and the sequence of processing in a cold rolling mill depends on the quality of the steel treated. Low-alloy and alloy steel (carbon steels) processing usually follows the order: pickling, rolling, annealing, temper rolling/skin pass rolling and finishing. For high-alloy steel (stainless steel) requires an initial annealing step prior to pickling. In wire drawing, wire rods (produced in tot rolling mills) are reduced in size by drawing them through cone-shaped openings of a smaller cross section, so-called dies. A typical wire drawing process line comprises the following steps: pretreatment of the wire rod (mechanical descaling, pickling); dry or wet drawing; heat treatment (continuous/discontinuous annealing, patenting, oil hardening); finishing. Continuous coating lines for sheets comprise the following steps: surface cleaning by means of chemical and/or thermal treatment; heat treatment; immersion in a bath of molten metal; finishing treatment. Continuous wire galvanising plants involve the following steps: pickling; fluxing; galvanising; finishing. Batch galvanising is a corrosion protection process in which iron and steel fabrications are protected from corrosion by coating them with zinc. The items to be coated in batch galvanising plants are very different steel fabrications, such as nails, screws; construction parts; structural components, tubes and many more. A batch galvanising plant essentially consists of a series of treatment or process baths. The steel is moved between tanks and dipped into the baths using overhead cranes. The following process steps are usually carried out: degreasing; pickling; fluxing; galvanising (zinc bath); finishing. Documents Download the BREF document (adopted in December 2022) English Download Download the BAT Conclusions (published in November 2022) English External Link European Bureau for Research on Industrial Transformation and Emissions This site is managed by the Joint Research Centre Contact Footer menu Contact Accessibility About us About us European Commission Contact the European Commission Resources for partners Language policy Cookies Privacy policy Legal notice"
+          }
+        ],
+        "design_need": "轧制、拉丝、酸洗、退火、平整、镀层的工序及中间产品分类；先后顺序依钢种而异。",
+        "definition_origin": "项目定义；来源支持建模需求或分类，不是来源给出的OWL定义",
+        "access_level": "official_web_body",
+        "upstream_mapping": "none"
+      },
+      "original_index": "项目交付与补充资料/钢铁本体设计_v0.3_全流程扩展_2026-10-26/来源证据索引_v0.3.json"
+    },
+    {
+      "version": "v03",
+      "id": "V03S03",
+      "record": {
+        "id": "V03S03",
+        "source_id": "H13",
+        "source_title": "WorldAutoSteel — Defining Steels",
+        "url": "https://ahssinsights.org/metallurgy/defining-steels/",
+        "original_file": "项目交付与补充资料\\钢铁五类缺口_手册与规范依据_2026-10-26\\metadata\\O11.html",
+        "original_sha256": "0ad8c0bedf3f56e634156d640c1fc92ef21e133f85d74714344db32e83d2ab21",
+        "extracted_file": "项目交付与补充资料\\钢铁本体设计_v0.3_全流程扩展_2026-10-26\\sources\\H13_paragraphs.json",
+        "extracted_file_lines": [
+          3,
+          7,
+          11,
+          27,
+          35,
+          39,
+          95
+        ],
+        "locator": "local HTML extraction paragraphs 1,2,3,7,9,10,24",
+        "source_units": [
+          {
+            "paragraph": 1,
+            "text": "There are different ways to classify automotive steels. One is a metallurgical designation providing some process information. Common designations include lower-strength steels (interstitial-free and mild steels); conventional high strength steels, such as bake hardenable and high-strength, low-alloy steels (HSLA); and Advanced High-Strength Steels (AHSS) such as dual phase and transformation-induced plasticity steels. Additional higher strength steels include press hardening steels and steels designed for unique applications that have improved edge stretch and stretch bending characteristics."
+          },
+          {
+            "paragraph": 2,
+            "text": "A second classification method important to part designers is strength of the steel. This document will use the general terms HSLA and AHSS to designate all higher strength steels. The principal difference between conventional HSLA steels and AHSS is their microstructure. Conventional HSLA steels are single-phase ferritic steels with a potential for some pearlite in C-Mn steels. AHSS are primarily steels with a multiphase microstructure containing one or more phases other than ferrite, pearlite, or cementite – for example martensite, bainite, austenite, and/or retained austenite in quantities sufficient to produce unique mechanical properties. Some types of AHSS have a higher strain hardening capacity resulting in a strength-ductility balance superior to conventional steels. Other types have ultra-high yield and tensile strengths and show a bake hardening behavior."
+          },
+          {
+            "paragraph": 3,
+            "text": "AHSS include all martensitic and multiphase steels having a minimum specified tensile strength of at least 440 MPa. Those steels with very high minimum specified tensile strength are sometimes referred to as Ultra High Strength Steels (UHSS). Several companies choose 980 MPa as the threshold where “Ultra” high strength begins, while others use higher thresholds of 1180 MPa or 1270 MPa. There is no generally accepted definition among the producers or users of the product. The difference between AHSS and UHSS is in terminology only – they are not separate products. The actions taken by the manufacturing community to form, join, or process is ultimately a function of the steel grade, thickness, and mechanical properties. Whether these steels are called “Advanced” or “Ultra” does not impact the technical response."
+          },
+          {
+            "paragraph": 7,
+            "text": "To highlight these different characteristics throughout this website, each steel grade is identified by whether it is hot rolled or cold rolled, minimum yield strength (in MPa), minimum tensile strength (in MPa), and metallurgical type. Table 1 lists different types of steels."
+          },
+          {
+            "paragraph": 9,
+            "text": "As an example, CR-500Y780T-DP describes a cold rolled dual phase steel with 500 MPa minimum yield strength and 780 MPa minimum ultimate tensile strength. There is also another grade with the same minimum UTS, but lower yield strength: CR440Y780T-DP. If the syntax is simply DP780, the reader should assume either that the referenced study did not distinguish between the variants or that the issues described in that section applies to all variants of a dual phase steel with a minimum 780 MPa tensile strength."
+          },
+          {
+            "paragraph": 10,
+            "text": "Another syntax issue is the presentation of the strength (yield or tensile), and whether it is rounded to the nearest 10 or 50 MPa. For example, consider DP980 compared with DP1000. Both forms represent essentially the same grade. In Europe, this steel may be described as having a tensile strength of 100 kgf/mm2, corresponding to 981 N/mm2 (981 MPa), and expressed as DP980. In Asia, the steel may be referred to as 100K (an abbreviation for 100 kgf/mm2). In other parts of the world, it may be rounded to nearest 50 MPa, as DP 1000. This naming approach applies to many grades, with some shown in Table 2. In some cases, although the OEM specification may list the steel as DP800 (for example), the minimum tensile strength requirement may still be 780 MPa. Furthermore, independent of the chosen naming syntax, the steel company will supply to the actual specification requirements, and will use different process controls to meet a 780 MPa minimum compared with an 800 MPa minimum."
+          },
+          {
+            "paragraph": 24,
+            "text": "Minimum or typical mechanical properties shown on this web page and throughout this site illustrates the broad range of AHSS grades that may be available. Properties of hot rolled steels can differ from cold rolled steels. Coating processes like hot dip galvanizing or galvannealing subjects the base metal to different thermal cycles that affect final properties. Test procedures and requirements have a regional or OEM influence, such as preference to using tensile test gauge length of 50 mm or 80 mm, or specifying minimum property values parallel or perpendicular to the rolling direction."
+          }
+        ],
+        "design_need": "钢类存在多种分类轴；牌号、最低规定性能、典型性能和实测性能不可混同。",
+        "definition_origin": "项目定义；来源支持建模需求或分类，不是来源给出的OWL定义",
+        "access_level": "official_web_body",
+        "upstream_mapping": "none"
+      },
+      "original_index": "项目交付与补充资料/钢铁本体设计_v0.3_全流程扩展_2026-10-26/来源证据索引_v0.3.json"
+    },
+    {
+      "version": "v03",
+      "id": "V03S04",
+      "record": {
+        "id": "V03S04",
+        "source_id": "H14",
+        "source_title": "WorldAutoSteel — Resistance Spot Welding Basics",
+        "url": "https://ahssinsights.org/joining/resistance-spot-welding-basics/",
+        "original_file": "项目交付与补充资料\\钢铁五类缺口_手册与规范依据_2026-10-26\\metadata\\O12.html",
+        "original_sha256": "f896f9a80ced1a6d598f480ff635688a9aea3bb97518dfbb743c4c45d50507d2",
+        "extracted_file": "项目交付与补充资料\\钢铁本体设计_v0.3_全流程扩展_2026-10-26\\sources\\H14_paragraphs.json",
+        "extracted_file_lines": [
+          7,
+          11
+        ],
+        "locator": "local HTML extraction paragraphs 2,3",
+        "source_units": [
+          {
+            "paragraph": 2,
+            "text": "Resistance welding processes represent a family of industrial welding processes that produce the heat required for welding through what is known as joule (J = I Rt) heating. Much in the way a piece of wire will heat up when current is passed through it, a resistance weld is based on the heating that occurs due to the resistance of current passing through the parts being welded. Since steel is not a very good conductor of electricity, it is easily heated by the flow of current and is an ideal metal for resistance welding processes. There are many resistance welding processes, but the most common is Resistance Spot Welding (RSW) (Figure 1). All resistance welding processes use three primary process variables – current, time, and pressure (or force). The automotive industry makes extensive use of resistance welding, but it is also used in a variety of other industry sectors including aerospace, medical, light manufacturing, tubing, appliances, and electrical."
+          },
+          {
+            "paragraph": 3,
+            "text": "In addition to RSW, three other common resistance welding processes are Resistance Seam (RSEW), Projection (RPW), and Flash Welding (RFW) (Figure 2). The RSEW process uses two rolling electrodes to produce a continuous-welded seam between two sheets. It is often the process of choice for welding leak tight seams needed for automotive fuel tanks. RPW relies on geometrical features machined or formed on the part known as projections to create the required weld current density. RFW is very different from the other processes in that it relies on a rapid succession of high-current-density short current pulses which create what is known as flashing. During flashing, molten metal is violently expelled as the parts are moved together. The flashing action heats the surrounding material which allows a weld to be created when the parts are later brought together with significant pressure. Other important resistance welding processes which are not shown include High-Frequency Resistance Welding (HFRW) (used for producing the seams in welded pipe), and Resistance Upset Welding (RUW)."
+          }
+        ],
+        "design_need": "电阻焊类别及电流、时间、压力/力的条件记录。",
+        "definition_origin": "项目定义；来源支持建模需求或分类，不是来源给出的OWL定义",
+        "access_level": "official_web_body",
+        "upstream_mapping": "none"
+      },
+      "original_index": "项目交付与补充资料/钢铁本体设计_v0.3_全流程扩展_2026-10-26/来源证据索引_v0.3.json"
+    },
+    {
+      "version": "v03",
+      "id": "V03S05",
+      "record": {
+        "id": "V03S05",
+        "source_id": "H15",
+        "source_title": "WorldAutoSteel — Arc Welding Processes",
+        "url": "https://ahssinsights.org/joining/arc-welding/arc-welding-processes/",
+        "original_file": "项目交付与补充资料\\钢铁五类缺口_手册与规范依据_2026-10-26\\metadata\\O14.html",
+        "original_sha256": "70335e3a14900d0c72a27ed4b17852a96804b92a7aea3c2845e138b57786adc4",
+        "extracted_file": "项目交付与补充资料\\钢铁本体设计_v0.3_全流程扩展_2026-10-26\\sources\\H15_paragraphs.json",
+        "extracted_file_lines": [
+          15,
+          31,
+          35,
+          39,
+          43,
+          47
+        ],
+        "locator": "local HTML extraction paragraphs 4,8,9,10,11,12",
+        "source_units": [
+          {
+            "paragraph": 4,
+            "text": "Arc welding refers to a family of processes that rely on the extreme heat of an electric arc to produce a weld. They may or may not rely on additional filler metal to create the weld. Although generally considered “low-tech”, arc welding continues to be very popular primarily due to its low equipment cost and high flexibility. Some of the key discoveries that led to modern arc welding include the discovery of the electric arc in the 1820s (Davies), the first welding patent using a carbon electrode in 1886, and the first covered electrode in 1900 (Kjellberg)."
+          },
+          {
+            "paragraph": 8,
+            "text": "With all arc welding processes, the initiation of an arc basically completes (or closes) an electrical circuit consisting of the ground and work cables, the welding torch, the workpiece or parts to be welded, and the secondary of the welding power supply. Voltages provided by the power supply are commonly either 60 or 80 V. Such voltages are high enough to establish and maintain an arc, but low enough to minimize the risk of electric shock. Once the arc is struck, actual arc voltages commonly range between 10 and 35 V. Direct Current (DC) is most common, but Alternating Current (AC) is sometimes used. Pulsed DC is becoming a common feature in modern welding power supplies. The electrical polarity used during arc welding is very important, but it has different effects with different processes. The effect of polarity on heat input is especially important with GTAW and GMAW, but the effects are opposite. With GTAW, direct-current electrode negative (DCEN) produces the greatest amount of heat into the part and is the most common polarity. However, with GMAW, direct-current electrode positive (DCEP) produces the greatest amount of heat into the part and is used almost exclusively with this process (Figure 2)."
+          },
+          {
+            "paragraph": 9,
+            "text": "The heat input during arc welding is primarily a function of weld travel speed and current, based on the following equation:"
+          },
+          {
+            "paragraph": 10,
+            "text": "Although voltage appears to play a prominent role in the heat input equation, it is a parameter that is chosen primarily to create the most stable arc, not to affect heat input."
+          },
+          {
+            "paragraph": 11,
+            "text": "AWS filler metal classifications vary somewhat depending on the process. A common example is the classification system for SMAW electrodes, “EXXXX” where “E” stands for electrode, the two digits following the E give the minimum deposited weld metal tensile strength in kips per square inch (ksi) (there will be a third digit if the strength is 100 ksi or higher), the third “X” provides information on what welding positions that electrode can be used for, and the final “X” provides information about the coating type. The electrode and filler metal classification schemes will be covered in more detail in the subsequent chapters covering each of the arc welding processes."
+          },
+          {
+            "paragraph": 12,
+            "text": "When metals are heated to high temperatures approaching or exceeding their melting point, diffusion rates are accelerated and the metals become very susceptible to contamination from the atmosphere. Elements that can be most damaging are oxygen, nitrogen, and hydrogen, and contamination from these elements can result in the formation of embrittling phases (such as oxides and nitrides), and porosity. To avoid this contamination, the metal must be shielded as it solidifies and begins to cool. The arc welding processes all rely on either a gas or a flux, or a combination of both for shielding. The way these processes are shielded is their main distinguishing feature from one another."
+          }
+        ],
+        "design_need": "电弧焊、焊材、极性、供能条件和保护方式的分别建模。",
+        "definition_origin": "项目定义；来源支持建模需求或分类，不是来源给出的OWL定义",
+        "access_level": "official_web_body",
+        "upstream_mapping": "none"
+      },
+      "original_index": "项目交付与补充资料/钢铁本体设计_v0.3_全流程扩展_2026-10-26/来源证据索引_v0.3.json"
+    },
+    {
+      "version": "v03",
+      "id": "V03S06",
+      "record": {
+        "id": "V03S06",
+        "source_id": "H15",
+        "source_title": "WorldAutoSteel — Arc Welding Processes",
+        "url": "https://ahssinsights.org/joining/arc-welding/arc-welding-processes/",
+        "original_file": "项目交付与补充资料\\钢铁五类缺口_手册与规范依据_2026-10-26\\metadata\\O14.html",
+        "original_sha256": "70335e3a14900d0c72a27ed4b17852a96804b92a7aea3c2845e138b57786adc4",
+        "extracted_file": "项目交付与补充资料\\钢铁本体设计_v0.3_全流程扩展_2026-10-26\\sources\\H15_paragraphs.json",
+        "extracted_file_lines": [
+          87,
+          107,
+          119,
+          127,
+          139
+        ],
+        "locator": "local HTML extraction paragraphs 22,27,30,32,35",
+        "source_units": [
+          {
+            "paragraph": 22,
+            "text": "Conventional arc welding (for example GMAW, TIG, and plasma) can be used for AHSS in a similar way to mild steels. The same shielding gases can be used for both AHSS and mild steels. For automotive applications, a design gap tolerance (G) of 0-0.5 mm is allowed for all weld joints, as illustrated in Figure 5. An edge trim tolerance (Et) of ±0.5 mm is required where the edge is part of the weld joint, as shown in Figure 6. The variation in edge location causes variation in alignment of the electrode wire with the weld joint, as shown in Figure 6. Misalignment of the electrode may cause poor weld shape, improper fusion and burn-though. To control this variable, the trim tolerance at the weld joint must be held to ±0.5 mm and the electrode must maintain a root joint alignment tolerance of ±0.5 mm."
+          },
+          {
+            "paragraph": 27,
+            "text": "Intermittent welds that are properly sequenced can help keep joints closed by reducing the heat input which reduces distortion. Meanwhile, intermittent welds also introduce weld starts and weld stops, both of which are stress risers. Similar to continuous welds, weld start/stops of intermittent welds should be placed away from high stress areas. Intermittent welds are specified by the center-to-center distance (i.e., pitch) and weld length, as shown in Figure 9."
+          },
+          {
+            "paragraph": 30,
+            "text": "Despite the increased alloying content used for AHSS, there are no increased welding imperfections compared with mild steel arc welds. Changing from mild steel to AHSS may also result in a change of arc blow. The strength of the welds for AHSS increases with increasing base metal strength and sometimes with decreasing heat input. Depending on the chemical composition of AHSS [for example, mild Steels and DP steels with high martensite content and strength levels more than 800 MPa], the strength of the weld joint may be reduced in comparison to the base metal strength due to small soft zones in HAZ (Figure 10). For CP and TRIP grades, no soft zones occur in HAZ due to the higher alloying content for these steels in comparison to DP and mild steels."
+          },
+          {
+            "paragraph": 32,
+            "text": "Higher strength filler wires are recommended for welding of AHSS grades with strength levels higher than 800 MPa (Figure 11 for single-sided welded lap joint and Figure 12 for butt joints). It should be noted that higher strength fillers are more expensive and, more importantly, less tolerant to the presence of any weld imperfections. When welding AHSS to lower strength or mild steel, it is recommended that filler wire with 70 ksi (482 MPa) strength be used. Single-sided welded lap joints are normally used in the automotive industry. Due to the asymmetrical loading and the extra bending moment associated with this type of joint, the strength of this lap joint is lower than that of the butt joint."
+          },
+          {
+            "paragraph": 35,
+            "text": "Arc welds are normally used in local areas of vehicles where the loads are high. As required with all GMAW of any grade of steel, care should be taken to control heat input and the resulting weld metallurgy. The length of the GMA welds is often quite short. The reduction in strength for some of the AHSS GMA welds, in comparison to BM, can be compensated by increasing the length of the weld."
+          }
+        ],
+        "design_need": "接头、焊接区/热影响区、热输入与质量表现存在限定条件，不能无条件转成因果事实。",
+        "definition_origin": "项目定义；来源支持建模需求或分类，不是来源给出的OWL定义",
+        "access_level": "official_web_body",
+        "upstream_mapping": "none"
+      },
+      "original_index": "项目交付与补充资料/钢铁本体设计_v0.3_全流程扩展_2026-10-26/来源证据索引_v0.3.json"
+    },
+    {
+      "version": "v03",
+      "id": "V03S07",
+      "record": {
+        "id": "V03S07",
+        "source_id": "H16",
+        "source_title": "WorldAutoSteel — Coating-related Defect Avoidance",
+        "url": "https://ahssinsights.org/joining/coating-related-defect-avoidance/",
+        "original_file": "项目交付与补充资料\\钢铁五类缺口_手册与规范依据_2026-10-26\\metadata\\O13.html",
+        "original_sha256": "4426797f6f6fce1c12ec204efc6048eb1bdd4e48f01fc58b7796fa31a536facc",
+        "extracted_file": "项目交付与补充资料\\钢铁本体设计_v0.3_全流程扩展_2026-10-26\\sources\\H16_paragraphs.json",
+        "extracted_file_lines": [
+          3,
+          7,
+          15,
+          19,
+          23,
+          31,
+          39
+        ],
+        "locator": "local HTML extraction paragraphs 1,2,4,5,6,8,10",
+        "source_units": [
+          {
+            "paragraph": 1,
+            "text": "This article focuses on the role of Zinc coatings in causing so-called blowhole defects during gas metal arc welding of automotive body-in-white panels. Blowholes occur when vaporized coating material becomes trapped in the molten weld pool during solidification. This is more prevalent in overlap or T-joint configurations compared to butt joints, where vapors can escape more easily. Random variations can lead to differing pore rates in welded joints, necessitating a statistical approach to evaluation."
+          },
+          {
+            "paragraph": 2,
+            "text": "An experimental plan, evaluating the factors contributing to blowhole formation, including heat input, filler wire type, gap distance, and welding conditions was used. Over 1,000 welds were performed to gather sufficient data for statistical analysis. The methodology focused on measuring pore rates and the length of defects through x-ray testing."
+          },
+          {
+            "paragraph": 4,
+            "text": "Introduction of Gaps: A gap greater than 0.3 mm between sheets facilitates vapor extraction during welding, significantly reducing blowhole formation. Controlling the gap between sheets is challenging and costly in automotive assemblies. It may be an adequate solution, when the overlap width cannot be adjusted."
+          },
+          {
+            "paragraph": 5,
+            "text": "Figure 2: Pore rate in percent for different gap widths and steels (left) and cross-sections with increasing gaps (right). For normal coating level Z140, increasing the gap decreased pore and blowhole formation. Using a steel with significantly increased coating did not show this effect."
+          },
+          {
+            "paragraph": 6,
+            "text": "Reduction of Overlap Width: Decreasing the overlap width not only helps vapors escape more easily but also reduces the overall weight of the assembly, making it the preferable solution"
+          },
+          {
+            "paragraph": 8,
+            "text": "Neither the gap nor overlap width significantly affected ultimate tensile strength (UTS) or fatigue performance, if the gap remained below 1 mm. The presence of blowholes did not adversely affect fatigue performance, although they could lead to reduced static strength of the joint if located at critical points within the load path."
+          },
+          {
+            "paragraph": 10,
+            "text": "Utilizing pulsed current may help minimize these defects, but welding parameters have limited effects on blowhole occurrence."
+          }
+        ],
+        "design_need": "镀锌材料焊接气孔、间隙/搭接与统计检测以及预防建议的研究适用范围。",
+        "definition_origin": "项目定义；来源支持建模需求或分类，不是来源给出的OWL定义",
+        "access_level": "official_web_body",
+        "upstream_mapping": "none"
+      },
+      "original_index": "项目交付与补充资料/钢铁本体设计_v0.3_全流程扩展_2026-10-26/来源证据索引_v0.3.json"
+    },
+    {
+      "version": "v03",
+      "id": "V03S08",
+      "record": {
+        "id": "V03S08",
+        "source_id": "H21",
+        "source_title": "QUDT — Quantities, Units, Dimensions and Types",
+        "url": "https://www.qudt.org/",
+        "original_file": "项目交付与补充资料\\钢铁五类缺口_手册与规范依据_2026-10-26\\metadata\\O08.html",
+        "original_sha256": "7e05be39a55077c5a34408595de8f655544b6d3d70c92780e0e298620da00d45",
+        "extracted_file": "项目交付与补充资料\\钢铁本体设计_v0.3_全流程扩展_2026-10-26\\sources\\H21_paragraphs.json",
+        "extracted_file_lines": [
+          3,
+          11,
+          19
+        ],
+        "locator": "local HTML extraction paragraphs 1,3,5",
+        "source_units": [
+          {
+            "paragraph": 1,
+            "text": "QUDT.org is a 501(c)(3) public charity nonprofit organization founded to provide semantic specifications for units of measure, quantity kind, dimensions and data types. QUDT is an advocate for the development and implementation of standards to quantify data expressed in RDF and JSON. Our mission is to improve interoperability of data and the specification of information structures through industry standards for Units of Measure, Quantity Kinds, Dimensions and Data Types."
+          },
+          {
+            "paragraph": 3,
+            "text": "Curious how something in QUDT is used? Find any unit, quantity kind, constant, datatype or other resource by typing part of its name, like KiloGM or Energy, and see everything that refers to it."
+          },
+          {
+            "paragraph": 5,
+            "text": "See how a quantity kind branches into more specific kinds, drawn as a zoomable diagram together with its parents, synonyms and applicable units."
+          }
+        ],
+        "design_need": "量种、单位和量纲是不同语义对象，可共享但不能仅凭相同量纲合并量种。",
+        "definition_origin": "项目定义；来源支持建模需求或分类，不是来源给出的OWL定义",
+        "access_level": "official_web_body",
+        "upstream_mapping": "none"
+      },
+      "original_index": "项目交付与补充资料/钢铁本体设计_v0.3_全流程扩展_2026-10-26/来源证据索引_v0.3.json"
+    },
+    {
+      "version": "v03",
+      "id": "V03S09",
+      "record": {
+        "id": "V03S09",
+        "source_id": "H18",
+        "source_title": "W3C — OWL 2 Web Ontology Language Primer, Second Edition（2012）",
+        "url": "https://www.w3.org/TR/owl2-primer/",
+        "original_file": "项目交付与补充资料\\钢铁五类缺口_手册与规范依据_2026-10-26\\metadata\\O06.html",
+        "original_sha256": "e64c94d2900e24142940cd45126651082f8e9a23e23396899f39ce4be9543630",
+        "extracted_file": "项目交付与补充资料\\钢铁本体设计_v0.3_全流程扩展_2026-10-26\\sources\\H18_paragraphs.json",
+        "extracted_file_lines": [
+          155,
+          223,
+          227,
+          247
+        ],
+        "locator": "local HTML extraction paragraphs 39,56,57,62",
+        "source_units": [
+          {
+            "paragraph": 39,
+            "text": "OWL 2 is not a database framework. Admittedly, OWL 2 documents store information and so do databases. Moreover a certain analogy between assertional information and database content as well as terminological information and database schemata can be drawn. However, usually there are crucial differences in the underlying assumptions (technically: the used semantics). If some fact is not present in a database, it is usually considered false (the so-called closed-world assumption) whereas in the case of an OWL 2 document it may simply be missing (but possibly true), following the open-world assumption. Moreover, database schemata often come with the prescriptive constraint semantics mentioned above. Still, technically, databases provide a viable backbone in many ontology-oriented systems."
+          },
+          {
+            "paragraph": 56,
+            "text": "In the previous section, we were talking about two classes: the class of all persons and that of all women. To the human reader it is clear that these two classes are in a special relationship: Person is more general than Woman, meaning that whenever we know some individual to be a woman, that individual must be a person. However, this correspondence cannot be derived from the labels “Person” and “Woman” but is part of the human background knowledge about the world and our usage of those terms. Therefore, in order to enable a system to draw the desired conclusions, it has to be informed about this correspondence. In OWL 2, this is done by a so-called subclass axiom:"
+          },
+          {
+            "paragraph": 57,
+            "text": "The presence of this axiom in an ontology enables reasoners to infer for every individual which is specified as an instance of the class Woman, that it is an instance of the class Person as well. As a rule of thumb, a subclass relationship between two classes A and B can be specified, if the phrase “every A is a B” makes sense and is correct."
+          },
+          {
+            "paragraph": 62,
+            "text": "In Section 4.1, we stated that an individual can be an instance of several classes. However, in some cases membership in one class specifically excludes membership in another. For example, if we consider the classes Man and Woman, we know that no individual can be an instance of both classes (for the sake of the example, we disregard biological borderline cases). This “incompatibility relationship” between classes is referred to as (class) disjointness. Again, the information that two classes are disjoint is part of our background knowledge and has to be explicitly stated for a reasoning system to make use of it. This is done as follows:"
+          }
+        ],
+        "design_need": "OWL推理语义与SHACL图数据校验分工；业务规则仍为项目提出。",
+        "definition_origin": "项目定义；来源支持建模需求或分类，不是来源给出的OWL定义",
+        "access_level": "official_web_body",
+        "upstream_mapping": "none"
+      },
+      "original_index": "项目交付与补充资料/钢铁本体设计_v0.3_全流程扩展_2026-10-26/来源证据索引_v0.3.json"
+    },
+    {
+      "version": "v03",
+      "id": "V03S10",
+      "record": {
+        "id": "V03S10",
+        "source_id": "H19",
+        "source_title": "W3C — Shapes Constraint Language, SHACL（2017）",
+        "url": "https://www.w3.org/TR/shacl/",
+        "original_file": "项目交付与补充资料\\钢铁五类缺口_手册与规范依据_2026-10-26\\metadata\\O05.html",
+        "original_sha256": "ccca77caed771f42ea649c03d190b9c7ea0b82286c22c457b9edc8087c9ad0f8",
+        "extracted_file": "项目交付与补充资料\\钢铁本体设计_v0.3_全流程扩展_2026-10-26\\sources\\H19_paragraphs.json",
+        "extracted_file_lines": [
+          135,
+          155,
+          283
+        ],
+        "locator": "local HTML extraction paragraphs 34,39,71",
+        "source_units": [
+          {
+            "paragraph": 34,
+            "text": "A SHACL instance of ex:Person can have at most one value for the property ex:ssn, and this value is a literal with the datatype xsd:string that matches a specified regular expression."
+          },
+          {
+            "paragraph": 39,
+            "text": "We can use the shape declaration above to illustrate some of the key terminology used by SHACL. The target for the shape ex:PersonShape is the set of all SHACL instances of the class ex:Person. This is specified using the property sh:targetClass. During the validation, these target nodes become focus nodes for the shape. The shape ex:PersonShape is a node shape, which means that it applies to the focus nodes. It declares constraints on the focus nodes, for example using the parameters sh:closed and sh:ignoredProperties. The node shape also declares two other constraints with the property sh:property, and each of these is backed by a property shape. These property shapes declare additional constraints using parameters such as sh:datatype and sh:maxCount."
+          },
+          {
+            "paragraph": 71,
+            "text": "For example, the component sh:MinCountConstraintComponent declares the parameter sh:minCount to represent the restriction that a node has at least a minimum number of values for a particular property."
+          }
+        ],
+        "design_need": "OWL推理语义与SHACL图数据校验分工；业务规则仍为项目提出。",
+        "definition_origin": "项目定义；来源支持建模需求或分类，不是来源给出的OWL定义",
+        "access_level": "official_web_body",
+        "upstream_mapping": "none"
+      },
+      "original_index": "项目交付与补充资料/钢铁本体设计_v0.3_全流程扩展_2026-10-26/来源证据索引_v0.3.json"
+    },
+    {
+      "version": "v03",
+      "id": "V03S11",
+      "record": {
+        "id": "V03S11",
+        "source_ids": [
+          "H03",
+          "H04",
+          "H05",
+          "H06",
+          "H07",
+          "H08"
+        ],
+        "source_titles": [
+          "Modern Blast Furnace Ironmaking: An Introduction (Fourth Edition, 2020)",
+          "Electric Arc Furnace for Steelmaking",
+          "Secondary Steelmaking: Principles and Applications",
+          "Flat Rolling Fundamentals",
+          "Principles and Applications of Metal Rolling",
+          "Steel Heat Treating Fundamentals and Processes"
+        ],
+        "urls": [
+          "https://doi.org/10.3233/stal9781643681238",
+          "https://doi.org/10.1007/978-981-99-2086-0_1016",
+          "https://doi.org/10.1201/9781420042313",
+          "https://doi.org/10.1201/9781482277357",
+          "https://doi.org/10.1017/cbo9781139879293",
+          "https://doi.org/10.31399/asm.hb.v04a.9781627081658"
+        ],
+        "original_files": [
+          "项目交付与补充资料\\钢铁五类缺口_手册与规范依据_2026-10-26\\metadata\\B25_exact_crossref.json",
+          "项目交付与补充资料\\钢铁五类缺口_手册与规范依据_2026-10-26\\metadata\\B23_exact_crossref.json",
+          "项目交付与补充资料\\钢铁五类缺口_手册与规范依据_2026-10-26\\metadata\\B24_exact_crossref.json",
+          "项目交付与补充资料\\钢铁五类缺口_手册与规范依据_2026-10-26\\metadata\\B26_exact_crossref.json",
+          "项目交付与补充资料\\钢铁五类缺口_手册与规范依据_2026-10-26\\metadata\\B22_exact_crossref.json",
+          "项目交付与补充资料\\钢铁五类缺口_手册与规范依据_2026-10-26\\metadata\\B18_exact_crossref.json"
+        ],
+        "original_sha256": [
+          "6adbc1b92dda4fcd0c2ff5a16f14cfb80de5e63c08c13bdcfa1118fcb0ec96c7",
+          "d1e5ea3d0b6f7adcc9d994490ffcbd572de3647179429d6754fcfa17a9e09958",
+          "d04a29c034f2e1f24793329195cb2511d80afc319ff9532d5b1359d21ebbc02f",
+          "8b75a6e97705115ee119b2eea12e86f5dc637ae61d864ca6d8abc33c202a3443",
+          "9cee8ef946ae03f84d67c0357aa0dc6ddeeabd881d3f5b7c60f22f769e6eccda",
+          "97ce0912824bc358fc7ef731f394e857201f60b232c1cbf0577a8a271c2b6f0f"
+        ],
+        "access_level": "metadata_only_or_scope_only",
+        "design_need": "分工序精细参数的工程工作目录，须逐章和专家核查。",
+        "definition_origin": "工程候选；相关书籍或标准仅作待查线索，没有正文定义/条款证据",
+        "locator": "题录或官方目录；不是正文页码",
+        "upstream_mapping": "none"
+      },
+      "original_index": "项目交付与补充资料/钢铁本体设计_v0.3_全流程扩展_2026-10-26/来源证据索引_v0.3.json"
+    },
+    {
+      "version": "v03",
+      "id": "V03S12",
+      "record": {
+        "id": "V03S12",
+        "source_ids": [
+          "H23",
+          "H24"
+        ],
+        "source_titles": [
+          "GB/T 17505-2016 钢及钢产品 交货一般技术要求",
+          "GB/T 18253-2018 钢及钢产品 检验文件的类型"
+        ],
+        "urls": [
+          "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=8BDED568F8D81A8592CCD9BCA5EC943D",
+          "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=75BDFF36F3E78F0AD38F6D9AD55D0240"
+        ],
+        "original_files": [
+          "项目交付与补充资料\\钢铁五类缺口_手册与规范依据_2026-10-26\\metadata\\GB_17505_search.html",
+          "项目交付与补充资料\\钢铁五类缺口_手册与规范依据_2026-10-26\\metadata\\GB_18253_search.html"
+        ],
+        "original_sha256": [
+          "f907c63207c4021001806888fb16076f5e0352d77b4e61772d1976d3a0fc2ddf",
+          "a6cbe87946c6c84e7b412f2c1efbb652605ccc40451d4c7f67e59542db28647b"
+        ],
+        "access_level": "metadata_only_or_scope_only",
+        "design_need": "交货要求、检验文件和责任追溯结构；不预置标准条款或证书子类。",
+        "definition_origin": "工程候选；相关书籍或标准仅作待查线索，没有正文定义/条款证据",
+        "locator": "题录或官方目录；不是正文页码",
+        "upstream_mapping": "none"
+      },
+      "original_index": "项目交付与补充资料/钢铁本体设计_v0.3_全流程扩展_2026-10-26/来源证据索引_v0.3.json"
+    },
+    {
+      "version": "v03",
+      "id": "V03S13",
+      "record": {
+        "id": "V03S13",
+        "source_ids": [
+          "H11",
+          "H12",
+          "H25"
+        ],
+        "source_titles": [
+          "Metallography and Microstructures",
+          "Failure Analysis and Prevention",
+          "GB/T 45164-2024 熔模铸件缺陷分类及命名"
+        ],
+        "urls": [
+          "https://doi.org/10.31399/asm.hb.v09.9781627081771",
+          "https://doi.org/10.31399/asm.hb.v11.9781627081801",
+          "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=EEB848AE3851333F5ECCF21FE2FE64F7"
+        ],
+        "original_files": [
+          "项目交付与补充资料\\钢铁五类缺口_手册与规范依据_2026-10-26\\metadata\\B20_exact_crossref.json",
+          "项目交付与补充资料\\钢铁五类缺口_手册与规范依据_2026-10-26\\metadata\\B21_exact_crossref.json",
+          "项目交付与补充资料\\钢铁五类缺口_手册与规范依据_2026-10-26\\metadata\\GB_45164_search.html"
+        ],
+        "original_sha256": [
+          "0f500925e6724867a4be6be50e2b2b2b34ae12798b036e60db24cf591f3ac09e",
+          "49ee4b4a068c32bd0a0a3f9a29bcf2cae1e009bacc4a26b51626eb5d61595803",
+          "ff01f1f764fe3d1f977360eabd481d106f04d8ef506e91d9ff75102c1aff4bca"
+        ],
+        "access_level": "metadata_only_or_scope_only",
+        "design_need": "表面/内部/热处理缺陷及失效调查的候选分类；熔模铸件范围不可泛化。",
+        "definition_origin": "工程候选；相关书籍或标准仅作待查线索，没有正文定义/条款证据",
+        "locator": "题录或官方目录；不是正文页码",
+        "upstream_mapping": "none"
+      },
+      "original_index": "项目交付与补充资料/钢铁本体设计_v0.3_全流程扩展_2026-10-26/来源证据索引_v0.3.json"
+    },
+    {
+      "version": "v03",
+      "id": "V03S14",
+      "record": {
+        "id": "V03S14",
+        "source_ids": [
+          "H20",
+          "H22"
+        ],
+        "source_titles": [
+          "BIPM — SI Brochure，第9版（2019；官方页面列2026更新）",
+          "BIPM / JCGM — GUM与VIM等计量文件目录"
+        ],
+        "urls": [
+          "https://www.bipm.org/en/publications/si-brochure",
+          "https://www.bipm.org/en/committees/jc/jcgm/publications"
+        ],
+        "original_files": [
+          "项目交付与补充资料\\钢铁五类缺口_手册与规范依据_2026-10-26\\metadata\\O07_page.json",
+          "项目交付与补充资料\\钢铁五类缺口_手册与规范依据_2026-10-26\\metadata\\O16_page.json"
+        ],
+        "original_sha256": [
+          "d111d09622b4f718b05f965723a2dacb7d5ed560ef23469bccb14107acbdba43",
+          "61f6af32831f1d537ea001733d5638b22b467326393d7d95bba40c7f3a0f5d41"
+        ],
+        "access_level": "metadata_only_or_scope_only",
+        "design_need": "SI单位和计量规则的后续规范核对；未完成全部文件正文阅读。",
+        "definition_origin": "工程候选；相关书籍或标准仅作待查线索，没有正文定义/条款证据",
+        "locator": "题录或官方目录；不是正文页码",
+        "upstream_mapping": "none"
+      },
+      "original_index": "项目交付与补充资料/钢铁本体设计_v0.3_全流程扩展_2026-10-26/来源证据索引_v0.3.json"
+    },
+    {
+      "version": "v04",
+      "id": "V04S01",
+      "record": {
+        "id": "V04S01",
+        "document_id": "CN02",
+        "title": "炼钢工艺污染防治最佳可行技术指南（试行）",
+        "edition": "HJ-BAT-005, 2010",
+        "url": "https://www.mee.gov.cn/gkml/hbb/bgg/201012/W020101230590346342513.pdf",
+        "source_file": "项目交付与补充资料\\中国资料下载与本体补充_v0.4_2026-10-26\\originals\\CN02.pdf",
+        "source_sha256": "ead4ceb2306bf04a9c065169aa173c2134386bb437d0927f9d74167b473f3567",
+        "extracted_file": "项目交付与补充资料\\中国资料下载与本体补充_v0.4_2026-10-26\\extracted\\CN02_pages.json",
+        "units": [
+          {
+            "pdf_page": 4,
+            "text_sha256": "732378c6f281ff35fa4a7e090e99bbab533cfb9a8dd0430aa1b839e7620b995c",
+            "extracted_json_line": 15
+          },
+          {
+            "pdf_page": 6,
+            "text_sha256": "8bdae6823065117b69d505a26551bc21345d8a2e64a3c303bf76b747d72e403f",
+            "extracted_json_line": 23
+          }
+        ],
+        "clause_or_section": "2.1、表1",
+        "reading_scope": "selected pages/clauses, not a full-document semantic audit",
+        "scope_boundary": "官方技术文件；版本较早",
+        "design_reason": "国内炼钢路线和具体设备/精炼环节，兼顾“炼钢”一词的范围差异。",
+        "definition_origin": "project-authored working definition; source supports the need or classification",
+        "upstream_mapping": "project domain design; no EMMO equivalence assertion",
+        "evidence_ref": {
+          "knowledge_base_id": "steel-cn-v04",
+          "document_id": "CN02",
+          "paragraph_id": "pdf-page-4",
+          "quote": "得到合格钢水，并浇铸成钢坯的过程。 \n炼钢生产工艺序主要包括铁水预处理、转炉或电炉冶炼、炉外\n精炼及连铸等工序。根据工序组合的不同，可生产碳钢、不锈钢和\n特钢，工艺流程及产污环节基本类似。 \n炼钢生产方法主要有转炉炼钢和电炉炼钢，其工艺流程及产污\n"
+        }
+      },
+      "original_index": "项目交付与补充资料/中国资料下载与本体补充_v0.4_2026-10-26/中国来源证据索引_v0.4.json"
+    },
+    {
+      "version": "v04",
+      "id": "V04S02",
+      "record": {
+        "id": "V04S02",
+        "document_id": "CN03",
+        "title": "轧钢工艺污染防治最佳可行技术指南（试行）",
+        "edition": "HJ-BAT-006, 2010",
+        "url": "https://www.mee.gov.cn/gkml/hbb/bgg/201012/W020101230590346369353.pdf",
+        "source_file": "项目交付与补充资料\\中国资料下载与本体补充_v0.4_2026-10-26\\originals\\CN03.pdf",
+        "source_sha256": "2a9beb35843644d832336fdb54aab2d1d0c5d605185c259fb242a6b55d0b0e06",
+        "extracted_file": "项目交付与补充资料\\中国资料下载与本体补充_v0.4_2026-10-26\\extracted\\CN03_pages.json",
+        "units": [
+          {
+            "pdf_page": 4,
+            "text_sha256": "5035cb66e1834361db73c979381cd8264227c4969d4f43a290eaca807c127042",
+            "extracted_json_line": 15
+          },
+          {
+            "pdf_page": 5,
+            "text_sha256": "278115c49e125f25dcfc983f68a4c2ab82dec9f04387b3ffd936c0a7d9918fd6",
+            "extracted_json_line": 19
+          },
+          {
+            "pdf_page": 7,
+            "text_sha256": "8c25e2ee4f5750fca0b4dae23acb8141cfc4eaa6b98b18d473ad2da34faa1a40",
+            "extracted_json_line": 27
+          }
+        ],
+        "clause_or_section": "2.1、图1、图2",
+        "reading_scope": "selected pages/clauses, not a full-document semantic audit",
+        "scope_boundary": "官方技术文件；版本较早",
+        "design_reason": "板带、棒线、型管等产品与独立的精整/涂镀工序。",
+        "definition_origin": "project-authored working definition; source supports the need or classification",
+        "upstream_mapping": "project domain design; no EMMO equivalence assertion",
+        "evidence_ref": {
+          "knowledge_base_id": "steel-cn-v04",
+          "document_id": "CN03",
+          "paragraph_id": "pdf-page-5",
+          "quote": "4)\n冷轧/冷拔无缝钢管机组(15)\n焊缝钢管机组(16)\n连续退火机组(4)\n连续热镀锌机组(6)\n连续电镀锌/锡机组(5)\n冷轧硅钢机组(8-10)\n酸洗机组(3)\n中(宽)厚板轧制机组(11)\n连\n铸\n机\n中(宽)厚板\n管坯\n热轧无缝钢管\n冷轧/冷拔无缝钢管\n焊缝钢管\n板带材\n棒/线材\n型材\n管材\n含热轧板/卷、冷轧板/卷\n \n图1  轧钢工艺流程 \n \n注：图中所示为碳钢产品生产工艺流程；在不锈钢产品生产中，为获得更好的产品质量，通\n常还需在轧制前/后进行退火、酸洗（"
+        }
+      },
+      "original_index": "项目交付与补充资料/中国资料下载与本体补充_v0.4_2026-10-26/中国来源证据索引_v0.4.json"
+    },
+    {
+      "version": "v04",
+      "id": "V04S03",
+      "record": {
+        "id": "V04S03",
+        "document_id": "CN04",
+        "title": "钢铁行业（高炉炼铁）清洁生产评价指标体系",
+        "edition": "2018年第17号公告附件2",
+        "url": "https://www.ndrc.gov.cn/xxgk/zcfb/gg/201901/W020190905485831767373.pdf",
+        "source_file": "项目交付与补充资料\\中国资料下载与本体补充_v0.4_2026-10-26\\originals\\CN04.pdf",
+        "source_sha256": "64aea12eacbc96557bd5e5fc64955149e0f734a0beb3aae815895b7b06d106d9",
+        "extracted_file": "项目交付与补充资料\\中国资料下载与本体补充_v0.4_2026-10-26\\extracted\\CN04_pages.json",
+        "units": [
+          {
+            "pdf_page": 4,
+            "text_sha256": "0ae5ee728b16889fc56eb4279bcc9d38391a5d5484331d7426ac58fb2e5672d8",
+            "extracted_json_line": 15
+          },
+          {
+            "pdf_page": 5,
+            "text_sha256": "47b73a6fa3016e0f24a109c249a2b64b0538f10130ffda790546496d877e3370",
+            "extracted_json_line": 19
+          }
+        ],
+        "clause_or_section": "3.1、3.4—3.11",
+        "reading_scope": "selected pages/clauses, not a full-document semantic audit",
+        "scope_boundary": "清洁生产评价，指标值不是工艺通用控制值",
+        "design_reason": "热风平均值、焦比、喷煤比和渣铁比具有独立统计定义。",
+        "definition_origin": "project-authored working definition; source supports the need or classification",
+        "upstream_mapping": "project domain design; no EMMO equivalence assertion",
+        "evidence_ref": {
+          "knowledge_base_id": "steel-cn-v04",
+          "document_id": "CN04",
+          "paragraph_id": "pdf-page-5",
+          "quote": "焦比 \n指高炉冶炼每吨合格生铁所消耗的干焦炭量。 \n3.8 高炉喷煤比 \n指高炉冶炼每吨合格生铁所消耗的煤粉量。 \n3.9 生产取水量 \n指高炉冶炼每吨合格生铁需要的取水量。 \n3.10 水重复利用率 \n指高炉炼铁工序重复利用水量与总用水量的百分比。 \n3.11 渣铁比（干基） \n指高炉冶炼每吨合格生铁所产生的炉渣量（干基）。 \n3.12 限定性指标  \n指对清洁生产有重大影响或者法律法规明确规定必须严格执行、在对钢铁企业进行清洁\n生产水平评定时必须首先满足的先决指标。本指标"
+        }
+      },
+      "original_index": "项目交付与补充资料/中国资料下载与本体补充_v0.4_2026-10-26/中国来源证据索引_v0.4.json"
+    },
+    {
+      "version": "v04",
+      "id": "V04S04",
+      "record": {
+        "id": "V04S04",
+        "document_id": "CN05",
+        "title": "钢铁行业（炼钢）清洁生产评价指标体系",
+        "edition": "2018年第17号公告附件3",
+        "url": "https://www.ndrc.gov.cn/xxgk/zcfb/gg/201901/W020190905485832302585.pdf",
+        "source_file": "项目交付与补充资料\\中国资料下载与本体补充_v0.4_2026-10-26\\originals\\CN05.pdf",
+        "source_sha256": "597dd68eff94a77309395652a99fa9c2a5a84256383410dc0eda03dc9d7bd362",
+        "extracted_file": "项目交付与补充资料\\中国资料下载与本体补充_v0.4_2026-10-26\\extracted\\CN05_pages.json",
+        "units": [
+          {
+            "pdf_page": 4,
+            "text_sha256": "8d5bd571da508bfbc9786cacbee8d5726390319e2c6d43ad0a7490b6df32140f",
+            "extracted_json_line": 15
+          },
+          {
+            "pdf_page": 5,
+            "text_sha256": "1d65611c0d44d5ced6e99d0824ad8dc0a9ae34c30e7118d06988196b69abade8",
+            "extracted_json_line": 19
+          }
+        ],
+        "clause_or_section": "适用范围、3.2—3.12",
+        "reading_scope": "selected pages/clauses, not a full-document semantic audit",
+        "scope_boundary": "清洁生产评价，转炉与电炉核算边界不同",
+        "design_reason": "转炉/电炉“工序”核算边界和单位产品消耗必须限定。",
+        "definition_origin": "project-authored working definition; source supports the need or classification",
+        "upstream_mapping": "project domain design; no EMMO equivalence assertion",
+        "evidence_ref": {
+          "knowledge_base_id": "steel-cn-v04",
+          "document_id": "CN05",
+          "paragraph_id": "pdf-page-5",
+          "quote": "2 \n3.2 转炉炼钢工序 \n转炉炼钢工序包括铁水预处理、转炉冶炼、炉外精炼和浇铸（连铸）生产。 \n3.3 电炉炼钢工序 \n电炉炼钢工序包括电炉冶炼、炉外精炼和浇铸（连铸）生产。 \n3.4 铁-钢高效衔接技术 \n指高炉铁水运输、转炉炼钢工序铁水预处理（包括脱硅、脱硫、脱磷）及向转炉兑铁水，\n采用鱼雷罐或铁水罐，减少中途倒罐及铁水温降，缩短运输周期。 \n3.5 自动化控制系统 \n指在无人直接参与下可使生产过程或其他过程按期望规律或预定程序进行的控制"
+        }
+      },
+      "original_index": "项目交付与补充资料/中国资料下载与本体补充_v0.4_2026-10-26/中国来源证据索引_v0.4.json"
+    },
+    {
+      "version": "v04",
+      "id": "V04S05",
+      "record": {
+        "id": "V04S05",
+        "document_id": "CN08",
+        "title": "低合金高强度结构钢",
+        "edition": "GB/T 1591—2018",
+        "url": "https://www.cnass.cn/upload/gjgfenhui/file/20230116/1673863756950244.pdf",
+        "source_file": "项目交付与补充资料\\中国资料下载与本体补充_v0.4_2026-10-26\\originals\\CN08.pdf",
+        "source_sha256": "95215f344e7787f4bd2dd6b3d86612cfa87ed663a281c15efbc7843177a1ebc5",
+        "extracted_file": "项目交付与补充资料\\中国资料下载与本体补充_v0.4_2026-10-26\\extracted\\CN08_pages.json",
+        "units": [
+          {
+            "pdf_page": 5,
+            "text_sha256": "c9c3775f4f756907f9f8f8ce5a30802a90ddeab4ecdeaafa2447ed801829bcd6",
+            "extracted_json_line": 19
+          },
+          {
+            "pdf_page": 6,
+            "text_sha256": "a9308500784b641acff962e3fe8b664e9dedb12979b739a879d3d65eba9fae1e",
+            "extracted_json_line": 23
+          }
+        ],
+        "clause_or_section": "3.1—3.4、4.1",
+        "reading_scope": "selected pages/clauses, not a full-document semantic audit",
+        "scope_boundary": "中国钢结构协会公开副本；须与官方目录核对版本，未证明再分发许可",
+        "design_reason": "牌号交货符号N不唯一指向正火；正火轧制和热机械轧制分别表达。",
+        "definition_origin": "project-authored working definition; source supports the need or classification",
+        "upstream_mapping": "project domain design; no EMMO equivalence assertion",
+        "evidence_ref": {
+          "knowledge_base_id": "steel-cn-v04",
+          "document_id": "CN08",
+          "paragraph_id": "pdf-page-5",
+          "quote": "在空气中冷却至低于某相变点温度的热\n处理工艺。\n3.\n3 \n正火轧制 normalizingrolling\n+N\n最终变形是在一定温度范围内的轧制过程中进行,使钢材达到一种正火后的状态,以便即使正火后\n也可达到规定的力学性能数值的轧制工艺。\n注:对于正火轧制,在一些出版物中也称“控制轧制”。\n3.\n4 \n热机械轧制 thermomechanicalprocessed\nM\n钢材的最终变形在一定温度范围内进行的轧制工艺,从而保证钢材获得仅通过热处理无法获得的\n性能。\n注1:可能会"
+        }
+      },
+      "original_index": "项目交付与补充资料/中国资料下载与本体补充_v0.4_2026-10-26/中国来源证据索引_v0.4.json"
+    },
+    {
+      "version": "v04",
+      "id": "V04S06",
+      "record": {
+        "id": "V04S06",
+        "document_id": "CN08",
+        "title": "低合金高强度结构钢",
+        "edition": "GB/T 1591—2018",
+        "url": "https://www.cnass.cn/upload/gjgfenhui/file/20230116/1673863756950244.pdf",
+        "source_file": "项目交付与补充资料\\中国资料下载与本体补充_v0.4_2026-10-26\\originals\\CN08.pdf",
+        "source_sha256": "95215f344e7787f4bd2dd6b3d86612cfa87ed663a281c15efbc7843177a1ebc5",
+        "extracted_file": "项目交付与补充资料\\中国资料下载与本体补充_v0.4_2026-10-26\\extracted\\CN08_pages.json",
+        "units": [
+          {
+            "pdf_page": 6,
+            "text_sha256": "a9308500784b641acff962e3fe8b664e9dedb12979b739a879d3d65eba9fae1e",
+            "extracted_json_line": 23
+          }
+        ],
+        "clause_or_section": "4.1、4.2、5.1、5.2",
+        "reading_scope": "selected pages/clauses, not a full-document semantic audit",
+        "scope_boundary": "中国钢结构协会公开副本；须与官方目录核对版本，未证明再分发许可",
+        "design_reason": "牌号组成、质量等级、Z向后缀及订货选项需结构化。",
+        "definition_origin": "project-authored working definition; source supports the need or classification",
+        "upstream_mapping": "project domain design; no EMMO equivalence assertion",
+        "evidence_ref": {
+          "knowledge_base_id": "steel-cn-v04",
+          "document_id": "CN08",
+          "paragraph_id": "pdf-page-6",
+          "quote": "的最小上屈服强度数值+交货状态代号,简称为“钢级”。\n示例:Q355ND。其中:\nQ ———钢的屈服强度的“屈”字汉语拼音的首字母;\n355———规定的最小上屈服强度数值,单位为兆帕(MPa);\nN ———交货状态为正火或正火轧制;\nD ———质量等级为D 级。\n4.\n2 当需方要求钢板具有厚度方向性能时,则在上述规定的牌号后加上代表厚度方向(Z向)性能级别\n的符号,如:Q355NDZ25。\n5 订货内容\n5.\n1 按本标准订购的合同或订单应包括下列内容:\na) 本标准编号;"
+        }
+      },
+      "original_index": "项目交付与补充资料/中国资料下载与本体补充_v0.4_2026-10-26/中国来源证据索引_v0.4.json"
+    },
+    {
+      "version": "v04",
+      "id": "V04S07",
+      "record": {
+        "id": "V04S07",
+        "document_id": "CN08",
+        "title": "低合金高强度结构钢",
+        "edition": "GB/T 1591—2018",
+        "url": "https://www.cnass.cn/upload/gjgfenhui/file/20230116/1673863756950244.pdf",
+        "source_file": "项目交付与补充资料\\中国资料下载与本体补充_v0.4_2026-10-26\\originals\\CN08.pdf",
+        "source_sha256": "95215f344e7787f4bd2dd6b3d86612cfa87ed663a281c15efbc7843177a1ebc5",
+        "extracted_file": "项目交付与补充资料\\中国资料下载与本体补充_v0.4_2026-10-26\\extracted\\CN08_pages.json",
+        "units": [
+          {
+            "pdf_page": 7,
+            "text_sha256": "83e370f6980d386b0225ba7214379f75b89312ebeb15e5436c874eb37cfdc301",
+            "extracted_json_line": 27
+          }
+        ],
+        "clause_or_section": "7.1.1—7.1.9，式1/2",
+        "reading_scope": "selected pages/clauses, not a full-document semantic audit",
+        "scope_boundary": "中国钢结构协会公开副本；须与官方目录核对版本，未证明再分发许可",
+        "design_reason": "区分熔炼/成品分析，CEV与Pcm公式及选择条件。",
+        "definition_origin": "project-authored working definition; source supports the need or classification",
+        "upstream_mapping": "project domain design; no EMMO equivalence assertion",
+        "evidence_ref": {
+          "knowledge_base_id": "steel-cn-v04",
+          "document_id": "CN08",
+          "paragraph_id": "pdf-page-7",
+          "quote": "焊性,当未指定时,供方可任选其一。\n7.\n1.\n4 碳当量(CEV)由熔炼分析成分按式(1)计算,焊接裂纹敏感指数(Pcm)由熔炼分析成分按式(2)\n计算:\nCEV(%)=C+Mn/6+(Cr+Mo+V)/5+(Ni+Cu)/15 ……………………(1)\nPcm(%)=C+Si/30+Mn/20+Cu/20+Ni/60+Cr/20+Mo/15+V/10+5B…………(2)\n7.\n1.\n5 钢中氮元素含量如供方保证,可不作分析。\n7.\n1.\n6 为了改善钢的性能,由供需双方协议"
+        }
+      },
+      "original_index": "项目交付与补充资料/中国资料下载与本体补充_v0.4_2026-10-26/中国来源证据索引_v0.4.json"
+    },
+    {
+      "version": "v04",
+      "id": "V04S08",
+      "record": {
+        "id": "V04S08",
+        "document_id": "CN08",
+        "title": "低合金高强度结构钢",
+        "edition": "GB/T 1591—2018",
+        "url": "https://www.cnass.cn/upload/gjgfenhui/file/20230116/1673863756950244.pdf",
+        "source_file": "项目交付与补充资料\\中国资料下载与本体补充_v0.4_2026-10-26\\originals\\CN08.pdf",
+        "source_sha256": "95215f344e7787f4bd2dd6b3d86612cfa87ed663a281c15efbc7843177a1ebc5",
+        "extracted_file": "项目交付与补充资料\\中国资料下载与本体补充_v0.4_2026-10-26\\extracted\\CN08_pages.json",
+        "units": [
+          {
+            "pdf_page": 17,
+            "text_sha256": "41ba9f4e15686cbace167c178ac825d3f00cd26f4d4af142c88d9f3070668f82",
+            "extracted_json_line": 67
+          }
+        ],
+        "clause_or_section": "表11及注",
+        "reading_scope": "selected pages/clauses, not a full-document semantic audit",
+        "scope_boundary": "中国钢结构协会公开副本；须与官方目录核对版本，未证明再分发许可",
+        "design_reason": "冲击要求随质量等级、温度、取样方向和附注变化。",
+        "definition_origin": "project-authored working definition; source supports the need or classification",
+        "upstream_mapping": "project domain design; no EMMO equivalence assertion",
+        "evidence_ref": {
+          "knowledge_base_id": "steel-cn-v04",
+          "document_id": "CN08",
+          "paragraph_id": "pdf-page-17",
+          "quote": "表11 夏比(V型缺口)冲击试验的温度和冲击吸收能量\n牌号\n以下试验温度的冲击吸收能量最小值KV2/J\n钢级\n质量\n等级\n20 ℃\n0 ℃\n-20 ℃\n-40 ℃\n-60 ℃\n纵向\n横向\n纵向\n横向\n纵向\n横向\n纵向\n横向\n纵向\n横向\nQ355、Q390、\nQ420\nB\n34\n27\n—\n—\n—\n—\n—\n—\n—\n—\nQ355、Q390、\nQ420、Q460\nC\n—\n—\n34\n27\n—\n—\n—\n—\n—\n—\nQ355、Q390\nD\n—\n—\n—\n—\n34\na\n27"
+        }
+      },
+      "original_index": "项目交付与补充资料/中国资料下载与本体补充_v0.4_2026-10-26/中国来源证据索引_v0.4.json"
+    },
+    {
+      "version": "v04",
+      "id": "V04S09",
+      "record": {
+        "id": "V04S09",
+        "document_id": "CN08",
+        "title": "低合金高强度结构钢",
+        "edition": "GB/T 1591—2018",
+        "url": "https://www.cnass.cn/upload/gjgfenhui/file/20230116/1673863756950244.pdf",
+        "source_file": "项目交付与补充资料\\中国资料下载与本体补充_v0.4_2026-10-26\\originals\\CN08.pdf",
+        "source_sha256": "95215f344e7787f4bd2dd6b3d86612cfa87ed663a281c15efbc7843177a1ebc5",
+        "extracted_file": "项目交付与补充资料\\中国资料下载与本体补充_v0.4_2026-10-26\\extracted\\CN08_pages.json",
+        "units": [
+          {
+            "pdf_page": 18,
+            "text_sha256": "223f8d973f2936dd48ed9453defeaf34c188516ad65824d0403ddbc3468c89ba",
+            "extracted_json_line": 71
+          },
+          {
+            "pdf_page": 19,
+            "text_sha256": "c85bde85abce94076d535f81b94c2d6686cdd4cc7283fdaeef97a0f5d505d26b",
+            "extracted_json_line": 75
+          }
+        ],
+        "clause_or_section": "7.5、7.6",
+        "reading_scope": "selected pages/clauses, not a full-document semantic audit",
+        "scope_boundary": "中国钢结构协会公开副本；须与官方目录核对版本，未证明再分发许可",
+        "design_reason": "表面有害缺陷、允许局部缺欠、修磨焊补和NDT协商条件分开。",
+        "definition_origin": "project-authored working definition; source supports the need or classification",
+        "upstream_mapping": "project domain design; no EMMO equivalence assertion",
+        "evidence_ref": {
+          "knowledge_base_id": "steel-cn-v04",
+          "document_id": "CN08",
+          "paragraph_id": "pdf-page-18",
+          "quote": "按7.\n5.\n1.\n3规定清理的缺陷,经供需双方协商,可进行焊接修补,并应满足以\n下要求:\na) 采用适当的焊接方法;\nb) 在焊补前采用铲平或磨平等适当的方法完全除去钢板上的有害缺陷,除去部分的深度在钢板\n公称厚度的20%以内,单面的修磨面积合计应在钢板面积的2%以内;\nc) 钢板焊接部位的边缘上不得有咬边或重叠,堆高应高出轧制面1.\n5mm 以上,然后用铲平或磨\n平等方法除去堆高;\nd) 热处理钢板焊接修补后应再次进行热处理。\n7.\n5.\n1.\n5 经供需双方协商,钢板的"
+        }
+      },
+      "original_index": "项目交付与补充资料/中国资料下载与本体补充_v0.4_2026-10-26/中国来源证据索引_v0.4.json"
+    },
+    {
+      "version": "v04",
+      "id": "V04S10",
+      "record": {
+        "id": "V04S10",
+        "document_id": "CN08",
+        "title": "低合金高强度结构钢",
+        "edition": "GB/T 1591—2018",
+        "url": "https://www.cnass.cn/upload/gjgfenhui/file/20230116/1673863756950244.pdf",
+        "source_file": "项目交付与补充资料\\中国资料下载与本体补充_v0.4_2026-10-26\\originals\\CN08.pdf",
+        "source_sha256": "95215f344e7787f4bd2dd6b3d86612cfa87ed663a281c15efbc7843177a1ebc5",
+        "extracted_file": "项目交付与补充资料\\中国资料下载与本体补充_v0.4_2026-10-26\\extracted\\CN08_pages.json",
+        "units": [
+          {
+            "pdf_page": 19,
+            "text_sha256": "c85bde85abce94076d535f81b94c2d6686cdd4cc7283fdaeef97a0f5d505d26b",
+            "extracted_json_line": 75
+          }
+        ],
+        "clause_or_section": "9.1—9.3",
+        "reading_scope": "selected pages/clauses, not a full-document semantic audit",
+        "scope_boundary": "中国钢结构协会公开副本；须与官方目录核对版本，未证明再分发许可",
+        "design_reason": "检验批可按规则组批，特定条件可混合多炉，不能与炉次等同。",
+        "definition_origin": "project-authored working definition; source supports the need or classification",
+        "upstream_mapping": "project domain design; no EMMO equivalence assertion",
+        "evidence_ref": {
+          "knowledge_base_id": "steel-cn-v04",
+          "document_id": "CN08",
+          "paragraph_id": "pdf-page-19",
+          "quote": "和验收\n钢材的检查和验收由供方技术监督部门进行。\n9.\n2 组批规则\n9.\n2.\n1 钢材应成批验收。每批应由同一牌号、同一炉号、同一规格、同一交货状态的钢材组成,每批重\n量应不大于60t,但卷重大于30t的钢带和连轧板可按两个轧制卷组成一批;对容积大于200t转炉冶\n炼的型钢,每批重量不大于80t。经供需双方协商,可每炉检验2批。\n9.\n2.\n2 Q355B级钢允许同一牌号、同一冶炼和浇注方法、同一规格、同一生产工艺制度、同一交货状态\n或同一热处理制度、不同炉号钢材组成混合"
+        }
+      },
+      "original_index": "项目交付与补充资料/中国资料下载与本体补充_v0.4_2026-10-26/中国来源证据索引_v0.4.json"
+    },
+    {
+      "version": "v04",
+      "id": "V04S11",
+      "record": {
+        "id": "V04S11",
+        "document_id": "CN08",
+        "title": "低合金高强度结构钢",
+        "edition": "GB/T 1591—2018",
+        "url": "https://www.cnass.cn/upload/gjgfenhui/file/20230116/1673863756950244.pdf",
+        "source_file": "项目交付与补充资料\\中国资料下载与本体补充_v0.4_2026-10-26\\originals\\CN08.pdf",
+        "source_sha256": "95215f344e7787f4bd2dd6b3d86612cfa87ed663a281c15efbc7843177a1ebc5",
+        "extracted_file": "项目交付与补充资料\\中国资料下载与本体补充_v0.4_2026-10-26\\extracted\\CN08_pages.json",
+        "units": [
+          {
+            "pdf_page": 20,
+            "text_sha256": "841c4113558931048207426dad217957ce1ad954f39f6bbd763a6994e86d5c88",
+            "extracted_json_line": 79
+          }
+        ],
+        "clause_or_section": "表13、9.4、9.5、10",
+        "reading_scope": "selected pages/clauses, not a full-document semantic audit",
+        "scope_boundary": "中国钢结构协会公开副本；须与官方目录核对版本，未证明再分发许可",
+        "design_reason": "每炉/每批/逐件取样、复验转引和修约值比较需独立记录。",
+        "definition_origin": "project-authored working definition; source supports the need or classification",
+        "upstream_mapping": "project domain design; no EMMO equivalence assertion",
+        "evidence_ref": {
+          "knowledge_base_id": "steel-cn-v04",
+          "document_id": "CN08",
+          "paragraph_id": "pdf-page-20",
+          "quote": "GB/T17505的规定。\n9.\n5 数值修约\n数值判定采用修约值比较法,数值修约按GB/T8170规定执行。\n10 包装、标志和质量证明书\n如无特殊要求,钢材的包装、标志和质量证明书应符合GB/T247或GB/T2101的规定。\n7\n1\nGB/T1591—2018\n"
+        }
+      },
+      "original_index": "项目交付与补充资料/中国资料下载与本体补充_v0.4_2026-10-26/中国来源证据索引_v0.4.json"
+    },
+    {
+      "version": "v04",
+      "id": "V04S12",
+      "record": {
+        "id": "V04S12",
+        "document_id": "CN08",
+        "title": "低合金高强度结构钢",
+        "edition": "GB/T 1591—2018",
+        "url": "https://www.cnass.cn/upload/gjgfenhui/file/20230116/1673863756950244.pdf",
+        "source_file": "项目交付与补充资料\\中国资料下载与本体补充_v0.4_2026-10-26\\originals\\CN08.pdf",
+        "source_sha256": "95215f344e7787f4bd2dd6b3d86612cfa87ed663a281c15efbc7843177a1ebc5",
+        "extracted_file": "项目交付与补充资料\\中国资料下载与本体补充_v0.4_2026-10-26\\extracted\\CN08_pages.json",
+        "units": [
+          {
+            "pdf_page": 21,
+            "text_sha256": "91bd743a6adfe50f42bab9cee0c6718f535e15ff44af4b6ef6d4a19f41f5e687",
+            "extracted_json_line": 83
+          }
+        ],
+        "clause_or_section": "资料性附录A",
+        "reading_scope": "selected pages/clauses, not a full-document semantic audit",
+        "scope_boundary": "中国钢结构协会公开副本；须与官方目录核对版本，未证明再分发许可",
+        "design_reason": "牌号对照是带版本的资料性对照，不能直接作owl:sameAs。",
+        "definition_origin": "project-authored working definition; source supports the need or classification",
+        "upstream_mapping": "project domain design; no EMMO equivalence assertion",
+        "evidence_ref": {
+          "knowledge_base_id": "steel-cn-v04",
+          "document_id": "CN08",
+          "paragraph_id": "pdf-page-21",
+          "quote": "附 录 A\n(资料性附录)\n国内外标准牌号对照表\n  国内外标准牌号对照见表A.\n1。\n表A.\n1 国内外标准牌号对照\n本标准\nGB/T1591—2008\nISO630-2:\n2011\nISO630-3:\n2012\nEN10025-2:\n2004\nEN10025-3:\n2004\nEN10025-4:\n2004\nQ355B(AR)\nQ345B(热轧)\nS355B\n—\nS355JR\n—\n—\nQ355C(AR)\nQ345C(热轧)\nS3"
+        }
+      },
+      "original_index": "项目交付与补充资料/中国资料下载与本体补充_v0.4_2026-10-26/中国来源证据索引_v0.4.json"
+    },
+    {
+      "version": "v04",
+      "id": "V04S13",
+      "record": {
+        "id": "V04S13",
+        "document_id": "CN09",
+        "title": "绿色设计产品评价技术规范 锚杆用热轧带肋钢筋",
+        "edition": "YB/T 4904—2021",
+        "url": "https://www.miit.gov.cn/cms_files/filemanager/1226211233/attach/20229/3010690334be4bcf868504310090b395.pdf",
+        "source_file": "项目交付与补充资料\\中国资料下载与本体补充_v0.4_2026-10-26\\originals\\CN09.pdf",
+        "source_sha256": "91eedddc27796bf7ed1940108b7df67c418d19fab2a0d7e396334bb80ff9cdbb",
+        "extracted_file": "项目交付与补充资料\\中国资料下载与本体补充_v0.4_2026-10-26\\extracted\\CN09_pages.json",
+        "units": [
+          {
+            "pdf_page": 5,
+            "text_sha256": "df0cca323b0956e3161f9f8df51f608f061b6aa212b1bb017328d1eba9b2e7f7",
+            "extracted_json_line": 19
+          },
+          {
+            "pdf_page": 6,
+            "text_sha256": "38958450b5b785f51b6b1585d4f99548bdf73856d57483d159b3a927c87fed08",
+            "extracted_json_line": 23
+          }
+        ],
+        "clause_or_section": "3.2、4.2、5.1—5.3",
+        "reading_scope": "selected pages/clauses, not a full-document semantic audit",
+        "scope_boundary": "工信部公开标准；特定产品绿色评价，不能泛化为钢材验收",
+        "design_reason": "绿色评价与产品验收分开，生命周期报告和产品质量依据不同。",
+        "definition_origin": "project-authored working definition; source supports the need or classification",
+        "upstream_mapping": "project domain design; no EMMO equivalence assertion",
+        "evidence_ref": {
+          "knowledge_base_id": "steel-cn-v04",
+          "document_id": "CN09",
+          "paragraph_id": "pdf-page-5",
+          "quote": "product\n符合绿色设计理念和评价要求的产品。\n3.5\n生命周期评价报告report for life cycle assessment\n依据生命周期评价方法编制的，用于披露产品绿色设计情况及钢铁产品制造生命周期环境影响信息\n的报告。\n4\n评价原则和方法\n4.1\n评价原则\n4.1.1\n生命周期评价与指标评价相结合的原则\n依据生命周期评价方法，考虑锚杆用热轧带肋钢筋的制造生命周期，深入分析各阶段的资源消耗、\n生态环境、人体健康影响因素，选取不同阶段的、可评价的指标构成评价指"
+        }
+      },
+      "original_index": "项目交付与补充资料/中国资料下载与本体补充_v0.4_2026-10-26/中国来源证据索引_v0.4.json"
+    },
+    {
+      "version": "v04",
+      "id": "V04S14",
+      "record": {
+        "id": "V04S14",
+        "document_id": "CN09",
+        "title": "绿色设计产品评价技术规范 锚杆用热轧带肋钢筋",
+        "edition": "YB/T 4904—2021",
+        "url": "https://www.miit.gov.cn/cms_files/filemanager/1226211233/attach/20229/3010690334be4bcf868504310090b395.pdf",
+        "source_file": "项目交付与补充资料\\中国资料下载与本体补充_v0.4_2026-10-26\\originals\\CN09.pdf",
+        "source_sha256": "91eedddc27796bf7ed1940108b7df67c418d19fab2a0d7e396334bb80ff9cdbb",
+        "extracted_file": "项目交付与补充资料\\中国资料下载与本体补充_v0.4_2026-10-26\\extracted\\CN09_pages.json",
+        "units": [
+          {
+            "pdf_page": 16,
+            "text_sha256": "8b3a46e9b9983258a0a9261f48adf28fb0327ddd9ae761d5863b4750e927434b",
+            "extracted_json_line": 63
+          }
+        ],
+        "clause_or_section": "B.3.2—B.3.4",
+        "reading_scope": "selected pages/clauses, not a full-document semantic audit",
+        "scope_boundary": "工信部公开标准；特定产品绿色评价，不能泛化为钢材验收",
+        "design_reason": "功能基准、时间、边界、现场/背景数据及分摊影响指标解释。",
+        "definition_origin": "project-authored working definition; source supports the need or classification",
+        "upstream_mapping": "project domain design; no EMMO equivalence assertion",
+        "evidence_ref": {
+          "knowledge_base_id": "steel-cn-v04",
+          "document_id": "CN09",
+          "paragraph_id": "pdf-page-16",
+          "quote": "YB/T 4904-2021\n14\n须转换为单位产品，即1 吨锚杆用热轧带肋钢筋为基准折算，且需要详细记录相关的原始数据、数据来\n源、计算过程等。\nd) 一致性：企业现场数据收集时应保持相同的数据来源、统计口径、处理规则等。\n典型现场数据来源包括：\na) 原材料采购和预处理；\nb) 锚杆用热轧带肋钢筋产品由原材料供应商运输至不锈钢产品制造企业处的运输数据；\nc) 产品生产过程能源消耗和污染物排放数据；\nd) 生产统计报表，搜集原材料分配及用量数据；\ne) 设备"
+        }
+      },
+      "original_index": "项目交付与补充资料/中国资料下载与本体补充_v0.4_2026-10-26/中国来源证据索引_v0.4.json"
+    },
+    {
+      "version": "v04",
+      "id": "V04S15",
+      "record": {
+        "id": "V04S15",
+        "document_id": "CN10",
+        "title": "热轧板带无头轧制技术规范（征求意见稿）",
+        "edition": "YB/T XXXX—XXXX，2022公开草案",
+        "url": "https://www.chinaisa.org.cn/gxportalFile/attach/2022/06/20/1655695835236026851.pdf",
+        "source_file": "项目交付与补充资料\\中国资料下载与本体补充_v0.4_2026-10-26\\originals\\CN10.pdf",
+        "source_sha256": "cd88be8a3d9a925256867f660b6e74d93a1b8b64e6facbe85e30feb0561cc40d",
+        "extracted_file": "项目交付与补充资料\\中国资料下载与本体补充_v0.4_2026-10-26\\extracted\\CN10_pages.json",
+        "units": [
+          {
+            "pdf_page": 4,
+            "text_sha256": "c5258e806ace9b7cb8ed2f05ad536b7b397cfdb2363f646f75aaedd36bb37e72",
+            "extracted_json_line": 15
+          },
+          {
+            "pdf_page": 5,
+            "text_sha256": "6254ed122ffa6475e2d20e4fd5b9c61b94b8f04c6dee005b183480917801d84f",
+            "extracted_json_line": 19
+          }
+        ],
+        "clause_or_section": "草案3、4、表1",
+        "reading_scope": "selected pages/clauses, not a full-document semantic audit",
+        "scope_boundary": "中国钢铁工业协会公开草案；绝不当作YB/T6098正式正文",
+        "design_reason": "无头轧制两类路径只作为公开草案的候选定义线索。",
+        "definition_origin": "project-authored working definition; source supports the need or classification",
+        "upstream_mapping": "project domain design; no EMMO equivalence assertion",
+        "evidence_ref": {
+          "knowledge_base_id": "steel-cn-v04",
+          "document_id": "CN10",
+          "paragraph_id": "pdf-page-4",
+          "quote": "，通过飞剪实现分卷的\n热轧板带无头轧制技术。\n4\n工艺流程\n征求意见稿\n"
+        }
+      },
+      "original_index": "项目交付与补充资料/中国资料下载与本体补充_v0.4_2026-10-26/中国来源证据索引_v0.4.json"
+    },
+    {
+      "version": "v04",
+      "id": "V04S16",
+      "record": {
+        "id": "V04S16",
+        "document_id": "CN11",
+        "title": "炼铁行业系数手册",
+        "edition": "3110 炼铁行业，官方公开手册",
+        "url": "https://www.mee.gov.cn/uplodfile/3110%E7%82%BC%E9%93%81%E8%A1%8C%E4%B8%9A%E7%B3%BB%E6%95%B0%E6%89%8B%E5%86%8C.pdf",
+        "source_file": "项目交付与补充资料\\中国资料下载与本体补充_v0.4_2026-10-26\\originals\\CN11.pdf",
+        "source_sha256": "ebb3a21adb39c32f612725ab48f4e1889b0aff6aad62d7db529d97efbd548924",
+        "extracted_file": "项目交付与补充资料\\中国资料下载与本体补充_v0.4_2026-10-26\\extracted\\CN11_pages.json",
+        "units": [
+          {
+            "pdf_page": 2,
+            "text_sha256": "c9e0a473cb77cc203770e48a56ac0343a19024607a65b3c3a163d6efa0ef4bda",
+            "extracted_json_line": 7
+          },
+          {
+            "pdf_page": 3,
+            "text_sha256": "fe0048c9183019f8455d498d3404c0d1d970739a5777573f374f5badb2324305",
+            "extracted_json_line": 11
+          }
+        ],
+        "clause_or_section": "1、2.1—2.4",
+        "reading_scope": "selected pages/clauses, not a full-document semantic audit",
+        "scope_boundary": "环境产排污系数手册，不是高炉操作手册",
+        "design_reason": "产排污系数仅用于明确工况和产品范围，不能作操作参数。",
+        "definition_origin": "project-authored working definition; source supports the need or classification",
+        "upstream_mapping": "project domain design; no EMMO equivalence assertion",
+        "evidence_ref": {
+          "knowledge_base_id": "steel-cn-v04",
+          "document_id": "CN11",
+          "paragraph_id": "pdf-page-2",
+          "quote": "的污染物产生量与排放量仅代\n表了特定行业的工艺、产品、原料在正常工况下污染物产生与排放的\n一般规律。 \n本行业废气指标包括：废气量、颗粒物、二氧化硫、氮氧化物。 \n2.注意事项 \n2.1 企业有多种生产工艺或生产多类产品的产排污量核算 \n废气量、颗粒物（有组织排放）、氮氧化物：污染物产生量与产\n品产量有关；二氧化硫：污染物产生量与原料用量有关；根据不同工\n段计算产污量后，再根据企业末端治理设施和运行情况计算排污量。 \n企业某污染物指标的产生量、排放量分别为各工段产生量、排放\n"
+        }
+      },
+      "original_index": "项目交付与补充资料/中国资料下载与本体补充_v0.4_2026-10-26/中国来源证据索引_v0.4.json"
+    },
+    {
+      "version": "v04",
+      "id": "V04S17",
+      "record": {
+        "id": "V04S17",
+        "document_id": "CN15",
+        "title": "首钢热轧产品手册",
+        "edition": "企业官方公开技术手册，2024目录文件",
+        "url": "https://www.shougang.com.cn/u/cms/www/202412/2024122710.pdf",
+        "source_file": "项目交付与补充资料\\中国资料下载与本体补充_v0.4_2026-10-26\\originals\\CN15.pdf",
+        "source_sha256": "7e723b50b809611ef055643937b72af499e2ee471f6a75cb34907603cc3d3ee8",
+        "extracted_file": "项目交付与补充资料\\中国资料下载与本体补充_v0.4_2026-10-26\\extracted\\CN15_pages.json",
+        "units": [
+          {
+            "pdf_page": 17,
+            "text_sha256": "edaf3ea4bee9f04d1b223698770411eaed96265ad421bec305b5b5e3b03da470",
+            "extracted_json_line": 67
+          },
+          {
+            "pdf_page": 19,
+            "text_sha256": "75c94a0ee5971c52799726263550f43d5128b7892ab062b4210aae0535331fba",
+            "extracted_json_line": 75
+          }
+        ],
+        "clause_or_section": "2.5.3、冷轧基料说明",
+        "reading_scope": "selected pages/clauses, not a full-document semantic audit",
+        "scope_boundary": "企业产品说明；性能是供货范围与约定，不是所有钢种通用阈值",
+        "design_reason": "手册中“检测结果供参考”不自动成为保证值或验收限。",
+        "definition_origin": "project-authored working definition; source supports the need or classification",
+        "upstream_mapping": "project domain design; no EMMO equivalence assertion",
+        "evidence_ref": {
+          "knowledge_base_id": "steel-cn-v04",
+          "document_id": "CN15",
+          "paragraph_id": "pdf-page-17",
+          "quote": "一般情况下，特殊钢将成分、力学性能等检测结果填入质量证明书，供用户参考。\nGenerally, the mechanical properties of special steel are chemical composition and the test results are filled\nin the quality certificate for reference.\n2.5.4 订货规格(Available Dimension)\n分类\ncategory\n牌号\ngra"
+        }
+      },
+      "original_index": "项目交付与补充资料/中国资料下载与本体补充_v0.4_2026-10-26/中国来源证据索引_v0.4.json"
+    },
+    {
+      "version": "v04",
+      "id": "V04S18",
+      "record": {
+        "id": "V04S18",
+        "document_id": "CN15",
+        "title": "首钢热轧产品手册",
+        "edition": "企业官方公开技术手册，2024目录文件",
+        "url": "https://www.shougang.com.cn/u/cms/www/202412/2024122710.pdf",
+        "source_file": "项目交付与补充资料\\中国资料下载与本体补充_v0.4_2026-10-26\\originals\\CN15.pdf",
+        "source_sha256": "7e723b50b809611ef055643937b72af499e2ee471f6a75cb34907603cc3d3ee8",
+        "extracted_file": "项目交付与补充资料\\中国资料下载与本体补充_v0.4_2026-10-26\\extracted\\CN15_pages.json",
+        "units": [
+          {
+            "pdf_page": 27,
+            "text_sha256": "b7024dc847fcbcebc2fa6d49a603d0f6494899975cb910df41f9d7e6b01559e9",
+            "extracted_json_line": 107
+          }
+        ],
+        "clause_or_section": "2.9.1—2.9.2",
+        "reading_scope": "selected pages/clauses, not a full-document semantic audit",
+        "scope_boundary": "企业产品说明；性能是供货范围与约定，不是所有钢种通用阈值",
+        "design_reason": "产线设计能力与可订货规格是有企业/产线范围的供货能力。",
+        "definition_origin": "project-authored working definition; source supports the need or classification",
+        "upstream_mapping": "project domain design; no EMMO equivalence assertion",
+        "evidence_ref": {
+          "knowledge_base_id": "steel-cn-v04",
+          "document_id": "CN15",
+          "paragraph_id": "pdf-page-27",
+          "quote": "格，宽度900-1600mm，最高设计强度\n1500MPa。可订货规格为：\nThe product thickness designed by MCCR production line is 0.8-12.7mm, the main product is the thin\nspecification below 2.0mm, the width is 900-1600mm, and the highest design strength is 1500MPa. Orderab"
+        }
+      },
+      "original_index": "项目交付与补充资料/中国资料下载与本体补充_v0.4_2026-10-26/中国来源证据索引_v0.4.json"
+    },
+    {
+      "version": "v04",
+      "id": "V04S19",
+      "record": {
+        "id": "V04S19",
+        "document_id": "CN01",
+        "title": "焦化工艺污染防治最佳可行技术指南（试行）",
+        "edition": "HJ-BAT-004, 2010",
+        "url": "https://www.mee.gov.cn/gkml/hbb/bgg/201012/W020101230590346315908.pdf",
+        "source_file": "项目交付与补充资料\\中国资料下载与本体补充_v0.4_2026-10-26\\originals\\CN01.pdf",
+        "source_sha256": "1cccf68b2e67fdb6d54eb223cf6b1cbcdd5c56319c3b82b0054796bd50ad143b",
+        "extracted_file": "项目交付与补充资料\\中国资料下载与本体补充_v0.4_2026-10-26\\extracted\\CN01_pages.json",
+        "units": [
+          {
+            "pdf_page": 4,
+            "text_sha256": "332a4b2fc1f77573ff716fa94ff08a9196e65295b685fb13e1c0c719bdde6dee",
+            "extracted_json_line": 15
+          },
+          {
+            "pdf_page": 5,
+            "text_sha256": "4d21f947dcecf32ec9c9e9f090ae3ee9c14b52a1c51a1c276051d5d1dadd5443",
+            "extracted_json_line": 19
+          }
+        ],
+        "clause_or_section": "2.1",
+        "reading_scope": "selected pages/clauses, not a full-document semantic audit",
+        "scope_boundary": "官方技术文件；不是产品验收标准",
+        "design_reason": "焦化由备煤、炼焦和煤气净化等组成，补上游路线。",
+        "definition_origin": "project-authored working definition; source supports the need or classification",
+        "upstream_mapping": "project domain design; no EMMO equivalence assertion",
+        "evidence_ref": {
+          "knowledge_base_id": "steel-cn-v04",
+          "document_id": "CN01",
+          "paragraph_id": "pdf-page-5",
+          "quote": " \n对荒煤气进行净化的生产过程。 \n焦化工艺过程由备煤、炼焦、化产（煤气净化及化学产品回收）\n三部分组成，所用的原料、辅料和燃料包括煤、化学品（洗油、脱\n硫剂、硫酸和碱）和煤气。 \n焦化工艺所用的焦炉主要有顶装焦炉、捣固焦炉和直立式炭化\n炉。钢铁行业炼焦主要采用顶装焦炉和捣固焦炉，其中顶装焦炉占\n实际生产焦炉数量的90%以上。 \n焦化工艺生产流程及产污环节见图1。 \n \n2.2 \n2.2.\n污染物排放 \n焦化工艺产生的污染包括大气污染、水污染、固体废物"
+        }
+      },
+      "original_index": "项目交付与补充资料/中国资料下载与本体补充_v0.4_2026-10-26/中国来源证据索引_v0.4.json"
+    },
+    {
+      "version": "v04",
+      "id": "V04S20",
+      "record": {
+        "id": "V04S20",
+        "document_id": "CN17",
+        "title": "污染源源强核算技术指南 钢铁工业",
+        "edition": "HJ885—2018",
+        "url": "https://www.mee.gov.cn/ywgz/fgbz/bz/bzwb/wrfzjszc/201803/W020180329582067501945.pdf",
+        "source_file": "项目交付与补充资料\\中国资料下载与本体补充_v0.4_2026-10-26\\originals\\CN17.pdf",
+        "source_sha256": "2b48322dbdc34bdd445b6888c9c3e065bc2792e2a25802aad9610cdf27713b36",
+        "extracted_file": "项目交付与补充资料\\中国资料下载与本体补充_v0.4_2026-10-26\\extracted\\CN17_pages.json",
+        "units": [
+          {
+            "pdf_page": 4,
+            "text_sha256": "6503a2bf33388ac126f94c0746127689ea2ccdedd242231cb7dd66b07d1544f6",
+            "extracted_json_line": 15
+          },
+          {
+            "pdf_page": 5,
+            "text_sha256": "54337723b654d575ca0471a547679f48ab3157e96c53c1568b90754f72faa61d",
+            "extracted_json_line": 19
+          },
+          {
+            "pdf_page": 6,
+            "text_sha256": "2560534615f1da584d56bc7e3eacee15e6e20e33bf5ba0415827215985d7b319",
+            "extracted_json_line": 23
+          }
+        ],
+        "clause_or_section": "1、4.1—4.2",
+        "reading_scope": "selected pages/clauses, not a full-document semantic audit",
+        "scope_boundary": "生态环境部公开正文，适用范围明确排除焦化、电渣炉等；不是产品验收标准",
+        "design_reason": "正常/非正常工况、方法选择和适用过程有明确边界。",
+        "definition_origin": "project-authored working definition; source supports the need or classification",
+        "upstream_mapping": "project domain design; no EMMO equivalence assertion",
+        "evidence_ref": {
+          "knowledge_base_id": "steel-cn-v04",
+          "document_id": "CN17",
+          "paragraph_id": "pdf-page-4",
+          "quote": "源和现有\n工程污染源的源强核算。\n本标准适用于钢铁工业正常和非正常工况下源强核算，不适用于突发泄漏、火灾、\n爆炸等事故情况下源强核算。\n本标准适用于烧结/球团、炼铁、炼钢、热轧及冷轧（含酸洗和涂镀）等主体生产过\n程和原料准备、制氧、石灰等公用辅助生产过程的废气、废水、噪声、固体废物源强核算，\n不适用于黑色金属矿采选、铁合金冶炼、电渣炉冶炼以及焦炭、半焦（兰炭）的生产过程。\n执行GB 13223的锅炉源强按照HJ888进行核算；执行GB 13271的锅炉源强按照《污染源源\n强核"
+        }
+      },
+      "original_index": "项目交付与补充资料/中国资料下载与本体补充_v0.4_2026-10-26/中国来源证据索引_v0.4.json"
+    }
+  ]
+}

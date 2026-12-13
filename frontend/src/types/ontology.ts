@@ -115,25 +115,6 @@ export interface DomainRulesResponse {
   prompt_preview: string;
 }
 
-export interface MaturityCell {
-  domain_id: string;
-  stage: ProcessStageId;
-  level: 0 | 1 | 2 | 3 | null;
-  source_kind: 'seed_demo' | 'rule_derived' | 'owner_confirmed';
-  note: string;
-  evidence_refs: string[];
-  updated_by: string;
-  updated_at: string;
-}
-
-export interface MaturityMatrixResponse {
-  rows: Array<{ id: string; label: string; head_version?: string; owner?: string; counts?: Record<string, number> }>;
-  cols: Array<{ id: ProcessStageId; label: string }>;
-  levels: Record<string, string>;
-  cells: Record<string, Record<string, MaturityCell>>;
-  empty_demo_note: string;
-}
-
 export type GapType =
   | 'pending_expert_review'
   | 'in_graph_missing_anchor'
@@ -228,6 +209,18 @@ export type DraftStatus =
   | 'rejected'
   | 'needs_rebase';
 
+export interface AutoReviewReport {
+  reviewer_id?: string;
+  approved: boolean;
+  state?: string;
+  llm_review_round?: number;
+  advisory_converged_after_max_rounds?: boolean;
+  issues: string[];
+  reviewed_codes: string[];
+  reason: string;
+  latency_s?: number;
+}
+
 export interface TopicDraftBundle {
   draft_id: string;
   domain_id: string;
@@ -237,7 +230,7 @@ export interface TopicDraftBundle {
   baseline_sha256?: string;
   draft_label: string;
   status: DraftStatus;
-  generation_mode: 'imported_bundle' | 'existing_asset' | 'manual_patch';
+  generation_mode: 'imported_bundle' | 'existing_asset' | 'manual_patch' | 'online_extraction';
   import_mode: 'subgraph_upsert' | 'full_snapshot';
   degradation_notice: string;
   proposed_by: string;
@@ -246,9 +239,20 @@ export interface TopicDraftBundle {
   deprecate: Array<Record<string, string | null>>;
   deprecation_decisions?: Record<string, 'deprecate' | 'retain'>;
   explicit_deletes: string[];
+  excluded_codes?: string[];
   sources: SourceRecord[];
   text_samples: TextToGraphSample[];
   domain_rules?: string | null;
+  modeling_notes?: {
+    scope?: string;
+    competency_questions?: string[];
+    open_questions?: string[];
+    assumptions?: string[];
+    auto_review?: AutoReviewReport | null;
+    [key: string]: unknown;
+  } | null;
+  auto_review?: AutoReviewReport | null;
+  source_session_id?: string | null;
   review_comment: string;
   reviewed_by?: string | null;
   reviewed_at?: string | null;
@@ -263,11 +267,12 @@ export interface DraftSummary {
   baseline_version: string;
   draft_label: string;
   status: DraftStatus;
-  generation_mode: 'imported_bundle' | 'existing_asset' | 'manual_patch';
+  generation_mode: 'imported_bundle' | 'existing_asset' | 'manual_patch' | 'online_extraction';
   import_mode: 'subgraph_upsert' | 'full_snapshot';
   degradation_notice?: string;
   created_at?: string;
   released_version?: string | null;
+  source_session_id?: string | null;
   gate_passed?: boolean;
   error_count?: number;
   warning_count?: number;
@@ -304,61 +309,76 @@ export interface ReleaseResponse {
   version: string;
   git_commit?: string;
   git_tag?: string;
+  excluded_codes?: string[];
   manifest?: Record<string, unknown>;
+}
+
+export interface ExcludedDependencyItem {
+  code: string;
+  rule_id?: string;
+  field?: string | null;
+  depends_on?: string | null;
+  message: string;
+}
+
+export interface DomainLiteratureEntry {
+  source_id: string;
+  code_number: string;
+  doi?: string | null;
+  title: string;
+  kind: string;
+  inclusion_status: 'included' | 'excluded_pending_review';
+  exclusion_reason?: string | null;
+  upload_status: 'included' | 'excluded_pending_review' | 'unreadable_scan';
+  readable: boolean;
+  unreadable_reason?: string | null;
+  source_format: 'XML' | 'PDF' | 'HTML' | 'OTHER';
+  has_pdf: boolean;
+  has_parsed_text: boolean;
+  is_uploaded: boolean;
+  reading_status: string;
+  sha256: string;
+}
+
+export interface LiteratureUploadResponse {
+  ok: boolean;
+  deduplicated: boolean;
+  upload_status: 'included' | 'unreadable_scan';
+  readable: boolean;
+  warning?: string | null;
+  block_count: number;
+  entry: DomainLiteratureEntry;
+}
+
+export type ExtractionMode = 'incremental' | 'cold_start';
+
+export interface ExtractionJobMetrics {
+  turns: number;
+  bash_calls: number;
+  input_tokens: number;
+  cached_tokens: number;
+  cache_hit_rate_pct: number;
+  output_tokens: number;
+  elapsed_sec: number;
+  cost_usd: number;
+  model: string;
+}
+
+export interface RunningJobConflictSummary {
+  job_id: string;
+  domain_id: string;
+  domain_name?: string;
+  mode?: ExtractionMode;
+  topic?: string;
+  stage?: string;
+  stage_label?: string;
+  started_at?: string;
 }
 
 export interface ReleasesResponse {
   releases: Array<Record<string, unknown>>;
   review_events: Array<Record<string, unknown>>;
   git_tags: Array<string | Record<string, unknown>>;
-}
-
-export interface QaSearchHit {
-  kind: string;
-  code: string;
-  name: string;
-  definition?: string;
-  module?: string | null;
-  snippet?: string;
-  evidence_quotes?: string[];
-  dois?: string[];
-  units?: string[];
-  score?: number;
-}
-
-export interface QaPathStep {
-  from_code: string;
-  from_name?: string;
-  relation_code: string;
-  relation_name?: string;
-  to_code: string;
-  to_name?: string;
-}
-
-export interface QaPathResult {
-  nodes: Array<{ code: string; name?: string; module?: string | null }>;
-  edges?: QaPathStep[];
-  steps?: QaPathStep[];
-  summary?: string;
-}
-
-export interface QaAskResponse {
-  refused: boolean;
-  answer: string;
-  mode: string;
-  citations: Array<{
-    code?: string;
-    name?: string;
-    version?: string;
-    source_id?: string;
-    doi?: string;
-    location?: string;
-    quote?: string;
-  }>;
-  subgraph?: {
-    nodes?: Array<Record<string, unknown>>;
-    edges?: Array<Record<string, unknown>>;
-  };
 }
 
 export interface SandboxStatus {
@@ -553,3 +573,144 @@ export type UnifiedTermItem =
   | ({ kind: 'relation' } & RelationType)
   | ({ kind: 'attribute' } & PropertyDef)
   | ({ kind: 'parameter' } & ParameterDef);
+
+export type AgentModeId = 'qa' | 'builder';
+
+export type ExtractionSessionStatus =
+  | 'idle'
+  | 'searching'
+  | 'awaiting_selection'
+  | 'extracting'
+  | 'draft_ready'
+  | 'submitted'
+  | 'failed';
+
+export interface ExtractionSessionCandidatePaper {
+  candidate_id: string;
+  source_kind: 'search' | 'uploaded' | 'domain';
+  source_id?: string | null;
+  title: string;
+  authors: string[];
+  year?: number | null;
+  journal?: string;
+  doi?: string | null;
+  pmcid?: string | null;
+  arxiv_id?: string | null;
+  oa_pdf_url?: string | null;
+  sources_hit: string[];
+  is_oa: boolean;
+  has_jats_xml: boolean;
+  fetchable_via_whitelist: boolean;
+  oa_status_label: string;
+  recommendation_reason: string;
+  selected: boolean;
+}
+
+export interface ExtractionSessionMaterial {
+  source_id: string;
+  title: string;
+  doi?: string | null;
+  pmcid?: string | null;
+  format: string;
+  block_count: number;
+  has_pdf: boolean;
+  readable: boolean;
+  origin: 'uploaded' | 'fetched' | 'domain';
+  status_label: string;
+}
+
+export interface OntologyTreeSummary {
+  root_count: number;
+  roots: Array<{ code: string; name: string }>;
+  depth_distribution: Array<{ depth: number; count: number }>;
+  max_depth: number;
+  avg_depth: number;
+  entity_count: number;
+  relation_count: number;
+  property_count: number;
+  parameter_count: number;
+  added_count: number;
+  modified_count: number;
+}
+
+export interface ExtractionSessionPrivateDraft {
+  draft: TopicDraftBundle;
+  patch: OntologyPatch;
+  gate_report: GateReport;
+  merged_bundle: OntologyBundle;
+  auto_review?: AutoReviewReport | null;
+  tree_summary: OntologyTreeSummary;
+  added_count: number;
+  updated_at: string;
+}
+
+export interface ExtractionSessionMessage {
+  message_id: string;
+  session_id: string;
+  seq: number;
+  role: 'user' | 'assistant';
+  turn_kind: 'user' | 'paper_selection' | 'draft_build' | 'draft_refine' | 'system_notice';
+  content: string;
+  candidate_papers?: ExtractionSessionCandidatePaper[] | null;
+  attachments?: Array<Record<string, unknown>>;
+  progress_logs?: string[];
+  metrics?: ExtractionJobMetrics | null;
+  draft_summary?: Record<string, unknown> | null;
+  created_at: string;
+}
+
+export interface ExtractionSessionSummary {
+  session_id: string;
+  title: string;
+  is_default_title: boolean;
+  mode: ExtractionMode;
+  target_locked: boolean;
+  domain_id: string;
+  domain_name: string;
+  baseline_version: string;
+  status: ExtractionSessionStatus;
+  stage: string;
+  stage_label: string;
+  topic_summary: string;
+  scope_boundary: string;
+  candidate_papers_count: number;
+  materials_count: number;
+  has_private_draft: boolean;
+  added_terms_count: number;
+  excluded_codes: string[];
+  submitted_draft_id?: string | null;
+  submitted_at?: string | null;
+  metrics: ExtractionJobMetrics;
+  last_error?: string | null;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+  message_count?: number;
+}
+
+export interface ExtractionSessionDetail extends ExtractionSessionSummary {
+  candidate_papers: ExtractionSessionCandidatePaper[];
+  materials: ExtractionSessionMaterial[];
+  private_draft?: ExtractionSessionPrivateDraft | null;
+  messages: ExtractionSessionMessage[];
+}
+
+export interface ExtractionSessionsListResponse {
+  active_job?: RunningJobConflictSummary | null;
+  sessions: ExtractionSessionSummary[];
+}
+
+export interface ExtractionSessionTurnResponse {
+  user_message: ExtractionSessionMessage;
+  turn_kind: ExtractionSessionMessage['turn_kind'];
+  assistant_message: ExtractionSessionMessage;
+  session: ExtractionSessionDetail;
+}
+
+export interface ExtractionSessionSubmitResponse {
+  session: ExtractionSessionDetail;
+  draft: TopicDraftBundle;
+  patch: OntologyPatch;
+  gate_report: GateReport;
+  archived_papers_count: number;
+}

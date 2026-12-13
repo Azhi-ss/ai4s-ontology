@@ -56,3 +56,50 @@ export function getAtlasChartPalette(): AtlasChartPalette {
     fontSans: readVar(styles, '--font-sans'),
   };
 }
+
+export interface PanoramaPalette {
+  ink: string;
+  secondary: string;
+  copperInk: string;
+  stage: string;
+  card: string;
+  zone: string;
+  divider: string;
+  sage: string;
+  entity: string;
+  attribute: string;
+  explicit: string;
+  inherited: string;
+  highlight: string;
+  selected: string;
+  accent: string;
+  firewall: string;
+  dot: string;
+}
+
+export function getPanoramaPalette(): PanoramaPalette {
+  const styles =
+    typeof window !== 'undefined' && typeof document !== 'undefined'
+      ? window.getComputedStyle(document.documentElement)
+      : null;
+
+  return {
+    ink: readVar(styles, '--pano-ink'),
+    secondary: readVar(styles, '--pano-secondary'),
+    copperInk: readVar(styles, '--pano-copper-ink'),
+    stage: readVar(styles, '--pano-stage'),
+    card: readVar(styles, '--pano-surface'),
+    zone: readVar(styles, '--pano-zone'),
+    divider: readVar(styles, '--pano-divider'),
+    sage: readVar(styles, '--pano-sage'),
+    entity: readVar(styles, '--pano-entity'),
+    attribute: readVar(styles, '--pano-attribute'),
+    explicit: readVar(styles, '--pano-explicit'),
+    inherited: readVar(styles, '--pano-inherited'),
+    highlight: readVar(styles, '--pano-copper'),
+    selected: readVar(styles, '--pano-selected'),
+    accent: readVar(styles, '--pano-accent'),
+    firewall: readVar(styles, '--pano-firewall'),
+    dot: readVar(styles, '--pano-dot'),
+  };
+}

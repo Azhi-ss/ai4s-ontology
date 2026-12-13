@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import re
 from pathlib import Path
 from typing import Any
@@ -34,6 +35,7 @@ from workbench.meta_schema.diff_engine import (
 )
 from workbench.meta_schema.html_compiler import compile_offline_atlas_html
 from workbench.meta_schema.models import (
+    GateIssue,
     GateReport,
     OntologyBundle,
     OntologyPatch,
@@ -50,9 +52,20 @@ class DraftConflictError(Exception):
 class GateBlockedError(Exception):
     """Raised when StructuralGate blocks draft release (HTTP 422)."""
 
-    def __init__(self, gate_report: GateReport, message: str = "StructuralGate validation failed"):
+    def __init__(
+        self,
+        gate_report: GateReport,
+        message: str = "StructuralGate validation failed",
+        *,
+        excluded_codes: list[str] | None = None,
+        affected_codes: list[str] | None = None,
+        dependencies: list[dict[str, Any]] | None = None,
+    ):
         super().__init__(message)
         self.gate_report = gate_report
+        self.excluded_codes = list(excluded_codes or [])
+        self.affected_codes = list(affected_codes or [])
+        self.dependencies = list(dependencies or [])
 
 
 def recommend_next_version(current_version: str, bump: str = "patch") -> str:
@@ -265,6 +278,131 @@ def rebase_draft_to_head(
     return result
 
 
+def _prune_excluded_codes_from_draft(
+    draft: TopicDraftBundle,
+    head_bundle: OntologyBundle,
+    excluded_codes: list[str],
+) -> TopicDraftBundle:
+    """Return a pruned copy of `draft` removing `excluded_codes` (and orphaned evidence/notes/sources)."""
+    excl_set = {c.strip() for c in excluded_codes if isinstance(c, str) and c.strip()}
+    if not excl_set:
+        return draft
+
+    initial_patch, _ = compute_patch(head_bundle, draft)
+    added_codes = {e.code for e in initial_patch.entries if e.op == "add"}
+    non_added = sorted(excl_set - added_codes)
+    if non_added:
+        rep = GateReport(
+            passed=False,
+            checked_at=utc_now_iso(),
+            baseline_version=head_bundle.version,
+            error_count=len(non_added),
+            warning_count=0,
+            errors=[
+                GateIssue(
+                    rule_id="G04",
+                    severity="error",
+                    code=c,
+                    message=f"编码 '{c}' 不属于本草稿新增词项，仅允许对新增词项取消勾选发版。",
+                )
+                for c in non_added
+            ],
+        )
+        raise GateBlockedError(
+            rep,
+            f"仅允许取消勾选本草稿新增词项：{', '.join(non_added)}",
+            excluded_codes=sorted(excl_set),
+        )
+
+    if added_codes and excl_set >= added_codes and len(initial_patch.entries) == len(added_codes):
+        rep = GateReport(
+            passed=False,
+            checked_at=utc_now_iso(),
+            baseline_version=head_bundle.version,
+            error_count=1,
+            warning_count=0,
+            errors=[
+                GateIssue(
+                    rule_id="G01",
+                    severity="error",
+                    code=None,
+                    message="已取消勾选全部新增词项，不能发布空变更版本；若整包不予采纳请使用「驳回草稿」。",
+                )
+            ],
+        )
+        raise GateBlockedError(
+            rep,
+            "已取消勾选全部新增词项，不能发布空变更版本；若整包不予采纳请使用「驳回草稿」。",
+            excluded_codes=sorted(excl_set),
+        )
+
+    pruned_upserts: dict[str, list[dict[str, Any]]] = {}
+    referenced_sids: set[str] = {s.id for s in head_bundle.sources}
+    for group_k, items in draft.upserts.items():
+        if not isinstance(items, list):
+            continue
+        kept_items: list[dict[str, Any]] = []
+        for raw_item in items:
+            if not isinstance(raw_item, dict):
+                continue
+            code = str(raw_item.get("code") or "").strip()
+            if code in excl_set:
+                continue
+            kept_items.append(copy.deepcopy(raw_item))
+            for ev in raw_item.get("evidence") or []:
+                if isinstance(ev, dict) and ev.get("source_id"):
+                    referenced_sids.add(str(ev["source_id"]).strip())
+        if kept_items:
+            pruned_upserts[group_k] = kept_items
+
+    pruned_notes: dict[str, Any] | None = None
+    if isinstance(draft.modeling_notes, dict):
+        pruned_notes = copy.deepcopy(draft.modeling_notes)
+        if isinstance(pruned_notes.get("terms"), dict):
+            pruned_notes["terms"] = {
+                k: v
+                for k, v in pruned_notes["terms"].items()
+                if str(k).strip() not in excl_set
+            }
+            for t_val in pruned_notes["terms"].values():
+                if isinstance(t_val, dict):
+                    for ev in t_val.get("evidence") or []:
+                        if isinstance(ev, dict) and ev.get("source_id"):
+                            referenced_sids.add(str(ev["source_id"]).strip())
+        if isinstance(pruned_notes.get("dimension_mapping"), list):
+            pruned_notes["dimension_mapping"] = [
+                dm
+                for dm in pruned_notes["dimension_mapping"]
+                if not isinstance(dm, dict)
+                or str(dm.get("target_code") or "").strip() not in excl_set
+            ]
+            for dm in pruned_notes["dimension_mapping"]:
+                if isinstance(dm, dict) and dm.get("source_id"):
+                    referenced_sids.add(str(dm["source_id"]).strip())
+        if isinstance(pruned_notes.get("sources"), list) and referenced_sids:
+            pruned_notes["sources"] = [
+                ns
+                for ns in pruned_notes["sources"]
+                if not isinstance(ns, dict)
+                or str(ns.get("id") or "").strip() in referenced_sids
+            ]
+
+    pruned_sources = (
+        [s for s in draft.sources if s.id in referenced_sids]
+        if referenced_sids
+        else list(draft.sources)
+    )
+
+    return draft.model_copy(
+        update={
+            "upserts": pruned_upserts,
+            "modeling_notes": pruned_notes,
+            "sources": pruned_sources,
+            "excluded_codes": sorted(excl_set),
+        }
+    )
+
+
 def approve_and_release_draft(
     data_dir: Path,
     domain_id: str,
@@ -273,8 +411,9 @@ def approve_and_release_draft(
     new_version: str | None = None,
     review_comment: str = "",
     echarts_bundle_path: Path | None = None,
+    excluded_codes: list[str] | None = None,
 ) -> dict[str, Any]:
-    """Validate StructuralGate, write immutable release snapshot, update FTS5, commit and tag Git."""
+    """Validate StructuralGate (with optional excluded_codes pruning), write immutable release snapshot, update FTS5, commit and tag Git."""
     meta = read_domain_meta(data_dir, domain_id)
     head_version = str(meta["head_version"])
     head_bundle = read_release_bundle(data_dir, domain_id, head_version)
@@ -289,27 +428,73 @@ def approve_and_release_draft(
             f"Draft baseline {draft.baseline_version!r} differs from domain HEAD {head_version!r}; rebase required."
         )
 
-    patch, merged = compute_patch(head_bundle, draft)
+    excl_list = [c.strip() for c in (excluded_codes or []) if isinstance(c, str) and c.strip()]
+    excl_set = set(excl_list)
+    effective_draft = (
+        _prune_excluded_codes_from_draft(draft, head_bundle, excl_list)
+        if excl_set
+        else draft
+    )
+
+    patch, merged = compute_patch(head_bundle, effective_draft)
     historical_codes = collect_historical_codes(data_dir, domain_id)
-    manifest, parsed_docs = load_domain_corpus(data_dir, domain_id)
+    manifest_corpus, parsed_docs = load_domain_corpus(data_dir, domain_id)
     gate_report = evaluate_structural_gate(
         head_bundle,
         patch,
         merged,
         historical_codes=historical_codes,
         allow_auto_downgrade=False,
-        package_codes=draft.declared_upserted_codes(),
-        modeling_notes=draft.modeling_notes,
-        literature_manifest=manifest,
+        package_codes=effective_draft.declared_upserted_codes(),
+        modeling_notes=effective_draft.modeling_notes,
+        literature_manifest=manifest_corpus,
         parsed_docs=parsed_docs,
     )
     if not gate_report.passed:
-        write_draft_artifacts(
-            data_dir, domain_id, draft, patch=patch, gate_report=gate_report
-        )
-        raise GateBlockedError(gate_report)
+        if not excl_set:
+            write_draft_artifacts(
+                data_dir, domain_id, draft, patch=patch, gate_report=gate_report
+            )
+            raise GateBlockedError(gate_report)
 
-    target_version = (new_version or "").strip() or recommend_next_version(head_version)
+        dependencies: list[dict[str, Any]] = []
+        affected_codes_set: set[str] = set()
+        for err in gate_report.errors:
+            if err.code:
+                affected_codes_set.add(err.code)
+            missing_ref = err.details.get("missing_ref")
+            if err.code and (missing_ref in excl_set or err.rule_id in ("G04", "G06")):
+                dependencies.append(
+                    {
+                        "code": err.code,
+                        "rule_id": err.rule_id,
+                        "field": err.details.get("field"),
+                        "depends_on": missing_ref,
+                        "message": err.message,
+                    }
+                )
+        affected_sorted = sorted(affected_codes_set)
+        if affected_sorted:
+            msg = (
+                f"剔除词项 [{', '.join(sorted(excl_set))}] 会导致仍被勾选的关联词项 "
+                f"[{', '.join(affected_sorted)}] 出现悬空引用或门禁违规，已阻断发版。"
+                "请一并取消勾选受影响的关联词项，或恢复勾选被依赖的父级/端点词项。"
+            )
+        else:
+            first_err = gate_report.errors[0].message if gate_report.errors else "结构门禁未通过"
+            msg = f"剔除词项 [{', '.join(sorted(excl_set))}] 后结构门禁未通过：{first_err}"
+        raise GateBlockedError(
+            gate_report,
+            msg,
+            excluded_codes=sorted(excl_set),
+            affected_codes=affected_sorted,
+            dependencies=dependencies,
+        )
+
+    default_bump = "minor" if head_version.strip() == "0.0.0" else "patch"
+    target_version = (new_version or "").strip() or recommend_next_version(
+        head_version, bump=default_bump
+    )
     if "/" in target_version or ".." in target_version:
         raise DraftConflictError(f"Invalid target version: {target_version!r}")
     if release_dir(data_dir, domain_id, target_version).exists():
@@ -338,6 +523,7 @@ def approve_and_release_draft(
         "released_by_email": actor.email,
         "released_at": now,
         "patch_entry_count": len(patch.entries),
+        "excluded_codes": sorted(excl_set),
     }
 
     write_release_snapshot(
@@ -350,6 +536,11 @@ def approve_and_release_draft(
         atlas_html=atlas_html,
         manifest=manifest,
     )
+    if meta.get("is_cold_start_draft") and target_version != "0.0.0":
+        from workbench.governance.store import write_domain_meta
+
+        meta["is_cold_start_draft"] = False
+        write_domain_meta(data_dir, domain_id, meta)
     sync_registry_for_domain(
         data_dir=data_dir,
         domain_id=domain_id,
@@ -358,13 +549,14 @@ def approve_and_release_draft(
         head_version=target_version,
     )
 
-    released_draft = draft.model_copy(
+    released_draft = effective_draft.model_copy(
         update={
             "status": "approved_released",
             "review_comment": review_comment,
             "reviewed_by": actor.name,
             "reviewed_at": now,
             "released_version": target_version,
+            "excluded_codes": sorted(excl_set),
         }
     )
     write_draft_artifacts(
@@ -396,6 +588,12 @@ def approve_and_release_draft(
         f"domains/{domain_id}/releases/{target_version}",
         f"domains/{domain_id}/drafts/{draft_id}",
     ]
+    for extra_rel in (
+        f"domains/{domain_id}/literature-manifest.json",
+        f"domains/{domain_id}/parsed",
+    ):
+        if (data_dir / extra_rel).exists():
+            release_paths.append(extra_rel)
     commit_sha = commit_paths_if_dirty(data_dir, release_paths, commit_msg, actor)
     tag_name = create_release_tag(
         data_dir,

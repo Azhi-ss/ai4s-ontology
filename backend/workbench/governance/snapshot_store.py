@@ -93,12 +93,14 @@ def write_domain_meta(data_dir: Path, domain_id: str, meta: dict[str, Any]) -> N
 
 
 def list_release_versions(data_dir: Path, domain_id: str) -> list[str]:
-    """Return available release versions for a domain."""
+    """Return available formal release versions for a domain (excluding synthetic 0.0.0 cold-start baseline)."""
     releases_root = domain_dir(data_dir, domain_id) / "releases"
     if not releases_root.exists():
         return []
     versions: list[str] = []
     for entry in sorted(releases_root.iterdir()):
+        if entry.name == "0.0.0":
+            continue
         if entry.is_dir() and (entry / "bundle.json").exists():
             versions.append(entry.name)
     return versions
@@ -140,6 +142,9 @@ def list_domains(data_dir: Path) -> list[dict[str, Any]]:
         entry = dict(by_id[did])
         versions = list_release_versions(data_dir, did)
         head_version = entry.get("head_version")
+        if entry.get("is_cold_start_draft") is True or head_version == "0.0.0" or not versions:
+            # Cold-start draft domains remain staged out of public registry/selectors until first owner-approved release.
+            continue
         if not head_version and versions:
             head_version = versions[-1]
         entry["id"] = did
@@ -268,6 +273,11 @@ def read_release_bundle(
             version = versions[-1]
     bpath = release_dir(data_dir, domain_id, version) / "bundle.json"
     if not bpath.exists():
+        cold_bpath = domain_dir(data_dir, domain_id) / ".cold-start-baseline.json"
+        if version == "0.0.0" and cold_bpath.is_file():
+            return OntologyBundle.model_validate_json(
+                cold_bpath.read_text(encoding="utf-8")
+            )
         raise FileNotFoundError(f"Release bundle not found: {domain_id}@{version}")
     bundle = OntologyBundle.model_validate_json(bpath.read_text(encoding="utf-8"))
     if apply_annotations:

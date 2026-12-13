@@ -325,5 +325,5 @@ urn:kg:import:<sha256(UTF8(domain))前16位十六进制>:<code>
 | 网络策略 | **完全断网** | **仅放行学术源域名白名单**，其余公网与内网一律阻断 |
 
 **抽取模式学术源白名单与受限即停红线**：
-- 默认放行域名白名单：`pmc.ncbi.nlm.nih.gov`、`eutils.ncbi.nlm.nih.gov`、`www.ebi.ac.uk`（Europe PMC）、`api.crossref.org`、`doi.org`、`dx.doi.org`、`arxiv.org`、`export.arxiv.org`（如需开放标准公开信息页，须显式加入配置白名单）。
+- 默认放行域名白名单：`api.openalex.org`、`openalex.org`、`pmc.ncbi.nlm.nih.gov`、`eutils.ncbi.nlm.nih.gov`、`www.ebi.ac.uk`（Europe PMC）、`europepmc.org`、`api.crossref.org`、`doi.org`、`dx.doi.org`、`arxiv.org`、`export.arxiv.org`（如需开放获取期刊/机构知识库或开放标准公开信息页，须显式加入受控配置白名单并在每次重定向跳点逐跳核验）。
 - **遇阻即停**（遵循 Q16 与 `materials-kg-method/references/fulltext-acquisition.md` 第 4 条）：请求过程中一旦遇到**登录墙、人机验证码（CAPTCHA / Turnstile）、付费墙、机构权限拦截或返回 HTTP 200 的登录/验证伪装页**，必须**立即停止该入口抓取**，严禁绕过验证、读取宿主机浏览器 Cookie/密码或反复重试同一受限链接，直接将该文献标记为全文未取得缺口交人工补件。

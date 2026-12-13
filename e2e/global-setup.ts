@@ -13,10 +13,23 @@ export default async function globalSetup() {
   const pythonBin = path.join(repoRoot, 'backend/.venv/bin/python');
   const materialsDir =
     process.env.ONTOLOGY_MATERIALS_DIR || '/Users/dp/.orca/bots/ontology-workbench/materials';
+  const sharedRawCorpus = '/Users/dp/.orca/bots/ontology-workbench/corpus/raw';
   const corpusDir =
     process.env.ONTOLOGY_CORPUS_DIR ||
     process.env.WORKBENCH_CORPUS_DIR ||
-    '/Users/dp/.orca/bots/ontology-workbench/corpus';
+    '/tmp/ontology-workbench-e2e-corpus';
+
+  if (path.resolve(corpusDir) !== '/Users/dp/.orca/bots/ontology-workbench/corpus') {
+    fs.rmSync(corpusDir, { recursive: true, force: true });
+    fs.mkdirSync(corpusDir, { recursive: true });
+    if (fs.existsSync(sharedRawCorpus)) {
+      try {
+        execFileSync('cp', ['-cR', sharedRawCorpus, path.join(corpusDir, 'raw')]);
+      } catch {
+        fs.cpSync(sharedRawCorpus, path.join(corpusDir, 'raw'), { recursive: true });
+      }
+    }
+  }
 
   execFileSync(
     pythonBin,
