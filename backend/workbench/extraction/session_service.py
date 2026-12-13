@@ -34,7 +34,10 @@ from workbench.plugin_host.bundle_importer import (
 )
 from workbench.extraction.session_extraction_turn import _run_extraction_or_refinement_turn
 from workbench.extraction.session_paper_turn import _run_paper_selection_turn, classify_session_turn_intent
-from workbench.extraction.session_refinement_helpers import _load_combined_session_corpus
+from workbench.extraction.session_refinement_helpers import (
+    _load_combined_session_corpus,
+    build_refinement_turn_message,
+)
 from workbench.extraction.session_target_and_vault import (
     SESSION_STAGE_LABELS,
     EventCallback,
@@ -42,6 +45,7 @@ from workbench.extraction.session_target_and_vault import (
     ExtractionTargetLockedError,
     TurnAction,
     _resolve_incremental_target,
+    compute_ontology_tree_summary,
     create_ontology_build_session,
     delete_ontology_build_session,
     patch_ontology_build_session,

@@ -9,17 +9,24 @@ import type {
 } from '../../types/ontology';
 import { MarkdownAnswer } from '../MarkdownAnswer';
 
-interface BuilderMessageStreamProps {
+export interface BuilderTargetConfigGroup {
   domains: DomainInfo[];
   selectedDomainInfo: DomainInfo | null;
-  activeSession: ExtractionSessionDetail | null;
-  privateDraft: ExtractionSessionPrivateDraft | null;
   isTargetLocked: boolean;
   draftMode: ExtractionMode;
   draftDomainId: string;
   draftBaselineVersion: string;
   draftColdDomainName: string;
-  starterPrompts: string[];
+  onStartNewSessionDraft: () => void;
+  onChangeDraftMode: (mode: ExtractionMode) => void;
+  onChangeDraftDomain: (domainId: string) => void;
+  onChangeDraftBaselineVersion: (ver: string) => void;
+  onChangeDraftColdDomainName: (name: string) => void;
+}
+
+export interface BuilderTurnStatusGroup {
+  activeSession: ExtractionSessionDetail | null;
+  privateDraft: ExtractionSessionPrivateDraft | null;
   latestSelectionMsgId: string | null;
   selectedCandidateCount: number;
   primarySlot: 'confirm_papers' | 'submit_draft' | 'send';
@@ -27,64 +34,85 @@ interface BuilderMessageStreamProps {
   liveStageLabel: string;
   liveLogs: string[];
   liveMetrics: ExtractionJobMetrics | null;
+}
+
+export interface BuilderComposerGroup {
+  starterPrompts: string[];
   uploadingFile: boolean;
   dragActive: boolean;
   input: string;
   fileInputRef: React.RefObject<HTMLInputElement>;
   messagesEndRef: React.RefObject<HTMLDivElement>;
-  onStartNewSessionDraft: () => void;
-  onChangeDraftMode: (mode: ExtractionMode) => void;
-  onChangeDraftDomain: (domainId: string) => void;
-  onChangeDraftBaselineVersion: (ver: string) => void;
-  onChangeDraftColdDomainName: (name: string) => void;
+  onUploadFiles: (files: FileList) => void;
+  onSetDragActive: (active: boolean) => void;
+  onChangeInput: (val: string) => void;
+}
+
+export interface BuilderStreamActionsGroup {
   onToggleCandidatePaper: (candidateId: string, checked: boolean) => void;
   onExecuteTurn: (opts: {
     text: string;
     action?: 'auto' | 'search_only' | 'start_extraction' | 'refine';
   }) => void;
-  onUploadFiles: (files: FileList) => void;
-  onSetDragActive: (active: boolean) => void;
-  onChangeInput: (val: string) => void;
   onOpenMaterialsTab: () => void;
   onLocateInAtlas: (code: string, targetDomainId?: string, targetVersion?: string) => void;
 }
 
+interface BuilderMessageStreamProps {
+  target: BuilderTargetConfigGroup;
+  turn: BuilderTurnStatusGroup;
+  composer: BuilderComposerGroup;
+  actions: BuilderStreamActionsGroup;
+}
+
 export const BuilderMessageStream: React.FC<BuilderMessageStreamProps> = ({
-  domains,
-  selectedDomainInfo,
-  activeSession,
-  privateDraft,
-  isTargetLocked,
-  draftMode,
-  draftDomainId,
-  draftBaselineVersion,
-  draftColdDomainName,
-  starterPrompts,
-  latestSelectionMsgId,
-  selectedCandidateCount,
-  primarySlot,
-  runningTurn,
-  liveStageLabel,
-  liveLogs,
-  liveMetrics,
-  uploadingFile,
-  dragActive,
-  input,
-  fileInputRef,
-  messagesEndRef,
-  onStartNewSessionDraft,
-  onChangeDraftMode,
-  onChangeDraftDomain,
-  onChangeDraftBaselineVersion,
-  onChangeDraftColdDomainName,
-  onToggleCandidatePaper,
-  onExecuteTurn,
-  onUploadFiles,
-  onSetDragActive,
-  onChangeInput,
-  onOpenMaterialsTab,
-  onLocateInAtlas,
+  target,
+  turn,
+  composer,
+  actions,
 }) => {
+  const {
+    domains,
+    selectedDomainInfo,
+    isTargetLocked,
+    draftMode,
+    draftDomainId,
+    draftBaselineVersion,
+    draftColdDomainName,
+    onStartNewSessionDraft,
+    onChangeDraftMode,
+    onChangeDraftDomain,
+    onChangeDraftBaselineVersion,
+    onChangeDraftColdDomainName,
+  } = target;
+  const {
+    activeSession,
+    privateDraft,
+    latestSelectionMsgId,
+    selectedCandidateCount,
+    primarySlot,
+    runningTurn,
+    liveStageLabel,
+    liveLogs,
+    liveMetrics,
+  } = turn;
+  const {
+    starterPrompts,
+    uploadingFile,
+    dragActive,
+    input,
+    fileInputRef,
+    messagesEndRef,
+    onUploadFiles,
+    onSetDragActive,
+    onChangeInput,
+  } = composer;
+  const {
+    onToggleCandidatePaper,
+    onExecuteTurn,
+    onOpenMaterialsTab,
+    onLocateInAtlas,
+  } = actions;
   return (
     <div
       className="chat-main-stream"

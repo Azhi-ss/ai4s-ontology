@@ -16,6 +16,9 @@ OFFLINE_ATLAS_CSS = r""":root {
   --plum-soft: #eaf0f6;
   --amber: #5c6370;
   --line: #e5e5e0;
+  --line-hover: #d0d0ca;
+  --edge: #c9ccd1;
+  --edge-svg: #d5d7dc;
   --entity: #2f5d8a;
   --relation: #c2742f;
   --attribute: #7a6fa8;
@@ -23,6 +26,7 @@ OFFLINE_ATLAS_CSS = r""":root {
   --deprecated: #8c939e;
   --danger: #b4232c;
   --danger-soft: #fbeaea;
+  --danger-border: #efcaca;
 }
 * { box-sizing: border-box; }
 body {
@@ -224,7 +228,7 @@ header {
 }
 .btn:hover {
   background: var(--bg-subtle);
-  border-color: #d0d0ca;
+  border-color: var(--line-hover);
 }
 .btn[aria-pressed="true"] {
   background: var(--accent-soft);
@@ -313,7 +317,7 @@ header {
 .badge.dep {
   background: var(--danger-soft);
   color: var(--danger);
-  border-color: #efcaca;
+  border-color: var(--danger-border);
 }
 .quote-card {
   border-left: 3px solid var(--accent);
@@ -604,15 +608,23 @@ OFFLINE_ATLAS_JS = r"""(function() {
     });
   }
 
+  function cssVar(name, fallback) {
+    const v = getComputedStyle(document.documentElement).getPropertyValue(name);
+    return (v && v.trim()) || fallback;
+  }
+
   function buildGraphData() {
     const visible = filteredRows();
     const visibleSet = new Set(visible.map(r => r.code));
     const colorMap = {
-      entity: "#2f5d8a",
-      relation: "#c2742f",
-      attribute: "#7a6fa8",
-      parameter: "#3f8f7f",
+      entity: cssVar("--entity", ""),
+      relation: cssVar("--relation", ""),
+      attribute: cssVar("--attribute", ""),
+      parameter: cssVar("--parameter", ""),
     };
+    const depColor = cssVar("--deprecated", "");
+    const inkColor = cssVar("--ink", "");
+    const panelColor = cssVar("--panel", "");
 
     const nodes = [];
     const links = [];
@@ -627,8 +639,8 @@ OFFLINE_ATLAS_JS = r"""(function() {
         value: r.kind,
         symbolSize: isSelected ? 26 : (r.kind === "entity" ? 18 : 13),
         itemStyle: {
-          color: isDeprecated(r) ? "#8c939e" : (colorMap[r.kind] || "#2f5d8a"),
-          borderColor: isSelected ? "#1f2328" : "#ffffff",
+          color: isDeprecated(r) ? depColor : (colorMap[r.kind] || colorMap.entity),
+          borderColor: isSelected ? inkColor : panelColor,
           borderWidth: isSelected ? 2.5 : 1.5,
         },
       });
@@ -693,7 +705,7 @@ OFFLINE_ATLAS_JS = r"""(function() {
       line.setAttribute("y1", a.y);
       line.setAttribute("x2", b.x);
       line.setAttribute("y2", b.y);
-      line.setAttribute("stroke", "#d5d7dc");
+      line.setAttribute("stroke", cssVar("--edge-svg", ""));
       line.setAttribute("stroke-width", "1.2");
       svg.appendChild(line);
     });
@@ -722,7 +734,7 @@ OFFLINE_ATLAS_JS = r"""(function() {
       t.setAttribute("x", p.x + 12);
       t.setAttribute("y", p.y + 4);
       t.setAttribute("font-size", "11");
-      t.setAttribute("fill", "#1f2328");
+      t.setAttribute("fill", cssVar("--ink", ""));
       t.textContent = n.name;
       g.appendChild(t);
 
@@ -764,8 +776,8 @@ OFFLINE_ATLAS_JS = r"""(function() {
         links: links,
         edgeSymbol: ["none", "arrow"],
         edgeSymbolSize: [4, 7],
-        label: { show: true, position: "right", fontSize: 11, color: "#1f2328" },
-        lineStyle: { color: "#c9ccd1", width: 1.3, curveness: 0.14 },
+        label: { show: true, position: "right", fontSize: 11, color: cssVar("--ink", "") },
+        lineStyle: { color: cssVar("--edge", ""), width: 1.3, curveness: 0.14 },
         force: { repulsion: 210, edgeLength: 95, gravity: 0.08 },
       }]
     }, true);

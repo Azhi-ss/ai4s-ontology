@@ -15,12 +15,6 @@ from workbench.meta_schema.models import (
     UnalignedSourceEntry,
 )
 from workbench.meta_schema.verbatim_matcher import normalize_doi_string
-
-_MD_PDF_ROW_RE = re.compile(
-    r"^\|\s*(?P<title>[^|]+?)\s*\|\s*\[[^\]]+\]\((?P<pdf>[^)]+)\)\s*\|\s*\[(?P<doi>[^\]]+)\]",
-)
-_STD_DOI_RE = re.compile(r"\b(10\.\d{4,9}/[-._;()/:A-Za-z0-9]+)")
-_SPACED_DOI_LINE_RE = re.compile(r"DOI\s*[：:]\s*(10\.\s*\d{4,9}\s*/\s*[-._;()/:A-Za-z0-9 ]+)", re.IGNORECASE)
 from workbench.corpus.manifest_helpers import (
     _extract_pdf_header_metadata,
     _normalize_kind,

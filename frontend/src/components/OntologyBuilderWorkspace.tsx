@@ -3,7 +3,6 @@ import { ApiError, apiClient, streamExtractionSessionMessage } from '../api/clie
 import type {
   AgentModeId,
   DomainInfo,
-  ExcludedDependencyItem,
   ExtractionJobMetrics,
   ExtractionMode,
   ExtractionSessionDetail,
@@ -19,6 +18,7 @@ import {
   BuilderSessionSidebar,
   SESSION_STATUS_LABELS,
 } from './builder/BuilderSessionSidebar';
+import { useBuilderDraftActions } from './builder/useBuilderDraftActions';
 
 export interface BuilderPrefillRequest {
   mode?: ExtractionMode;
@@ -78,21 +78,11 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
   const [liveLogs, setLiveLogs] = useState<string[]>([]);
   const [liveMetrics, setLiveMetrics] = useState<ExtractionJobMetrics | null>(null);
 
-  const [uploadingFile, setUploadingFile] = useState(false);
   const [dragActive, setDragActive] = useState(false);
-  const [uploadNotice, setUploadNotice] = useState<string | null>(null);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [lockConflict, setLockConflict] = useState<{
     message: string;
     runningJob: RunningJobConflictSummary | null;
-  } | null>(null);
-
-  const [submittingDraft, setSubmittingDraft] = useState(false);
-  const [submitConflict, setSubmitConflict] = useState<{
-    message: string;
-    excludedCodes: string[];
-    affectedCodes: string[];
-    dependencies: ExcludedDependencyItem[];
   } | null>(null);
 
   const [litRequest, setLitRequest] = useState<LiteratureOpenRequest | null>(null);
@@ -100,6 +90,86 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const skipInitialAutoSelectRef = useRef<boolean>(Boolean(prefillRequest));
+
+  const isTargetLocked = Boolean(
+    activeSession &&
+      (activeSession.target_locked || (activeSession.messages?.length ?? 0) > 0),
+  );
+
+  const ensureSessionOnServer = async (): Promise<ExtractionSessionDetail> => {
+    if (activeSession) {
+      if (!isTargetLocked) {
+        const needsPatch =
+          activeSession.mode !== draftMode ||
+          (draftMode === 'incremental' &&
+            (activeSession.domain_id !== draftDomainId ||
+              activeSession.baseline_version !== draftBaselineVersion)) ||
+          (draftMode === 'cold_start' &&
+            activeSession.domain_name !== draftColdDomainName.trim());
+        if (needsPatch) {
+          const patched = await apiClient.patchExtractionSession(
+            activeSession.session_id,
+            draftMode === 'incremental'
+              ? {
+                  mode: 'incremental',
+                  domain_id: draftDomainId,
+                  baseline_version: draftBaselineVersion,
+                }
+              : {
+                  mode: 'cold_start',
+                  domain_id: '',
+                  domain_name: draftColdDomainName.trim(),
+                },
+          );
+          setActiveSession(patched.session);
+          return patched.session;
+        }
+      }
+      return activeSession;
+    }
+
+    const created = await apiClient.createExtractionSession(
+      draftMode === 'incremental'
+        ? {
+            mode: 'incremental',
+            domain_id: draftDomainId,
+            baseline_version: draftBaselineVersion,
+          }
+        : {
+            mode: 'cold_start',
+            domain_name: draftColdDomainName.trim(),
+          },
+    );
+    setActiveSession(created.session);
+    const listRes = await apiClient.listExtractionSessions();
+    setSessions(listRes.sessions ?? []);
+    return created.session;
+  };
+
+  const {
+    uploadingFile,
+    uploadNotice,
+    setUploadNotice,
+    submittingDraft,
+    submitConflict,
+    setSubmitConflict,
+    excludedSet,
+    handleUploadFiles,
+    handleToggleCandidatePaper,
+    handleToggleExcludedCode,
+    handleResetExcludedCodes,
+    handleSubmitForAudit,
+  } = useBuilderDraftActions({
+    activeSession,
+    runningTurn,
+    fileInputRef,
+    ensureSessionOnServer,
+    setActiveSession,
+    setSessions,
+    setShowCanvas,
+    setCanvasTab,
+    setErrorBanner,
+  });
 
   const selectedDomainInfo = useMemo(
     () => domains.find((d) => d.id === draftDomainId) ?? domains[0] ?? null,
@@ -232,11 +302,6 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }, [activeSession?.messages?.length, runningTurn, liveStageLabel]);
 
-  const isTargetLocked = Boolean(
-    activeSession &&
-      (activeSession.target_locked || (activeSession.messages?.length ?? 0) > 0),
-  );
-
   const handleStartNewSessionDraft = () => {
     if (runningTurn) return;
     skipInitialAutoSelectRef.current = true;
@@ -287,110 +352,6 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
       }
     } catch (err) {
       setErrorBanner(err instanceof Error ? err.message : '删除建本体会话失败');
-    }
-  };
-
-  const ensureSessionOnServer = async (): Promise<ExtractionSessionDetail> => {
-    if (activeSession) {
-      if (!isTargetLocked) {
-        const needsPatch =
-          activeSession.mode !== draftMode ||
-          (draftMode === 'incremental' &&
-            (activeSession.domain_id !== draftDomainId ||
-              activeSession.baseline_version !== draftBaselineVersion)) ||
-          (draftMode === 'cold_start' &&
-            activeSession.domain_name !== draftColdDomainName.trim());
-        if (needsPatch) {
-          const patched = await apiClient.patchExtractionSession(
-            activeSession.session_id,
-            draftMode === 'incremental'
-              ? {
-                  mode: 'incremental',
-                  domain_id: draftDomainId,
-                  baseline_version: draftBaselineVersion,
-                }
-              : {
-                  mode: 'cold_start',
-                  domain_id: '',
-                  domain_name: draftColdDomainName.trim(),
-                },
-          );
-          setActiveSession(patched.session);
-          return patched.session;
-        }
-      }
-      return activeSession;
-    }
-
-    const created = await apiClient.createExtractionSession(
-      draftMode === 'incremental'
-        ? {
-            mode: 'incremental',
-            domain_id: draftDomainId,
-            baseline_version: draftBaselineVersion,
-          }
-        : {
-            mode: 'cold_start',
-            domain_name: draftColdDomainName.trim(),
-          },
-    );
-    setActiveSession(created.session);
-    const listRes = await apiClient.listExtractionSessions();
-    setSessions(listRes.sessions ?? []);
-    return created.session;
-  };
-
-  const handleUploadFiles = async (files: FileList | File[]) => {
-    const fileArr = Array.from(files);
-    if (fileArr.length === 0 || uploadingFile || runningTurn) return;
-    setUploadingFile(true);
-    setErrorBanner(null);
-    setUploadNotice(null);
-    try {
-      let sess = await ensureSessionOnServer();
-      const uploadedTitles: string[] = [];
-      for (const file of fileArr) {
-        const fd = new FormData();
-        fd.append('file', file);
-        const upRes = await apiClient.uploadExtractionSessionLiterature(
-          sess.session_id,
-          fd,
-        );
-        sess = upRes.session;
-        uploadedTitles.push(
-          `${upRes.entry.title.slice(0, 42)}（${upRes.block_count} 段）`,
-        );
-      }
-      setActiveSession(sess);
-      setShowCanvas(true);
-      setCanvasTab('materials');
-      setUploadNotice(`已解析入库并挂载到本会话材料箱：${uploadedTitles.join('；')}`);
-      const listRes = await apiClient.listExtractionSessions();
-      setSessions(listRes.sessions ?? []);
-    } catch (err) {
-      setErrorBanner(err instanceof Error ? err.message : '上传文献解析失败');
-    } finally {
-      setUploadingFile(false);
-      if (fileInputRef.current) {
-        fileInputRef.current.value = '';
-      }
-    }
-  };
-
-  const handleToggleCandidatePaper = async (candidateId: string, checked: boolean) => {
-    if (!activeSession || runningTurn) return;
-    const nextCands = (activeSession.candidate_papers ?? []).map((c) =>
-      c.candidate_id === candidateId ? { ...c, selected: checked } : c,
-    );
-    setActiveSession({ ...activeSession, candidate_papers: nextCands });
-    const selectedIds = nextCands.filter((c) => c.selected).map((c) => c.candidate_id);
-    try {
-      const patched = await apiClient.patchExtractionSession(activeSession.session_id, {
-        selected_candidate_ids: selectedIds,
-      });
-      setActiveSession(patched.session);
-    } catch {
-      // Keep optimistic toggle
     }
   };
 
@@ -497,78 +458,6 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
     } finally {
       setRunningTurn(false);
       setLiveStageLabel('');
-    }
-  };
-
-  const excludedSet = useMemo(
-    () => new Set(activeSession?.excluded_codes ?? []),
-    [activeSession?.excluded_codes],
-  );
-
-  const handleToggleExcludedCode = async (code: string, includeTerm: boolean) => {
-    if (!activeSession) return;
-    const next = new Set(excludedSet);
-    if (includeTerm) {
-      next.delete(code);
-    } else {
-      next.add(code);
-    }
-    const nextArr = Array.from(next);
-    setSubmitConflict(null);
-    setActiveSession({ ...activeSession, excluded_codes: nextArr });
-    try {
-      const patched = await apiClient.patchExtractionSession(activeSession.session_id, {
-        excluded_codes: nextArr,
-      });
-      setActiveSession(patched.session);
-    } catch {
-      // Keep local selection state
-    }
-  };
-
-  const handleSubmitForAudit = async () => {
-    if (!activeSession || submittingDraft || runningTurn) return;
-    setSubmittingDraft(true);
-    setErrorBanner(null);
-    setSubmitConflict(null);
-    try {
-      const res = await apiClient.submitExtractionSessionDraft(activeSession.session_id, {
-        excluded_codes: Array.from(excludedSet),
-      });
-      setActiveSession(res.session);
-      const listRes = await apiClient.listExtractionSessions();
-      setSessions(listRes.sessions ?? []);
-    } catch (err) {
-      if (
-        err instanceof ApiError &&
-        err.status === 422 &&
-        typeof err.detail === 'object' &&
-        err.detail !== null
-      ) {
-        const inner =
-          'detail' in err.detail &&
-          typeof (err.detail as { detail: unknown }).detail === 'object' &&
-          (err.detail as { detail: unknown }).detail !== null
-            ? ((err.detail as { detail: Record<string, unknown> }).detail)
-            : (err.detail as Record<string, unknown>);
-        setSubmitConflict({
-          message: typeof inner.message === 'string' ? inner.message : err.message,
-          excludedCodes: Array.isArray(inner.excluded_codes)
-            ? (inner.excluded_codes as string[])
-            : Array.from(excludedSet),
-          affectedCodes: Array.isArray(inner.affected_codes)
-            ? (inner.affected_codes as string[])
-            : [],
-          dependencies: Array.isArray(inner.dependencies)
-            ? (inner.dependencies as ExcludedDependencyItem[])
-            : [],
-        });
-        setCanvasTab('terms');
-      } else {
-        setErrorBanner(err instanceof Error ? err.message : '提交待审草稿失败');
-      }
-    } finally {
-      setSubmittingDraft(false);
     }
   };
 
@@ -743,49 +632,56 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
         )}
 
         <BuilderMessageStream
-          domains={domains}
-          selectedDomainInfo={selectedDomainInfo}
-          activeSession={activeSession}
-          privateDraft={privateDraft}
-          isTargetLocked={isTargetLocked}
-          draftMode={draftMode}
-          draftDomainId={draftDomainId}
-          draftBaselineVersion={draftBaselineVersion}
-          draftColdDomainName={draftColdDomainName}
-          starterPrompts={starterPrompts}
-          latestSelectionMsgId={latestSelectionMsgId}
-          selectedCandidateCount={selectedCandidateCount}
-          primarySlot={primarySlot}
-          runningTurn={runningTurn}
-          liveStageLabel={liveStageLabel}
-          liveLogs={liveLogs}
-          liveMetrics={liveMetrics}
-          uploadingFile={uploadingFile}
-          dragActive={dragActive}
-          input={input}
-          fileInputRef={fileInputRef}
-          messagesEndRef={messagesEndRef}
-          onStartNewSessionDraft={handleStartNewSessionDraft}
-          onChangeDraftMode={setDraftMode}
-          onChangeDraftDomain={(nextDid) => {
-            setDraftDomainId(nextDid);
-            const dom = domains.find((d) => d.id === nextDid);
-            if (dom) setDraftBaselineVersion(dom.head_version);
+          target={{
+            domains,
+            selectedDomainInfo,
+            isTargetLocked,
+            draftMode,
+            draftDomainId,
+            draftBaselineVersion,
+            draftColdDomainName,
+            onStartNewSessionDraft: handleStartNewSessionDraft,
+            onChangeDraftMode: setDraftMode,
+            onChangeDraftDomain: (nextDid) => {
+              setDraftDomainId(nextDid);
+              const dom = domains.find((d) => d.id === nextDid);
+              if (dom) setDraftBaselineVersion(dom.head_version);
+            },
+            onChangeDraftBaselineVersion: setDraftBaselineVersion,
+            onChangeDraftColdDomainName: setDraftColdDomainName,
           }}
-          onChangeDraftBaselineVersion={setDraftBaselineVersion}
-          onChangeDraftColdDomainName={setDraftColdDomainName}
-          onToggleCandidatePaper={(candId, checked) =>
-            void handleToggleCandidatePaper(candId, checked)
-          }
-          onExecuteTurn={(opts) => void executeTurn(opts)}
-          onUploadFiles={(files) => void handleUploadFiles(files)}
-          onSetDragActive={setDragActive}
-          onChangeInput={setInput}
-          onOpenMaterialsTab={() => {
-            setShowCanvas(true);
-            setCanvasTab('materials');
+          turn={{
+            activeSession,
+            privateDraft,
+            latestSelectionMsgId,
+            selectedCandidateCount,
+            primarySlot,
+            runningTurn,
+            liveStageLabel,
+            liveLogs,
+            liveMetrics,
           }}
-          onLocateInAtlas={onLocateInAtlas}
+          composer={{
+            starterPrompts,
+            uploadingFile,
+            dragActive,
+            input,
+            fileInputRef,
+            messagesEndRef,
+            onUploadFiles: (files) => void handleUploadFiles(files),
+            onSetDragActive: setDragActive,
+            onChangeInput: setInput,
+          }}
+          actions={{
+            onToggleCandidatePaper: (candId, checked) =>
+              void handleToggleCandidatePaper(candId, checked),
+            onExecuteTurn: (opts) => void executeTurn(opts),
+            onOpenMaterialsTab: () => {
+              setShowCanvas(true);
+              setCanvasTab('materials');
+            },
+            onLocateInAtlas,
+          }}
         />
 
         {showCanvas && (
@@ -806,16 +702,7 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
             onToggleExcludedCode={(code, includeTerm) =>
               void handleToggleExcludedCode(code, includeTerm)
             }
-            onResetExcludedCodes={() => {
-              if (!activeSession) return;
-              setActiveSession({
-                ...activeSession,
-                excluded_codes: [],
-              });
-              void apiClient.patchExtractionSession(activeSession.session_id, {
-                excluded_codes: [],
-              });
-            }}
+            onResetExcludedCodes={handleResetExcludedCodes}
             onOpenLiterature={setLitRequest}
           />
         )}

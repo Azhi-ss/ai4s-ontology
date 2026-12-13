@@ -44,8 +44,6 @@ from workbench.qa_engine.sessions import (
 )
 
 VENDORED_PROMPT_PATH = Path(__file__).resolve().parent / "freehand_runtime" / "prompt.md"
-_EXIT_TAIL_RE = re.compile(r"\n?\[exit (-?\d+), ([\d.]+)s\]\s*$")
-_TIMEOUT_TAIL_RE = re.compile(r"\n?\[killed after \d+s timeout\]\s*$")
 _SENTINEL = object()
 
 

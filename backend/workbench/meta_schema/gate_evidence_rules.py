@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Callable, Iterable
 
 from workbench.meta_schema.models import (
@@ -27,22 +28,39 @@ def _downgrade_term_to_candidate(term: BaseOntologyTerm, rule_id: str, reason: s
     term.audit_status = f"待专家审定（{rule_id}自动降级：{reason}）"
 
 
-def evaluate_evidence_and_deprecation_rules(
-    *,
-    baseline: OntologyBundle | None,
-    patch: OntologyPatch,
-    merged: OntologyBundle,
-    iter_bundle_terms: Callable[[OntologyBundle], Iterable[tuple[TermKind, BaseOntologyTerm]]],
-    touched_upserts: set[str],
-    is_fresh_import: bool,
-    allow_auto_downgrade: bool,
-    literature_manifest: LiteratureAlignmentManifest | None,
-    parsed_docs: dict[str, ParsedDocument] | None,
-    manifest_entry_by_sid: dict[str, LiteratureManifestEntry],
-    downgraded_codes: list[str],
-    add_error: Callable[..., None],
-    add_warning: Callable[..., None],
-) -> None:
+@dataclass
+class GateEvalContext:
+    """Shared context for G08–G10 evidence completeness, verbatim matching, and deprecation checks."""
+
+    baseline: OntologyBundle | None
+    patch: OntologyPatch
+    merged: OntologyBundle
+    iter_bundle_terms: Callable[[OntologyBundle], Iterable[tuple[TermKind, BaseOntologyTerm]]]
+    touched_upserts: set[str]
+    is_fresh_import: bool
+    allow_auto_downgrade: bool
+    literature_manifest: LiteratureAlignmentManifest | None
+    parsed_docs: dict[str, ParsedDocument] | None
+    manifest_entry_by_sid: dict[str, LiteratureManifestEntry]
+    downgraded_codes: list[str]
+    add_error: Callable[..., None]
+    add_warning: Callable[..., None]
+
+
+def evaluate_evidence_and_deprecation_rules(ctx: GateEvalContext) -> None:
+    baseline = ctx.baseline
+    patch = ctx.patch
+    merged = ctx.merged
+    iter_bundle_terms = ctx.iter_bundle_terms
+    touched_upserts = ctx.touched_upserts
+    is_fresh_import = ctx.is_fresh_import
+    allow_auto_downgrade = ctx.allow_auto_downgrade
+    literature_manifest = ctx.literature_manifest
+    parsed_docs = ctx.parsed_docs
+    manifest_entry_by_sid = ctx.manifest_entry_by_sid
+    downgraded_codes = ctx.downgraded_codes
+    add_error = ctx.add_error
+    add_warning = ctx.add_warning
     # ------------------------------------------------------------------
     # G08: 正式词项证据完整性 (§4.1 五字段齐全且新草稿 quote_kind=="verbatim_quote"；缺则自动降为 candidate + warning，拒降级则 error)
     # ------------------------------------------------------------------

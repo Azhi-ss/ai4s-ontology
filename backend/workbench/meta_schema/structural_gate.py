@@ -48,7 +48,11 @@ def iter_bundle_terms(bundle: OntologyBundle) -> Iterable[tuple[TermKind, BaseOn
         yield "attribute", prop
     for param in bundle.parameter_catalog:
         yield "parameter", param
-from workbench.meta_schema.gate_evidence_rules import evaluate_evidence_and_deprecation_rules
+from workbench.meta_schema.gate_evidence_rules import (
+    GateEvalContext,
+    _downgrade_term_to_candidate,
+    evaluate_evidence_and_deprecation_rules,
+)
 
 
 def evaluate_structural_gate(
@@ -772,19 +776,21 @@ def evaluate_structural_gate(
             )
 
     evaluate_evidence_and_deprecation_rules(
-        baseline=baseline,
-        patch=patch,
-        merged=merged,
-        iter_bundle_terms=iter_bundle_terms,
-        touched_upserts=touched_upserts,
-        is_fresh_import=is_fresh_import,
-        allow_auto_downgrade=allow_auto_downgrade,
-        literature_manifest=literature_manifest,
-        parsed_docs=parsed_docs,
-        manifest_entry_by_sid=manifest_entry_by_sid,
-        downgraded_codes=downgraded_codes,
-        add_error=add_error,
-        add_warning=add_warning,
+        GateEvalContext(
+            baseline=baseline,
+            patch=patch,
+            merged=merged,
+            iter_bundle_terms=iter_bundle_terms,
+            touched_upserts=touched_upserts,
+            is_fresh_import=is_fresh_import,
+            allow_auto_downgrade=allow_auto_downgrade,
+            literature_manifest=literature_manifest,
+            parsed_docs=parsed_docs,
+            manifest_entry_by_sid=manifest_entry_by_sid,
+            downgraded_codes=downgraded_codes,
+            add_error=add_error,
+            add_warning=add_warning,
+        )
     )
 
     # ------------------------------------------------------------------

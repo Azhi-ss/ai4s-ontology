@@ -749,4 +749,10 @@ def read_included_paper(
         "blocks": selected_blocks,
     }
 
-from workbench.qa_engine.literature_search import search_included_literature  # noqa: E402,F401
+
+def __getattr__(name: str) -> Any:
+    if name == "search_included_literature":
+        from workbench.qa_engine.literature_search import search_included_literature
+
+        return search_included_literature
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

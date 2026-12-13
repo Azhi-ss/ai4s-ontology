@@ -17,6 +17,7 @@ import { ChatMessageStream } from './chat/ChatMessageStream';
 import {
   ChatModelSettingsForm,
   ChatSessionSidebar,
+  buildQaStarterPrompts,
   normalizeSessionScopes,
   useAgentConfigState,
 } from './chat/ChatSettingsAndSidebar';
@@ -199,41 +200,17 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
   const isAllSelected =
     domains.length > 0 && domains.every((d) => selectedDomainSet.has(d.id));
 
-  const starterPrompts = useMemo(() => {
-    if (selectedScopes.length > 1) {
-      const names = selectedScopes.map((s) => getDomainDisplayName(s.domain_id));
-      return [
-        `对比 ${names.join(' 与 ')} 在工艺过程与表征指标命名上的共性与差异`,
-        `分别列出已选图谱（${names.join('、')}）的核心实体层级与主要关系约束`,
-        `总结已选图谱各自的待补缺口与四环节成熟度现状`,
-      ];
-    }
-    const primaryScope = selectedScopes[0];
-    const primaryDid = primaryScope?.domain_id ?? domainId;
-    const primaryVer = primaryScope?.version ?? version;
-    const primaryName = getDomainDisplayName(primaryDid);
-    const matchingBundle = bundle && bundle.domain_id === primaryDid ? bundle : null;
-
-    const entities = (matchingBundle?.entity_types ?? []).filter(
-      (e) => e.lifecycle_status !== 'deprecated',
-    );
-    const params = (matchingBundle?.parameter_catalog ?? []).filter(
-      (p) => p.lifecycle_status !== 'deprecated',
-    );
-    const leafEnt = entities.length > 2 ? entities[entities.length - 1] : entities[0];
-    const firstParam = params[0];
-    const prompts: string[] = [];
-    if (leafEnt && firstParam) {
-      prompts.push(
-        `${leafEnt.name}到${firstParam.name}有哪些允许关系路径？引用了哪些论文或标准依据？`,
-      );
-    }
-    if (primaryName) {
-      prompts.push(`当前 ${primaryName}（${primaryVer}）有哪些待补缺口与四环节成熟度状态？`);
-      prompts.push(`读取 ${primaryName} 的 domain-rules.txt，总结关键抽取边界与单位约束`);
-    }
-    return prompts.slice(0, 4);
-  }, [selectedScopes, bundle, domainId, version, getDomainDisplayName]);
+  const starterPrompts = useMemo(
+    () =>
+      buildQaStarterPrompts({
+        selectedScopes,
+        bundle,
+        domainId,
+        version,
+        getDomainDisplayName,
+      }),
+    [selectedScopes, bundle, domainId, version, getDomainDisplayName],
+  );
 
   const applyLoadedSession = useCallback((det: {
     session_id: string;
@@ -794,33 +771,39 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
         )}
 
         <ChatMessageStream
-          domains={domains}
-          domainId={domainId}
-          version={version}
           messages={messages}
-          selectedScopes={selectedScopes}
-          versionChoiceByDomain={versionChoiceByDomain}
-          isLocked={isLocked}
-          isAllSelected={isAllSelected}
-          scopeSyncError={scopeSyncError}
-          starterPrompts={starterPrompts}
-          streaming={streaming}
-          importingFile={importingFile}
-          input={input}
           termNameByCode={termNameByCode}
-          messagesEndRef={messagesEndRef}
-          getDomainDisplayName={getDomainDisplayName}
-          onStartNewDraft={handleStartNewDraft}
-          onToggleAllScopes={handleToggleAllScopes}
-          onToggleScopeDomain={handleToggleScopeDomain}
-          onChangeScopeVersion={handleChangeScopeVersion}
-          onChangeInput={setInput}
-          onSend={(overrideQ) => void handleSend(overrideQ)}
-          onStop={() => abortRef.current?.abort()}
-          onImportDraft={(fname) => void handleImportDraft(fname)}
-          onLocateInAtlas={onLocateInAtlas}
-          onOpenInlineLiterature={handleOpenInlineLiterature}
-          onBridgeToBuilder={onBridgeToBuilder}
+          scope={{
+            domains,
+            domainId,
+            version,
+            selectedScopes,
+            versionChoiceByDomain,
+            isLocked,
+            isAllSelected,
+            scopeSyncError,
+            getDomainDisplayName,
+            onStartNewDraft: handleStartNewDraft,
+            onToggleAllScopes: handleToggleAllScopes,
+            onToggleScopeDomain: handleToggleScopeDomain,
+            onChangeScopeVersion: handleChangeScopeVersion,
+          }}
+          composer={{
+            starterPrompts,
+            streaming,
+            importingFile,
+            input,
+            messagesEndRef,
+            onChangeInput: setInput,
+            onSend: (overrideQ) => void handleSend(overrideQ),
+            onStop: () => abortRef.current?.abort(),
+          }}
+          actions={{
+            onImportDraft: (fname) => void handleImportDraft(fname),
+            onLocateInAtlas,
+            onOpenInlineLiterature: handleOpenInlineLiterature,
+            onBridgeToBuilder,
+          }}
         />
 
         {showEvidenceCol && (

@@ -32,6 +32,7 @@ from workbench.meta_schema.structural_gate import evaluate_structural_gate
 from workbench.meta_schema.verbatim_matcher import ParsedDocument, parse_structured_markdown
 from workbench.plugin_host.bundle_importer import build_draft_from_studio_directory
 from workbench.extraction.session_target_and_vault import (
+    SESSION_STAGE_LABELS,
     EventCallback,
     _load_or_init_vault_manifest,
     _save_vault_and_session_manifest,

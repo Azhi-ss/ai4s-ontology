@@ -14,6 +14,9 @@ import xml.etree.ElementTree as ET
 from workbench.meta_schema.models import LiteratureAlignmentManifest
 from workbench.meta_schema.verbatim_matcher import normalize_doi_string
 from workbench.extraction.academic_fetcher import (
+    ACADEMIC_FETCH_WHITELIST,
+    MAX_ACADEMIC_FETCH_BYTES,
+    USER_AGENT,
     RestrictedSourceStoppedError,
     fetch_academic_fulltext,
     is_whitelisted_academic_url,

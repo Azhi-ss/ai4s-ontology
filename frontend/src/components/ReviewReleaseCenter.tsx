@@ -1,10 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ApiError, apiClient } from '../api/client';
+import { apiClient } from '../api/client';
 import type {
   ChangeProposal,
   DraftDetailResponse,
   DraftSummary,
-  ExcludedDependencyItem,
   LiteratureOpenRequest,
   OntologyBundle,
   PatchEntry,
@@ -21,6 +20,7 @@ import {
   type DependencyConflictState,
 } from './releases/ReleaseDecisionAndModal';
 import { ReleaseQueueSidebar } from './releases/ReleaseQueueSidebar';
+import { parseDependencyConflictError } from './termHelpers';
 
 const SAMPLE_SUBGRAPH_JSON = JSON.stringify(
   {
@@ -433,36 +433,10 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
       }
       await fetchDetail(activeDomainId, effectiveDraftId);
     } catch (err) {
-      if (
-        err instanceof ApiError &&
-        err.status === 422 &&
-        typeof err.detail === 'object' &&
-        err.detail !== null
-      ) {
-        const inner =
-          'detail' in err.detail &&
-          typeof (err.detail as { detail: unknown }).detail === 'object' &&
-          (err.detail as { detail: unknown }).detail !== null
-            ? (err.detail as { detail: Record<string, unknown> }).detail
-            : (err.detail as Record<string, unknown>);
-        const affected = Array.isArray(inner.affected_codes)
-          ? (inner.affected_codes as string[])
-          : [];
-        const deps = Array.isArray(inner.dependencies)
-          ? (inner.dependencies as ExcludedDependencyItem[])
-          : [];
-        const excl = Array.isArray(inner.excluded_codes)
-          ? (inner.excluded_codes as string[])
-          : Array.from(excludedCodes);
-        if (affected.length > 0 || excl.length > 0) {
-          setDependencyConflict({
-            message: typeof inner.message === 'string' ? inner.message : err.message,
-            excludedCodes: excl,
-            affectedCodes: affected,
-            dependencies: deps,
-          });
-          return;
-        }
+      const conflict = parseDependencyConflictError(err, Array.from(excludedCodes));
+      if (conflict) {
+        setDependencyConflict(conflict);
+        return;
       }
       setActionError(err instanceof Error ? err.message : '批准并发版失败');
     } finally {
@@ -619,42 +593,48 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
               <ReleaseDecisionSection
                 detail={detail}
                 activeDomainId={activeDomainId}
-                actionBusy={actionBusy}
-                actionError={actionError}
-                dependencyConflict={dependencyConflict}
-                releaseSuccess={releaseSuccess}
-                isReleasedOrRejected={isReleasedOrRejected}
-                isReleasePrimary={activeStepPrimary === 'release'}
-                canRelease={canRelease}
-                hasComment={hasComment}
-                hasAllAddedExcluded={hasAllAddedExcluded}
-                excludedCount={excludedCodes.size}
-                selectedAddedCount={selectedAddedCount}
-                totalAddedCount={addedEntries.length}
-                reviewComment={reviewComment}
-                releaseVersion={releaseVersion}
-                releaseNotes={releaseNotes}
-                onChangeReviewComment={setReviewComment}
-                onChangeReleaseVersion={setReleaseVersion}
-                onChangeReleaseNotes={setReleaseNotes}
-                onCascadeExcludeDependents={(affectedCodes) => {
-                  setExcludedCodes((prev) => {
-                    const next = new Set(prev);
-                    for (const c of affectedCodes) {
-                      if (addedEntries.some((ae) => ae.code === c)) {
-                        next.add(c);
+                status={{
+                  actionBusy,
+                  actionError,
+                  dependencyConflict,
+                  releaseSuccess,
+                  isReleasedOrRejected,
+                  isReleasePrimary: activeStepPrimary === 'release',
+                  canRelease,
+                  hasComment,
+                  hasAllAddedExcluded,
+                  excludedCount: excludedCodes.size,
+                  selectedAddedCount,
+                  totalAddedCount: addedEntries.length,
+                }}
+                form={{
+                  reviewComment,
+                  releaseVersion,
+                  releaseNotes,
+                  onChangeReviewComment: setReviewComment,
+                  onChangeReleaseVersion: setReleaseVersion,
+                  onChangeReleaseNotes: setReleaseNotes,
+                }}
+                actions={{
+                  onCascadeExcludeDependents: (affectedCodes) => {
+                    setExcludedCodes((prev) => {
+                      const next = new Set(prev);
+                      for (const c of affectedCodes) {
+                        if (addedEntries.some((ae) => ae.code === c)) {
+                          next.add(c);
+                        }
                       }
-                    }
-                    return next;
-                  });
-                  setDependencyConflict(null);
+                      return next;
+                    });
+                    setDependencyConflict(null);
+                  },
+                  onResetAllExclusions: () => {
+                    setExcludedCodes(new Set());
+                    setDependencyConflict(null);
+                  },
+                  onReject: () => void handleReject(),
+                  onApproveRelease: () => void handleApproveRelease(),
                 }}
-                onResetAllExclusions={() => {
-                  setExcludedCodes(new Set());
-                  setDependencyConflict(null);
-                }}
-                onReject={() => void handleReject()}
-                onApproveRelease={() => void handleApproveRelease()}
               />
             </>
           ) : (

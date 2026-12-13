@@ -1,21 +1,19 @@
 import React from 'react';
 import type {
-  ExcludedDependencyItem,
   ExtractionSessionDetail,
   ExtractionSessionPrivateDraft,
   LiteratureOpenRequest,
   PatchEntry,
 } from '../../types/ontology';
 import { DraftDiffGraph } from '../DraftDiffGraph';
-import { KIND_LABELS, extractEmpiricalAnchors } from '../termHelpers';
+import {
+  KIND_LABELS,
+  type DependencyConflictState,
+  extractEmpiricalAnchors,
+} from '../termHelpers';
 import { SESSION_STATUS_LABELS } from './BuilderSessionSidebar';
 
-export interface BuilderSubmitConflictState {
-  message: string;
-  excludedCodes: string[];
-  affectedCodes: string[];
-  dependencies: ExcludedDependencyItem[];
-}
+export type BuilderSubmitConflictState = DependencyConflictState;
 
 interface BuilderCanvasPaneProps {
   activeSession: ExtractionSessionDetail | null;

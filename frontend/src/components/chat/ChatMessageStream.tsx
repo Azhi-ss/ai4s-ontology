@@ -6,30 +6,34 @@ import type {
 } from '../../types/ontology';
 import { MarkdownAnswer } from '../MarkdownAnswer';
 
-interface ChatMessageStreamProps {
+export interface ChatScopeGroup {
   domains: DomainInfo[];
   domainId: string;
   version: string;
-  messages: AgentChatMessage[];
   selectedScopes: AgentScope[];
   versionChoiceByDomain: Record<string, string>;
   isLocked: boolean;
   isAllSelected: boolean;
   scopeSyncError: string | null;
-  starterPrompts: string[];
-  streaming: boolean;
-  importingFile: string | null;
-  input: string;
-  termNameByCode: Map<string, string>;
-  messagesEndRef: React.RefObject<HTMLDivElement>;
   getDomainDisplayName: (domainId: string) => string;
   onStartNewDraft: () => void;
   onToggleAllScopes: () => void;
   onToggleScopeDomain: (dom: DomainInfo) => void;
   onChangeScopeVersion: (dom: DomainInfo, nextVer: string) => void;
+}
+
+export interface ChatComposerGroup {
+  starterPrompts: string[];
+  streaming: boolean;
+  importingFile: string | null;
+  input: string;
+  messagesEndRef: React.RefObject<HTMLDivElement>;
   onChangeInput: (val: string) => void;
   onSend: (overrideQuestion?: string) => void;
   onStop: () => void;
+}
+
+export interface ChatMessageActionsGroup {
   onImportDraft: (filename: string) => void;
   onLocateInAtlas: (code: string, targetDomainId?: string, targetVersion?: string) => void;
   onOpenInlineLiterature: (req: {
@@ -44,35 +48,52 @@ interface ChatMessageStreamProps {
   }) => void;
 }
 
+interface ChatMessageStreamProps {
+  messages: AgentChatMessage[];
+  termNameByCode: Map<string, string>;
+  scope: ChatScopeGroup;
+  composer: ChatComposerGroup;
+  actions: ChatMessageActionsGroup;
+}
+
 export const ChatMessageStream: React.FC<ChatMessageStreamProps> = ({
-  domains,
-  domainId,
-  version,
   messages,
-  selectedScopes,
-  versionChoiceByDomain,
-  isLocked,
-  isAllSelected,
-  scopeSyncError,
-  starterPrompts,
-  streaming,
-  importingFile,
-  input,
   termNameByCode,
-  messagesEndRef,
-  getDomainDisplayName,
-  onStartNewDraft,
-  onToggleAllScopes,
-  onToggleScopeDomain,
-  onChangeScopeVersion,
-  onChangeInput,
-  onSend,
-  onStop,
-  onImportDraft,
-  onLocateInAtlas,
-  onOpenInlineLiterature,
-  onBridgeToBuilder,
+  scope,
+  composer,
+  actions,
 }) => {
+  const {
+    domains,
+    domainId,
+    version,
+    selectedScopes,
+    versionChoiceByDomain,
+    isLocked,
+    isAllSelected,
+    scopeSyncError,
+    getDomainDisplayName,
+    onStartNewDraft,
+    onToggleAllScopes,
+    onToggleScopeDomain,
+    onChangeScopeVersion,
+  } = scope;
+  const {
+    starterPrompts,
+    streaming,
+    importingFile,
+    input,
+    messagesEndRef,
+    onChangeInput,
+    onSend,
+    onStop,
+  } = composer;
+  const {
+    onImportDraft,
+    onLocateInAtlas,
+    onOpenInlineLiterature,
+    onBridgeToBuilder,
+  } = actions;
   return (
     <div
       className="chat-main-stream"

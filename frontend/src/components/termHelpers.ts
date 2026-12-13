@@ -1,4 +1,55 @@
-import type { EvidenceAnchor, PatchEntry, StageFilterId } from '../types/ontology';
+import { ApiError } from '../api/client';
+import type {
+  EvidenceAnchor,
+  ExcludedDependencyItem,
+  PatchEntry,
+  StageFilterId,
+} from '../types/ontology';
+
+export interface DependencyConflictState {
+  message: string;
+  excludedCodes: string[];
+  affectedCodes: string[];
+  dependencies: ExcludedDependencyItem[];
+}
+
+export function parseDependencyConflictError(
+  err: unknown,
+  fallbackExcludedCodes: string[],
+): DependencyConflictState | null {
+  if (
+    !(err instanceof ApiError) ||
+    err.status !== 422 ||
+    typeof err.detail !== 'object' ||
+    err.detail === null
+  ) {
+    return null;
+  }
+  const inner =
+    'detail' in err.detail &&
+    typeof (err.detail as { detail: unknown }).detail === 'object' &&
+    (err.detail as { detail: unknown }).detail !== null
+      ? (err.detail as { detail: Record<string, unknown> }).detail
+      : (err.detail as Record<string, unknown>);
+  const affectedCodes = Array.isArray(inner.affected_codes)
+    ? (inner.affected_codes as string[])
+    : [];
+  const dependencies = Array.isArray(inner.dependencies)
+    ? (inner.dependencies as ExcludedDependencyItem[])
+    : [];
+  const excludedCodes = Array.isArray(inner.excluded_codes)
+    ? (inner.excluded_codes as string[])
+    : fallbackExcludedCodes;
+  if (affectedCodes.length === 0 && dependencies.length === 0 && !Array.isArray(inner.excluded_codes)) {
+    return null;
+  }
+  return {
+    message: typeof inner.message === 'string' ? inner.message : err.message,
+    excludedCodes,
+    affectedCodes,
+    dependencies,
+  };
+}
 
 export const STAGE_LABELS: Record<StageFilterId, string> = {
   all: '全部',

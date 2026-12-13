@@ -1,21 +1,14 @@
 import React from 'react';
 import type {
   DraftDetailResponse,
-  ExcludedDependencyItem,
   ReleaseResponse,
   ReleasesResponse,
 } from '../../types/ontology';
+import type { DependencyConflictState } from '../termHelpers';
 
-export interface DependencyConflictState {
-  message: string;
-  excludedCodes: string[];
-  affectedCodes: string[];
-  dependencies: ExcludedDependencyItem[];
-}
+export type { DependencyConflictState };
 
-interface ReleaseDecisionSectionProps {
-  detail: DraftDetailResponse;
-  activeDomainId: string;
+export interface ReleaseDecisionStatusGroup {
   actionBusy: string | null;
   actionError: string | null;
   dependencyConflict: DependencyConflictState | null;
@@ -28,44 +21,67 @@ interface ReleaseDecisionSectionProps {
   excludedCount: number;
   selectedAddedCount: number;
   totalAddedCount: number;
+}
+
+export interface ReleaseDecisionFormGroup {
   reviewComment: string;
   releaseVersion: string;
   releaseNotes: string;
   onChangeReviewComment: (val: string) => void;
   onChangeReleaseVersion: (val: string) => void;
   onChangeReleaseNotes: (val: string) => void;
+}
+
+export interface ReleaseDecisionActionsGroup {
   onCascadeExcludeDependents: (affectedCodes: string[]) => void;
   onResetAllExclusions: () => void;
   onReject: () => void;
   onApproveRelease: () => void;
 }
 
+interface ReleaseDecisionSectionProps {
+  detail: DraftDetailResponse;
+  activeDomainId: string;
+  status: ReleaseDecisionStatusGroup;
+  form: ReleaseDecisionFormGroup;
+  actions: ReleaseDecisionActionsGroup;
+}
+
 export const ReleaseDecisionSection: React.FC<ReleaseDecisionSectionProps> = ({
   detail,
   activeDomainId,
-  actionBusy,
-  actionError,
-  dependencyConflict,
-  releaseSuccess,
-  isReleasedOrRejected,
-  isReleasePrimary,
-  canRelease,
-  hasComment,
-  hasAllAddedExcluded,
-  excludedCount,
-  selectedAddedCount,
-  totalAddedCount,
-  reviewComment,
-  releaseVersion,
-  releaseNotes,
-  onChangeReviewComment,
-  onChangeReleaseVersion,
-  onChangeReleaseNotes,
-  onCascadeExcludeDependents,
-  onResetAllExclusions,
-  onReject,
-  onApproveRelease,
+  status,
+  form,
+  actions,
 }) => {
+  const {
+    actionBusy,
+    actionError,
+    dependencyConflict,
+    releaseSuccess,
+    isReleasedOrRejected,
+    isReleasePrimary,
+    canRelease,
+    hasComment,
+    hasAllAddedExcluded,
+    excludedCount,
+    selectedAddedCount,
+    totalAddedCount,
+  } = status;
+  const {
+    reviewComment,
+    releaseVersion,
+    releaseNotes,
+    onChangeReviewComment,
+    onChangeReleaseVersion,
+    onChangeReleaseNotes,
+  } = form;
+  const {
+    onCascadeExcludeDependents,
+    onResetAllExclusions,
+    onReject,
+    onApproveRelease,
+  } = actions;
   return (
     <section className="flow-stage" aria-label="批准驳回与发版">
       <strong>审阅裁决与发版确认</strong>
