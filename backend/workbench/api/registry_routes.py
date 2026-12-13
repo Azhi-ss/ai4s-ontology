@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from fastapi.responses import HTMLResponse, JSONResponse
 
 from workbench.actor import ActorContext, get_actor_context
-from workbench.api.common import ensure_domain_exists
+from workbench.api.common import attachment_headers, ensure_domain_exists
 from workbench.config import WorkbenchSettings, get_settings
 from workbench.governance.git_repo import list_domain_git_history
 from workbench.governance.maturity_gaps import resolve_term_stages
@@ -174,12 +174,10 @@ def get_release_ontology_json(
         payload = read_release_ontology_json(settings.data_dir, domain_id, version)
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-    headers: dict[str, str] = {}
-    if download:
-        headers["Content-Disposition"] = (
-            f'attachment; filename="{domain_id}-{version}-ontology.json"'
-        )
-    return JSONResponse(content=payload, headers=headers)
+    return JSONResponse(
+        content=payload,
+        headers=attachment_headers(f"{domain_id}-{version}-ontology.json", download),
+    )
 
 
 @router.get("/domains/{domain_id}/releases/{version}/atlas.html")
@@ -199,12 +197,10 @@ def get_release_atlas_html(
         html_text = compile_offline_atlas_html(
             bundle, echarts_js_path=settings.echarts_bundle_path
         )
-    headers: dict[str, str] = {}
-    if download:
-        headers["Content-Disposition"] = (
-            f'attachment; filename="{domain_id}-{version}-atlas.html"'
-        )
-    return HTMLResponse(content=html_text, headers=headers)
+    return HTMLResponse(
+        content=html_text,
+        headers=attachment_headers(f"{domain_id}-{version}-atlas.html", download),
+    )
 
 
 @router.get("/domains/{domain_id}/drafts/{draft_id}/atlas.html")
@@ -227,12 +223,10 @@ def get_draft_atlas_html(
     html_text = compile_offline_atlas_html(
         preview_bundle, echarts_js_path=settings.echarts_bundle_path
     )
-    headers: dict[str, str] = {}
-    if download:
-        headers["Content-Disposition"] = (
-            f'attachment; filename="{domain_id}-{draft_id}-atlas.html"'
-        )
-    return HTMLResponse(content=html_text, headers=headers)
+    return HTMLResponse(
+        content=html_text,
+        headers=attachment_headers(f"{domain_id}-{draft_id}-atlas.html", download),
+    )
 
 
 @router.get("/domains/{domain_id}/export-html")

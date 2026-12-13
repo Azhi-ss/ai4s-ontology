@@ -13,6 +13,12 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from workbench.actor import ActorContext, get_actor_context
+from workbench.api.common import (
+    SSE_RESPONSE_HEADERS,
+    parse_literature_multipart_upload,
+    translate_literature_upload_error,
+    validate_optional_domain_id,
+)
 from workbench.config import WorkbenchSettings, get_settings
 from workbench.extraction.academic_search import parallel_academic_search
 from workbench.extraction.job_manager import (
@@ -22,7 +28,6 @@ from workbench.extraction.job_manager import (
 from workbench.extraction.literature_service import (
     LiteratureUploadTooLargeError,
     LiteratureUploadValidationError,
-    validate_domain_slug,
 )
 from workbench.extraction.session_service import (
     ExtractionSessionStateError,
@@ -137,16 +142,8 @@ def post_extraction_search_papers(
     settings: WorkbenchSettings = Depends(get_settings),
 ) -> dict[str, Any]:
     """Parallel 4-source open academic search (OpenAlex + Europe PMC + Crossref + arXiv) deduplicated by DOI."""
-    manifest = None
-    if body.domain_id and body.domain_id.strip():
-        try:
-            did = validate_domain_slug(body.domain_id)
-            manifest = read_literature_manifest(settings.data_dir, did)
-        except LiteratureUploadValidationError as exc:
-            raise HTTPException(
-                status_code=400,
-                detail={"code": "invalid_domain_id", "message": str(exc)},
-            ) from exc
+    did = validate_optional_domain_id(body.domain_id)
+    manifest = read_literature_manifest(settings.data_dir, did) if did else None
 
     try:
         return parallel_academic_search(
@@ -212,15 +209,7 @@ def get_extraction_jobs(
     settings: WorkbenchSettings = Depends(get_settings),
 ) -> dict[str, Any]:
     """List recent online extraction jobs and current active mutex holder (if any)."""
-    did = None
-    if domain_id and domain_id.strip():
-        try:
-            did = validate_domain_slug(domain_id)
-        except LiteratureUploadValidationError as exc:
-            raise HTTPException(
-                status_code=400,
-                detail={"code": "invalid_domain_id", "message": str(exc)},
-            ) from exc
+    did = validate_optional_domain_id(domain_id)
 
     jobs = extraction_job_manager.list_jobs(settings.data_dir, domain_id=did, limit=limit)
     active = extraction_job_manager.get_active_job_summary(settings.data_dir)
@@ -284,15 +273,7 @@ def get_extraction_sessions(
     settings: WorkbenchSettings = Depends(get_settings),
 ) -> dict[str, Any]:
     """List multi-turn ontology-building sessions stored in SQLite."""
-    did = None
-    if domain_id and domain_id.strip():
-        try:
-            did = validate_domain_slug(domain_id)
-        except LiteratureUploadValidationError as exc:
-            raise HTTPException(
-                status_code=400,
-                detail={"code": "invalid_domain_id", "message": str(exc)},
-            ) from exc
+    did = validate_optional_domain_id(domain_id)
     sessions = list_extraction_session_records(settings.data_dir, domain_id=did, limit=limit)
     active = extraction_job_manager.get_active_job_summary(settings.data_dir)
     return {
@@ -426,54 +407,25 @@ async def post_extraction_session_upload(
     settings: WorkbenchSettings = Depends(get_settings),
 ) -> dict[str, Any]:
     """Upload a local PDF/JATS XML paper and attach it directly to the session's material box and candidates."""
-    content_type = (request.headers.get("content-type") or "").lower()
-    if "multipart/form-data" not in content_type:
-        raise HTTPException(
-            status_code=400,
-            detail={"code": "multipart_required", "message": "请使用 multipart/form-data 上传文献文件（字段名 `file`）。"},
-        )
-    form = await request.form()
-    upload = form.get("file")
-    if upload is None or not hasattr(upload, "read"):
-        raise HTTPException(
-            status_code=400,
-            detail={"code": "missing_file", "message": "表单中缺少上传文件字段 `file`。"},
-        )
-
-    raw_bytes = await upload.read()
-    raw_filename = str(getattr(upload, "filename", None) or "").strip()
-    doi_hint = str(form.get("doi") or "").strip() or None
-    title_hint = str(form.get("title") or "").strip() or None
-    code_hint = str(form.get("code_number") or "").strip() or None
-
+    parsed = await parse_literature_multipart_upload(request)
     try:
         return upload_session_literature(
             data_dir=settings.data_dir,
             corpus_dir=settings.corpus_dir,
             session_id=session_id,
-            filename=raw_filename,
-            content=raw_bytes,
-            doi=doi_hint,
-            title=title_hint,
-            code_number=code_hint,
+            filename=parsed.filename,
+            content=parsed.content,
+            doi=parsed.doi,
+            title=parsed.title,
+            code_number=parsed.code_number,
         )
     except FileNotFoundError as exc:
         raise HTTPException(
             status_code=404,
             detail={"code": "session_not_found", "message": str(exc)},
         ) from exc
-    except LiteratureUploadTooLargeError as exc:
-        raise HTTPException(
-            status_code=413,
-            detail={"code": "file_too_large", "message": str(exc)},
-        ) from exc
-    except (LiteratureUploadValidationError, ValueError) as exc:
-        msg = str(exc)
-        code_status = 400 if ("路径" in msg or "非法" in msg) else 422
-        raise HTTPException(
-            status_code=code_status,
-            detail={"code": "upload_validation_failed", "message": msg},
-        ) from exc
+    except (LiteratureUploadTooLargeError, LiteratureUploadValidationError, ValueError) as exc:
+        raise translate_literature_upload_error(exc) from exc
 
 
 @router.post("/extraction/sessions/{session_id}/messages")
@@ -644,11 +596,7 @@ def stream_extraction_session_message(
     return StreamingResponse(
         _sse_iter(),
         media_type="text/event-stream",
-        headers={
-            "Cache-Control": "no-cache",
-            "Connection": "keep-alive",
-            "X-Accel-Buffering": "no",
-        },
+        headers=SSE_RESPONSE_HEADERS,
     )
 
 

@@ -1,10 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ApiError, apiClient, getExportDraftHtmlUrl } from '../api/client';
+import { ApiError, apiClient } from '../api/client';
 import type {
   ChangeProposal,
   DraftDetailResponse,
   DraftSummary,
-  EvidenceAnchor,
   ExcludedDependencyItem,
   LiteratureOpenRequest,
   OntologyBundle,
@@ -13,29 +12,15 @@ import type {
   ReleaseResponse,
   ReleasesResponse,
 } from '../types/ontology';
-import { DraftDiffGraph } from './DraftDiffGraph';
 import { LiteratureReaderDrawer } from './LiteratureReaderDrawer';
-
-const STATUS_LABELS: Record<string, string> = {
-  draft_for_audit: '待审草稿',
-  approved_released: '已批准发版',
-  rejected: '已驳回',
-  needs_rebase: '基线落后需变基',
-};
-
-const SOURCE_MODE_LABELS: Record<string, string> = {
-  existing_asset: '现成资产展示',
-  imported_bundle: '导入包草稿',
-  manual_patch: '手工补丁',
-  online_extraction: '建本体智能体提交',
-};
-
-const OP_LABELS: Record<PatchEntry['op'], string> = {
-  add: '新增',
-  modify: '修改',
-  deprecate: '软废弃',
-  delete: '删除',
-};
+import { DraftGateAndDiffSection } from './releases/DraftGateAndDiffSection';
+import {
+  DraftImportModal,
+  ReleaseDecisionSection,
+  ReleaseHistoryTimeline,
+  type DependencyConflictState,
+} from './releases/ReleaseDecisionAndModal';
+import { ReleaseQueueSidebar } from './releases/ReleaseQueueSidebar';
 
 const SAMPLE_SUBGRAPH_JSON = JSON.stringify(
   {
@@ -87,38 +72,6 @@ interface OverrideDomainContext {
   proposals: ChangeProposal[];
   releasesData: ReleasesResponse | null;
   selectedDraftId: string | null;
-}
-
-function summarizeTermObject(obj: Record<string, unknown> | null | undefined): string {
-  if (!obj) return '—';
-  const parts: string[] = [];
-  if (obj.name) parts.push(`名称: ${String(obj.name)}`);
-  if (obj.module) parts.push(`模块: ${String(obj.module)}`);
-  if (obj.parent) parts.push(`父类: ${String(obj.parent)}`);
-  if (obj.adoption_status) parts.push(`采纳态: ${String(obj.adoption_status)}`);
-  if (obj.lifecycle_status) parts.push(`生命周期: ${String(obj.lifecycle_status)}`);
-  if (obj.replaced_by) parts.push(`替代编码: ${String(obj.replaced_by)}`);
-  if (Array.isArray(obj.evidence)) parts.push(`证据: ${obj.evidence.length} 条`);
-  return parts.join(' | ') || JSON.stringify(obj).slice(0, 120);
-}
-
-function extractFirstEmpiricalAnchor(
-  obj: Record<string, unknown> | null | undefined,
-): EvidenceAnchor | null {
-  if (!obj || !Array.isArray(obj.evidence)) return null;
-  for (const raw of obj.evidence) {
-    if (
-      raw &&
-      typeof raw === 'object' &&
-      typeof (raw as { source_id?: unknown }).source_id === 'string'
-    ) {
-      const sid = ((raw as { source_id: string }).source_id || '').trim();
-      if (sid && sid !== 'S0') {
-        return raw as EvidenceAnchor;
-      }
-    }
-  }
-  return null;
 }
 
 export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
@@ -202,21 +155,15 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
   const [releaseVersion, setReleaseVersion] = useState('');
   const [releaseNotes, setReleaseNotes] = useState('');
 
-  // Per-term selective release exclusion state (default: empty set => all added terms selected)
   const [excludedCodes, setExcludedCodes] = useState<Set<string>>(new Set());
-  const [dependencyConflict, setDependencyConflict] = useState<{
-    message: string;
-    excludedCodes: string[];
-    affectedCodes: string[];
-    dependencies: ExcludedDependencyItem[];
-  } | null>(null);
+  const [dependencyConflict, setDependencyConflict] =
+    useState<DependencyConflictState | null>(null);
 
   const [actionBusy, setActionBusy] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [rebaseConflicts, setRebaseConflicts] = useState<RebaseConflict[]>([]);
   const [releaseSuccess, setReleaseSuccess] = useState<ReleaseResponse | null>(null);
 
-  // Import Draft Modal state
   const [importModalOpen, setImportModalOpen] = useState(false);
   const [importKind, setImportKind] = useState<'json' | 'archive'>('json');
   const [importTitle, setImportTitle] = useState('');
@@ -262,7 +209,7 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
       setDetail(null);
       return;
     }
-    fetchDetail(activeDomainId, effectiveDraftId);
+    void fetchDetail(activeDomainId, effectiveDraftId);
   }, [activeDomainId, effectiveDraftId]);
 
   useEffect(() => {
@@ -480,19 +427,23 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
       setReleaseSuccess(res);
       if (overrideCtx) {
         await refreshActiveCollections(activeDomainId, res.version);
-        // Trigger global context & maturity matrix refresh without modifying App.tsx signature
         await onReleaseSucceeded(headVersion);
       } else {
         await onReleaseSucceeded(res.version);
       }
       await fetchDetail(activeDomainId, effectiveDraftId);
     } catch (err) {
-      if (err instanceof ApiError && err.status === 422 && typeof err.detail === 'object' && err.detail !== null) {
+      if (
+        err instanceof ApiError &&
+        err.status === 422 &&
+        typeof err.detail === 'object' &&
+        err.detail !== null
+      ) {
         const inner =
           'detail' in err.detail &&
           typeof (err.detail as { detail: unknown }).detail === 'object' &&
           (err.detail as { detail: unknown }).detail !== null
-            ? ((err.detail as { detail: Record<string, unknown> }).detail)
+            ? (err.detail as { detail: Record<string, unknown> }).detail
             : (err.detail as Record<string, unknown>);
         const affected = Array.isArray(inner.affected_codes)
           ? (inner.affected_codes as string[])
@@ -505,10 +456,7 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
           : Array.from(excludedCodes);
         if (affected.length > 0 || excl.length > 0) {
           setDependencyConflict({
-            message:
-              typeof inner.message === 'string'
-                ? inner.message
-                : err.message,
+            message: typeof inner.message === 'string' ? inner.message : err.message,
             excludedCodes: excl,
             affectedCodes: affected,
             dependencies: deps,
@@ -566,7 +514,6 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
     releaseVersion.trim().length > 0 &&
     hasComment;
 
-  // Enforce UI-SPEC §4 single solid primary button per view
   const activeStepPrimary: 'modal' | 'rebase' | 'release' | 'import' = importModalOpen
     ? 'modal'
     : detail && !isReleasedOrRejected && detail.is_stale_baseline
@@ -580,7 +527,9 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
     detail?.draft?.auto_review ?? detail?.draft?.modeling_notes?.auto_review ?? null;
   const openQuestions = useMemo(() => {
     const raw = detail?.draft?.modeling_notes?.open_questions;
-    return Array.isArray(raw) ? raw.filter((q): q is string => typeof q === 'string' && Boolean(q.trim())) : [];
+    return Array.isArray(raw)
+      ? raw.filter((q): q is string => typeof q === 'string' && Boolean(q.trim()))
+      : [];
   }, [detail]);
 
   return (
@@ -597,10 +546,7 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
 
         <div className="row-wrap">
           {overrideCtx && (
-            <button
-              type="button"
-              onClick={() => setOverrideCtx(null)}
-            >
+            <button type="button" onClick={() => setOverrideCtx(null)}>
               返回顶栏当前域 ({domainName})
             </button>
           )}
@@ -608,1141 +554,145 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
         </div>
       </div>
 
-      {/* Continuous 2-Column Layout: Pending Queue | 5-Stage Release Flow */}
       <div className="releases-layout">
-          {/* Left Queue */}
-          <aside className="releases-queue-pane" aria-label="待处理队列">
-            <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
-              <strong>待处理队列 ({activeDrafts.length + activeProposals.length})</strong>
-              <button
-                type="button"
-                className={activeStepPrimary === 'import' ? 'btn-primary' : ''}
-                data-testid="btn-open-import-modal"
-                onClick={() => {
-                  setImportError(null);
-                  setImportModalOpen(true);
+        <ReleaseQueueSidebar
+          activeDrafts={activeDrafts}
+          activeProposals={activeProposals}
+          activeHeadVersion={activeHeadVersion}
+          effectiveDraftId={effectiveDraftId}
+          isImportPrimary={activeStepPrimary === 'import'}
+          onOpenImportModal={() => {
+            setImportError(null);
+            setImportModalOpen(true);
+          }}
+          onSelectDraftId={handleSelectActiveDraftId}
+          onLocateNode={onLocateNode}
+        />
+
+        <div className="releases-flow-pane">
+          {loadingDetail && !detail ? (
+            <p className="meta-text">正在加载草稿详情…</p>
+          ) : detailError ? (
+            <div className="banner banner-error">
+              <span>{detailError}</span>
+            </div>
+          ) : detail ? (
+            <>
+              <DraftGateAndDiffSection
+                detail={detail}
+                domainId={domainId}
+                activeDomainId={activeDomainId}
+                activeHeadVersion={activeHeadVersion}
+                actionBusy={actionBusy}
+                isReleasedOrRejected={isReleasedOrRejected}
+                isRebasePrimary={activeStepPrimary === 'rebase'}
+                rebaseConflicts={rebaseConflicts}
+                textSamples={textSamples}
+                autoReviewReport={autoReviewReport}
+                openQuestions={openQuestions}
+                addedEntries={addedEntries}
+                selectedAddedCount={selectedAddedCount}
+                excludedCodes={excludedCodes}
+                onToggleTermChecked={(code, checked) => {
+                  setDependencyConflict(null);
+                  setExcludedCodes((prev) => {
+                    const next = new Set(prev);
+                    if (checked) next.delete(code);
+                    else next.add(code);
+                    return next;
+                  });
                 }}
-              >
-                导入草稿
-              </button>
-            </div>
+                onSelectAllAddedTerms={() => {
+                  setExcludedCodes(new Set());
+                  setDependencyConflict(null);
+                }}
+                onRebase={() => void handleRebase()}
+                onDeprecationDecisions={(decisions) =>
+                  void handleDeprecationDecisions(decisions)
+                }
+                onOpenQaPaths={onOpenQaPaths}
+                onPreviewDiffInAtlas={onPreviewDiffInAtlas}
+                onBackToBuilderSession={onBackToBuilderSession}
+                onOpenLiterature={setLitOpenReq}
+              />
 
-            <div className="queue-list">
-              <span className="field-label">议题与草稿 ({activeDrafts.length})</span>
-              {activeDrafts.length === 0 ? (
-                <p className="meta-text">
-                  当前领域暂无待审草稿，可点击上方「导入草稿」，或前往「智能体 · 建本体」对话生成并提交草稿。
-                </p>
-              ) : (
-                activeDrafts.map((d) => {
-                  const isSelected = d.draft_id === effectiveDraftId;
-                  const statusTone =
-                    d.status === 'approved_released'
-                      ? 'tag-success'
-                      : d.status === 'rejected'
-                        ? 'tag-error'
-                        : d.status === 'needs_rebase'
-                          ? 'tag-warning'
-                          : '';
-                  return (
-                    <button
-                      key={d.draft_id}
-                      type="button"
-                      data-testid={`draft-list-item-${d.draft_id}`}
-                      className={`draft-list-item ${isSelected ? 'is-selected' : ''}`}
-                      onClick={() => handleSelectActiveDraftId(d.draft_id)}
-                    >
-                      <div
-                        className="row-wrap"
-                        style={{ width: '100%', justifyContent: 'space-between' }}
-                      >
-                        <strong className="wrap-anywhere">{d.title}</strong>
-                        <span className={`tag ${statusTone}`}>
-                          {STATUS_LABELS[d.status] ?? d.status}
-                        </span>
-                      </div>
-                      <div className="row-wrap meta-text">
-                        <span>{SOURCE_MODE_LABELS[d.generation_mode] ?? d.generation_mode}</span>
-                        <span>·</span>
-                        <span>基线 {d.baseline_version}</span>
-                        <span>·</span>
-                        <span>{d.draft_label}</span>
-                      </div>
-                    </button>
-                  );
-                })
-              )}
-            </div>
-
-            <div className="queue-list" data-testid="proposal-list">
-              <span className="field-label">变更提案 ({activeProposals.length})</span>
-              {activeProposals.length === 0 ? (
-                <p className="meta-text">暂无变更提案，可从图谱节点或事实缺口抽屉发起。</p>
-              ) : (
-                activeProposals.map((prop) => (
-                  <div
-                    key={prop.proposal_id}
-                    className="proposal-queue-item"
-                    data-testid={`proposal-list-item-${prop.proposal_id}`}
-                  >
-                    <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
-                      <strong className="wrap-anywhere">{prop.title}</strong>
-                      <span className="tag">{prop.status}</span>
-                    </div>
-                    <div className="row-wrap meta-text">
-                      <span>{prop.gap_id ? `缺口 ${prop.gap_id}` : '节点提改'}</span>
-                      <span>·</span>
-                      <span>基线 {prop.baseline_version || activeHeadVersion}</span>
-                    </div>
-                    <p className="meta-text wrap-anywhere">{prop.rationale}</p>
-                    {prop.target_code && (
-                      <div>
-                        <button
-                          type="button"
-                          onClick={() => onLocateNode(prop.target_code!)}
-                        >
-                          定位 {prop.target_code}
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                ))
-              )}
-            </div>
-          </aside>
-
-          {/* Right 5-Stage Sequential Workflow */}
-          <div className="releases-flow-pane">
-            {loadingDetail && !detail ? (
-              <p className="meta-text">正在加载草稿详情…</p>
-            ) : detailError ? (
-              <div className="banner banner-error">
-                <span>{detailError}</span>
-              </div>
-            ) : detail ? (
-              <>
-                {/* Stage 1: 草稿来源与说明 */}
-                <section className="flow-stage" aria-label="草稿来源与说明">
-                  <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
-                    <div>
-                      <h3 style={{ fontSize: '16px', fontWeight: 700 }}>{detail.draft.title}</h3>
-                      <p className="meta-text wrap-anywhere">
-                        来源：{SOURCE_MODE_LABELS[detail.draft.generation_mode] ?? detail.draft.generation_mode} ·
-                        标签 {detail.draft.draft_label} · 基线 {detail.draft.baseline_version} · 模式{' '}
-                        {detail.draft.import_mode}
-                      </p>
-                      <p className="meta-text code-id">{detail.draft.draft_id}</p>
-                    </div>
-                    <div className="row-wrap">
-                      {detail.draft.source_session_id && onBackToBuilderSession && (
-                        <button
-                          type="button"
-                          data-testid="btn-back-to-builder-session"
-                          onClick={() =>
-                            onBackToBuilderSession(detail.draft.source_session_id!)
-                          }
-                        >
-                          回到原建本体对话
-                        </button>
-                      )}
-                      <a
-                        className="btn-link"
-                        data-testid="btn-export-draft-html"
-                        href={getExportDraftHtmlUrl(activeDomainId, detail.draft.draft_id)}
-                      >
-                        导出草稿离线 HTML
-                      </a>
-                      <span
-                        className={`tag ${
-                          detail.draft.status === 'approved_released'
-                            ? 'tag-success'
-                            : detail.draft.status === 'rejected'
-                              ? 'tag-error'
-                              : 'tag-selected'
-                        }`}
-                      >
-                        {STATUS_LABELS[detail.draft.status] ?? detail.draft.status}
-                      </span>
-                    </div>
-                  </div>
-
-                  {(detail.draft.generation_mode === 'existing_asset' ||
-                    detail.draft.degradation_notice ||
-                    textSamples.length > 0) && (
-                    <div className="subtle-region stack-sm" data-testid="lfp-demo-banner">
-                      <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
-                        <div className="row-wrap">
-                          <span className="tag tag-warning">
-                            {detail.draft.degradation_notice || '现成资产展示／非本轮自动抽取'}
-                          </span>
-                          <span className="tag">
-                            {detail.draft.draft_label} / {detail.draft.status}
-                          </span>
-                        </div>
-                        <button type="button" onClick={onOpenQaPaths}>
-                          在智能问答走查关系路径
-                        </button>
-                      </div>
-                      {detail.draft.topic_description && (
-                        <p className="prose-measure">{detail.draft.topic_description}</p>
-                      )}
-                      {textSamples.length > 0 && (
-                        <div className="stack-sm">
-                          <span className="field-label">
-                            正文到图谱溯源样例 ({textSamples.length})
-                          </span>
-                          {textSamples.map((sample, sIdx) => (
-                            <div key={`${sample.doi}-${sIdx}`} className="evidence-quote stack-sm">
-                              <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
-                                <span className="meta-text">DOI: {sample.doi}</span>
-                                <span className="meta-text">位置：{sample.location}</span>
-                              </div>
-                              <p className="prose-measure">{sample.quote}</p>
-                              {sample.triples.length > 0 && (
-                                <div className="row-wrap">
-                                  {sample.triples.map((tri, tIdx) => (
-                                    <span key={tIdx} className="tag">
-                                      {tri.join(' — ')}
-                                    </span>
-                                  ))}
-                                </div>
-                              )}
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  {detail.draft.generation_mode === 'online_extraction' &&
-                    detail.draft.topic_description && (
-                      <div className="subtle-region stack-sm">
-                        <span className="field-label">建模范围与议题摘要</span>
-                        <p className="prose-measure wrap-anywhere">
-                          {detail.draft.topic_description}
-                        </p>
-                      </div>
-                    )}
-
-                  {detail.draft.review_comment && (
-                    <div className="subtle-region">
-                      <span className="field-label">最近审阅记录</span>
-                      <p className="meta-text" style={{ color: 'var(--text-primary)' }}>
-                        {detail.draft.review_comment}
-                        {detail.draft.reviewed_by ? ` — ${detail.draft.reviewed_by}` : ''}
-                      </p>
-                    </div>
-                  )}
-
-                  <div
-                    className={`banner ${
-                      detail.is_stale_baseline ? 'banner-warning' : 'banner-subtle'
-                    }`}
-                  >
-                    <strong>
-                      {detail.is_stale_baseline
-                        ? `基线落后：基于 ${detail.draft.baseline_version}，当前最新 HEAD 为 ${activeHeadVersion}`
-                        : `基线已对齐最新 HEAD (${activeHeadVersion})`}
-                    </strong>
-                    <button
-                      type="button"
-                      className={activeStepPrimary === 'rebase' ? 'btn-primary' : ''}
-                      data-testid="btn-rebase-draft"
-                      disabled={
-                        actionBusy !== null ||
-                        isReleasedOrRejected ||
-                        !detail.is_stale_baseline
+              <ReleaseDecisionSection
+                detail={detail}
+                activeDomainId={activeDomainId}
+                actionBusy={actionBusy}
+                actionError={actionError}
+                dependencyConflict={dependencyConflict}
+                releaseSuccess={releaseSuccess}
+                isReleasedOrRejected={isReleasedOrRejected}
+                isReleasePrimary={activeStepPrimary === 'release'}
+                canRelease={canRelease}
+                hasComment={hasComment}
+                hasAllAddedExcluded={hasAllAddedExcluded}
+                excludedCount={excludedCodes.size}
+                selectedAddedCount={selectedAddedCount}
+                totalAddedCount={addedEntries.length}
+                reviewComment={reviewComment}
+                releaseVersion={releaseVersion}
+                releaseNotes={releaseNotes}
+                onChangeReviewComment={setReviewComment}
+                onChangeReleaseVersion={setReleaseVersion}
+                onChangeReleaseNotes={setReleaseNotes}
+                onCascadeExcludeDependents={(affectedCodes) => {
+                  setExcludedCodes((prev) => {
+                    const next = new Set(prev);
+                    for (const c of affectedCodes) {
+                      if (addedEntries.some((ae) => ae.code === c)) {
+                        next.add(c);
                       }
-                      onClick={handleRebase}
-                    >
-                      {actionBusy === 'rebase' ? '正在变基…' : '自动变基到最新版'}
-                    </button>
-                  </div>
+                    }
+                    return next;
+                  });
+                  setDependencyConflict(null);
+                }}
+                onResetAllExclusions={() => {
+                  setExcludedCodes(new Set());
+                  setDependencyConflict(null);
+                }}
+                onReject={() => void handleReject()}
+                onApproveRelease={() => void handleApproveRelease()}
+              />
+            </>
+          ) : (
+            <p className="meta-text">请在左侧队列选择草稿，或点击「导入草稿」。</p>
+          )}
 
-                  {rebaseConflicts.length > 0 && (
-                    <div className="banner banner-error stack-sm">
-                      <strong>检测到变基冲突 ({rebaseConflicts.length})</strong>
-                      {rebaseConflicts.map((c, idx) => (
-                        <div key={idx} className="meta-text code-id wrap-anywhere">
-                          [{c.code}] {c.field}：{c.reason || '基线与头版本同时修改'}
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </section>
-
-                {/* Stage 2: 结构门禁结果 & G11 独立大模型复核报告 */}
-                <section
-                  className="flow-stage"
-                  data-testid="structural-gate-report"
-                  aria-label="结构门禁结果"
-                >
-                  <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
-                    <strong>结构门禁校验</strong>
-                    <span
-                      className={`tag ${
-                        detail.gate_report.passed ? 'tag-success' : 'tag-error'
-                      }`}
-                    >
-                      {detail.gate_report.passed ? '门禁通过' : '门禁拦截'} · 错误{' '}
-                      {detail.gate_report.error_count} / 警告 {detail.gate_report.warning_count}
-                    </span>
-                  </div>
-
-                  {detail.gate_report.errors.map((err, idx) => (
-                    <div key={`err-${idx}`} className="banner banner-error">
-                      <span className="wrap-anywhere">
-                        <strong>
-                          [{err.rule_id}] {err.code || ''}
-                        </strong>{' '}
-                        {err.message}
-                      </span>
-                    </div>
-                  ))}
-
-                  {detail.gate_report.warnings.map((warn, idx) => (
-                    <div key={`warn-${idx}`} className="banner banner-warning">
-                      <span className="wrap-anywhere">
-                        <strong>
-                          [{warn.rule_id}] {warn.code || ''}
-                        </strong>{' '}
-                        {warn.message}
-                      </span>
-                    </div>
-                  ))}
-
-                  {detail.gate_report.errors.length === 0 &&
-                    detail.gate_report.warnings.length === 0 && (
-                      <p className="meta-text">
-                        十项结构门禁规则（G01–G10 契约容量、语法长度、历史锁定、引用闭合、继承无环、受控类型、证据逐字校验与软废弃隔离）全部通过。
-                      </p>
-                    )}
-
-                  {(autoReviewReport || openQuestions.length > 0) && (
-                    <div
-                      className="subtle-region stack-sm"
-                      data-testid="g11-auto-review-panel"
-                    >
-                      <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
-                        <strong>G11 独立模型语义复核报告（ontology-auto-review-v1）</strong>
-                        {autoReviewReport && (
-                          <span
-                            className={`tag ${
-                              autoReviewReport.approved &&
-                              !autoReviewReport.advisory_converged_after_max_rounds
-                                ? 'tag-success'
-                                : 'tag-warning'
-                            }`}
-                          >
-                            {autoReviewReport.advisory_converged_after_max_rounds
-                              ? `第 ${autoReviewReport.llm_review_round ?? 1} 轮后转人工裁定`
-                              : autoReviewReport.approved
-                                ? `独立复核通过（第 ${autoReviewReport.llm_review_round ?? 1} 轮）`
-                                : '待人工复核'}
-                          </span>
-                        )}
-                      </div>
-
-                      {autoReviewReport?.reason && (
-                        <p className="meta-text prose-measure wrap-anywhere">
-                          复核结论：{autoReviewReport.reason}
-                        </p>
-                      )}
-
-                      {autoReviewReport && autoReviewReport.issues.length > 0 && (
-                        <div className="stack-sm">
-                          <span className="field-label">
-                            独立复核保留意见 ({autoReviewReport.issues.length})
-                          </span>
-                          {autoReviewReport.issues.map((iss, idx) => (
-                            <div key={idx} className="banner banner-warning">
-                              <span className="wrap-anywhere">{iss}</span>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-
-                      {openQuestions.length > 0 && (
-                        <div className="stack-sm" data-testid="draft-open-questions">
-                          <span className="field-label">
-                            未决问题与待人工复核项 ({openQuestions.length})
-                          </span>
-                          {openQuestions.map((oq, idx) => (
-                            <div key={idx} className="meta-text wrap-anywhere">
-                              • {oq}
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </section>
-
-                {/* Stage 3: 红绿 Diff (图 + 逐项勾选字段表) */}
-                <section
-                  className="flow-stage"
-                  data-testid="patch-diff-viewer"
-                  aria-label="红绿差异预览"
-                >
-                  <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
-                    <strong>红绿 Diff（{detail.patch.entries.length} 项变更）</strong>
-                    <div className="row-wrap">
-                      <span className="tag tag-success">
-                        新增 {addedEntries.length}
-                      </span>
-                      <span className="tag tag-warning">
-                        修改 {detail.patch.entries.filter((e) => e.op === 'modify').length}
-                      </span>
-                      <span className="tag tag-error">
-                        废弃/删除{' '}
-                        {
-                          detail.patch.entries.filter(
-                            (e) => e.op === 'deprecate' || e.op === 'delete',
-                          ).length
-                        }
-                      </span>
-                      {onPreviewDiffInAtlas && detail.patch.entries.length > 0 && (
-                        <button
-                          type="button"
-                          data-testid="btn-preview-diff-atlas"
-                          disabled={activeDomainId !== domainId}
-                          title={
-                            activeDomainId !== domainId
-                              ? '跨领域或新冷启动草稿请先在下方增量补丁子图核对，批准发版上架后可在顶栏切换领域查看全域画布'
-                              : undefined
-                          }
-                          onClick={() =>
-                            onPreviewDiffInAtlas(
-                              `${detail.draft.title} (${detail.draft.draft_label})`,
-                              detail.merged_bundle,
-                              detail.patch.entries.filter((e) => !excludedCodes.has(e.code)),
-                            )
-                          }
-                        >
-                          在图谱画布预览 Diff
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  {addedEntries.length > 0 && !isReleasedOrRejected && (
-                    <div
-                      className="subtle-region row-wrap"
-                      style={{ justifyContent: 'space-between' }}
-                      data-testid="term-selection-summary"
-                    >
-                      <div className="row-wrap">
-                        <strong>
-                          新增词项勾选：已选 {selectedAddedCount} / 共 {addedEntries.length} 项
-                        </strong>
-                        {excludedCodes.size > 0 && (
-                          <span className="tag tag-warning">
-                            已排除 {excludedCodes.size} 项（发版时将重跑 G01–G10 门禁校验）
-                          </span>
-                        )}
-                      </div>
-                      <div className="row-wrap">
-                        {excludedCodes.size > 0 && (
-                          <button
-                            type="button"
-                            data-testid="btn-select-all-added-terms"
-                            onClick={() => {
-                              setExcludedCodes(new Set());
-                              setDependencyConflict(null);
-                            }}
-                          >
-                            恢复全选 ({addedEntries.length})
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  )}
-
-                  {detail.draft.status === 'approved_released' &&
-                    (detail.draft.excluded_codes?.length ?? 0) > 0 && (
-                      <div className="banner banner-subtle" data-testid="released-excluded-summary">
-                        <span className="wrap-anywhere">
-                          发版时已取消勾选并剔除 {detail.draft.excluded_codes!.length} 项：
-                          <span className="code-id"> {detail.draft.excluded_codes!.join(', ')}</span>
-                        </span>
-                      </div>
-                    )}
-
-                  {detail.patch.entries.length > 0 && (
-                    <DraftDiffGraph
-                      testId="patch-diff-graph"
-                      mergedBundle={detail.merged_bundle}
-                      patchEntries={detail.patch.entries}
-                      excludedCodes={excludedCodes}
-                    />
-                  )}
-
-                  {detail.draft.import_mode === 'full_snapshot' &&
-                    ((detail.patch.unmatched_baseline_codes?.length ?? 0) > 0 ||
-                      detail.patch.pending_deprecations.length > 0) && (
-                      <div
-                        className="subtle-region stack-sm"
-                        data-testid="full-snapshot-reconcile-panel"
-                      >
-                        <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
-                          <strong>
-                            整包快照对账：待核准基线编码 (
-                            {
-                              (
-                                detail.patch.unmatched_baseline_codes ??
-                                detail.patch.pending_deprecations
-                              ).length
-                            }{' '}
-                            项，未核准 {detail.patch.pending_deprecations.length} 项)
-                          </strong>
-                          {!isReleasedOrRejected && (
-                            <div className="row-wrap">
-                              <button
-                                type="button"
-                                disabled={actionBusy !== null}
-                                onClick={() => {
-                                  const codes =
-                                    detail.patch.unmatched_baseline_codes ??
-                                    detail.patch.pending_deprecations;
-                                  handleDeprecationDecisions(
-                                    Object.fromEntries(codes.map((c) => [c, 'deprecate' as const])),
-                                  );
-                                }}
-                              >
-                                全部核准软废弃
-                              </button>
-                              <button
-                                type="button"
-                                disabled={actionBusy !== null}
-                                onClick={() => {
-                                  const codes =
-                                    detail.patch.unmatched_baseline_codes ??
-                                    detail.patch.pending_deprecations;
-                                  handleDeprecationDecisions(
-                                    Object.fromEntries(codes.map((c) => [c, 'retain' as const])),
-                                  );
-                                }}
-                              >
-                                全部保留基线
-                              </button>
-                            </div>
-                          )}
-                        </div>
-                        <div className="stack-sm">
-                          {(
-                            detail.patch.unmatched_baseline_codes ??
-                            detail.patch.pending_deprecations
-                          ).map((code) => {
-                            const decision = detail.draft.deprecation_decisions?.[code];
-                            return (
-                              <div
-                                key={code}
-                                className="row-wrap"
-                                style={{ justifyContent: 'space-between' }}
-                              >
-                                <div className="row-wrap">
-                                  <span className="code-id">{code}</span>
-                                  <span
-                                    className={`tag ${
-                                      decision === 'retain'
-                                        ? 'tag-success'
-                                        : decision === 'deprecate'
-                                          ? 'tag-error'
-                                          : 'tag-warning'
-                                    }`}
-                                  >
-                                    {decision === 'retain'
-                                      ? '已保留'
-                                      : decision === 'deprecate'
-                                        ? '已核准软废弃'
-                                        : '待核准'}
-                                  </span>
-                                </div>
-                                {!isReleasedOrRejected && (
-                                  <div className="row-wrap">
-                                    <button
-                                      type="button"
-                                      className="btn-danger"
-                                      data-testid={`btn-approve-deprecate-${code}`}
-                                      disabled={actionBusy !== null}
-                                      onClick={() =>
-                                        handleDeprecationDecisions({ [code]: 'deprecate' })
-                                      }
-                                    >
-                                      核准软废弃
-                                    </button>
-                                    <button
-                                      type="button"
-                                      data-testid={`btn-retain-term-${code}`}
-                                      disabled={actionBusy !== null}
-                                      onClick={() =>
-                                        handleDeprecationDecisions({ [code]: 'retain' })
-                                      }
-                                    >
-                                      保留基线
-                                    </button>
-                                  </div>
-                                )}
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    )}
-
-                  {detail.patch.entries.length === 0 ? (
-                    <p className="meta-text">
-                      当前补丁与基线相比无条目字段差异（仅含来源文献或示例）。
-                    </p>
-                  ) : (
-                    <div className="diff-table-wrap">
-                      <table className="diff-table">
-                        <thead>
-                          <tr>
-                            <th className="term-check-cell">勾选</th>
-                            <th>操作</th>
-                            <th>类型</th>
-                            <th>编码</th>
-                            <th>变更字段</th>
-                            <th>变更内容与原文溯源</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {detail.patch.entries.map((entry, idx) => {
-                            const isExcluded =
-                              entry.op === 'add' && excludedCodes.has(entry.code);
-                            const empAnchor = extractFirstEmpiricalAnchor(entry.after);
-                            return (
-                              <tr
-                                key={`${entry.code}-${idx}`}
-                                className={`diff-row-${entry.op} ${
-                                  isExcluded ? 'diff-row-excluded' : ''
-                                }`}
-                              >
-                                <td className="term-check-cell">
-                                  {entry.op === 'add' ? (
-                                    <label className="term-check-label">
-                                      <input
-                                        type="checkbox"
-                                        className="term-check-input"
-                                        data-testid={`chk-release-term-${entry.code}`}
-                                        aria-label={`勾选新增词项 ${entry.code}`}
-                                        disabled={isReleasedOrRejected}
-                                        checked={!isExcluded}
-                                        onChange={(e) => {
-                                          setDependencyConflict(null);
-                                          setExcludedCodes((prev) => {
-                                            const next = new Set(prev);
-                                            if (e.target.checked) {
-                                              next.delete(entry.code);
-                                            } else {
-                                              next.add(entry.code);
-                                            }
-                                            return next;
-                                          });
-                                        }}
-                                      />
-                                    </label>
-                                  ) : (
-                                    <span className="meta-text">—</span>
-                                  )}
-                                </td>
-                                <td>
-                                  <span
-                                    className={`tag ${
-                                      isExcluded
-                                        ? ''
-                                        : entry.op === 'add'
-                                          ? 'tag-success'
-                                          : entry.op === 'modify'
-                                            ? 'tag-warning'
-                                            : 'tag-error'
-                                    }`}
-                                  >
-                                    {isExcluded ? '已排除' : OP_LABELS[entry.op]}
-                                  </span>
-                                </td>
-                                <td>{entry.kind}</td>
-                                <td className="code-id">{entry.code}</td>
-                                <td className="wrap-anywhere">
-                                  {entry.changed_fields.join(', ') || '全部'}
-                                </td>
-                                <td className="wrap-anywhere">
-                                  <div className="stack-sm">
-                                    {entry.op === 'add' ? (
-                                      <span>+ {summarizeTermObject(entry.after)}</span>
-                                    ) : entry.op === 'delete' || entry.op === 'deprecate' ? (
-                                      <span>
-                                        - {summarizeTermObject(entry.before)}
-                                        {entry.after?.replaced_by
-                                          ? ` → 替换为 ${String(entry.after.replaced_by)}`
-                                          : ''}
-                                      </span>
-                                    ) : (
-                                      <div className="stack-sm">
-                                        <span className="meta-text">
-                                          旧：{summarizeTermObject(entry.before)}
-                                        </span>
-                                        <span>新：{summarizeTermObject(entry.after)}</span>
-                                      </div>
-                                    )}
-
-                                    {empAnchor && (
-                                      <div className="row-wrap">
-                                        <span className="meta-text">
-                                          引文：{empAnchor.source_id}
-                                          {empAnchor.location ? ` @ ${empAnchor.location}` : ''}
-                                        </span>
-                                        <button
-                                          type="button"
-                                          data-testid={`btn-draft-term-paper-${entry.code}`}
-                                          onClick={() =>
-                                            setLitOpenReq({
-                                              domainId: activeDomainId,
-                                              sourceId: empAnchor.source_id,
-                                              location: empAnchor.location,
-                                              quote: empAnchor.quote,
-                                              quoteKind: empAnchor.quote_kind,
-                                              fallbackDoi: empAnchor.doi ?? null,
-                                            })
-                                          }
-                                        >
-                                          查原文段落
-                                        </button>
-                                      </div>
-                                    )}
-                                  </div>
-                                </td>
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </section>
-
-                {/* Stage 4 & 5: 批准／驳回（意见必填）+ 发版（确认版本号） */}
-                <section className="flow-stage" aria-label="批准驳回与发版">
-                  <strong>审阅裁决与发版确认</strong>
-
-                  {dependencyConflict && (
-                    <div
-                      className="banner banner-error stack-sm"
-                      data-testid="excluded-dependency-conflict-banner"
-                      role="alert"
-                    >
-                      <div className="stack-sm" style={{ width: '100%' }}>
-                        <strong>词项剔除依赖冲突（422 阻断发版，防止悬空引用）</strong>
-                        <span className="wrap-anywhere">{dependencyConflict.message}</span>
-                        {dependencyConflict.dependencies.length > 0 && (
-                          <div className="stack-sm">
-                            {dependencyConflict.dependencies.map((dep, idx) => (
-                              <div key={idx} className="meta-text code-id wrap-anywhere">
-                                • 受影响词项 [{dep.code}] ({dep.field || dep.rule_id || 'ref'}) 依赖{' '}
-                                [{dep.depends_on || '已剔除项'}]
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                        {dependencyConflict.affectedCodes.length > 0 && (
-                          <div className="row-wrap">
-                            <button
-                              type="button"
-                              data-testid="btn-cascade-exclude-dependents"
-                              onClick={() => {
-                                setExcludedCodes((prev) => {
-                                  const next = new Set(prev);
-                                  for (const c of dependencyConflict.affectedCodes) {
-                                    if (addedEntries.some((ae) => ae.code === c)) {
-                                      next.add(c);
-                                    }
-                                  }
-                                  return next;
-                                });
-                                setDependencyConflict(null);
-                              }}
-                            >
-                              联带取消勾选关联词项 ({dependencyConflict.affectedCodes.join(', ')})
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setExcludedCodes(new Set());
-                                setDependencyConflict(null);
-                              }}
-                            >
-                              恢复勾选全部词项
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  )}
-
-                  {actionError && (
-                    <div className="banner banner-error">
-                      <span className="wrap-anywhere">{actionError}</span>
-                    </div>
-                  )}
-
-                  {hasAllAddedExcluded && !isReleasedOrRejected && (
-                    <div className="banner banner-warning">
-                      <span>已取消勾选全部新增词项；请至少保留 1 项新增词项，或点击左侧「驳回草稿」。</span>
-                    </div>
-                  )}
-
-                  {releaseSuccess && (
-                    <div className="banner banner-success">
-                      <span className="wrap-anywhere">
-                        发版成功：{releaseSuccess.version} · Git Tag{' '}
-                        {releaseSuccess.git_tag ?? `${activeDomainId}/${releaseSuccess.version}`}
-                      </span>
-                    </div>
-                  )}
-
-                  <div className="two-col-split">
-                    <div className="subtle-region form-grid">
-                      <div className="field-group">
-                        <label className="field-label" htmlFor="review-comment-input">
-                          审阅意见 *（批准与驳回均必填）
-                        </label>
-                        <input
-                          id="review-comment-input"
-                          data-testid="review-comment-input"
-                          type="text"
-                          required
-                          value={reviewComment}
-                          onChange={(e) => setReviewComment(e.target.value)}
-                          placeholder="填写审阅结论、批准理由或驳回整改要求"
-                          disabled={isReleasedOrRejected}
-                        />
-                      </div>
-                      <div>
-                        <button
-                          type="button"
-                          className="btn-danger"
-                          data-testid="btn-reject-draft"
-                          disabled={actionBusy !== null || isReleasedOrRejected || !hasComment}
-                          onClick={handleReject}
-                        >
-                          {actionBusy === 'reject' ? '正在驳回…' : '驳回草稿'}
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="subtle-region form-grid">
-                      <div className="field-group">
-                        <label className="field-label" htmlFor="release-version-input">
-                          确认新正式版本号 *
-                        </label>
-                        <input
-                          id="release-version-input"
-                          data-testid="release-version-input"
-                          type="text"
-                          value={releaseVersion}
-                          onChange={(e) => setReleaseVersion(e.target.value)}
-                          placeholder="如 1.0.0+import.14"
-                          disabled={isReleasedOrRejected}
-                        />
-                        {detail.recommended_versions.length > 0 && (
-                          <div className="row-wrap">
-                            <span className="meta-text">推荐：</span>
-                            {detail.recommended_versions.map((ver) => (
-                              <button
-                                key={ver}
-                                type="button"
-                                disabled={isReleasedOrRejected}
-                                onClick={() => setReleaseVersion(ver)}
-                              >
-                                {ver}
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="field-group">
-                        <label className="field-label" htmlFor="release-notes-input">
-                          发版附注（可选）
-                        </label>
-                        <input
-                          id="release-notes-input"
-                          type="text"
-                          value={releaseNotes}
-                          onChange={(e) => setReleaseNotes(e.target.value)}
-                          placeholder="补充变更说明"
-                          disabled={isReleasedOrRejected}
-                        />
-                      </div>
-
-                      <div className="row-wrap">
-                        <button
-                          type="button"
-                          className={activeStepPrimary === 'release' ? 'btn-primary' : ''}
-                          data-testid="btn-approve-release"
-                          disabled={actionBusy !== null || !canRelease}
-                          onClick={handleApproveRelease}
-                        >
-                          {actionBusy === 'release'
-                            ? '正在发版…'
-                            : excludedCodes.size > 0
-                              ? `批准并发版（已选 ${selectedAddedCount}/${addedEntries.length}）`
-                              : '批准并发版'}
-                        </button>
-                        {!isReleasedOrRejected && !hasComment && (
-                          <span className="meta-text">请先在左侧填写审阅意见</span>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                </section>
-              </>
-            ) : (
-              <p className="meta-text">请在左侧队列选择草稿，或点击「导入草稿」。</p>
-            )}
-
-            {/* Bottom: Git Release Timeline */}
-            <section
-              className="flow-stage"
-              data-testid="git-release-timeline"
-              aria-label="版本时间线与 Git Tag"
-            >
-              <strong>版本时间线（Git Tag）</strong>
-              {activeReleasesData ? (
-                <div className="stack-sm">
-                  {activeReleasesData.git_tags && activeReleasesData.git_tags.length > 0 && (
-                    <div className="row-wrap">
-                      <span className="meta-text">Tags：</span>
-                      {activeReleasesData.git_tags.map((tagItem, idx) => {
-                        const label =
-                          typeof tagItem === 'string'
-                            ? tagItem
-                            : String(tagItem.tag ?? tagItem.name ?? JSON.stringify(tagItem));
-                        return (
-                          <span key={idx} className="tag tag-success">
-                            {label}
-                          </span>
-                        );
-                      })}
-                    </div>
-                  )}
-
-                  {activeReleasesData.releases && activeReleasesData.releases.length > 0 && (
-                    <div className="stack-sm">
-                      {activeReleasesData.releases.map((rel, idx) => (
-                        <div key={idx} className="row-wrap" style={{ justifyContent: 'space-between' }}>
-                          <strong>v{String(rel.version ?? '')}</strong>
-                          <span className="meta-text">
-                            {rel.released_by ? `${String(rel.released_by)}` : ''}
-                            {rel.release_notes ? ` · ${String(rel.release_notes)}` : ''}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-
-                  {activeReleasesData.review_events && activeReleasesData.review_events.length > 0 && (
-                    <div className="stack-sm">
-                      <span className="field-label">审阅留痕</span>
-                      {activeReleasesData.review_events.map((ev, idx) => (
-                        <div key={idx} className="meta-text wrap-anywhere">
-                          [{String(ev.created_at ?? ev.timestamp ?? '')}]{' '}
-                          {String(ev.action ?? ev.event_type ?? '')} ·{' '}
-                          {ev.entity_type ? `${String(ev.entity_type)}:` : ''}
-                          {ev.entity_id ? String(ev.entity_id) : String(ev.draft_id ?? '')}
-                          {ev.actor_name ? ` · ${String(ev.actor_name)}` : ''}
-                          {ev.comment ? ` · ${String(ev.comment)}` : ''}
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              ) : (
-                <p className="meta-text">正在加载版本历史…</p>
-              )}
-            </section>
-          </div>
+          <ReleaseHistoryTimeline releasesData={activeReleasesData} />
         </div>
+      </div>
 
-      {/* Literature Reader Drawer for Draft Evidence & Uploaded/Fetched Papers */}
       <LiteratureReaderDrawer
         request={litOpenReq}
         domainDisplayName={activeDomainName}
         onClose={() => setLitOpenReq(null)}
       />
 
-      {/* Modal: Import Draft (JSON or Archive Upload) */}
-      {importModalOpen && (
-        <div
-          className="modal-backdrop"
-          role="presentation"
-          onClick={() => setImportModalOpen(false)}
-        >
-          <div
-            className="modal-card"
-            data-testid="draft-import-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-label="导入本体草稿"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
-              <h3 style={{ fontSize: '16px', fontWeight: 700 }}>
-                导入本体草稿（基线 {activeHeadVersion}）
-              </h3>
-              <button type="button" onClick={() => setImportModalOpen(false)}>
-                关闭
-              </button>
-            </div>
-
-            <div className="row-wrap">
-              <button
-                type="button"
-                className={importKind === 'json' ? 'is-selected' : ''}
-                onClick={() => setImportKind('json')}
-              >
-                粘贴 JSON 草稿
-              </button>
-              <button
-                type="button"
-                className={importKind === 'archive' ? 'is-selected' : ''}
-                onClick={() => setImportKind('archive')}
-              >
-                上传导出包 (ZIP / JSON)
-              </button>
-            </div>
-
-            <div className="field-group">
-              <span className="field-label">导入合并语义</span>
-              <div className="row-wrap">
-                <button
-                  type="button"
-                  data-testid="import-mode-subgraph_upsert"
-                  className={importMode === 'subgraph_upsert' ? 'is-selected' : ''}
-                  aria-pressed={importMode === 'subgraph_upsert'}
-                  onClick={() => setImportMode('subgraph_upsert')}
-                >
-                  局部增量 (subgraph_upsert)
-                </button>
-                <button
-                  type="button"
-                  data-testid="import-mode-full_snapshot"
-                  className={importMode === 'full_snapshot' ? 'is-selected' : ''}
-                  aria-pressed={importMode === 'full_snapshot'}
-                  onClick={() => setImportMode('full_snapshot')}
-                >
-                  整包快照对账 (full_snapshot)
-                </button>
-              </div>
-            </div>
-
-            {importKind === 'json' ? (
-              <form className="form-grid" onSubmit={handleImportJson}>
-                <div className="row-wrap">
-                  <div className="field-group" style={{ flex: '2 1 200px' }}>
-                    <label className="field-label" htmlFor="modal-draft-title">
-                      草稿标题（可选）
-                    </label>
-                    <input
-                      id="modal-draft-title"
-                      type="text"
-                      value={importTitle}
-                      onChange={(e) => setImportTitle(e.target.value)}
-                      placeholder="如：补充造粒工艺与粒度指标"
-                    />
-                  </div>
-                  <div className="field-group" style={{ flex: '1 1 100px' }}>
-                    <label className="field-label" htmlFor="modal-draft-label">
-                      草稿标签
-                    </label>
-                    <input
-                      id="modal-draft-label"
-                      type="text"
-                      value={importLabel}
-                      onChange={(e) => setImportLabel(e.target.value)}
-                      placeholder="V0.2"
-                    />
-                  </div>
-                </div>
-
-                <div className="field-group">
-                  <label className="field-label" htmlFor="modal-draft-desc">
-                    变更说明（可选）
-                  </label>
-                  <input
-                    id="modal-draft-desc"
-                    type="text"
-                    value={importDesc}
-                    onChange={(e) => setImportDesc(e.target.value)}
-                    placeholder="简述本次新增或修订范围"
-                  />
-                </div>
-
-                <div className="field-group">
-                  <label className="field-label" htmlFor="draft-json-input">
-                    草稿 JSON 内容
-                  </label>
-                  <textarea
-                    id="draft-json-input"
-                    data-testid="draft-json-input"
-                    rows={10}
-                    value={jsonText}
-                    onChange={(e) => setJsonText(e.target.value)}
-                  />
-                </div>
-
-                {importError && (
-                  <div className="banner banner-error">
-                    <span className="wrap-anywhere">{importError}</span>
-                  </div>
-                )}
-
-                <div className="row-wrap">
-                  <button
-                    type="submit"
-                    className="btn-primary"
-                    data-testid="btn-import-draft-json"
-                    disabled={importing}
-                  >
-                    {importing ? '正在导入…' : '导入并校验门禁'}
-                  </button>
-                </div>
-              </form>
-            ) : (
-              <form className="form-grid" onSubmit={handleImportArchive}>
-                <div className="field-group">
-                  <label className="field-label">草稿名称（可选）</label>
-                  <input
-                    type="text"
-                    value={importTitle}
-                    onChange={(e) => setImportTitle(e.target.value)}
-                    placeholder="如：外部导出包导入"
-                  />
-                </div>
-                <div className="field-group">
-                  <label className="field-label">选择导出包 (.zip / .json)</label>
-                  <input
-                    type="file"
-                    accept=".zip,.json"
-                    onChange={(e) => setArchiveFile(e.target.files?.[0] ?? null)}
-                  />
-                </div>
-                {importError && (
-                  <div className="banner banner-error">
-                    <span className="wrap-anywhere">{importError}</span>
-                  </div>
-                )}
-                <div className="row-wrap">
-                  <button type="submit" className="btn-primary" disabled={importing}>
-                    {importing ? '正在上传导入…' : '上传并校验门禁'}
-                  </button>
-                </div>
-              </form>
-            )}
-          </div>
-        </div>
-      )}
+      <DraftImportModal
+        open={importModalOpen}
+        activeHeadVersion={activeHeadVersion}
+        importKind={importKind}
+        importMode={importMode}
+        importTitle={importTitle}
+        importDesc={importDesc}
+        importLabel={importLabel}
+        jsonText={jsonText}
+        importing={importing}
+        importError={importError}
+        onClose={() => setImportModalOpen(false)}
+        onChangeImportKind={setImportKind}
+        onChangeImportMode={setImportMode}
+        onChangeImportTitle={setImportTitle}
+        onChangeImportDesc={setImportDesc}
+        onChangeImportLabel={setImportLabel}
+        onChangeJsonText={setJsonText}
+        onChangeArchiveFile={setArchiveFile}
+        onSubmitJson={handleImportJson}
+        onSubmitArchive={handleImportArchive}
+      />
     </section>
   );
 };

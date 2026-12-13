@@ -10,7 +10,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from workbench.actor import ActorContext, get_actor_context
-from workbench.api.common import ensure_domain_exists
+from workbench.api.common import SSE_RESPONSE_HEADERS, ensure_domain_exists
 from workbench.config import WorkbenchSettings, get_settings
 from workbench.governance.maturity_gaps import resolve_term_stages
 from workbench.governance.store import (
@@ -413,11 +413,7 @@ def _build_chat_streaming_response(
             session_id=session_id,
         ),
         media_type="text/event-stream",
-        headers={
-            "Cache-Control": "no-cache",
-            "Connection": "keep-alive",
-            "X-Accel-Buffering": "no",
-        },
+        headers=SSE_RESPONSE_HEADERS,
     )
 
 

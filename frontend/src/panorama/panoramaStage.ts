@@ -105,10 +105,6 @@ export function findCoreNode(id: string): CoreNode | undefined {
   return SOURCE_NODES.find((node) => node.id === id);
 }
 
-export function findCoreZoneByModule(moduleId: string): CoreZone | undefined {
-  return SOURCE_ZONES.find((zone) => zone.module === moduleId);
-}
-
 export function linkedNodes(
   id: string,
   ui: PanoramaUi,

@@ -217,20 +217,6 @@ def read_ui_messages(session_dir: Path) -> list[dict[str, Any]]:
     return []
 
 
-def read_transcript(session_dir: Path) -> list[dict[str, Any]]:
-    """Read raw transcript items (FreeHand {"items": [...]} or legacy list)."""
-    tpath = session_dir / "transcript.json"
-    if not tpath.is_file():
-        return []
-    try:
-        raw = json.loads(tpath.read_text(encoding="utf-8"))
-        if isinstance(raw, dict) and isinstance(raw.get("items"), list):
-            return raw["items"]
-        return raw if isinstance(raw, list) else []
-    except Exception:
-        return []
-
-
 def read_session_meta(session_dir: Path) -> dict[str, Any]:
     mpath = session_dir / "meta.json"
     if not mpath.is_file():

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
-import * as echarts from 'echarts';
 import { getAtlasChartPalette } from '../styles/themeTokens';
 import type { OntologyBundle, PatchEntry } from '../types/ontology';
+import { echarts, type GraphECharts } from '../utils/echartsGraph';
 
 interface DraftDiffGraphProps {
   mergedBundle: OntologyBundle;
@@ -19,7 +19,7 @@ export const DraftDiffGraph: React.FC<DraftDiffGraphProps> = ({
   height = 300,
 }) => {
   const hostRef = useRef<HTMLDivElement | null>(null);
-  const instanceRef = useRef<echarts.ECharts | null>(null);
+  const instanceRef = useRef<GraphECharts | null>(null);
 
   useEffect(() => {
     const host = hostRef.current;

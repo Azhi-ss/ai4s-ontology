@@ -115,25 +115,6 @@ export interface DomainRulesResponse {
   prompt_preview: string;
 }
 
-export interface MaturityCell {
-  domain_id: string;
-  stage: ProcessStageId;
-  level: 0 | 1 | 2 | 3 | null;
-  source_kind: 'seed_demo' | 'rule_derived' | 'owner_confirmed';
-  note: string;
-  evidence_refs: string[];
-  updated_by: string;
-  updated_at: string;
-}
-
-export interface MaturityMatrixResponse {
-  rows: Array<{ id: string; label: string; head_version?: string; owner?: string; counts?: Record<string, number> }>;
-  cols: Array<{ id: ProcessStageId; label: string }>;
-  levels: Record<string, string>;
-  cells: Record<string, Record<string, MaturityCell>>;
-  empty_demo_note: string;
-}
-
 export type GapType =
   | 'pending_expert_review'
   | 'in_graph_missing_anchor'
@@ -359,13 +340,6 @@ export interface DomainLiteratureEntry {
   sha256: string;
 }
 
-export interface DomainLiteratureListResponse {
-  domain_id: string;
-  baseline_version: string;
-  summary: Record<string, number>;
-  entries: DomainLiteratureEntry[];
-}
-
 export interface LiteratureUploadResponse {
   ok: boolean;
   deduplicated: boolean;
@@ -376,37 +350,7 @@ export interface LiteratureUploadResponse {
   entry: DomainLiteratureEntry;
 }
 
-export interface AcademicSearchCandidate {
-  doi?: string | null;
-  pmcid?: string | null;
-  arxiv_id?: string | null;
-  title: string;
-  authors: string[];
-  year?: number | null;
-  journal?: string;
-  abstract?: string;
-  is_oa: boolean;
-  has_jats_xml: boolean;
-  oa_pdf_url?: string | null;
-  sources_hit: string[];
-  already_in_manifest: boolean;
-  manifest_inclusion_status?: string | null;
-  manifest_source_id?: string | null;
-  fetchable_via_whitelist: boolean;
-}
-
-export interface AcademicSearchResponse {
-  query: string;
-  stub_mode?: boolean;
-  total_raw_hits: number;
-  deduplicated_count: number;
-  elapsed_ms: number;
-  source_status: Record<string, { status: string; count: number; latency_ms: number; error?: string }>;
-  results: AcademicSearchCandidate[];
-}
-
 export type ExtractionMode = 'incremental' | 'cold_start';
-export type ExtractionJobStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled';
 
 export interface ExtractionJobMetrics {
   turns: number;
@@ -420,56 +364,6 @@ export interface ExtractionJobMetrics {
   model: string;
 }
 
-export interface ExtractionFetchedPaper {
-  source_id: string;
-  title?: string;
-  doi?: string | null;
-  pmcid?: string | null;
-  format?: string;
-  block_count?: number;
-  archived_to_domain?: boolean;
-}
-
-export interface ExtractionReviewRound {
-  round: number;
-  stage?: string;
-  convergence_mode?: string;
-  added_count: number;
-  deterministic_passed: boolean;
-  auto_review_approved: boolean;
-  issues_count: number;
-  reason?: string;
-}
-
-export interface ExtractionJob {
-  job_id: string;
-  mode: ExtractionMode;
-  stub_mode?: boolean;
-  domain_id: string;
-  domain_name: string;
-  baseline_version: string;
-  draft_label: string;
-  topic: string;
-  scope_boundary?: string;
-  allow_auto_search: boolean;
-  selected_source_ids: string[];
-  proposed_by: string;
-  status: ExtractionJobStatus;
-  stage: string;
-  stage_label: string;
-  progress_logs: string[];
-  searched_queries: Array<Record<string, unknown>>;
-  fetched_papers: ExtractionFetchedPaper[];
-  review_rounds: ExtractionReviewRound[];
-  metrics: ExtractionJobMetrics;
-  draft_id?: string | null;
-  added_terms_count: number;
-  error?: string | null;
-  created_at: string;
-  started_at?: string;
-  finished_at?: string | null;
-}
-
 export interface RunningJobConflictSummary {
   job_id: string;
   domain_id: string;
@@ -481,63 +375,10 @@ export interface RunningJobConflictSummary {
   started_at?: string;
 }
 
-export interface ExtractionJobsListResponse {
-  active_job?: RunningJobConflictSummary | null;
-  jobs: ExtractionJob[];
-}
-
 export interface ReleasesResponse {
   releases: Array<Record<string, unknown>>;
   review_events: Array<Record<string, unknown>>;
   git_tags: Array<string | Record<string, unknown>>;
-}
-
-export interface QaSearchHit {
-  kind: string;
-  code: string;
-  name: string;
-  definition?: string;
-  module?: string | null;
-  snippet?: string;
-  evidence_quotes?: string[];
-  dois?: string[];
-  units?: string[];
-  score?: number;
-}
-
-export interface QaPathStep {
-  from_code: string;
-  from_name?: string;
-  relation_code: string;
-  relation_name?: string;
-  to_code: string;
-  to_name?: string;
-}
-
-export interface QaPathResult {
-  nodes: Array<{ code: string; name?: string; module?: string | null }>;
-  edges?: QaPathStep[];
-  steps?: QaPathStep[];
-  summary?: string;
-}
-
-export interface QaAskResponse {
-  refused: boolean;
-  answer: string;
-  mode: string;
-  citations: Array<{
-    code?: string;
-    name?: string;
-    version?: string;
-    source_id?: string;
-    doi?: string;
-    location?: string;
-    quote?: string;
-  }>;
-  subgraph?: {
-    nodes?: Array<Record<string, unknown>>;
-    edges?: Array<Record<string, unknown>>;
-  };
 }
 
 export interface SandboxStatus {

@@ -24,12 +24,10 @@ import type {
   LiteratureDetailResponse,
   LiteratureUploadResponse,
   ProcessStageId,
-  QaAskResponse,
-  QaPathResult,
-  QaSearchHit,
   RebaseResponse,
   ReleaseResponse,
   ReleasesResponse,
+  WorkbenchContextResponse,
 } from '../types/ontology';
 
 const API_BASE = '/api/v1';
@@ -46,29 +44,89 @@ export class ApiError extends Error {
   }
 }
 
+async function parseErrorResponse(
+  response: Response,
+  fallbackPrefix: string,
+): Promise<ApiError> {
+  let detail: unknown = null;
+  try {
+    detail = await response.json();
+  } catch {
+    detail = await response.text().catch(() => null);
+  }
+  let detailMsg = `${fallbackPrefix} (${response.status})`;
+  if (typeof detail === 'object' && detail !== null && 'detail' in detail) {
+    const inner = (detail as { detail: unknown }).detail;
+    if (typeof inner === 'object' && inner !== null && 'message' in inner) {
+      detailMsg = String((inner as { message: unknown }).message);
+    } else {
+      detailMsg = String(inner);
+    }
+  } else if (typeof detail === 'string' && detail) {
+    detailMsg = detail;
+  }
+  return new ApiError(detailMsg, response.status, detail);
+}
+
+function jsonInit(method: 'POST' | 'PUT' | 'PATCH', payload: unknown): RequestInit {
+  return {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  };
+}
+
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, init);
   if (!response.ok) {
-    let detail: unknown = null;
-    try {
-      detail = await response.json();
-    } catch {
-      detail = await response.text().catch(() => null);
-    }
-    let detailMsg = `请求失败 (${response.status})`;
-    if (typeof detail === 'object' && detail !== null && 'detail' in detail) {
-      const inner = (detail as { detail: unknown }).detail;
-      if (typeof inner === 'object' && inner !== null && 'message' in inner) {
-        detailMsg = String((inner as { message: unknown }).message);
-      } else {
-        detailMsg = String(inner);
-      }
-    } else if (typeof detail === 'string' && detail) {
-      detailMsg = detail;
-    }
-    throw new ApiError(detailMsg, response.status, detail);
+    throw await parseErrorResponse(response, '请求失败');
   }
   return (await response.json()) as T;
+}
+
+async function consumeSseStream(
+  response: Response,
+  onEvent: (eventType: string, parsed: Record<string, unknown>) => void,
+): Promise<void> {
+  const reader = response.body!.getReader();
+  const decoder = new TextDecoder('utf-8');
+  let buffer = '';
+
+  const dispatchBlock = (block: string) => {
+    const lines = block.split(/\r?\n/);
+    let eventType = 'message';
+    const dataParts: string[] = [];
+    for (const line of lines) {
+      if (line.startsWith('event:')) {
+        eventType = line.slice(6).trim();
+      } else if (line.startsWith('data:')) {
+        dataParts.push(line.slice(5).trim());
+      }
+    }
+    if (dataParts.length === 0) return;
+    try {
+      const parsed = JSON.parse(dataParts.join('\n')) as Record<string, unknown>;
+      onEvent(eventType, parsed);
+    } catch {
+      // Ignore malformed heartbeat/frame
+    }
+  };
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (value) {
+      buffer += decoder.decode(value, { stream: true });
+      const blocks = buffer.split(/\n\n/);
+      buffer = blocks.pop() ?? '';
+      for (const blk of blocks) {
+        if (blk.trim()) dispatchBlock(blk);
+      }
+    }
+    if (done) {
+      if (buffer.trim()) dispatchBlock(buffer);
+      break;
+    }
+  }
 }
 
 export function getExportHtmlUrl(domainId: string, version: string): string {
@@ -99,17 +157,7 @@ export function getLiteraturePdfUrl(
 
 export const apiClient = {
   getContext() {
-    return requestJson<{
-      actor: { id?: string; name: string; email?: string; role?: string } | string;
-      data_dir_name: string;
-      domains: Array<{
-        id: string;
-        display_name: string;
-        owner: string;
-        head_version: string;
-        release_versions: string[];
-      }>;
-    }>(`${API_BASE}/context`);
+    return requestJson<WorkbenchContextResponse>(`${API_BASE}/context`);
   },
 
   getDomainBundle(domainId: string, version: string) {
@@ -143,22 +191,14 @@ export const apiClient = {
   ) {
     return requestJson<{ gap: GapCandidate } | GapCandidate>(
       `${API_BASE}/domains/${encodeURIComponent(domainId)}/gaps`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      },
+      jsonInit('POST', payload),
     );
   },
 
   patchGap(domainId: string, gapId: string, confirmation_state: GapConfirmationState) {
     return requestJson<{ gap: GapCandidate } | GapCandidate>(
       `${API_BASE}/domains/${encodeURIComponent(domainId)}/gaps/${encodeURIComponent(gapId)}`,
-      {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ confirmation_state }),
-      },
+      jsonInit('PATCH', { confirmation_state }),
     );
   },
 
@@ -181,11 +221,7 @@ export const apiClient = {
   ) {
     return requestJson<{ proposal: ChangeProposal } | ChangeProposal>(
       `${API_BASE}/domains/${encodeURIComponent(domainId)}/proposals`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      },
+      jsonInit('POST', payload),
     );
   },
 
@@ -219,33 +255,21 @@ export const apiClient = {
   ) {
     return requestJson<DraftDetailResponse>(
       `${API_BASE}/domains/${encodeURIComponent(domainId)}/drafts/import-json`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      },
+      jsonInit('POST', payload),
     );
   },
 
-  importDraftArchive(
-    domainId: string,
-    formData: FormData,
-  ) {
+  importDraftArchive(domainId: string, formData: FormData) {
     return requestJson<DraftDetailResponse>(
       `${API_BASE}/domains/${encodeURIComponent(domainId)}/drafts/import-archive`,
-      {
-        method: 'POST',
-        body: formData,
-      },
+      { method: 'POST', body: formData },
     );
   },
 
   rebaseDraft(domainId: string, draftId: string) {
     return requestJson<RebaseResponse>(
       `${API_BASE}/domains/${encodeURIComponent(domainId)}/drafts/${encodeURIComponent(draftId)}/rebase`,
-      {
-        method: 'POST',
-      },
+      { method: 'POST' },
     );
   },
 
@@ -256,22 +280,14 @@ export const apiClient = {
   ) {
     return requestJson<DraftDetailResponse>(
       `${API_BASE}/domains/${encodeURIComponent(domainId)}/drafts/${encodeURIComponent(draftId)}/deprecations`,
-      {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ decisions }),
-      },
+      jsonInit('PATCH', { decisions }),
     );
   },
 
   rejectDraft(domainId: string, draftId: string, comment: string) {
     return requestJson<Record<string, unknown>>(
       `${API_BASE}/domains/${encodeURIComponent(domainId)}/drafts/${encodeURIComponent(draftId)}/reject`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ comment }),
-      },
+      jsonInit('POST', { comment }),
     );
   },
 
@@ -282,11 +298,7 @@ export const apiClient = {
   ) {
     return requestJson<ReleaseResponse>(
       `${API_BASE}/domains/${encodeURIComponent(domainId)}/drafts/${encodeURIComponent(draftId)}/release`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      },
+      jsonInit('POST', payload),
     );
   },
 
@@ -302,11 +314,10 @@ export const apiClient = {
     baseline_version?: string | null;
     title?: string | null;
   }) {
-    return requestJson<{ session: ExtractionSessionDetail }>(`${API_BASE}/extraction/sessions`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
+    return requestJson<{ session: ExtractionSessionDetail }>(
+      `${API_BASE}/extraction/sessions`,
+      jsonInit('POST', payload),
+    );
   },
 
   getExtractionSession(sessionId: string) {
@@ -329,11 +340,7 @@ export const apiClient = {
   ) {
     return requestJson<{ session: ExtractionSessionDetail }>(
       `${API_BASE}/extraction/sessions/${encodeURIComponent(sessionId)}`,
-      {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      },
+      jsonInit('PATCH', payload),
     );
   },
 
@@ -366,55 +373,13 @@ export const apiClient = {
   ) {
     return requestJson<ExtractionSessionSubmitResponse>(
       `${API_BASE}/extraction/sessions/${encodeURIComponent(sessionId)}/submit`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      },
+      jsonInit('POST', payload),
     );
   },
 
   getReleases(domainId: string) {
     return requestJson<ReleasesResponse>(
       `${API_BASE}/domains/${encodeURIComponent(domainId)}/releases`,
-    );
-  },
-
-  qaSearch(domainId: string, q: string, version: string) {
-    return requestJson<{ query: string; results: QaSearchHit[] }>(
-      `${API_BASE}/domains/${encodeURIComponent(domainId)}/qa/search?q=${encodeURIComponent(q)}&version=${encodeURIComponent(version)}`,
-    );
-  },
-
-  qaPaths(
-    domainId: string,
-    params: {
-      start_code: string;
-      target_code?: string;
-      target_stage?: string;
-      max_hops?: number;
-      version: string;
-    },
-  ) {
-    const qs = new URLSearchParams();
-    qs.set('start_code', params.start_code);
-    if (params.target_code) qs.set('target_code', params.target_code);
-    if (params.target_stage) qs.set('target_stage', params.target_stage);
-    qs.set('max_hops', String(params.max_hops ?? 5));
-    qs.set('version', params.version);
-    return requestJson<{ paths: QaPathResult[] }>(
-      `${API_BASE}/domains/${encodeURIComponent(domainId)}/qa/paths?${qs.toString()}`,
-    );
-  },
-
-  qaAsk(domainId: string, question: string, version: string) {
-    return requestJson<QaAskResponse>(
-      `${API_BASE}/domains/${encodeURIComponent(domainId)}/qa/ask`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ question, version }),
-      },
     );
   },
 
@@ -429,29 +394,15 @@ export const apiClient = {
     base_url?: string | null;
     api_key?: string | null;
   }) {
-    return requestJson<AgentConfigStatus>(`${API_BASE}/agent/config`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
+    return requestJson<AgentConfigStatus>(
+      `${API_BASE}/agent/config`,
+      jsonInit('PUT', payload),
+    );
   },
 
   listAgentSessions(domainId?: string) {
     const qs = domainId ? `?domain_id=${encodeURIComponent(domainId)}` : '';
     return requestJson<{ sessions: AgentSessionSummary[] }>(`${API_BASE}/agent/sessions${qs}`);
-  },
-
-  createAgentSession(payload: {
-    domain_id?: string;
-    version?: string;
-    scopes?: AgentScope[];
-    title?: string;
-  }) {
-    return requestJson<{ session: AgentSessionDetail }>(`${API_BASE}/agent/sessions`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
   },
 
   patchAgentSession(
@@ -460,11 +411,7 @@ export const apiClient = {
   ) {
     return requestJson<{ session: AgentSessionDetail }>(
       `${API_BASE}/agent/sessions/${encodeURIComponent(sessionId)}`,
-      {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      },
+      jsonInit('PATCH', payload),
     );
   },
 
@@ -487,11 +434,7 @@ export const apiClient = {
   ) {
     return requestJson<DraftDetailResponse>(
       `${API_BASE}/agent/sessions/${encodeURIComponent(sessionId)}/import-draft`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      },
+      jsonInit('POST', payload),
     );
   },
 
@@ -501,13 +444,13 @@ export const apiClient = {
     params?: { location?: string; quote?: string; sessionId?: string | null },
   ) {
     const qs = new URLSearchParams();
-    if (params?.location && params.location.trim()) {
+    if (params?.location?.trim()) {
       qs.set('location', params.location.trim());
     }
-    if (params?.quote && params.quote.trim()) {
+    if (params?.quote?.trim()) {
       qs.set('quote', params.quote.trim());
     }
-    if (params?.sessionId && params.sessionId.trim()) {
+    if (params?.sessionId?.trim()) {
       qs.set('session_id', params.sessionId.trim());
     }
     const suffix = qs.toString() ? `?${qs.toString()}` : '';
@@ -545,39 +488,18 @@ export async function streamAgentChat(
   signal?: AbortSignal,
 ): Promise<void> {
   const response = await fetch(`${API_BASE}/agent/chat`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
+    ...jsonInit('POST', payload),
     signal,
   });
   if (!response.ok || !response.body) {
-    const errText = await response.text().catch(() => '');
-    throw new Error(errText || `Agent 流式请求失败 (${response.status})`);
+    throw await parseErrorResponse(response, 'Agent 流式请求失败');
   }
 
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder('utf-8');
-  let buffer = '';
-
-  const dispatchBlock = (block: string) => {
-    const lines = block.split(/\r?\n/);
-    let eventType = 'message';
-    const dataParts: string[] = [];
-    for (const line of lines) {
-      if (line.startsWith('event:')) {
-        eventType = line.slice(6).trim();
-      } else if (line.startsWith('data:')) {
-        dataParts.push(line.slice(5).trim());
-      }
-    }
-    if (dataParts.length === 0) return;
-    let parsed: Record<string, unknown>;
-    try {
-      parsed = JSON.parse(dataParts.join('\n')) as Record<string, unknown>;
-    } catch {
-      return;
-    }
-
+  await consumeSseStream(response, (eventType, parsed) => {
+    const cleanDescription =
+      typeof parsed.description === 'string' && parsed.description.trim()
+        ? parsed.description.trim()
+        : undefined;
     if (eventType === 'meta') {
       callbacks.onMeta?.(parsed);
     } else if (eventType === 'tool_start') {
@@ -585,10 +507,7 @@ export async function streamAgentChat(
         id: String(parsed.id ?? ''),
         tool: String(parsed.tool ?? 'bash'),
         command: String(parsed.command ?? ''),
-        description:
-          typeof parsed.description === 'string' && parsed.description.trim()
-            ? parsed.description.trim()
-            : undefined,
+        description: cleanDescription,
         status: 'running',
       });
     } else if (eventType === 'tool_end') {
@@ -596,12 +515,12 @@ export async function streamAgentChat(
         id: String(parsed.id ?? ''),
         tool: String(parsed.tool ?? 'bash'),
         command: String(parsed.command ?? ''),
-        description:
-          typeof parsed.description === 'string' && parsed.description.trim()
-            ? parsed.description.trim()
-            : undefined,
+        description: cleanDescription,
         status: 'done',
-        exit_code: typeof parsed.exit_code === 'number' ? parsed.exit_code : Number(parsed.exit_code ?? 0),
+        exit_code:
+          typeof parsed.exit_code === 'number'
+            ? parsed.exit_code
+            : Number(parsed.exit_code ?? 0),
         output: String(parsed.output ?? ''),
         truncated: Boolean(parsed.truncated),
         duration_ms: typeof parsed.duration_ms === 'number' ? parsed.duration_ms : undefined,
@@ -626,23 +545,7 @@ export async function streamAgentChat(
         model: typeof parsed.model === 'string' ? parsed.model : undefined,
       });
     }
-  };
-
-  while (true) {
-    const { done, value } = await reader.read();
-    if (value) {
-      buffer += decoder.decode(value, { stream: true });
-      const blocks = buffer.split(/\n\n/);
-      buffer = blocks.pop() ?? '';
-      for (const blk of blocks) {
-        if (blk.trim()) dispatchBlock(blk);
-      }
-    }
-    if (done) {
-      if (buffer.trim()) dispatchBlock(buffer);
-      break;
-    }
-  }
+  });
 }
 
 export interface ExtractionSessionStreamCallbacks {
@@ -676,56 +579,15 @@ export async function streamExtractionSessionMessage(
   const response = await fetch(
     `${API_BASE}/extraction/sessions/${encodeURIComponent(sessionId)}/messages/stream`,
     {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
+      ...jsonInit('POST', payload),
       signal,
     },
   );
   if (!response.ok || !response.body) {
-    let detail: unknown = null;
-    try {
-      detail = await response.json();
-    } catch {
-      detail = await response.text().catch(() => null);
-    }
-    let msg = `建本体请求失败 (${response.status})`;
-    if (typeof detail === 'object' && detail !== null && 'detail' in detail) {
-      const inner = (detail as { detail: unknown }).detail;
-      if (typeof inner === 'object' && inner !== null && 'message' in inner) {
-        msg = String((inner as { message: unknown }).message);
-      } else {
-        msg = String(inner);
-      }
-    } else if (typeof detail === 'string' && detail) {
-      msg = detail;
-    }
-    throw new ApiError(msg, response.status, detail);
+    throw await parseErrorResponse(response, '建本体请求失败');
   }
 
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder('utf-8');
-  let buffer = '';
-
-  const dispatchBlock = (block: string) => {
-    const lines = block.split(/\r?\n/);
-    let eventType = 'message';
-    const dataParts: string[] = [];
-    for (const line of lines) {
-      if (line.startsWith('event:')) {
-        eventType = line.slice(6).trim();
-      } else if (line.startsWith('data:')) {
-        dataParts.push(line.slice(5).trim());
-      }
-    }
-    if (dataParts.length === 0) return;
-    let parsed: Record<string, unknown>;
-    try {
-      parsed = JSON.parse(dataParts.join('\n')) as Record<string, unknown>;
-    } catch {
-      return;
-    }
-
+  await consumeSseStream(response, (eventType, parsed) => {
     if (eventType === 'user_message' && parsed.message) {
       callbacks.onUserMessage?.(parsed.message as ExtractionSessionMessage);
     } else if (eventType === 'stage') {
@@ -755,21 +617,5 @@ export async function streamExtractionSessionMessage(
         session: (parsed.session as ExtractionSessionDetail | null | undefined) ?? null,
       });
     }
-  };
-
-  while (true) {
-    const { done, value } = await reader.read();
-    if (value) {
-      buffer += decoder.decode(value, { stream: true });
-      const blocks = buffer.split(/\n\n/);
-      buffer = blocks.pop() ?? '';
-      for (const blk of blocks) {
-        if (blk.trim()) dispatchBlock(blk);
-      }
-    }
-    if (done) {
-      if (buffer.trim()) dispatchBlock(buffer);
-      break;
-    }
-  }
+  });
 }

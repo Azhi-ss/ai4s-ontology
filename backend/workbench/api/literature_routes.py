@@ -10,14 +10,18 @@ from urllib.parse import quote as url_quote
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import FileResponse
 
-from workbench.api.common import ensure_domain_exists
+from workbench.api.common import (
+    ensure_domain_exists,
+    parse_literature_multipart_upload,
+    require_valid_domain_id,
+    translate_literature_upload_error,
+)
 from workbench.config import WorkbenchSettings, get_settings
 from workbench.extraction.literature_service import (
     LiteratureUploadTooLargeError,
     LiteratureUploadValidationError,
     list_domain_literature,
     upload_domain_literature,
-    validate_domain_slug,
 )
 from workbench.extraction.session_store import (
     get_extraction_session_dirs,
@@ -131,50 +135,20 @@ async def post_domain_literature_upload(
     settings: WorkbenchSettings = Depends(get_settings),
 ) -> dict[str, Any]:
     """Upload a PDF or JATS XML paper into `corpus_dir/uploaded/<domain_id>/` and register in `literature-manifest.json`."""
-    content_type = (request.headers.get("content-type") or "").lower()
-    if "multipart/form-data" not in content_type:
-        raise HTTPException(
-            status_code=400,
-            detail={"code": "multipart_required", "message": "请使用 multipart/form-data 上传文献文件（字段名 `file`）。"},
-        )
-
-    form = await request.form()
-    upload = form.get("file")
-    if upload is None or not hasattr(upload, "read"):
-        raise HTTPException(
-            status_code=400,
-            detail={"code": "missing_file", "message": "表单中缺少上传文件字段 `file`。"},
-        )
-
-    raw_bytes = await upload.read()
-    raw_filename = str(getattr(upload, "filename", None) or "").strip()
-    doi_hint = str(form.get("doi") or "").strip() or None
-    title_hint = str(form.get("title") or "").strip() or None
-    code_hint = str(form.get("code_number") or "").strip() or None
-
+    parsed = await parse_literature_multipart_upload(request)
     try:
         return upload_domain_literature(
             data_dir=settings.data_dir,
             corpus_dir=settings.corpus_dir,
             domain_id=domain_id,
-            filename=raw_filename,
-            content=raw_bytes,
-            doi=doi_hint,
-            title=title_hint,
-            code_number=code_hint,
+            filename=parsed.filename,
+            content=parsed.content,
+            doi=parsed.doi,
+            title=parsed.title,
+            code_number=parsed.code_number,
         )
-    except LiteratureUploadTooLargeError as exc:
-        raise HTTPException(
-            status_code=413,
-            detail={"code": "file_too_large", "message": str(exc)},
-        ) from exc
-    except LiteratureUploadValidationError as exc:
-        msg = str(exc)
-        code_status = 400 if ("路径" in msg or "非法" in msg) else 422
-        raise HTTPException(
-            status_code=code_status,
-            detail={"code": "upload_validation_failed", "message": msg},
-        ) from exc
+    except (LiteratureUploadTooLargeError, LiteratureUploadValidationError) as exc:
+        raise translate_literature_upload_error(exc) from exc
 
 
 @router.api_route(
@@ -188,13 +162,7 @@ def get_domain_literature_pdf(
     settings: WorkbenchSettings = Depends(get_settings),
 ) -> FileResponse:
     """Stream an `included` paper's original PDF inline after strict `Path.resolve()` containment verification."""
-    try:
-        domain_id = validate_domain_slug(domain_id)
-    except LiteratureUploadValidationError as exc:
-        raise HTTPException(
-            status_code=400,
-            detail={"code": "invalid_domain_id", "message": str(exc)},
-        ) from exc
+    domain_id = require_valid_domain_id(domain_id)
     extra_vault_dir = _enforce_optional_session_scope(settings.data_dir, domain_id, session_id)
     manifest_file = settings.data_dir / "domains" / domain_id / "literature-manifest.json"
     if not manifest_file.is_file() and extra_vault_dir is None:
@@ -245,13 +213,7 @@ def get_domain_literature_detail(
     settings: WorkbenchSettings = Depends(get_settings),
 ) -> dict[str, Any]:
     """Return structured chapters/paragraphs and target paragraph index for an `included` domain paper."""
-    try:
-        domain_id = validate_domain_slug(domain_id)
-    except LiteratureUploadValidationError as exc:
-        raise HTTPException(
-            status_code=400,
-            detail={"code": "invalid_domain_id", "message": str(exc)},
-        ) from exc
+    domain_id = require_valid_domain_id(domain_id)
     # Allow reading uploaded papers for cold-start domains even before domain.json is created,
     # as long as `domains/<domain_id>/literature-manifest.json` exists!
     extra_vault_dir = _enforce_optional_session_scope(settings.data_dir, domain_id, session_id)
