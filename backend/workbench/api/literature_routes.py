@@ -19,6 +19,11 @@ from workbench.extraction.literature_service import (
     upload_domain_literature,
     validate_domain_slug,
 )
+from workbench.extraction.session_store import (
+    get_extraction_session_dirs,
+    get_extraction_session_record,
+    is_extraction_session_id,
+)
 from workbench.qa_engine.literature_reader import (
     LiteratureAccessDeniedError,
     LiteratureNotFoundError,
@@ -34,11 +39,46 @@ def _enforce_optional_session_scope(
     data_dir: Path,
     domain_id: str,
     session_id: str | None,
-) -> None:
-    """When `session_id` is supplied, reject cross-domain literature access outside session scopes."""
+) -> Path | None:
+    """When `session_id` is supplied, reject cross-domain literature access outside session scopes.
+
+    Returns the extraction session's `host_vault_dir` if `session_id` is a valid `bld_*` ontology-building session.
+    """
     sid = (session_id or "").strip()
     if not sid:
-        return
+        return None
+    if is_extraction_session_id(sid):
+        try:
+            ext_sess = get_extraction_session_record(data_dir, sid, include_messages=False)
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=400,
+                detail={"code": "invalid_session", "message": str(exc)},
+            ) from exc
+        except FileNotFoundError as exc:
+            raise HTTPException(
+                status_code=404,
+                detail={"code": "session_not_found", "message": str(exc)},
+            ) from exc
+        sess_did = str(ext_sess.get("domain_id") or "").strip()
+        if sess_did and sess_did != domain_id:
+            raise HTTPException(
+                status_code=403,
+                detail={
+                    "code": "scope_forbidden",
+                    "message": f"越权访问被拒绝：领域 '{domain_id}' 不在当前建本体会话 '{sid}' 已锁定的目标范围内。",
+                },
+            )
+        if not sess_did and domain_id != "pending_cold_start":
+            raise HTTPException(
+                status_code=403,
+                detail={
+                    "code": "scope_forbidden",
+                    "message": "该冷启动会话尚未锁定目标领域，仅允许读取本会话私有材料箱中的上传文献。",
+                },
+            )
+        return get_extraction_session_dirs(data_dir, sid)["host_vault_dir"]
+
     try:
         sess = get_session(data_dir, sid)
     except ValueError as exc:
@@ -62,6 +102,7 @@ def _enforce_optional_session_scope(
                 "message": f"越权访问被拒绝：领域 '{domain_id}' 不在当前问答会话已锁定的图谱范围内。",
             },
         )
+    return None
 
 
 @router.get("/domains/{domain_id}/literature")
@@ -154,10 +195,10 @@ def get_domain_literature_pdf(
             status_code=400,
             detail={"code": "invalid_domain_id", "message": str(exc)},
         ) from exc
+    extra_vault_dir = _enforce_optional_session_scope(settings.data_dir, domain_id, session_id)
     manifest_file = settings.data_dir / "domains" / domain_id / "literature-manifest.json"
-    if not manifest_file.is_file():
+    if not manifest_file.is_file() and extra_vault_dir is None:
         ensure_domain_exists(settings.data_dir, domain_id)
-    _enforce_optional_session_scope(settings.data_dir, domain_id, session_id)
 
     try:
         entry, resolved_pdf = resolve_verified_pdf_path(
@@ -165,6 +206,7 @@ def get_domain_literature_pdf(
             corpus_dir=settings.corpus_dir,
             domain_id=domain_id,
             source_id=source_id,
+            extra_vault_dir=extra_vault_dir,
         )
     except ValueError as exc:
         raise HTTPException(
@@ -212,10 +254,10 @@ def get_domain_literature_detail(
         ) from exc
     # Allow reading uploaded papers for cold-start domains even before domain.json is created,
     # as long as `domains/<domain_id>/literature-manifest.json` exists!
+    extra_vault_dir = _enforce_optional_session_scope(settings.data_dir, domain_id, session_id)
     manifest_file = settings.data_dir / "domains" / domain_id / "literature-manifest.json"
-    if not manifest_file.is_file():
+    if not manifest_file.is_file() and extra_vault_dir is None:
         ensure_domain_exists(settings.data_dir, domain_id)
-    _enforce_optional_session_scope(settings.data_dir, domain_id, session_id)
 
     try:
         detail = read_included_paper(
@@ -227,6 +269,7 @@ def get_domain_literature_detail(
             location=location,
             quote=quote,
             return_all_blocks=True,
+            extra_vault_dir=extra_vault_dir,
         )
     except ValueError as exc:
         raise HTTPException(

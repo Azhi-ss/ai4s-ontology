@@ -1,6 +1,4 @@
 import type {
-  AcademicSearchCandidate,
-  AcademicSearchResponse,
   AgentBashStep,
   AgentCitation,
   AgentConfigStatus,
@@ -10,18 +8,21 @@ import type {
   AgentTurnMetrics,
   BundleResponse,
   ChangeProposal,
-  DomainLiteratureListResponse,
   DomainRulesResponse,
   DraftDetailResponse,
   DraftSummary,
-  ExtractionJob,
-  ExtractionJobsListResponse,
+  ExtractionJobMetrics,
   ExtractionMode,
+  ExtractionSessionDetail,
+  ExtractionSessionMaterial,
+  ExtractionSessionMessage,
+  ExtractionSessionSubmitResponse,
+  ExtractionSessionTurnResponse,
+  ExtractionSessionsListResponse,
   GapCandidate,
   GapConfirmationState,
   LiteratureDetailResponse,
   LiteratureUploadResponse,
-  MaturityMatrixResponse,
   ProcessStageId,
   QaAskResponse,
   QaPathResult,
@@ -111,10 +112,6 @@ export const apiClient = {
     }>(`${API_BASE}/context`);
   },
 
-  getMaturityMatrix() {
-    return requestJson<MaturityMatrixResponse>(`${API_BASE}/maturity-matrix`);
-  },
-
   getDomainBundle(domainId: string, version: string) {
     return requestJson<BundleResponse>(
       `${API_BASE}/domains/${encodeURIComponent(domainId)}/bundle?version=${encodeURIComponent(version)}`,
@@ -124,21 +121,6 @@ export const apiClient = {
   getDomainRules(domainId: string, version: string) {
     return requestJson<DomainRulesResponse>(
       `${API_BASE}/domains/${encodeURIComponent(domainId)}/domain-rules?version=${encodeURIComponent(version)}`,
-    );
-  },
-
-  updateMaturity(
-    domainId: string,
-    stage: ProcessStageId,
-    payload: { level: 0 | 1 | 2 | 3 | null; note: string; evidence_refs: string[] },
-  ) {
-    return requestJson<Record<string, unknown>>(
-      `${API_BASE}/domains/${encodeURIComponent(domainId)}/maturity/${encodeURIComponent(stage)}`,
-      {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      },
     );
   },
 
@@ -308,71 +290,87 @@ export const apiClient = {
     );
   },
 
-  getDomainLiterature(domainId: string) {
-    return requestJson<DomainLiteratureListResponse>(
-      `${API_BASE}/domains/${encodeURIComponent(domainId)}/literature`,
+  listExtractionSessions(domainId?: string | null) {
+    const qs = domainId ? `?domain_id=${encodeURIComponent(domainId)}` : '';
+    return requestJson<ExtractionSessionsListResponse>(`${API_BASE}/extraction/sessions${qs}`);
+  },
+
+  createExtractionSession(payload: {
+    mode: ExtractionMode;
+    domain_id?: string | null;
+    domain_name?: string | null;
+    baseline_version?: string | null;
+    title?: string | null;
+  }) {
+    return requestJson<{ session: ExtractionSessionDetail }>(`${API_BASE}/extraction/sessions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+  },
+
+  getExtractionSession(sessionId: string) {
+    return requestJson<{ session: ExtractionSessionDetail }>(
+      `${API_BASE}/extraction/sessions/${encodeURIComponent(sessionId)}`,
     );
   },
 
-  uploadDomainLiterature(domainId: string, formData: FormData) {
-    return requestJson<LiteratureUploadResponse>(
-      `${API_BASE}/domains/${encodeURIComponent(domainId)}/literature/upload`,
+  patchExtractionSession(
+    sessionId: string,
+    payload: {
+      mode?: ExtractionMode;
+      domain_id?: string;
+      domain_name?: string;
+      baseline_version?: string;
+      title?: string;
+      selected_candidate_ids?: string[];
+      excluded_codes?: string[];
+    },
+  ) {
+    return requestJson<{ session: ExtractionSessionDetail }>(
+      `${API_BASE}/extraction/sessions/${encodeURIComponent(sessionId)}`,
       {
-        method: 'POST',
-        body: formData,
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
       },
     );
   },
 
-  searchAcademicPapers(payload: {
-    query: string;
-    domain_id?: string | null;
-    limit?: number;
-    stub_mode?: boolean;
-  }) {
-    return requestJson<AcademicSearchResponse>(`${API_BASE}/extraction/search-papers`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-  },
-
-  createExtractionJob(payload: {
-    mode: ExtractionMode;
-    domain_id: string;
-    domain_name?: string;
-    baseline_version?: string;
-    topic: string;
-    scope_boundary?: string;
-    selected_source_ids?: string[];
-    selected_search_candidates?: AcademicSearchCandidate[];
-    allow_auto_search?: boolean;
-    draft_label?: string;
-    stub_mode?: boolean;
-    stub_delay_ms?: number;
-  }) {
-    return requestJson<ExtractionJob>(`${API_BASE}/extraction/jobs`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-  },
-
-  listExtractionJobs(domainId?: string | null) {
-    const qs = domainId ? `?domain_id=${encodeURIComponent(domainId)}` : '';
-    return requestJson<ExtractionJobsListResponse>(`${API_BASE}/extraction/jobs${qs}`);
-  },
-
-  getExtractionJob(jobId: string) {
-    return requestJson<ExtractionJob>(
-      `${API_BASE}/extraction/jobs/${encodeURIComponent(jobId)}`,
+  deleteExtractionSession(sessionId: string) {
+    return requestJson<{ ok: boolean; session_id: string }>(
+      `${API_BASE}/extraction/sessions/${encodeURIComponent(sessionId)}`,
+      { method: 'DELETE' },
     );
   },
 
-  cancelExtractionJob(jobId: string) {
-    return requestJson<ExtractionJob>(
-      `${API_BASE}/extraction/jobs/${encodeURIComponent(jobId)}/cancel`,
-      { method: 'POST' },
+  uploadExtractionSessionLiterature(sessionId: string, formData: FormData) {
+    return requestJson<
+      LiteratureUploadResponse & {
+        material: ExtractionSessionMaterial;
+        session: ExtractionSessionDetail;
+      }
+    >(`${API_BASE}/extraction/sessions/${encodeURIComponent(sessionId)}/upload`, {
+      method: 'POST',
+      body: formData,
+    });
+  },
+
+  submitExtractionSessionDraft(
+    sessionId: string,
+    payload: {
+      excluded_codes?: string[];
+      title?: string;
+      draft_label?: string;
+    },
+  ) {
+    return requestJson<ExtractionSessionSubmitResponse>(
+      `${API_BASE}/extraction/sessions/${encodeURIComponent(sessionId)}/submit`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      },
     );
   },
 
@@ -626,6 +624,135 @@ export async function streamAgentChat(
         mode: typeof parsed.mode === 'string' ? parsed.mode : undefined,
         refused: Boolean(parsed.refused),
         model: typeof parsed.model === 'string' ? parsed.model : undefined,
+      });
+    }
+  };
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (value) {
+      buffer += decoder.decode(value, { stream: true });
+      const blocks = buffer.split(/\n\n/);
+      buffer = blocks.pop() ?? '';
+      for (const blk of blocks) {
+        if (blk.trim()) dispatchBlock(blk);
+      }
+    }
+    if (done) {
+      if (buffer.trim()) dispatchBlock(buffer);
+      break;
+    }
+  }
+}
+
+export interface ExtractionSessionStreamCallbacks {
+  onUserMessage?: (msg: ExtractionSessionMessage) => void;
+  onStage?: (info: { stage: string; stage_label: string; log?: string | null }) => void;
+  onLog?: (info: { log: string; paper?: ExtractionSessionMaterial }) => void;
+  onMetrics?: (metrics: ExtractionJobMetrics) => void;
+  onDone?: (res: ExtractionSessionTurnResponse) => void;
+  onError?: (err: {
+    status?: number;
+    code?: string;
+    message: string;
+    running_job?: Record<string, unknown>;
+    session?: ExtractionSessionDetail | null;
+  }) => void;
+}
+
+export async function streamExtractionSessionMessage(
+  sessionId: string,
+  payload: {
+    content: string;
+    action?: 'auto' | 'search_only' | 'start_extraction' | 'refine';
+    selected_candidate_ids?: string[];
+    direct_bypass?: boolean;
+    stub_mode?: boolean;
+    stub_delay_ms?: number;
+  },
+  callbacks: ExtractionSessionStreamCallbacks,
+  signal?: AbortSignal,
+): Promise<void> {
+  const response = await fetch(
+    `${API_BASE}/extraction/sessions/${encodeURIComponent(sessionId)}/messages/stream`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal,
+    },
+  );
+  if (!response.ok || !response.body) {
+    let detail: unknown = null;
+    try {
+      detail = await response.json();
+    } catch {
+      detail = await response.text().catch(() => null);
+    }
+    let msg = `建本体请求失败 (${response.status})`;
+    if (typeof detail === 'object' && detail !== null && 'detail' in detail) {
+      const inner = (detail as { detail: unknown }).detail;
+      if (typeof inner === 'object' && inner !== null && 'message' in inner) {
+        msg = String((inner as { message: unknown }).message);
+      } else {
+        msg = String(inner);
+      }
+    } else if (typeof detail === 'string' && detail) {
+      msg = detail;
+    }
+    throw new ApiError(msg, response.status, detail);
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder('utf-8');
+  let buffer = '';
+
+  const dispatchBlock = (block: string) => {
+    const lines = block.split(/\r?\n/);
+    let eventType = 'message';
+    const dataParts: string[] = [];
+    for (const line of lines) {
+      if (line.startsWith('event:')) {
+        eventType = line.slice(6).trim();
+      } else if (line.startsWith('data:')) {
+        dataParts.push(line.slice(5).trim());
+      }
+    }
+    if (dataParts.length === 0) return;
+    let parsed: Record<string, unknown>;
+    try {
+      parsed = JSON.parse(dataParts.join('\n')) as Record<string, unknown>;
+    } catch {
+      return;
+    }
+
+    if (eventType === 'user_message' && parsed.message) {
+      callbacks.onUserMessage?.(parsed.message as ExtractionSessionMessage);
+    } else if (eventType === 'stage') {
+      callbacks.onStage?.({
+        stage: String(parsed.stage ?? ''),
+        stage_label: String(parsed.stage_label ?? ''),
+        log: typeof parsed.log === 'string' ? parsed.log : null,
+      });
+    } else if (eventType === 'log') {
+      callbacks.onLog?.({
+        log: String(parsed.log ?? ''),
+        paper: parsed.paper as ExtractionSessionMaterial | undefined,
+      });
+    } else if (eventType === 'metrics') {
+      callbacks.onMetrics?.(parsed as unknown as ExtractionJobMetrics);
+    } else if (eventType === 'done') {
+      callbacks.onDone?.(parsed as unknown as ExtractionSessionTurnResponse);
+    } else if (eventType === 'error') {
+      callbacks.onError?.({
+        status: typeof parsed.status === 'number' ? parsed.status : undefined,
+        code: typeof parsed.code === 'string' ? parsed.code : undefined,
+        message: String(parsed.message ?? '执行出错'),
+        running_job:
+          typeof parsed.running_job === 'object' && parsed.running_job !== null
+            ? (parsed.running_job as Record<string, unknown>)
+            : undefined,
+        session: (parsed.session as ExtractionSessionDetail | null | undefined) ?? null,
       });
     }
   };

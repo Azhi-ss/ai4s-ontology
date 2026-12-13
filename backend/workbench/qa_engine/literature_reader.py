@@ -165,6 +165,7 @@ def entry_has_pdf(
     corpus_dir: Path | None = None,
     *,
     verify_disk: bool = False,
+    extra_vault_dir: Path | None = None,
 ) -> bool:
     """Check whether an included entry has an available original PDF."""
     rel_pdf = entry_pdf_rel_path(entry)
@@ -173,17 +174,22 @@ def entry_has_pdf(
     if not verify_disk or corpus_dir is None:
         return True
     try:
-        corpus_root = corpus_dir.resolve()
         raw_rel = Path(rel_pdf)
         if raw_rel.is_absolute():
             return False
-        resolved = (corpus_root / raw_rel).resolve()
-        return (
-            resolved.is_relative_to(corpus_root)
-            and resolved != corpus_root
-            and resolved.suffix.lower() == ".pdf"
-            and resolved.is_file()
-        )
+        roots = [corpus_dir.resolve()]
+        if extra_vault_dir is not None:
+            roots.insert(0, extra_vault_dir.resolve())
+        for root in roots:
+            resolved = (root / raw_rel).resolve()
+            if (
+                resolved.is_relative_to(root)
+                and resolved != root
+                and resolved.suffix.lower() == ".pdf"
+                and resolved.is_file()
+            ):
+                return True
+        return False
     except OSError:
         # Inside OS sandbox where corpus_dir is intentionally unmounted, trust manifest SHA-verified entry
         return True
@@ -285,18 +291,42 @@ def resolve_included_manifest_entry(
     )
 
 
+def _load_vault_manifest(extra_vault_dir: Path | None) -> LiteratureAlignmentManifest | None:
+    if extra_vault_dir is None:
+        return None
+    mpath = extra_vault_dir.resolve() / "literature-manifest.json"
+    if not mpath.is_file():
+        return None
+    try:
+        return LiteratureAlignmentManifest.model_validate_json(mpath.read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def resolve_verified_pdf_path(
     *,
     data_dir: Path,
     corpus_dir: Path,
     domain_id: str,
     source_id: str,
+    extra_vault_dir: Path | None = None,
 ) -> tuple[LiteratureManifestEntry, Path]:
-    """Strictly resolve an `included` paper's original PDF path inside `corpus_dir` using `Path.resolve()`."""
+    """Strictly resolve an `included` paper's original PDF path inside `corpus_dir` (or session `extra_vault_dir`)."""
     _validate_path_segment(domain_id, "domain_id")
     _validate_path_segment(source_id, "source_id")
-    manifest = read_domain_literature_manifest(data_dir, domain_id)
-    entry = resolve_included_manifest_entry(manifest, domain_id, source_id)
+    vault_manifest = _load_vault_manifest(extra_vault_dir)
+    entry: LiteratureManifestEntry | None = None
+    from_vault = False
+    if vault_manifest is not None:
+        try:
+            entry = resolve_included_manifest_entry(vault_manifest, domain_id, source_id)
+            from_vault = True
+        except LiteratureNotFoundError:
+            entry = None
+
+    if entry is None:
+        manifest = read_domain_literature_manifest(data_dir, domain_id)
+        entry = resolve_included_manifest_entry(manifest, domain_id, source_id)
 
     rel_pdf = entry_pdf_rel_path(entry)
     if not rel_pdf:
@@ -310,36 +340,52 @@ def resolve_verified_pdf_path(
             code="path_traversal_blocked",
         )
 
-    corpus_root = corpus_dir.resolve()
-    resolved_pdf = (corpus_root / raw_rel).resolve()
-    if not resolved_pdf.is_relative_to(corpus_root) or resolved_pdf == corpus_root:
-        raise LiteratureAccessDeniedError(
-            "检测到路径穿越越界访问，已拒绝读取论文库目录外文件。",
-            code="path_traversal_blocked",
-        )
-    if resolved_pdf.suffix.lower() != ".pdf":
-        raise LiteratureAccessDeniedError(
-            "仅允许流式预览后缀为 .pdf 的原版文献文件。",
-            code="invalid_pdf_extension",
-        )
-    if not corpus_root.is_dir() or not resolved_pdf.is_file():
-        raise LiteratureNotFoundError(
-            f"原版 PDF 文件在当前论文库路径下不存在：{entry.source_id}",
-            code="pdf_file_missing",
-        )
-    return entry, resolved_pdf
+    search_roots: list[Path] = []
+    if from_vault and extra_vault_dir is not None:
+        search_roots.append(extra_vault_dir.resolve())
+    search_roots.append(corpus_dir.resolve())
+
+    for root in search_roots:
+        resolved_pdf = (root / raw_rel).resolve()
+        if not resolved_pdf.is_relative_to(root) or resolved_pdf == root:
+            raise LiteratureAccessDeniedError(
+                "检测到路径穿越越界访问，已拒绝读取论文库目录外文件。",
+                code="path_traversal_blocked",
+            )
+        if resolved_pdf.suffix.lower() != ".pdf":
+            raise LiteratureAccessDeniedError(
+                "仅允许流式预览后缀为 .pdf 的原版文献文件。",
+                code="invalid_pdf_extension",
+            )
+        if root.is_dir() and resolved_pdf.is_file():
+            return entry, resolved_pdf
+
+    raise LiteratureNotFoundError(
+        f"原版 PDF 文件在当前论文库路径下不存在：{entry.source_id}",
+        code="pdf_file_missing",
+    )
 
 
 def _load_parsed_doc_for_entry(
     data_dir: Path,
     domain_id: str,
     entry: LiteratureManifestEntry,
+    *,
+    extra_vault_dir: Path | None = None,
 ) -> ParsedDocument | None:
     if entry.inclusion_status != "included" or not entry.parsed_rel_path:
         return None
     raw_rel = Path(entry.parsed_rel_path)
     if raw_rel.is_absolute():
         return None
+    if extra_vault_dir is not None:
+        vault_real = extra_vault_dir.resolve()
+        vault_sources = (vault_real / "sources").resolve()
+        vcand = (vault_real / raw_rel).resolve()
+        if vcand.is_relative_to(vault_sources) and vcand.is_file():
+            return parse_structured_markdown(
+                vcand.read_text(encoding="utf-8"), source_id=entry.source_id
+            )
     data_real = data_dir.resolve()
     ddir = _safe_domain_dir(data_real, domain_id).resolve()
     parsed_root = (ddir / "parsed").resolve()
@@ -524,12 +570,29 @@ def read_included_paper(
     full: bool = False,
     return_all_blocks: bool = False,
     max_blocks_default: int = 24,
+    extra_vault_dir: Path | None = None,
 ) -> dict[str, Any]:
     """Read TOC, metadata, and targeted or full paragraphs of an `included` domain paper."""
-    manifest = read_domain_literature_manifest(data_dir, domain_id)
-    entry = resolve_included_manifest_entry(manifest, domain_id, source_id)
+    vault_manifest = _load_vault_manifest(extra_vault_dir)
+    manifest: LiteratureAlignmentManifest | None = None
+    entry: LiteratureManifestEntry | None = None
+    if vault_manifest is not None:
+        try:
+            entry = resolve_included_manifest_entry(vault_manifest, domain_id, source_id)
+            manifest = vault_manifest
+        except LiteratureNotFoundError:
+            entry = None
+
+    if entry is None:
+        manifest = read_domain_literature_manifest(data_dir, domain_id)
+        entry = resolve_included_manifest_entry(manifest, domain_id, source_id)
     fmt = infer_source_format(entry)
-    has_pdf = entry_has_pdf(entry, corpus_dir, verify_disk=verify_pdf_on_disk)
+    has_pdf = entry_has_pdf(
+        entry,
+        corpus_dir,
+        verify_disk=verify_pdf_on_disk,
+        extra_vault_dir=extra_vault_dir,
+    )
     pdf_unavail_reason = build_pdf_unavailable_reason(entry, has_pdf)
     pdf_url = (
         f"/api/v1/domains/{domain_id}/literature/{entry.source_id}/pdf"
@@ -537,7 +600,12 @@ def read_included_paper(
         else None
     )
 
-    doc = _load_parsed_doc_for_entry(data_dir, domain_id, entry)
+    doc = _load_parsed_doc_for_entry(
+        data_dir,
+        domain_id,
+        entry,
+        extra_vault_dir=extra_vault_dir,
+    )
     if doc is None or not doc.blocks:
         empty_reason = (
             entry.unreadable_reason

@@ -847,6 +847,29 @@ class ExtractionJobManager:
                 except OSError:
                     pass
 
+    def acquire_external_turn_lock(self, data_dir: Path, lock_meta: dict[str, Any]) -> None:
+        """Acquire the global single-instance extraction lock for a multi-turn session execution turn (or raise 409)."""
+        self._acquire_global_lock(data_dir, lock_meta)
+
+    def update_external_turn_lock(
+        self,
+        data_dir: Path,
+        lock_id: str,
+        *,
+        stage: str,
+        stage_label: str,
+    ) -> None:
+        """Update active stage metadata on the held global extraction lock."""
+        def _upd(snap: dict[str, Any]) -> None:
+            snap["stage"] = stage
+            snap["stage_label"] = stage_label
+
+        self._mutate_active_job(data_dir, lock_id, _upd, persist=False)
+
+    def release_external_turn_lock(self, lock_id: str) -> None:
+        """Release the global single-instance extraction lock held by a multi-turn session execution turn."""
+        self._release_global_lock(lock_id)
+
     def get_active_job_summary(self, data_dir: Path) -> dict[str, Any] | None:
         with self._mutex:
             if self._active_snapshot is not None:

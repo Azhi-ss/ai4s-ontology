@@ -1,7 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import * as echarts from 'echarts';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ApiError, apiClient, getExportDraftHtmlUrl } from '../api/client';
-import { getAtlasChartPalette } from '../styles/themeTokens';
 import type {
   ChangeProposal,
   DraftDetailResponse,
@@ -15,8 +13,8 @@ import type {
   ReleaseResponse,
   ReleasesResponse,
 } from '../types/ontology';
+import { DraftDiffGraph } from './DraftDiffGraph';
 import { LiteratureReaderDrawer } from './LiteratureReaderDrawer';
-import { OnlineExtractionWorkspace } from './OnlineExtractionWorkspace';
 
 const STATUS_LABELS: Record<string, string> = {
   draft_for_audit: '待审草稿',
@@ -29,7 +27,7 @@ const SOURCE_MODE_LABELS: Record<string, string> = {
   existing_asset: '现成资产展示',
   imported_bundle: '导入包草稿',
   manual_patch: '手工补丁',
-  online_extraction: '在线建本体抽取',
+  online_extraction: '建本体智能体提交',
 };
 
 const OP_LABELS: Record<PatchEntry['op'], string> = {
@@ -71,6 +69,14 @@ interface ReviewReleaseCenterProps {
   onDraftImported: (detail: DraftDetailResponse) => Promise<void> | void;
   onDraftsChanged: () => Promise<void> | void;
   onReleaseSucceeded: (newVersion: string) => Promise<void> | void;
+  externalDraftTarget?: {
+    domainId: string;
+    domainName: string;
+    headVersion: string;
+    draftId: string;
+  } | null;
+  onConsumeExternalDraftTarget?: () => void;
+  onBackToBuilderSession?: (sessionId: string) => void;
 }
 
 interface OverrideDomainContext {
@@ -131,8 +137,10 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
   onDraftImported,
   onDraftsChanged,
   onReleaseSucceeded,
+  externalDraftTarget,
+  onConsumeExternalDraftTarget,
+  onBackToBuilderSession,
 }) => {
-  const [subMode, setSubMode] = useState<'review' | 'extraction'>('review');
   const [overrideCtx, setOverrideCtx] = useState<OverrideDomainContext | null>(null);
   const [litOpenReq, setLitOpenReq] = useState<LiteratureOpenRequest | null>(null);
 
@@ -222,9 +230,6 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
   const [importing, setImporting] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
 
-  const diffChartRef = useRef<HTMLDivElement | null>(null);
-  const diffChartInstanceRef = useRef<echarts.ECharts | null>(null);
-
   const fetchDetail = async (targetDid: string, draftId: string) => {
     setLoadingDetail(true);
     setDetailError(null);
@@ -246,7 +251,6 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
   };
 
   useEffect(() => {
-    if (subMode !== 'review') return;
     setActionError(null);
     setDependencyConflict(null);
     setExcludedCodes(new Set());
@@ -259,37 +263,45 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
       return;
     }
     fetchDetail(activeDomainId, effectiveDraftId);
-  }, [activeDomainId, effectiveDraftId, subMode]);
+  }, [activeDomainId, effectiveDraftId]);
 
-  const handleOpenGeneratedDraft = async (opts: {
-    domainId: string;
-    domainName: string;
-    headVersion: string;
-    draftId: string;
-  }) => {
-    if (opts.domainId === domainId) {
+  useEffect(() => {
+    if (!externalDraftTarget) return;
+    const target = externalDraftTarget;
+    onConsumeExternalDraftTarget?.();
+    if (target.domainId === domainId) {
       setOverrideCtx(null);
-      await onDraftsChanged();
-      onSelectDraftId(opts.draftId);
-      setSubMode('review');
+      void Promise.resolve(onDraftsChanged()).then(() => {
+        onSelectDraftId(target.draftId);
+      });
       return;
     }
-    const [dRes, pRes, rRes] = await Promise.all([
-      apiClient.getDrafts(opts.domainId),
-      apiClient.getProposals(opts.domainId),
-      apiClient.getReleases(opts.domainId),
-    ]);
-    setOverrideCtx({
-      domainId: opts.domainId,
-      domainName: opts.domainName,
-      headVersion: opts.headVersion,
-      drafts: dRes.drafts ?? [],
-      proposals: pRes.proposals ?? [],
-      releasesData: rRes,
-      selectedDraftId: opts.draftId,
-    });
-    setSubMode('review');
-  };
+    Promise.all([
+      apiClient.getDrafts(target.domainId),
+      apiClient.getProposals(target.domainId),
+      apiClient.getReleases(target.domainId),
+    ])
+      .then(([dRes, pRes, rRes]) => {
+        setOverrideCtx({
+          domainId: target.domainId,
+          domainName: target.domainName,
+          headVersion: target.headVersion,
+          drafts: dRes.drafts ?? [],
+          proposals: pRes.proposals ?? [],
+          releasesData: rRes,
+          selectedDraftId: target.draftId,
+        });
+      })
+      .catch(() => {
+        // Resilient fallback
+      });
+  }, [
+    externalDraftTarget,
+    domainId,
+    onConsumeExternalDraftTarget,
+    onDraftsChanged,
+    onSelectDraftId,
+  ]);
 
   const handleImportJson = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -531,156 +543,6 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
     }
   };
 
-  useEffect(() => {
-    const host = diffChartRef.current;
-    if (subMode !== 'review' || !host || !detail || detail.patch.entries.length === 0) {
-      if (diffChartInstanceRef.current) {
-        diffChartInstanceRef.current.dispose();
-        diffChartInstanceRef.current = null;
-      }
-      return;
-    }
-
-    const pal = getAtlasChartPalette();
-    if (!diffChartInstanceRef.current) {
-      diffChartInstanceRef.current = echarts.init(host);
-    }
-    const chart = diffChartInstanceRef.current;
-    const bundle = detail.merged_bundle;
-    const termName = new Map<string, string>();
-    const termParent = new Map<string, string | null>();
-    for (const e of bundle.entity_types) {
-      termName.set(e.code, e.name);
-      termParent.set(e.code, e.parent ?? null);
-    }
-    for (const r of bundle.relation_types) termName.set(r.code, r.name);
-    for (const p of bundle.properties) termName.set(p.code, p.name);
-    for (const p of bundle.parameter_catalog) termName.set(p.code, p.name);
-
-    const nodeMap = new Map<string, { code: string; name: string; op?: PatchEntry['op'] }>();
-    const linkList: Array<{ source: string; target: string; label: string; color: string }> = [];
-    const seenLinks = new Set<string>();
-
-    const ensureNode = (code: string, fallbackName?: string, op?: PatchEntry['op']) => {
-      if (!code || nodeMap.size >= 40) return;
-      const existing = nodeMap.get(code);
-      if (existing) {
-        if (op && !existing.op) existing.op = op;
-        return;
-      }
-      nodeMap.set(code, { code, name: termName.get(code) || fallbackName || code, op });
-    };
-
-    const visiblePatchEntries = detail.patch.entries.filter((e) => !excludedCodes.has(e.code));
-    for (const entry of visiblePatchEntries.slice(0, 20)) {
-      const afterObj = (entry.after || entry.before || {}) as Record<string, unknown>;
-      ensureNode(
-        entry.code,
-        typeof afterObj.name === 'string' ? afterObj.name : entry.code,
-        entry.op,
-      );
-      const parentCode =
-        typeof afterObj.parent === 'string' ? afterObj.parent : termParent.get(entry.code);
-      if (parentCode && !excludedCodes.has(parentCode)) {
-        ensureNode(parentCode);
-        const lkey = `${entry.code}->${parentCode}:inherit`;
-        if (!seenLinks.has(lkey) && nodeMap.has(parentCode)) {
-          seenLinks.add(lkey);
-          linkList.push({
-            source: entry.code,
-            target: parentCode,
-            label: '继承',
-            color:
-              entry.op === 'add'
-                ? pal.diffAdd
-                : entry.op === 'modify'
-                  ? pal.diffModify
-                  : pal.diffDelete,
-          });
-        }
-      }
-    }
-
-    const nodes = Array.from(nodeMap.values()).map((n) => {
-      const fill =
-        n.op === 'add'
-          ? pal.diffAddBg
-          : n.op === 'modify'
-            ? pal.diffModifyBg
-            : n.op === 'deprecate' || n.op === 'delete'
-              ? pal.diffDeleteBg
-              : pal.bgCanvas;
-      const borderColor =
-        n.op === 'add'
-          ? pal.diffAdd
-          : n.op === 'modify'
-            ? pal.diffModify
-            : n.op === 'deprecate' || n.op === 'delete'
-              ? pal.diffDelete
-              : pal.graphEntity;
-      const prefix =
-        n.op === 'add' ? '[+] ' : n.op === 'modify' ? '[~] ' : n.op ? '[-] ' : '';
-      return {
-        id: n.code,
-        name: `${prefix}${n.name}`,
-        symbolSize: n.op ? 32 : 22,
-        itemStyle: {
-          color: fill,
-          borderColor,
-          borderWidth: n.op ? 2.5 : 1.5,
-          borderType:
-            n.op === 'deprecate' || n.op === 'delete' ? ('dashed' as const) : ('solid' as const),
-        },
-        label: {
-          show: true,
-          position: 'right' as const,
-          color: pal.textPrimary,
-          fontSize: 11,
-          fontWeight: n.op ? 600 : 400,
-        },
-      };
-    });
-
-    chart.setOption(
-      {
-        animationDuration: 150,
-        tooltip: { trigger: 'item' },
-        series: [
-          {
-            type: 'graph',
-            layout: 'force',
-            roam: true,
-            edgeSymbol: ['none', 'arrow'],
-            edgeSymbolSize: [4, 7],
-            force: { repulsion: 220, edgeLength: [80, 130], gravity: 0.1 },
-            data: nodes,
-            links: linkList.map((l) => ({
-              source: l.source,
-              target: l.target,
-              lineStyle: { color: l.color, width: 1.8, type: 'dashed' as const },
-              label: { show: false, formatter: l.label, fontSize: 10, color: pal.textSecondary },
-              emphasis: { label: { show: true } },
-            })),
-          },
-        ],
-      },
-      true,
-    );
-
-    const observer = new ResizeObserver(() => chart.resize());
-    observer.observe(host);
-    return () => observer.disconnect();
-  }, [detail, excludedCodes, subMode]);
-
-  useEffect(() => {
-    return () => {
-      if (diffChartInstanceRef.current) {
-        diffChartInstanceRef.current.dispose();
-        diffChartInstanceRef.current = null;
-      }
-    };
-  }, []);
-
   const isReleasedOrRejected =
     detail?.draft.status === 'approved_released' ||
     detail?.draft.status === 'rejected';
@@ -729,9 +591,7 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
             {activeDomainName} · 变更与发版
           </h2>
           <p className="meta-text">
-            {subMode === 'review'
-              ? '单负责人终审流：队列选定 → 来源说明 → 结构门禁与独立复核 → 词项勾选 Diff → 必填审阅裁决 → 确认版本号发版。'
-              : '平台内在线建本体：四源白名单找文 / 文献上传 → FreeHand 禁公网沙箱串联原版三套 Skill → 待审草稿入库。'}
+            单负责人终审流：队列选定 → 来源说明 → 结构门禁与独立复核 → 词项勾选 Diff → 必填审阅裁决 → 确认版本号发版。
           </p>
         </div>
 
@@ -744,43 +604,12 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
               返回顶栏当前域 ({domainName})
             </button>
           )}
-          <div className="submode-tabs" role="tablist" aria-label="变更与抽取视图切换">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={subMode === 'review'}
-              data-testid="tab-review-release"
-              className={subMode === 'review' ? 'is-selected' : ''}
-              onClick={() => setSubMode('review')}
-            >
-              待审草稿与发版 ({activeDrafts.length})
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={subMode === 'extraction'}
-              data-testid="tab-online-extraction"
-              className={subMode === 'extraction' ? 'is-selected' : ''}
-              onClick={() => setSubMode('extraction')}
-            >
-              在线建本体抽取
-            </button>
-          </div>
           <span className="tag">当前 HEAD：{activeHeadVersion}</span>
         </div>
       </div>
 
-      {subMode === 'extraction' ? (
-        <OnlineExtractionWorkspace
-          currentDomainId={activeDomainId}
-          currentDomainName={activeDomainName}
-          currentHeadVersion={activeHeadVersion}
-          onOpenLiterature={(req) => setLitOpenReq(req)}
-          onOpenGeneratedDraft={handleOpenGeneratedDraft}
-        />
-      ) : (
-        /* Continuous 2-Column Layout: Pending Queue | 5-Stage Release Flow */
-        <div className="releases-layout">
+      {/* Continuous 2-Column Layout: Pending Queue | 5-Stage Release Flow */}
+      <div className="releases-layout">
           {/* Left Queue */}
           <aside className="releases-queue-pane" aria-label="待处理队列">
             <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
@@ -802,7 +631,7 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
               <span className="field-label">议题与草稿 ({activeDrafts.length})</span>
               {activeDrafts.length === 0 ? (
                 <p className="meta-text">
-                  当前领域暂无草稿，可点击上方「导入草稿」或切换至「在线建本体抽取」生成草稿。
+                  当前领域暂无待审草稿，可点击上方「导入草稿」，或前往「智能体 · 建本体」对话生成并提交草稿。
                 </p>
               ) : (
                 activeDrafts.map((d) => {
@@ -905,6 +734,17 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
                       <p className="meta-text code-id">{detail.draft.draft_id}</p>
                     </div>
                     <div className="row-wrap">
+                      {detail.draft.source_session_id && onBackToBuilderSession && (
+                        <button
+                          type="button"
+                          data-testid="btn-back-to-builder-session"
+                          onClick={() =>
+                            onBackToBuilderSession(detail.draft.source_session_id!)
+                          }
+                        >
+                          回到原建本体对话
+                        </button>
+                      )}
                       <a
                         className="btn-link"
                         data-testid="btn-export-draft-html"
@@ -1229,10 +1069,11 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
                     )}
 
                   {detail.patch.entries.length > 0 && (
-                    <div
-                      ref={diffChartRef}
-                      data-testid="patch-diff-graph"
-                      className="diff-graph-box"
+                    <DraftDiffGraph
+                      testId="patch-diff-graph"
+                      mergedBundle={detail.merged_bundle}
+                      patchEntries={detail.patch.entries}
+                      excludedCodes={excludedCodes}
                     />
                   )}
 
@@ -1723,7 +1564,6 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
             </section>
           </div>
         </div>
-      )}
 
       {/* Literature Reader Drawer for Draft Evidence & Uploaded/Fetched Papers */}
       <LiteratureReaderDrawer

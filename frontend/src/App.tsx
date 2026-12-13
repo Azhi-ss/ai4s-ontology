@@ -1,13 +1,15 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { apiClient } from './api/client';
+import { AgentHubWorkspace } from './components/AgentHubWorkspace';
 import { AtlasCanvas } from './components/AtlasCanvas';
-import { ChatWorkspace } from './components/ChatWorkspace';
 import { DomainShell, type NavTabId } from './components/DomainShell';
 import { GapDrawer, isActionableGap } from './components/GapDrawer';
-import { MaturityMatrixView } from './components/MaturityView';
+import type { BuilderPrefillRequest } from './components/OntologyBuilderWorkspace';
 import { ReviewReleaseCenter } from './components/ReviewReleaseCenter';
+import { TopLayerPanorama } from './components/TopLayerPanorama';
 import type {
   ActorInfo,
+  AgentModeId,
   BundleResponse,
   ChangeProposal,
   DomainInfo,
@@ -15,7 +17,6 @@ import type {
   DraftDetailResponse,
   DraftSummary,
   GapCandidate,
-  MaturityMatrixResponse,
   OntologyBundle,
   PatchEntry,
   ProcessStageId,
@@ -41,7 +42,18 @@ export const App: React.FC = () => {
   const [selectedVersion, setSelectedVersion] = useState<string>('');
   const [contextError, setContextError] = useState<string | null>(null);
 
-  const [activeNav, setActiveNav] = useState<NavTabId>('atlas');
+  const [activeNav, setActiveNav] = useState<NavTabId>('panorama');
+  const [agentMode, setAgentMode] = useState<AgentModeId>('qa');
+  const [builderPrefill, setBuilderPrefill] = useState<BuilderPrefillRequest | null>(
+    null,
+  );
+  const [externalDraftTarget, setExternalDraftTarget] = useState<{
+    domainId: string;
+    domainName: string;
+    headVersion: string;
+    draftId: string;
+  } | null>(null);
+
   const [stageFilter, setStageFilter] = useState<StageFilterId>('all');
   const [selectedCode, setSelectedCode] = useState<string | null>(null);
 
@@ -49,11 +61,6 @@ export const App: React.FC = () => {
   const [bundleData, setBundleData] = useState<BundleResponse | null>(null);
   const [bundleLoading, setBundleLoading] = useState(false);
   const [bundleError, setBundleError] = useState<string | null>(null);
-
-  // Maturity Matrix
-  const [matrix, setMatrix] = useState<MaturityMatrixResponse | null>(null);
-  const [matrixLoading, setMatrixLoading] = useState(false);
-  const [matrixError, setMatrixError] = useState<string | null>(null);
 
   // Domain Governance Collections
   const [gaps, setGaps] = useState<GapCandidate[]>([]);
@@ -119,19 +126,6 @@ export const App: React.FC = () => {
     [selectedDomainId],
   );
 
-  const refreshMaturityMatrix = useCallback(async () => {
-    setMatrixLoading(true);
-    setMatrixError(null);
-    try {
-      const res = await apiClient.getMaturityMatrix();
-      setMatrix(res);
-    } catch (err) {
-      setMatrixError(err instanceof Error ? err.message : '加载成熟度矩阵失败');
-    } finally {
-      setMatrixLoading(false);
-    }
-  }, []);
-
   const refreshDomainCollections = useCallback(async (domainId: string) => {
     if (!domainId) return;
     setGapsLoading(true);
@@ -168,8 +162,7 @@ export const App: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    refreshContext();
-    refreshMaturityMatrix();
+    void refreshContext();
   }, []);
 
   useEffect(() => {
@@ -179,12 +172,12 @@ export const App: React.FC = () => {
     setSelectedCode(preservedCode);
     setSelectedDraftId(null);
     setDiffPreview(null);
-    refreshDomainCollections(selectedDomainId);
+    void refreshDomainCollections(selectedDomainId);
   }, [selectedDomainId, refreshDomainCollections]);
 
   useEffect(() => {
     if (!selectedDomainId || !selectedVersion) return;
-    refreshBundle(selectedDomainId, selectedVersion);
+    void refreshBundle(selectedDomainId, selectedVersion);
   }, [selectedDomainId, selectedVersion, refreshBundle]);
 
   const handleSelectDomain = (domainId: string) => {
@@ -209,16 +202,6 @@ export const App: React.FC = () => {
     } finally {
       setRulesLoading(false);
     }
-  };
-
-  const handleViewMaturityInAtlas = (domainId: string, stage: ProcessStageId) => {
-    if (domainId !== selectedDomainId) {
-      const dom = domains.find((d) => d.id === domainId);
-      setSelectedDomainId(domainId);
-      if (dom) setSelectedVersion(dom.head_version);
-    }
-    setStageFilter(stage);
-    setActiveNav('atlas');
   };
 
   const handleProposeFromNode = (term: UnifiedTermItem, stages: ProcessStageId[]) => {
@@ -309,7 +292,6 @@ export const App: React.FC = () => {
     await Promise.all([
       refreshDomainCollections(selectedDomainId),
       refreshBundle(selectedDomainId, newVersion),
-      refreshMaturityMatrix(),
     ]);
     setToastMessage(`已批准发版 ${newVersion} 并完成数据仓 Git 打标。`);
   };
@@ -343,7 +325,7 @@ export const App: React.FC = () => {
         {contextError && (
           <div className="banner banner-error">
             <span>{contextError}</span>
-            <button type="button" onClick={() => refreshContext()}>
+            <button type="button" onClick={() => void refreshContext()}>
               重试连接
             </button>
           </div>
@@ -357,6 +339,8 @@ export const App: React.FC = () => {
             </button>
           </div>
         )}
+
+        {activeNav === 'panorama' && <TopLayerPanorama />}
 
         {activeNav === 'atlas' && (
           <AtlasCanvas
@@ -376,6 +360,7 @@ export const App: React.FC = () => {
             onSelectCode={(code) => setSelectedCode(code)}
             onProposeFromNode={handleProposeFromNode}
             onAskFromNode={(term) => {
+              setAgentMode('qa');
               setChatInitialPrompt(
                 `解释「${term.name}」(${term.code}) 的本体定义、所属工艺环节、允许关系与文献依据（给出具体引句与 DOI）。`,
               );
@@ -400,14 +385,27 @@ export const App: React.FC = () => {
         )}
 
         {activeNav === 'chat' && (
-          <ChatWorkspace
+          <AgentHubWorkspace
+            agentMode={agentMode}
+            onChangeAgentMode={setAgentMode}
             domains={domains}
             domainId={selectedDomainId}
             domainName={domainName}
             version={selectedVersion}
             bundle={bundleData?.bundle ?? null}
-            initialPrompt={chatInitialPrompt}
-            onClearInitialPrompt={() => setChatInitialPrompt('')}
+            chatInitialPrompt={chatInitialPrompt}
+            onClearChatInitialPrompt={() => setChatInitialPrompt('')}
+            builderPrefill={builderPrefill}
+            onConsumeBuilderPrefill={() => setBuilderPrefill(null)}
+            onBridgeQaToBuilder={(opts) => {
+              setBuilderPrefill({
+                mode: 'incremental',
+                domainId: opts.domainId,
+                baselineVersion: opts.baselineVersion,
+                prompt: opts.prefillPrompt,
+              });
+              setAgentMode('builder');
+            }}
             onLocateInAtlas={(code, targetDomainId, targetVersion) => {
               setStageFilter('all');
               const nextDomainId = targetDomainId || selectedDomainId;
@@ -432,17 +430,21 @@ export const App: React.FC = () => {
               await refreshDomainCollections(selectedDomainId);
               setSelectedDraftId(draftId);
             }}
-          />
-        )}
-
-        {activeNav === 'maturity' && (
-          <MaturityMatrixView
-            matrix={matrix}
-            loading={matrixLoading}
-            error={matrixError}
-            selectedDomainId={selectedDomainId}
-            onViewInAtlas={handleViewMaturityInAtlas}
-            onRefresh={refreshMaturityMatrix}
+            onOpenSubmittedDraft={async (opts) => {
+              const isPublishedDomain = domains.some((d) => d.id === opts.domainId);
+              if (isPublishedDomain) {
+                if (opts.domainId !== selectedDomainId) {
+                  const dom = domains.find((d) => d.id === opts.domainId);
+                  setSelectedDomainId(opts.domainId);
+                  if (dom) setSelectedVersion(dom.head_version);
+                } else {
+                  await refreshDomainCollections(opts.domainId);
+                }
+                setSelectedDraftId(opts.draftId);
+              }
+              setExternalDraftTarget(opts);
+              setActiveNav('releases');
+            }}
           />
         )}
 
@@ -462,6 +464,7 @@ export const App: React.FC = () => {
               setActiveNav('atlas');
             }}
             onOpenQaPaths={() => {
+              setAgentMode('qa');
               setChatInitialPrompt('喷雾干燥到水分测定有哪些允许关系路径？引用了哪些文献依据？');
               setActiveNav('chat');
             }}
@@ -478,6 +481,13 @@ export const App: React.FC = () => {
             onDraftImported={handleDraftImported}
             onDraftsChanged={() => refreshDomainCollections(selectedDomainId)}
             onReleaseSucceeded={handleReleaseSucceeded}
+            externalDraftTarget={externalDraftTarget}
+            onConsumeExternalDraftTarget={() => setExternalDraftTarget(null)}
+            onBackToBuilderSession={(sessionId) => {
+              setBuilderPrefill({ openSessionId: sessionId });
+              setAgentMode('builder');
+              setActiveNav('chat');
+            }}
           />
         )}
       </main>

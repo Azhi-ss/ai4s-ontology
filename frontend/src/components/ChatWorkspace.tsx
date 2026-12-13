@@ -4,12 +4,14 @@ import type {
   AgentChatMessage,
   AgentCitation,
   AgentConfigStatus,
+  AgentModeId,
   AgentScope,
   AgentSessionSummary,
   DomainInfo,
   LiteratureOpenRequest,
   OntologyBundle,
 } from '../types/ontology';
+import { AgentModeSwitcher } from './AgentModeSwitcher';
 import {
   LiteratureReaderDrawer,
   resolvePdfUnavailableMessage,
@@ -66,6 +68,12 @@ interface ChatWorkspaceProps {
   onClearInitialPrompt?: () => void;
   onLocateInAtlas: (code: string, targetDomainId?: string, targetVersion?: string) => void;
   onDraftImported?: (draftId: string) => void;
+  onSwitchAgentMode?: (mode: AgentModeId) => void;
+  onBridgeToBuilder?: (opts: {
+    domainId: string;
+    baselineVersion: string;
+    prefillPrompt: string;
+  }) => void;
 }
 
 export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
@@ -78,6 +86,8 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
   onClearInitialPrompt,
   onLocateInAtlas,
   onDraftImported,
+  onSwitchAgentMode,
+  onBridgeToBuilder,
 }) => {
   const [agentConfig, setAgentConfig] = useState<AgentConfigStatus | null>(null);
   const [showSettings, setShowSettings] = useState(false);
@@ -782,7 +792,16 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
       {/* UI-SPEC §6.2: Single-line neutral status bar */}
       <div className="surface-toolbar">
         <div className="row-wrap">
-          <h2 style={{ fontSize: '16px', fontWeight: 700 }}>智能问答</h2>
+          {!showSessionCol && onSwitchAgentMode && (
+            <AgentModeSwitcher
+              activeMode="qa"
+              onChangeMode={onSwitchAgentMode}
+              compact
+              disabled={streaming}
+            />
+          )}
+          <h2 style={{ fontSize: '16px', fontWeight: 700 }}>知识问答</h2>
+          <span className="tag">只读 · 断网</span>
           <span className="tag" data-testid="qa-toolbar-scope-summary">
             {toolbarScopeSummary}
           </span>
@@ -937,6 +956,13 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
             data-testid="chat-session-sidebar"
             aria-label="会话列表"
           >
+            {onSwitchAgentMode && (
+              <AgentModeSwitcher
+                activeMode="qa"
+                onChangeMode={onSwitchAgentMode}
+                disabled={streaming}
+              />
+            )}
             <button
               type="button"
               data-testid="btn-new-session"
@@ -1155,7 +1181,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
                 </div>
               </div>
             ) : (
-              messages.map((msg) =>
+              messages.map((msg, msgIdx) =>
                 msg.role === 'user' ? (
                   <div
                     key={msg.id}
@@ -1316,32 +1342,67 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
                       </div>
                     )}
 
-                    {msg.metrics && (
-                      <div className="agent-metrics-bar" data-testid="agent-turn-metrics">
-                        <span>
-                          tokens {msg.metrics.tokens_in} / {msg.metrics.tokens_out}
-                        </span>
-                        <span>·</span>
-                        <span>上下文占用 {msg.metrics.context_used_pct}%</span>
-                        <span>·</span>
-                        <span>耗时 {msg.metrics.elapsed_sec}s</span>
-                        {(msg.metrics.graph_calls ?? 0) > 0 && (
-                          <>
-                            <span>·</span>
-                            <span>图谱 {msg.metrics.graph_calls} 次</span>
-                          </>
-                        )}
-                        <span>·</span>
-                        <span>bash {msg.metrics.bash_calls} 次</span>
-                        {msg.metrics.estimated_cost_usd !== null &&
-                          msg.metrics.estimated_cost_usd !== undefined && (
+                    <div className="agent-answer-footer">
+                      {msg.metrics ? (
+                        <div className="agent-metrics-bar" data-testid="agent-turn-metrics">
+                          <span>
+                            tokens {msg.metrics.tokens_in} / {msg.metrics.tokens_out}
+                          </span>
+                          <span>·</span>
+                          <span>上下文占用 {msg.metrics.context_used_pct}%</span>
+                          <span>·</span>
+                          <span>耗时 {msg.metrics.elapsed_sec}s</span>
+                          {(msg.metrics.graph_calls ?? 0) > 0 && (
                             <>
                               <span>·</span>
-                              <span>估算 ${msg.metrics.estimated_cost_usd.toFixed(4)}</span>
+                              <span>图谱 {msg.metrics.graph_calls} 次</span>
                             </>
                           )}
-                      </div>
-                    )}
+                          <span>·</span>
+                          <span>bash {msg.metrics.bash_calls} 次</span>
+                          {msg.metrics.estimated_cost_usd !== null &&
+                            msg.metrics.estimated_cost_usd !== undefined && (
+                              <>
+                                <span>·</span>
+                                <span>估算 ${msg.metrics.estimated_cost_usd.toFixed(4)}</span>
+                              </>
+                            )}
+                        </div>
+                      ) : (
+                        <span />
+                      )}
+
+                      {!msg.streaming && msg.content && onBridgeToBuilder && (
+                        <button
+                          type="button"
+                          className="btn-ghost btn-compact"
+                          data-testid="btn-bridge-to-builder"
+                          onClick={() => {
+                            const primary = selectedScopes[0];
+                            const targetDid = primary?.domain_id || domainId;
+                            const targetVer = primary?.version || version;
+                            let prevUserQuestion = '';
+                            for (let k = msgIdx - 1; k >= 0; k -= 1) {
+                              if (messages[k]?.role === 'user') {
+                                prevUserQuestion = messages[k].content;
+                                break;
+                              }
+                            }
+                            const excerpt = msg.content.replace(/\s+/g, ' ').slice(0, 140);
+                            const prefill = prevUserQuestion
+                              ? `针对知识问答发现的本体缺口进行增量补全：原问题「${prevUserQuestion.slice(0, 80)}」（问答摘要：${excerpt}…），请检索开放获取文献并补充缺失的通用概念与关系约束。`
+                              : `补充该领域当前缺失的通用本体概念与文献证据（参考问答上下文：${excerpt}…）`;
+                            onBridgeToBuilder({
+                              domainId: targetDid,
+                              baselineVersion: targetVer,
+                              prefillPrompt: prefill,
+                            });
+                          }}
+                        >
+                          去建本体智能体补全此缺口
+                        </button>
+                      )}
+                    </div>
                   </div>
                 ),
               )

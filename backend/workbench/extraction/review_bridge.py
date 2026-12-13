@@ -53,7 +53,7 @@ from workbench.meta_schema.verbatim_matcher import (
 from workbench.qa_engine.llm_config import RuntimeLlmConfig
 
 GROUPS = ("entity_types", "relation_types", "properties", "parameter_catalog")
-FORBIDDEN_PORTS = frozenset({8765, 8766, 18765, 18769})
+FORBIDDEN_PORTS = frozenset({8765, 8766, 18765, 18769, 18770, 18771})
 REVIEWER_MAX_TOKENS = 8192
 
 

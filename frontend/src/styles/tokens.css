@@ -75,4 +75,30 @@
 
   /* Motion */
   --motion-fast: 120ms;
+
+  /* Panorama (Scholarly Atlas v1.0 — isolated strictly to .panorama-view) */
+  --pano-canvas: #f4f1ea;
+  --pano-surface: #fffcf6;
+  --pano-stage: #fffdf7;
+  --pano-zone: #f7f6ef;
+  --pano-hover: #edf3ed;
+  --pano-accent-soft: #e9f0e9;
+  --pano-white: #ffffff;
+  --pano-ink: #263b3a;
+  --pano-secondary: #5c6b66;
+  --pano-copper: #b57750;
+  --pano-copper-ink: #965c39;
+  --pano-copper-focus: #b5775066;
+  --pano-selected: #b18a51;
+  --pano-accent: #296b68;
+  --pano-firewall: #a64438;
+  --pano-divider: #dddcd2;
+  --pano-sage: #b6c9ba;
+  --pano-dot: #dadfd3;
+  --pano-entity: #4d8d87;
+  --pano-relation: #bd865b;
+  --pano-attribute: #8588aa;
+  --pano-metric: #8a9264;
+  --pano-explicit: #a57551;
+  --pano-inherited: #a8a197;
 }

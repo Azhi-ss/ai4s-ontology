@@ -40,6 +40,7 @@ class DraftImportOptions(BaseModel):
         "imported_bundle", "existing_asset", "manual_patch", "online_extraction"
     ] | None = None
     auto_review: dict[str, Any] | None = None
+    source_session_id: str | None = None
 
 
 class PluginImportResult(BaseModel):

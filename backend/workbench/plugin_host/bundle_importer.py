@@ -279,6 +279,7 @@ def build_draft_from_raw_payload(
     ]
     | None = None,
     auto_review: dict[str, Any] | None = None,
+    source_session_id: str | None = None,
 ) -> TopicDraftBundle:
     """Build a TopicDraftBundle from a raw JSON payload (TopicDraftBundle, OntologyBundle, or ontology.json)."""
     now = utc_now_iso()
@@ -315,6 +316,8 @@ def build_draft_from_raw_payload(
             raw_copy["modeling_notes"] = modeling_notes
         if auto_review is not None and not raw_copy.get("auto_review"):
             raw_copy["auto_review"] = auto_review
+        if source_session_id is not None and not raw_copy.get("source_session_id"):
+            raw_copy["source_session_id"] = source_session_id
         return TopicDraftBundle.model_validate(raw_copy)
 
     # Case 2: Full OntologyBundle JSON
@@ -346,6 +349,7 @@ def build_draft_from_raw_payload(
             domain_rules=domain_rules if domain_rules is not None else bundle_obj.domain_rules,
             modeling_notes=modeling_notes,
             auto_review=auto_review,
+            source_session_id=source_session_id,
         )
 
     # Case 3: kg-ontology-1 / design.json / ontology.json (+ native modeling-notes.json or legacy HTML exhibit)
@@ -444,11 +448,13 @@ def build_draft_from_raw_payload(
         domain_rules=rules_val,
         modeling_notes=effective_notes,
         auto_review=effective_auto_review,
+        source_session_id=source_session_id,
     )
 
 
-def _import_from_directory(
+def build_draft_from_studio_directory(
     pkg_dir: Path,
+    *,
     domain_id: str,
     baseline: OntologyBundle,
     actor: ActorContext,
@@ -463,7 +469,9 @@ def _import_from_directory(
     ]
     | None = None,
     auto_review: dict[str, Any] | None = None,
+    source_session_id: str | None = None,
 ) -> tuple[TopicDraftBundle, dict[str, Any] | None]:
+    """Convert a Studio bundle directory into `(TopicDraftBundle, raw_kg_payload)` without persisting to `drafts/`."""
     ont_candidates = sorted(pkg_dir.rglob("ontology.json"))
     if not ont_candidates:
         ont_candidates = sorted(pkg_dir.rglob("design.json"))
@@ -485,6 +493,7 @@ def _import_from_directory(
                 parsed_docs=parsed_docs,
                 generation_mode=generation_mode,
                 auto_review=auto_review,
+                source_session_id=source_session_id,
             ),
             None,
         )
@@ -536,6 +545,7 @@ def _import_from_directory(
         parsed_docs=parsed_docs,
         generation_mode=generation_mode,
         auto_review=auto_review,
+        source_session_id=source_session_id,
     )
     return draft, raw_ont
 
@@ -598,7 +608,7 @@ def _import_zip_bytes(
     with tempfile.TemporaryDirectory() as tmpdir:
         tmp_path = Path(tmpdir)
         _extract_safe_zip(content, tmp_path)
-        return _import_from_directory(
+        return build_draft_from_studio_directory(
             tmp_path,
             domain_id=domain_id,
             baseline=baseline,
@@ -611,6 +621,7 @@ def _import_zip_bytes(
             parsed_docs=parsed_docs,
             generation_mode=opts.generation_mode,
             auto_review=opts.auto_review,
+            source_session_id=opts.source_session_id,
         )
 
 
@@ -707,6 +718,7 @@ def import_draft_from_payload(
         parsed_docs=parsed_docs,
         generation_mode=opts.generation_mode,
         auto_review=opts.auto_review,
+        source_session_id=opts.source_session_id,
     )
     return _finalize_import(
         data_dir,
@@ -748,7 +760,7 @@ def import_draft_from_path(
 
     raw_kg_payload: dict[str, Any] | None = None
     if source_path.is_dir():
-        draft, raw_kg_payload = _import_from_directory(
+        draft, raw_kg_payload = build_draft_from_studio_directory(
             source_path,
             domain_id=domain_id,
             baseline=baseline,
@@ -761,6 +773,7 @@ def import_draft_from_path(
             parsed_docs=parsed_docs,
             generation_mode=opts.generation_mode,
             auto_review=opts.auto_review,
+            source_session_id=opts.source_session_id,
         )
     elif source_path.suffix.lower() == ".zip":
         draft, raw_kg_payload = _import_zip_bytes(
@@ -796,6 +809,7 @@ def import_draft_from_path(
             parsed_docs=parsed_docs,
             generation_mode=opts.generation_mode,
             auto_review=opts.auto_review,
+            source_session_id=opts.source_session_id,
         )
 
     return _finalize_import(

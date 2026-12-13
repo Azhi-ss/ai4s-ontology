@@ -5,6 +5,7 @@ from __future__ import annotations
 from contextlib import contextmanager
 import fcntl
 import hashlib
+import json
 import os
 from pathlib import Path
 import re
@@ -26,6 +27,7 @@ from workbench.extraction.academic_search import (
 from workbench.extraction.path_safety import (
     UnsafeWorkspacePathError,
     resolve_contained_no_symlink,
+    safe_write_bytes_no_symlink,
     validate_safe_source_id,
 )
 from workbench.governance.store import (
@@ -224,20 +226,13 @@ def _assert_not_in_raw_corpus(target_path: Path, corpus_root: Path) -> None:
         )
 
 
-def upload_domain_literature(
+def _validate_and_normalize_upload_bytes(
     *,
-    data_dir: Path,
-    corpus_dir: Path,
-    domain_id: str,
     filename: str,
     content: bytes,
-    doi: str | None = None,
-    title: str | None = None,
-    code_number: str | None = None,
     max_upload_bytes: int = MAX_LITERATURE_UPLOAD_BYTES,
-) -> dict[str, Any]:
-    """Validate, archive to `corpus_dir/uploaded/<domain_id>/`, parse `[¶n]` Markdown, and register in manifest."""
-    did = validate_domain_slug(domain_id)
+) -> tuple[str, str, str, bytes]:
+    """Validate uploaded filename, size, magic header, and unwrap OAI-PMH if XML."""
     raw_fname = (filename or "").strip()
     if not raw_fname:
         raise LiteratureUploadValidationError("上传文件名不能为空。")
@@ -245,14 +240,12 @@ def upload_domain_literature(
         raise LiteratureUploadValidationError(
             f"非法上传文件名 {raw_fname!r}：禁止包含路径分隔符或目录穿越段 `..`。"
         )
-
     if not content:
         raise LiteratureUploadValidationError("上传文件内容为空。")
     if len(content) > max_upload_bytes:
         raise LiteratureUploadTooLargeError(
             f"上传文献大小超过上限（{len(content):,} > {max_upload_bytes:,} 字节）。"
         )
-
     ext = Path(raw_fname).suffix.lower()
     if ext == ".pdf":
         expected_fmt = "pdf"
@@ -282,6 +275,31 @@ def upload_domain_literature(
                 raise LiteratureUploadValidationError(
                     f"JATS XML / OAI-PMH 结构解析失败：{exc}"
                 ) from exc
+
+    return raw_fname, expected_fmt, canonical_ext, final_bytes
+
+
+def upload_domain_literature(
+    *,
+    data_dir: Path,
+    corpus_dir: Path,
+    domain_id: str,
+    filename: str,
+    content: bytes,
+    doi: str | None = None,
+    title: str | None = None,
+    code_number: str | None = None,
+    max_upload_bytes: int = MAX_LITERATURE_UPLOAD_BYTES,
+) -> dict[str, Any]:
+    """Validate, archive to `corpus_dir/uploaded/<domain_id>/`, parse `[¶n]` Markdown, and register in manifest."""
+    did = validate_domain_slug(domain_id)
+    raw_fname, expected_fmt, canonical_ext, final_bytes = (
+        _validate_and_normalize_upload_bytes(
+            filename=filename,
+            content=content,
+            max_upload_bytes=max_upload_bytes,
+        )
+    )
 
     sha256_hex = hashlib.sha256(final_bytes).hexdigest()
     source_id = f"UP_{sha256_hex[:10]}"
@@ -453,6 +471,192 @@ def upload_domain_literature(
             "block_count": block_count,
             "entry": serialize_manifest_entry_for_api(new_entry, corpus_dir=corpus_dir),
         }
+
+
+def stage_session_uploaded_literature(
+    *,
+    data_dir: Path,
+    domain_id: str,
+    baseline_version: str,
+    session_dir: Path,
+    host_vault_dir: Path,
+    filename: str,
+    content: bytes,
+    doi: str | None = None,
+    title: str | None = None,
+    code_number: str | None = None,
+    max_upload_bytes: int = MAX_LITERATURE_UPLOAD_BYTES,
+) -> dict[str, Any]:
+    """Validate and stage an uploaded PDF/JATS XML paper inside a private session vault without mutating public `domains/`."""
+    raw_fname, expected_fmt, canonical_ext, final_bytes = (
+        _validate_and_normalize_upload_bytes(
+            filename=filename,
+            content=content,
+            max_upload_bytes=max_upload_bytes,
+        )
+    )
+    sha256_hex = hashlib.sha256(final_bytes).hexdigest()
+    source_id = validate_safe_source_id(f"UP_{sha256_hex[:10]}")
+    norm_doi_in = normalize_doi_string(doi)
+
+    clean_did = (domain_id or "").strip()
+    dom_manifest = (
+        read_literature_manifest(data_dir, validate_domain_slug(clean_did))
+        if clean_did
+        else None
+    )
+
+    def _reject_if_excluded(check_doi: str | None, check_code_num: str | None) -> None:
+        if dom_manifest is None:
+            return
+        excl = dom_manifest.find_excluded_entry(doi=check_doi, code_number=check_code_num)
+        if excl is not None:
+            raise LiteratureUploadValidationError(
+                f"该文献（{excl.source_id}，DOI={excl.doi or check_doi}）在当前领域清单中处于候选排除待复核（excluded_pending_review），禁止绕过排除清单上传。"
+            )
+
+    _reject_if_excluded(norm_doi_in, (code_number or "").strip() or None)
+
+    safe_stem = (
+        re.sub(r"[^A-Za-z0-9._-]+", "_", Path(raw_fname).stem).strip("._-")[:48]
+        or "paper"
+    )
+    raw_vault_rel = f"raw_fetched/{source_id}_{safe_stem}{canonical_ext}"
+    dst_raw_path = safe_write_bytes_no_symlink(host_vault_dir, raw_vault_rel, final_bytes)
+
+    warning_msg: str | None = None
+    block_count = 0
+    parsed_rel_path: str | None = None
+    readable = True
+    unreadable_reason: str | None = None
+
+    if expected_fmt == "xml":
+        x_doi, x_pmc, x_title = extract_jats_metadata_safe(dst_raw_path)
+        effective_doi = norm_doi_in or normalize_doi_string(x_doi)
+        effective_pmc = normalize_pmcid(x_pmc)
+        effective_code_num = (
+            (code_number or "").strip() or effective_pmc or effective_doi or source_id
+        )
+        try:
+            _reject_if_excluded(effective_doi, effective_code_num)
+        except LiteratureUploadValidationError:
+            dst_raw_path.unlink(missing_ok=True)
+            raise
+
+        md_text, doc_title = parse_jats_xml_to_markdown(
+            dst_raw_path,
+            title_hint=(title or "").strip() or x_title or Path(raw_fname).stem,
+        )
+        parsed_doc = parse_structured_markdown(md_text, source_id=source_id)
+        if not parsed_doc.blocks:
+            dst_raw_path.unlink(missing_ok=True)
+            raise LiteratureUploadValidationError(
+                "上传的 XML 未解析出任何有效 JATS 章节段落块，请上传包含完整 <body> 或 <abstract> 的 JATS XML 文献。"
+            )
+        parsed_rel_path = f"sources/{source_id}.md"
+        md_bytes = md_text.encode("utf-8")
+        safe_write_bytes_no_symlink(host_vault_dir, parsed_rel_path, md_bytes)
+        safe_write_bytes_no_symlink(session_dir, parsed_rel_path, md_bytes)
+        block_count = len(parsed_doc.blocks)
+        reading_status = f"会话上传 JATS XML 并完成解析（共 {block_count} 段）"
+        upload_status = "included"
+    else:
+        effective_doi = norm_doi_in
+        doc_title = (title or "").strip() or Path(raw_fname).stem
+        pdf_res = parse_pdf_to_markdown(dst_raw_path, title_hint=doc_title)
+        effective_code_num = (
+            (code_number or "").strip() or effective_doi or source_id
+        )
+        if not pdf_res.readable or not pdf_res.markdown:
+            readable = False
+            unreadable_reason = (
+                pdf_res.unreadable_reason
+                or "检测到扫描件或无可读文本层 PDF（unreadable_scan），无法提取逐字引文。"
+            )
+            warning_msg = (
+                f"已在会话材料箱保留原版 PDF 但标记为 unreadable_scan：{unreadable_reason} "
+                "该文献可在阅读抽屉中预览原版 PDF，但不可作为建本体逐字引文来源。"
+            )
+            reading_status = "扫描件无文本层（unreadable_scan），仅支持原版 PDF 预览"
+            upload_status = "unreadable_scan"
+        else:
+            parsed_doc = parse_structured_markdown(pdf_res.markdown, source_id=source_id)
+            parsed_rel_path = f"sources/{source_id}.md"
+            md_bytes = pdf_res.markdown.encode("utf-8")
+            safe_write_bytes_no_symlink(host_vault_dir, parsed_rel_path, md_bytes)
+            safe_write_bytes_no_symlink(session_dir, parsed_rel_path, md_bytes)
+            block_count = len(parsed_doc.blocks)
+            reading_status = (
+                f"会话上传 PDF 并完成分段解析（共 {pdf_res.page_count} 页，{block_count} 段）"
+            )
+            upload_status = "included"
+
+    new_entry = LiteratureManifestEntry(
+        source_id=source_id,
+        code_number=str(effective_code_num),
+        doi=effective_doi,
+        inclusion_status="included",
+        sha256=sha256_hex,
+        corpus_rel_path=raw_vault_rel,
+        pdf_rel_path=raw_vault_rel if expected_fmt == "pdf" else None,
+        parsed_rel_path=parsed_rel_path,
+        title=doc_title,
+        kind="research_article",
+        reading_status=reading_status,
+        readable=readable,
+        unreadable_reason=unreadable_reason,
+    )
+
+    vault_mpath = resolve_contained_no_symlink(
+        host_vault_dir, "literature-manifest.json", must_exist=False
+    )
+    if vault_mpath.is_file():
+        vault_manifest = LiteratureAlignmentManifest.model_validate_json(
+            vault_mpath.read_text(encoding="utf-8")
+        )
+    else:
+        vault_manifest = LiteratureAlignmentManifest(
+            domain_id=clean_did or "pending_cold_start",
+            baseline_version=baseline_version or "0.0.0",
+            generated_at=utc_now_iso(),
+            summary={
+                "included": 0,
+                "excluded_pending_review": 0,
+                "unaligned": 0,
+                "unreadable_scan": 0,
+            },
+            entries=[],
+        )
+
+    deduplicated = False
+    replaced = False
+    for idx, ex in enumerate(vault_manifest.entries):
+        if ex.source_id == source_id or (ex.sha256 and ex.sha256 == sha256_hex):
+            vault_manifest.entries[idx] = new_entry
+            deduplicated = True
+            replaced = True
+            break
+    if not replaced:
+        vault_manifest.entries.append(new_entry)
+
+    vault_manifest.generated_at = utc_now_iso()
+    _recompute_manifest_summary(vault_manifest)
+    manifest_bytes = (
+        json.dumps(vault_manifest.model_dump(mode="json"), ensure_ascii=False, indent=2)
+        + "\n"
+    ).encode("utf-8")
+    safe_write_bytes_no_symlink(host_vault_dir, "literature-manifest.json", manifest_bytes)
+    safe_write_bytes_no_symlink(session_dir, "literature-manifest.json", manifest_bytes)
+
+    return {
+        "ok": True,
+        "deduplicated": deduplicated,
+        "upload_status": upload_status,
+        "readable": readable,
+        "warning": warning_msg,
+        "block_count": block_count,
+        "entry": serialize_manifest_entry_for_api(new_entry, corpus_dir=host_vault_dir),
+    }
 
 
 def archive_cited_workspace_papers(

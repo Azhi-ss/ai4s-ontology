@@ -641,6 +641,7 @@ class TopicDraftBundle(BaseModel):
     domain_rules: str | None = None
     modeling_notes: dict[str, Any] | None = None
     auto_review: dict[str, Any] | None = None
+    source_session_id: str | None = None
     review_comment: str = ""
     reviewed_by: str | None = None
     reviewed_at: str | None = None
