@@ -13,6 +13,7 @@ import type {
   UnifiedTermItem,
 } from '../types/ontology';
 import { LiteratureReaderDrawer } from './LiteratureReaderDrawer';
+import { buildAtlasGraph } from './atlasGraphBuilder';
 
 const STAGE_LABELS: Record<StageFilterId, string> = {
   all: '全部',
@@ -118,7 +119,8 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
   const [moduleFilter, setModuleFilter] = useState<string>('all');
   const [showDeprecated, setShowDeprecated] = useState(false);
   const [showAllLabels, setShowAllLabels] = useState(false);
-  const [graphCenterOverride, setGraphCenterOverride] = useState<string | null>(null);
+  const [expandProperties, setExpandProperties] = useState(false);
+  const [focusMode, setFocusMode] = useState(false);
   const [collapsedCodes, setCollapsedCodes] = useState<Set<string>>(new Set());
   const [litRequest, setLitRequest] = useState<LiteratureOpenRequest | null>(null);
 
@@ -126,8 +128,8 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
   const chartInstanceRef = useRef<echarts.ECharts | null>(null);
 
   useEffect(() => {
-    setGraphCenterOverride(null);
-  }, [bundle?.domain_id, bundle?.version, selectedCode]);
+    setFocusMode(false);
+  }, [bundle?.domain_id, bundle?.version]);
 
   const codeToStages = useMemo(
     () => buildCodeToStagesMap(stageAssignments),
@@ -320,268 +322,34 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
     return filteredTerms[0] ?? allTerms[0] ?? null;
   }, [bundle, selectedCode, termByCode, filteredTerms, allTerms]);
 
-  const localGraph = useMemo(() => {
-    if (!bundle) {
-      return { nodes: [], links: [], focusCode: null as string | null, totalNodes: 0 };
-    }
-    const pal = getAtlasChartPalette();
-
-    const focusCandidate =
-      graphCenterOverride && termByCode.has(graphCenterOverride)
-        ? graphCenterOverride
-        : activeTerm?.code ?? bundle.root_code ?? bundle.entity_types[0]?.code ?? null;
-
-    const MAX_NODES = 45;
-    const pickedCodes = new Set<string>();
-    const edges: Array<{ source: string; target: string; label: string; kind: 'inherit' | 'rel' | 'prop' }> = [];
-    const edgeKeys = new Set<string>();
-
-    const addCode = (code: string | null | undefined): boolean => {
-      if (!code || !termByCode.has(code)) return false;
-      const term = termByCode.get(code)!;
-      if (!showDeprecated && term.lifecycle_status === 'deprecated' && code !== focusCandidate) {
-        return false;
-      }
-      if (pickedCodes.has(code)) return true;
-      if (pickedCodes.size >= MAX_NODES) return false;
-      pickedCodes.add(code);
-      return true;
-    };
-
-    const addEdge = (
-      source: string,
-      target: string,
-      label: string,
-      kind: 'inherit' | 'rel' | 'prop',
-    ) => {
-      if (!pickedCodes.has(source) || !pickedCodes.has(target)) return;
-      const key = `${source}->${target}:${label}`;
-      if (edgeKeys.has(key)) return;
-      edgeKeys.add(key);
-      edges.push({ source, target, label, kind });
-    };
-
-    if (focusCandidate) {
-      addCode(focusCandidate);
-      for (const entry of diffEntries) {
-        addCode(entry.code);
-      }
-      const focusTerm = termByCode.get(focusCandidate);
-
-      if (focusTerm?.kind === 'entity') {
-        let cur: EntityType | undefined = focusTerm;
-        for (let hop = 0; hop < 3 && cur?.parent; hop++) {
-          if (addCode(cur.parent)) {
-            addEdge(cur.code, cur.parent, '继承', 'inherit');
-          }
-          const next = termByCode.get(cur.parent);
-          cur = next?.kind === 'entity' ? next : undefined;
-        }
-
-        for (const ent of bundle.entity_types) {
-          if (ent.parent === focusCandidate) {
-            if (addCode(ent.code)) {
-              addEdge(ent.code, focusCandidate, '继承', 'inherit');
-            }
-          }
-        }
-
-        for (const rel of bundle.relation_types) {
-          if (!showDeprecated && rel.lifecycle_status === 'deprecated') continue;
-          const touchesSource = rel.source.includes(focusCandidate);
-          const touchesTarget = rel.target.includes(focusCandidate);
-          if (touchesSource) {
-            for (const tgt of rel.target) {
-              if (addCode(tgt)) {
-                addEdge(focusCandidate, tgt, rel.name, 'rel');
-              }
-            }
-          }
-          if (touchesTarget) {
-            for (const src of rel.source) {
-              if (addCode(src)) {
-                addEdge(src, focusCandidate, rel.name, 'rel');
-              }
-            }
-          }
-        }
-
-        for (const prop of bundle.properties) {
-          if (prop.owners.includes(focusCandidate) && addCode(prop.code)) {
-            addEdge(focusCandidate, prop.code, '属性', 'prop');
-          }
-        }
-        for (const param of bundle.parameter_catalog) {
-          if (param.owners.includes(focusCandidate) && addCode(param.code)) {
-            addEdge(focusCandidate, param.code, '指标', 'prop');
-          }
-        }
-      } else if (focusTerm?.kind === 'relation') {
-        for (const src of focusTerm.source) {
-          if (addCode(src)) addEdge(src, focusTerm.code, '起点', 'rel');
-        }
-        for (const tgt of focusTerm.target) {
-          if (addCode(tgt)) addEdge(focusTerm.code, tgt, '终点', 'rel');
-        }
-      } else if (focusTerm?.kind === 'attribute' || focusTerm?.kind === 'parameter') {
-        for (const owner of focusTerm.owners) {
-          if (addCode(owner)) addEdge(owner, focusTerm.code, focusTerm.kind === 'parameter' ? '指标' : '属性', 'prop');
-        }
-      }
-
-      if (pickedCodes.size < 12) {
-        for (const ent of filteredEntities) {
-          if (pickedCodes.size >= MAX_NODES) break;
-          if (addCode(ent.code) && ent.parent && pickedCodes.has(ent.parent)) {
-            addEdge(ent.code, ent.parent, '继承', 'inherit');
-          }
-        }
-      }
-    }
-
-    // UI-SPEC §6.1: Compute direct 1-hop neighbor set around the active focus node
-    const oneHopCodes = new Set<string>();
-    if (focusCandidate) oneHopCodes.add(focusCandidate);
-    if (activeTerm?.code) oneHopCodes.add(activeTerm.code);
-    for (const e of edges) {
-      if (e.source === focusCandidate || e.source === activeTerm?.code) {
-        oneHopCodes.add(e.target);
-      }
-      if (e.target === focusCandidate || e.target === activeTerm?.code) {
-        oneHopCodes.add(e.source);
-      }
-    }
-
-    const nodes = Array.from(pickedCodes).map((code) => {
-      const term = termByCode.get(code)!;
-      const isFocus = code === activeTerm?.code;
-      const isDeprecated = term.lifecycle_status === 'deprecated';
-      const diffOp = diffOpByCode.get(code);
-      const showNodeLabel = showAllLabels || Boolean(diffOp) || oneHopCodes.has(code);
-
-      let fill = pal.graphEntity;
-      let borderColor = pal.bgPanel;
-      let borderWidth = isFocus ? 2.5 : 1.5;
-      let labelPrefix = '';
-      if (diffOp === 'add') {
-        fill = pal.diffAddBg;
-        borderColor = pal.diffAdd;
-        borderWidth = 2.5;
-        labelPrefix = '[+新增] ';
-      } else if (diffOp === 'modify') {
-        fill = pal.diffModifyBg;
-        borderColor = pal.diffModify;
-        borderWidth = 2.5;
-        labelPrefix = '[~修改] ';
-      } else if (diffOp === 'deprecate' || diffOp === 'delete') {
-        fill = pal.diffDeleteBg;
-        borderColor = pal.diffDelete;
-        borderWidth = 2.5;
-        labelPrefix = '[-废弃] ';
-      } else if (isDeprecated) {
-        fill = pal.graphDeprecated;
-      } else if (term.kind === 'relation') {
-        fill = pal.graphRelation;
-      } else if (term.kind === 'parameter') {
-        fill = pal.graphParameter;
-      } else if (term.kind === 'attribute') {
-        fill = pal.graphAttribute;
-      }
-
-      if (isFocus && !diffOp) {
-        borderColor = pal.textPrimary;
-      }
-
-      return {
-        id: code,
-        code,
-        name: term.name,
-        kind: term.kind,
-        module: term.module ?? '',
-        symbolSize: diffOp || isFocus ? 34 : oneHopCodes.has(code) ? 24 : 15,
-        itemStyle: {
-          color: fill,
-          borderColor,
-          borderWidth,
-          borderType: diffOp === 'deprecate' || diffOp === 'delete' ? ('dashed' as const) : ('solid' as const),
-        },
-        label: {
-          show: showNodeLabel,
-          position: 'right' as const,
-          color: pal.textPrimary,
-          fontFamily: pal.fontSans,
-          fontWeight: diffOp || isFocus ? 600 : 400,
-          fontSize: diffOp || isFocus ? 12 : 11,
-          formatter: () => {
-            const raw = `${labelPrefix}${term.name}`;
-            return raw.length > 18 ? `${raw.slice(0, 18)}…` : raw;
-          },
-        },
-        emphasis: {
-          label: {
-            show: true,
-          },
-        },
-      };
-    });
-
-    return {
-      nodes,
-      links: edges.map((e) => {
-        const srcOp = diffOpByCode.get(e.source);
-        const tgtOp = diffOpByCode.get(e.target);
-        const touchesSelected =
-          selectedCode !== null && (e.source === selectedCode || e.target === selectedCode);
-        const showEdgeLabel = showAllLabels || touchesSelected;
-        const edgeColor =
-          srcOp === 'add' || tgtOp === 'add'
-            ? pal.diffAdd
-            : srcOp === 'deprecate' || tgtOp === 'deprecate' || srcOp === 'delete' || tgtOp === 'delete'
-              ? pal.diffDelete
-              : srcOp === 'modify' || tgtOp === 'modify'
-                ? pal.diffModify
-                : e.kind === 'inherit'
-                  ? pal.accent
-                  : pal.graphEdge;
-        return {
-          source: e.source,
-          target: e.target,
-          relationLabel: e.label,
-          lineStyle: {
-            color: edgeColor,
-            width: srcOp || tgtOp || e.kind === 'rel' ? 1.8 : 1.3,
-            type: e.kind === 'inherit' ? ('dashed' as const) : ('solid' as const),
-            curveness: 0.12,
-          },
-          label: {
-            show: showEdgeLabel,
-            formatter: e.label,
-            fontSize: 10,
-            color: pal.textSecondary,
-          },
-          emphasis: {
-            label: {
-              show: true,
-            },
-          },
-        };
+  const atlasGraph = useMemo(
+    () =>
+      buildAtlasGraph({
+        bundle,
+        termByCode,
+        filteredEntities,
+        activeTerm,
+        focusMode,
+        expandProperties,
+        showDeprecated,
+        showAllLabels,
+        diffEntries,
+        diffOpByCode,
+        palette: getAtlasChartPalette(),
       }),
-      focusCode: focusCandidate,
-      totalNodes: allTerms.length,
-    };
-  }, [
-    bundle,
-    graphCenterOverride,
-    activeTerm,
-    selectedCode,
-    termByCode,
-    showDeprecated,
-    showAllLabels,
-    filteredEntities,
-    allTerms.length,
-    diffEntries,
-    diffOpByCode,
-  ]);
+    [
+      bundle,
+      termByCode,
+      filteredEntities,
+      activeTerm,
+      focusMode,
+      expandProperties,
+      showDeprecated,
+      showAllLabels,
+      diffEntries,
+      diffOpByCode,
+    ],
+  );
 
   useEffect(() => {
     const host = chartHostRef.current;
@@ -592,9 +360,19 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
       chartInstanceRef.current = echarts.init(host);
     }
     const chart = chartInstanceRef.current;
+    const nodeCount = atlasGraph.nodes.length;
+    const isDenseFull = atlasGraph.mode === 'full' && nodeCount > 45;
+    const defaultZoom =
+      atlasGraph.mode === 'focus'
+        ? 1
+        : nodeCount > 170
+          ? 0.62
+          : nodeCount > 90
+            ? 0.76
+            : 0.92;
 
     const option: echarts.EChartsOption = {
-      animationDuration: 180,
+      animationDuration: isDenseFull ? 0 : 180,
       tooltip: {
         trigger: 'item',
         backgroundColor: pal.bgPanel,
@@ -624,19 +402,31 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
           layout: 'force',
           roam: true,
           draggable: true,
+          zoom: defaultZoom,
           edgeSymbol: ['none', 'arrow'],
-          edgeSymbolSize: [4, 7],
-          force: {
-            repulsion: 260,
-            edgeLength: [95, 160],
-            gravity: 0.08,
-          },
-          data: localGraph.nodes,
-          links: localGraph.links,
+          edgeSymbolSize: isDenseFull ? [3, 5.5] : [4, 7],
+          labelLayout: isDenseFull ? { hideOverlap: true } : undefined,
+          force: isDenseFull
+            ? {
+                repulsion: 170,
+                edgeLength: [48, 96],
+                gravity: 0.16,
+                friction: 0.6,
+                layoutAnimation: false,
+              }
+            : {
+                repulsion: 260,
+                edgeLength: [95, 160],
+                gravity: 0.08,
+                layoutAnimation: true,
+              },
+          data: atlasGraph.nodes,
+          links: atlasGraph.links,
           emphasis: {
             focus: 'adjacency',
             lineStyle: {
               width: 2.5,
+              opacity: 1,
             },
           },
         },
@@ -663,7 +453,7 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
     return () => {
       observer.disconnect();
     };
-  }, [localGraph, onSelectCode]);
+  }, [atlasGraph, onSelectCode]);
 
   useEffect(() => {
     return () => {
@@ -809,6 +599,17 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
               onChange={(e) => setShowAllLabels(e.target.checked)}
             />
             <span>显示全部标签</span>
+          </label>
+
+          <label className="switch-label">
+            <input
+              type="checkbox"
+              data-testid="toggle-expand-properties"
+              checked={expandProperties}
+              disabled={focusMode}
+              onChange={(e) => setExpandProperties(e.target.checked)}
+            />
+            <span>展开属性节点</span>
           </label>
         </div>
 
@@ -975,34 +776,46 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
           </div>
         </aside>
 
-        {/* Center: ECharts Local Neighborhood Graph */}
+        {/* Center: ECharts Full-Overview & 1-Hop Focused Graph */}
         <div className="atlas-graph-panel">
           <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
-            <div className="row-wrap">
-              <strong>关系图</strong>
-              <span className="meta-text">
-                {localGraph.nodes.length} / {localGraph.totalNodes} 节点
-              </span>
+            <div className="row-wrap" data-testid="atlas-graph-summary">
+              <strong>{atlasGraph.summaryText}</strong>
             </div>
-            <div className="row-wrap">
-              {activeTerm && (
-                <button type="button" onClick={() => setGraphCenterOverride(activeTerm.code)}>
-                  聚焦选中节点
-                </button>
-              )}
-              {graphCenterOverride && (
-                <button type="button" onClick={() => setGraphCenterOverride(null)}>
-                  重置中心
-                </button>
-              )}
+            <div className="row-wrap" role="group" aria-label="图谱视图模式">
+              <button
+                type="button"
+                data-testid="btn-atlas-mode-full"
+                className={!focusMode ? 'is-selected' : ''}
+                aria-pressed={!focusMode}
+                onClick={() => setFocusMode(false)}
+              >
+                全图总览
+              </button>
+              <button
+                type="button"
+                data-testid="btn-atlas-focus-selected"
+                className={focusMode ? 'is-selected' : ''}
+                aria-pressed={focusMode}
+                disabled={!activeTerm}
+                onClick={() => setFocusMode((prev) => !prev)}
+              >
+                聚焦选中节点
+              </button>
             </div>
           </div>
 
           <div
             ref={chartHostRef}
             data-testid="atlas-echarts-canvas"
+            data-mode={atlasGraph.mode}
+            data-node-count={String(atlasGraph.nodes.length)}
+            data-entity-count={String(atlasGraph.entityNodeCount)}
+            data-property-count={String(atlasGraph.propertyNodeCount)}
+            data-total-entities={String(atlasGraph.totalEntityPoolCount)}
+            data-edge-count={String(atlasGraph.links.length)}
             className="atlas-canvas-container"
-            aria-label="本体局部邻域交互关系图"
+            aria-label={focusMode ? '本体局部邻域聚焦图' : '本体全域实体关系图'}
           />
         </div>
 

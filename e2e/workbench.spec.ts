@@ -1318,4 +1318,96 @@ test.describe.serial('Ontology Workbench End-to-End Verification (E2E-01 to E2E-
     await expect(page.getByTestId('atlas-tree')).not.toContainText('惰性气氛恒温段');
     await page.getByTestId('atlas-search-input').fill('');
   });
+
+  test('E2E-10: 本体图谱默认全图总览、环节筛选联动与聚焦选中节点双态切换', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/');
+    await page.getByTestId('nav-atlas').click();
+    await page.getByTestId('domain-selector').selectOption('steel');
+    await expect(page.getByTestId('version-selector')).toHaveValue('0.4');
+    await expect(page.getByTestId('stage-filter-all')).toHaveAttribute('aria-pressed', 'true');
+
+    const graphPanel = page.locator('.atlas-graph-panel');
+    const graphCanvas = page.getByTestId('atlas-echarts-canvas');
+    await expect(graphCanvas).toBeVisible();
+
+    // 1. Default view is Full-Graph Overview: 112 / 112 entities & 384 edges (NOT 29 / 425)
+    await expect(graphPanel).toContainText('关系图 · 112 / 112 实体（384 连线）');
+    await expect(graphPanel).not.toContainText('29 / 425');
+    await expect(graphCanvas).toHaveAttribute('data-mode', 'full');
+    await expect(graphCanvas).toHaveAttribute('data-node-count', '112');
+    await expect(graphCanvas).toHaveAttribute('data-entity-count', '112');
+    await expect(graphCanvas).toHaveAttribute('data-edge-count', '384');
+
+    const fullModeBtn = page.getByTestId('btn-atlas-mode-full');
+    const focusModeBtn = page.getByTestId('btn-atlas-focus-selected');
+    await expect(fullModeBtn).toHaveAttribute('aria-pressed', 'true');
+    await expect(focusModeBtn).toHaveAttribute('aria-pressed', 'false');
+    await expect(graphPanel.getByRole('button', { name: '重置中心' })).toHaveCount(0);
+
+    // 2. Clicking another entity (`试样 Sample`) updates right detail panel WITHOUT cropping full graph
+    await page.getByTestId('atlas-tree').getByText('试样', { exact: true }).first().click();
+    await expect(page.getByTestId('atlas-detail-panel')).toContainText('试样');
+    await expect(page.getByTestId('atlas-detail-panel')).toContainText('Sample');
+    await expect(graphPanel).toContainText('关系图 · 112 / 112 实体（384 连线）');
+    await expect(graphCanvas).toHaveAttribute('data-node-count', '112');
+
+    // 3. Stage filter capsule (`工艺过程`) shrinks visible entity count in real time; `全部` restores 112 / 112
+    await page.getByTestId('stage-filter-process').click();
+    await expect(page.getByTestId('stage-filter-process')).toHaveAttribute('aria-pressed', 'true');
+    const filteredEntityCount = Number(await graphCanvas.getAttribute('data-entity-count'));
+    expect(filteredEntityCount).toBeGreaterThan(0);
+    expect(filteredEntityCount).toBeLessThan(112);
+    await expect(graphPanel).toContainText(`关系图 · ${filteredEntityCount} / 112 实体`);
+
+    await page.getByTestId('stage-filter-all').click();
+    await expect(graphPanel).toContainText('关系图 · 112 / 112 实体（384 连线）');
+    await expect(graphCanvas).toHaveAttribute('data-node-count', '112');
+
+    // 4. Toggle `展开属性节点` adds 110 purple data-property nodes (222 total nodes, 537 edges), uncheck restores 112
+    const expandPropsChk = page.getByTestId('toggle-expand-properties');
+    await expect(expandPropsChk).not.toBeChecked();
+    await expandPropsChk.check();
+    await expect(expandPropsChk).toBeChecked();
+    await expect(graphPanel).toContainText('关系图 · 112 / 112 实体 + 110 属性（537 连线）');
+    await expect(graphCanvas).toHaveAttribute('data-node-count', '222');
+    await expect(graphCanvas).toHaveAttribute('data-property-count', '110');
+    await expect(graphCanvas).toHaveAttribute('data-edge-count', '537');
+
+    await expandPropsChk.uncheck();
+    await expect(expandPropsChk).not.toBeChecked();
+    await expect(graphPanel).toContainText('关系图 · 112 / 112 实体（384 连线）');
+    await expect(graphCanvas).toHaveAttribute('data-node-count', '112');
+
+    // 5. Select `工艺执行` & toggle `聚焦选中节点` -> 1-hop ego neighborhood (29 nodes) & back to full graph
+    await page.getByTestId('atlas-search-input').fill('ProcessExecution');
+    await page.getByTestId('atlas-tree').getByText('工艺执行', { exact: true }).first().click();
+    await page.getByTestId('atlas-search-input').fill('');
+
+    await focusModeBtn.click();
+    await expect(focusModeBtn).toHaveAttribute('aria-pressed', 'true');
+    await expect(fullModeBtn).toHaveAttribute('aria-pressed', 'false');
+    await expect(graphCanvas).toHaveAttribute('data-mode', 'focus');
+    await expect(graphCanvas).toHaveAttribute('data-node-count', '29');
+    await expect(graphPanel).toContainText('邻域聚焦 · 29 节点（围绕 工艺执行）');
+    await expect(graphPanel.getByRole('button', { name: '重置中心' })).toHaveCount(0);
+
+    // Click `聚焦选中节点` again -> toggles off back to full 112 / 112 overview
+    await focusModeBtn.click();
+    await expect(focusModeBtn).toHaveAttribute('aria-pressed', 'false');
+    await expect(fullModeBtn).toHaveAttribute('aria-pressed', 'true');
+    await expect(graphCanvas).toHaveAttribute('data-mode', 'full');
+    await expect(graphCanvas).toHaveAttribute('data-node-count', '112');
+    await expect(graphPanel).toContainText('关系图 · 112 / 112 实体（384 连线）');
+
+    // Re-enter focus mode and click `全图总览` -> also returns cleanly to full 112 / 112 overview
+    await focusModeBtn.click();
+    await expect(graphCanvas).toHaveAttribute('data-mode', 'focus');
+    await fullModeBtn.click();
+    await expect(focusModeBtn).toHaveAttribute('aria-pressed', 'false');
+    await expect(fullModeBtn).toHaveAttribute('aria-pressed', 'true');
+    await expect(graphCanvas).toHaveAttribute('data-node-count', '112');
+  });
 });
