@@ -1,0 +1,636 @@
+/* Builder Clickable Summary Pills, L1->L5 Layered Review Table & Wide Graph Modal */
+.stack-xs {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.summary-click-hint {
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+
+.summary-jump-pill {
+  min-height: 32px;
+  padding: 4px 10px;
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 600;
+  border-radius: var(--radius-control);
+  background-color: var(--bg-panel);
+  border: 1px solid var(--line-strong);
+  color: var(--text-primary);
+}
+
+.summary-jump-pill.is-kind {
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.summary-jump-pill:hover:not(:disabled) {
+  background-color: var(--bg-hover);
+  border-color: var(--line-strong);
+  color: var(--text-primary);
+}
+
+.summary-jump-pill.is-selected,
+.summary-jump-pill.is-selected:hover:not(:disabled) {
+  background-color: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.builder-graph-stage {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.builder-graph-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1);
+}
+
+.builder-expand-graph-btn {
+  border-color: var(--line-strong);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.diff-graph-box.is-fill-height {
+  height: 100%;
+  min-height: 360px;
+  flex: 1;
+}
+
+.builder-view-segment {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 2px;
+  background-color: var(--bg-subtle);
+  border: var(--border-1);
+  border-radius: var(--radius-control);
+}
+
+.builder-view-segment button {
+  min-height: 32px;
+  padding: 4px 10px;
+  font-size: 12px;
+  border-color: transparent;
+  background-color: transparent;
+}
+
+.builder-view-segment button.is-selected {
+  background-color: var(--bg-panel);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.builder-g11-details {
+  padding-top: 2px;
+}
+
+.builder-g11-details > summary {
+  cursor: pointer;
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+.builder-g11-issues-list {
+  margin-top: 6px;
+  max-height: 180px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+/* Layered Review Pill Bar & Breadcrumb */
+.layered-pill-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  background-color: var(--bg-subtle);
+  border: var(--border-1);
+  border-radius: var(--radius-inner);
+}
+
+.layered-pill-divider {
+  width: 1px;
+  height: 18px;
+  background-color: var(--line-strong);
+  margin: 0 2px;
+}
+
+.layered-switch-pill {
+  min-height: 32px;
+  padding: 4px 9px;
+  font-size: 12px;
+  line-height: 18px;
+  gap: 5px;
+  border-radius: var(--radius-control);
+}
+
+.layered-pill-sub {
+  font-size: 11px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background-color: var(--bg-subtle);
+  color: var(--text-secondary);
+}
+
+.layered-pill-sub.is-partial {
+  background-color: var(--warning-soft);
+  color: var(--warning);
+}
+
+.layered-breadcrumb-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 8px 10px;
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-inner);
+  font-size: 12px;
+}
+
+.layered-breadcrumb-trail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.layered-crumb-link {
+  min-height: 32px;
+  padding: 4px 8px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.layered-crumb-parent {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.layered-crumb-current {
+  color: var(--text-primary);
+}
+
+.layered-status-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: 13px;
+}
+
+/* Layered Review Table (zero overflow in narrow 380px sidebar AND 1300px wide modal) */
+.layered-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: var(--border-1);
+  border-radius: var(--radius-inner);
+  background-color: var(--bg-panel);
+}
+
+.layered-review-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  line-height: 18px;
+}
+
+.layered-review-table th,
+.layered-review-table td {
+  padding: 8px 7px;
+  border-bottom: var(--border-1);
+  text-align: left;
+  vertical-align: top;
+  min-width: 0;
+}
+
+.layered-review-table th {
+  background-color: var(--bg-subtle);
+  font-weight: 600;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.layered-review-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.layered-review-table tbody tr:hover {
+  background-color: var(--bg-hover);
+}
+
+.layered-review-table tr.is-excluded-row {
+  background-color: var(--bg-subtle);
+  opacity: 0.66;
+}
+
+.layered-review-table tr.is-baseline-row {
+  background-color: var(--bg-canvas);
+}
+
+.layered-review-table .col-check {
+  width: 36px;
+  padding: 6px 4px;
+  text-align: center;
+}
+
+.layered-review-table .col-name {
+  width: 28%;
+}
+
+.layered-review-table .col-drill {
+  width: 92px;
+}
+
+.layered-review-table .col-endpoints {
+  width: 27%;
+}
+
+.layered-review-table .col-detail {
+  width: auto;
+}
+
+.layered-review-shell.is-wide .layered-review-table {
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.layered-review-shell.is-wide .layered-review-table th,
+.layered-review-shell.is-wide .layered-review-table td {
+  padding: 10px 12px;
+}
+
+.layered-review-shell.is-wide .layered-review-table .col-check {
+  width: 48px;
+}
+
+.layered-review-shell.is-wide .layered-review-table .col-name {
+  width: 24%;
+}
+
+.layered-review-shell.is-wide .layered-review-table .col-drill {
+  width: 136px;
+}
+
+.layered-review-shell.is-wide .layered-review-table .col-endpoints {
+  width: 24%;
+}
+
+.layered-readonly-dot {
+  display: inline-block;
+  padding-top: 4px;
+  color: var(--text-tertiary);
+  font-size: 12px;
+}
+
+.layered-name-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.layered-title-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.layered-level-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 600;
+  background-color: var(--bg-subtle);
+  color: var(--text-secondary);
+  border: 1px solid var(--line-strong);
+  white-space: nowrap;
+}
+
+.layered-origin-badge {
+  font-size: 11px;
+  padding: 1px 5px;
+}
+
+.layered-parent-path {
+  font-size: 11.5px;
+  line-height: 16px;
+  color: var(--text-secondary);
+  padding: 2px 5px;
+  background-color: var(--bg-subtle);
+  border-left: 2px solid var(--line-strong);
+  border-radius: 0 4px 4px 0;
+}
+
+.layered-drill-btn {
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+  border-color: var(--line-strong);
+  background-color: var(--bg-panel);
+  white-space: normal;
+  line-height: 15px;
+}
+
+.layered-added-subnote {
+  font-size: 11px;
+  color: var(--success);
+  text-align: center;
+}
+
+.layered-def-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.layered-def-text {
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--text-primary);
+}
+
+.layered-review-note {
+  padding: 4px 7px;
+  border-radius: var(--radius-control);
+  font-size: 11.5px;
+  line-height: 17px;
+}
+
+.layered-review-note.is-warning {
+  background-color: var(--warning-soft);
+  border: 1px solid var(--warning-border);
+  color: var(--warning);
+}
+
+.layered-review-note.is-error {
+  background-color: var(--danger-soft);
+  border: 1px solid var(--danger-border);
+  color: var(--danger);
+}
+
+.layered-quote-btn {
+  padding: 4px 7px;
+  font-size: 11.5px;
+  line-height: 16px;
+}
+
+.layered-relation-flow {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  min-width: 0;
+}
+
+.layered-review-shell.is-wide .layered-relation-flow {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.layered-ref-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+
+.layered-arrow-sep {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-tertiary);
+}
+
+.layered-entity-ref-btn {
+  min-height: 32px;
+  padding: 3px 7px;
+  font-size: 11.5px;
+  line-height: 15px;
+  gap: 4px;
+  border-radius: 4px;
+  text-align: left;
+  white-space: normal;
+}
+
+.layered-mini-level {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.layered-entity-ref-plain {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+
+.layered-progression-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 10px 12px;
+  background-color: var(--bg-subtle);
+  border: var(--border-1);
+  border-radius: var(--radius-inner);
+}
+
+.layered-next-step-btn {
+  min-height: 32px;
+  border-color: var(--line-strong);
+  background-color: var(--bg-panel);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+/* Wide Graph & Table Modal (92vw x 86vh, z-index 45 so LiteratureReaderDrawer at 50 slides cleanly above it) */
+.builder-wide-modal-backdrop {
+  z-index: 45;
+}
+
+.builder-wide-modal {
+  width: min(92vw, 1460px);
+  height: 86vh;
+  max-height: 86vh;
+  background-color: var(--bg-panel);
+  border: var(--border-1);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-subtle);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  min-width: 0;
+}
+
+.builder-wide-modal-header {
+  padding: var(--space-3) var(--space-4);
+  border-bottom: var(--border-1);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  background-color: var(--bg-panel);
+}
+
+.builder-wide-modal-toolbar {
+  padding: var(--space-2) var(--space-4);
+  border-bottom: var(--border-1);
+  background-color: var(--bg-subtle);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.builder-graph-legend {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.geom-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+}
+
+.geom-dot.is-entity {
+  background-color: var(--graph-entity);
+  border-radius: 50%;
+}
+
+.geom-dot.is-relation {
+  background-color: var(--graph-relation);
+  transform: rotate(45deg);
+  border-radius: 1px;
+}
+
+.geom-dot.is-attribute {
+  background-color: var(--graph-attribute);
+  border-radius: 2px;
+}
+
+.geom-dot.is-parameter {
+  background-color: var(--graph-parameter);
+  border-radius: 50%;
+}
+
+.builder-wide-modal-stage {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 330px;
+}
+
+.builder-wide-graph-pane {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-3);
+  background-color: var(--bg-canvas);
+}
+
+.builder-wide-inspector {
+  border-left: var(--border-1);
+  padding: var(--space-3) var(--space-4);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  background-color: var(--bg-panel);
+  min-width: 0;
+}
+
+.builder-wide-modal-table-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-3) var(--space-4);
+}
+
+@media (max-width: 960px) {
+  .builder-wide-modal {
+    width: 96vw;
+    height: 90vh;
+    max-height: 90vh;
+  }
+
+  .builder-wide-modal-stage {
+    grid-template-columns: 1fr;
+    overflow-y: auto;
+  }
+
+  .builder-wide-graph-pane {
+    min-height: 360px;
+  }
+
+  .builder-wide-inspector {
+    border-left: 0;
+    border-top: var(--border-1);
+    overflow-y: visible;
+  }
+}
+
+@media (max-width: 780px) {
+  .summary-jump-pill,
+  .builder-view-segment button,
+  .layered-switch-pill,
+  .layered-crumb-link,
+  .layered-drill-btn,
+  .layered-entity-ref-btn,
+  .layered-next-step-btn {
+    min-height: 44px;
+  }
+
+  .layered-review-table th,
+  .layered-review-table td {
+    padding: 6px 4px;
+    font-size: 12px;
+  }
+
+  .layered-review-table .col-check {
+    width: 34px;
+  }
+
+  .layered-review-table .col-drill {
+    width: 78px;
+  }
+}

@@ -214,6 +214,7 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
         }
         if (!activeSession && !skipInitialAutoSelectRef.current && list.length > 0) {
           const detailRes = await apiClient.getExtractionSession(list[0].session_id);
+          if (skipInitialAutoSelectRef.current) return;
           setActiveSession(detailRes.session);
           syncFormWithSession(detailRes.session);
         }
@@ -696,6 +697,7 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
             submittingDraft={submittingDraft}
             runningTurn={runningTurn}
             submitConflict={submitConflict}
+            hasOpenLiteratureDrawer={Boolean(litRequest)}
             onChangeCanvasTab={setCanvasTab}
             onSubmitForAudit={() => void handleSubmitForAudit()}
             onOpenSubmittedDraft={onOpenSubmittedDraft}

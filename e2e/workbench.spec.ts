@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { runBuilderLayeredReviewAndGraphModalE2E } from './builderLayeredReviewHelper';
 
 const MATERIALS_DIR =
   process.env.ONTOLOGY_MATERIALS_DIR || '/Users/dp/.orca/bots/ontology-workbench/materials';
@@ -1267,6 +1268,15 @@ test.describe.serial('Ontology Workbench End-to-End Verification (E2E-01 to E2E-
     await expect(page.getByTestId('builder-g11-summary')).toContainText(
       'ontology-auto-review-v1',
     );
+    await expect(page.getByTestId('btn-builder-terms-mode-layered')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await page.getByTestId('btn-builder-terms-mode-flat').click();
+    await expect(page.getByTestId('btn-builder-terms-mode-flat')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
 
     // Click verbatim quote inside Canvas -> slides out LiteratureReaderDrawer with highlighted paragraph!
     const stageChk = page
@@ -1450,5 +1460,11 @@ test.describe.serial('Ontology Workbench End-to-End Verification (E2E-01 to E2E-
     await expect(focusModeBtn).toHaveAttribute('aria-pressed', 'false');
     await expect(fullModeBtn).toHaveAttribute('aria-pressed', 'true');
     await expect(graphCanvas).toHaveAttribute('data-node-count', '112');
+  });
+
+  test('E2E-11: 建本体成果工作台类树层级点击跳转、L1->L3逐层审核表与父子下钻、排除计数联动与图谱大图展开弹窗', async ({
+    page,
+  }) => {
+    await runBuilderLayeredReviewAndGraphModalE2E(page);
   });
 });
