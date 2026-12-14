@@ -1,4 +1,14 @@
 /* 2. Intelligent Q&A 3-Column Workspace */
+.agent-model-settings-row {
+  align-items: flex-end;
+}
+
+.agent-model-field {
+  flex: 1 1 320px;
+  min-width: 0;
+  max-width: 420px;
+}
+
 .chat-workspace-grid {
   display: grid;
   grid-template-columns: 240px minmax(0, 1fr) 310px;
