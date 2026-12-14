@@ -60,6 +60,7 @@ from workbench.plugin_host.bundle_importer import (
     import_draft_from_path,
 )
 from workbench.plugin_host.contract import DraftImportOptions
+from workbench.qa_engine.graph_tool import GRAPH_TOOL_NAME
 from workbench.qa_engine.llm_config import RuntimeLlmConfig
 
 
@@ -786,6 +787,10 @@ def test_deepseek_gateway_request_extra_configuration(tmp_path: Path) -> None:
             session_dir=tmp_path / f"sess_{model_name}",
             trace_dir=tmp_path / f"trace_{model_name}",
             data_dir=tmp_path / "data",
+            baseline_bundle=build_empty_baseline_bundle(
+                "lfp", "磷酸铁锂", "1.0.0+import.13"
+            ),
+            allowed_scopes=[{"domain_id": "lfp", "version": "1.0.0+import.13"}],
             corpus_dir=tmp_path / "corpus",
             bridge_port=29999,
             bridge_token="tok",
@@ -802,6 +807,69 @@ def test_deepseek_gateway_request_extra_configuration(tmp_path: Path) -> None:
         )
         assert agent.cfg["max_output_tokens"] == 16384
         assert agent.cfg["request_extra"]["thinking"] == {"type": "disabled"}
+        assert [tool["name"] for tool in agent.tools] == ["bash", GRAPH_TOOL_NAME]
+        result = agent.tool_handlers[GRAPH_TOOL_NAME](
+            {"description": "检查越权图谱是否被拒绝", "action": "overview", "domain": "steel"},
+            1,
+        )
+        assert "越权查询被拒绝" in result
+        assert "[exit 1," in result
+
+
+def test_background_builder_prompts_include_locked_graph_tool() -> None:
+    from workbench.extraction.job_prompts_and_stub import (
+        build_cold_start_first_message,
+        build_incremental_first_message,
+    )
+
+    kwargs = {
+        "domain_name": "新合金",
+        "baseline_version": "1.0.0",
+        "topic": "受控热处理",
+        "scope_boundary": "只看通用工艺概念",
+        "has_mounted_papers": True,
+        "allow_auto_search": False,
+    }
+    incremental = build_incremental_first_message(**kwargs)
+    cold = build_cold_start_first_message(**{**kwargs, "baseline_version": "0.0.0"})
+    for prompt in (incremental, cold):
+        assert "只读 `ontology_graph`" in prompt
+        assert "禁止改查其他领域" in prompt
+    assert "空基线 `0.0.0`" in cold
+    assert "空数组是正常结果" in cold
+
+
+def test_builder_graph_tool_reads_only_locked_baseline(tmp_path: Path) -> None:
+    data_dir, _actor = _setup_temp_data_repo(tmp_path)
+    agent = _prepare_freehand_extraction_agent(
+        repo_root=Path(__file__).resolve().parents[2],
+        session_dir=tmp_path / "builder_session",
+        trace_dir=tmp_path / "builder_trace",
+        data_dir=data_dir,
+        baseline_bundle=read_release_bundle(data_dir, "lfp", "1.0.0+import.13"),
+        allowed_scopes=[{"domain_id": "lfp", "version": "1.0.0+import.13"}],
+        corpus_dir=tmp_path / "corpus",
+        bridge_port=29999,
+        bridge_token="test-token",
+        runtime_llm=RuntimeLlmConfig(online=False, mode="offline", source="test"),
+        request_extra={},
+    )
+    result = agent.tool_handlers[GRAPH_TOOL_NAME](
+        {"description": "读取当前建模基线概览", "action": "overview"}, 1
+    )
+    payload = json.loads(result.rsplit("\n[exit ", 1)[0])
+    assert [(g["domain_id"], g["version"]) for g in payload["graphs"]] == [
+        ("lfp", "1.0.0+import.13")
+    ]
+    denied = agent.tool_handlers[GRAPH_TOOL_NAME](
+        {
+            "description": "尝试读取其他发布版本",
+            "action": "overview",
+            "version": "1.0.0+import.14",
+        },
+        2,
+    )
+    assert "越权查询被拒绝" in denied
 
 
 def test_global_mutex_lock_409_cancel_archival_and_selective_release(tmp_path: Path) -> None:

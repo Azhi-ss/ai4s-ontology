@@ -363,6 +363,13 @@ def run_extraction_job_worker(
                     session_dir=session_dir,
                     trace_dir=trace_dir,
                     data_dir=data_dir,
+                    baseline_bundle=baseline_bundle,
+                    allowed_scopes=[
+                        {
+                            "domain_id": baseline_bundle.domain_id,
+                            "version": baseline_bundle.version,
+                        }
+                    ],
                     corpus_dir=corpus_dir,
                     bridge_port=port,
                     bridge_token=bridge.token,

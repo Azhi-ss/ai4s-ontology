@@ -50,8 +50,10 @@ class OntologyGraphExecutor:
         *,
         data_dir: Path,
         allowed_scopes: list[dict[str, str]] | None = None,
+        baseline_bundle: OntologyBundle | None = None,
     ) -> None:
         self.data_dir = data_dir.resolve()
+        self.baseline_bundle = baseline_bundle
         self.sqlite_path = self.data_dir / ".workbench" / "state.sqlite3"
         self.scope_enforced = allowed_scopes is not None
         norm: list[tuple[str, str]] = []
@@ -61,6 +63,17 @@ class OntologyGraphExecutor:
             if did and (did, ver) not in norm:
                 norm.append((did, ver))
         self.allowed_pairs = norm
+
+    def _load_bundle(self, domain_id: str, version: str | None) -> OntologyBundle:
+        # Builder supplies its actual in-memory baseline; 0.0.0 has no published release directory.
+        baseline = self.baseline_bundle
+        if (
+            baseline is not None
+            and baseline.domain_id == domain_id
+            and (version is None or baseline.version == version)
+        ):
+            return baseline
+        return load_cached_bundle(self.data_dir, domain_id, version)
 
     def _check_single_scope(self, domain_id: str, version: str | None) -> str | None:
         if not self.scope_enforced:
@@ -77,7 +90,7 @@ class OntologyGraphExecutor:
         req_ver = (version or "").strip()
         if not req_ver:
             return explicit_versions[0] if explicit_versions else None
-        if explicit_versions and req_ver not in explicit_versions:
+        if req_ver not in explicit_versions:
             raise PermissionError(
                 f"越权查询被拒绝：版本 '{domain_id}@{req_ver}' 不在当前会话已锁定的范围内。当前已锁定图谱：{summary}"
             )
@@ -95,6 +108,14 @@ class OntologyGraphExecutor:
             eff_ver = self._check_single_scope(req_dom, req_ver)
             return [(req_dom, eff_ver)]
 
+        if self.scope_enforced and req_ver:
+            matching = [(d, v) for d, v in self.allowed_pairs if v == req_ver]
+            if not matching:
+                summary = format_allowed_scopes_summary(self.allowed_pairs)
+                raise PermissionError(
+                    f"越权查询被拒绝：版本 '{req_ver}' 不在当前会话已锁定的范围内。当前已锁定图谱：{summary}"
+                )
+            return matching
         if self.scope_enforced:
             return [(d, v or None) for d, v in self.allowed_pairs]
 
@@ -113,7 +134,7 @@ class OntologyGraphExecutor:
         targets = self._resolve_target_scopes(q.get("domain"), q.get("version"))
         rows: list[dict[str, Any]] = []
         for did, ver in targets:
-            bundle = load_cached_bundle(self.data_dir, did, ver)
+            bundle = self._load_bundle(did, ver)
             mod_counts: dict[str, int] = {}
             for _k, term in _iter_terms(bundle, include_deprecated=False):
                 mname = term.module or bundle.domain_name or bundle.domain_id
@@ -178,7 +199,7 @@ class OntologyGraphExecutor:
 
         all_hits: list[dict[str, Any]] = []
         for did, ver in targets:
-            bundle = load_cached_bundle(self.data_dir, did, ver)
+            bundle = self._load_bundle(did, ver)
             placeholder_ids = {s.id for s in bundle.sources if is_placeholder_source(s)}
             name_by_code = {
                 t.code: t.name for _, t in _iter_terms(bundle, include_deprecated=False)
@@ -303,7 +324,7 @@ class OntologyGraphExecutor:
         for t_query in raw_terms:
             matched_any = False
             for did, ver in targets:
-                bundle = load_cached_bundle(self.data_dir, did, ver)
+                bundle = self._load_bundle(did, ver)
                 dom_dir = self.data_dir / "domains" / did
                 stage_map = (
                     read_stage_assignments(self.data_dir, did, bundle)
@@ -350,7 +371,7 @@ class OntologyGraphExecutor:
 
         scope_results: list[dict[str, Any]] = []
         for did, ver in targets:
-            bundle = load_cached_bundle(self.data_dir, did, ver)
+            bundle = self._load_bundle(did, ver)
             dom_dir = self.data_dir / "domains" / did
             stage_map = read_stage_assignments(self.data_dir, did, bundle)
             start_code = resolve_term_code(bundle, start_q, sx)
@@ -512,7 +533,7 @@ class OntologyGraphExecutor:
 
         scope_rows: list[dict[str, Any]] = []
         for did, ver in targets:
-            bundle = load_cached_bundle(self.data_dir, did, ver)
+            bundle = self._load_bundle(did, ver)
             placeholder_ids = {s.id for s in bundle.sources if is_placeholder_source(s)}
             source_doi_by_id = {s.id: s.doi for s in bundle.sources if s.doi}
             name_by_code = {
@@ -590,7 +611,7 @@ class OntologyGraphExecutor:
 
         rows: list[dict[str, Any]] = []
         for did, ver in targets:
-            bundle = load_cached_bundle(self.data_dir, did, ver)
+            bundle = self._load_bundle(did, ver)
             for smp in load_literature_samples(self.data_dir / "domains" / did):
                 if kw:
                     hay = " ".join(
@@ -640,7 +661,7 @@ class OntologyGraphExecutor:
 
         scope_rows: list[dict[str, Any]] = []
         for did, ver in targets:
-            bundle = load_cached_bundle(self.data_dir, did, ver)
+            bundle = self._load_bundle(did, ver)
             dom_dir = self.data_dir / "domains" / did
             spec = read_stage_spec(self.data_dir, did)
             gap_states = _read_gap_states_readonly(self.sqlite_path, did)
@@ -700,7 +721,7 @@ class OntologyGraphExecutor:
 
         scope_rows: list[dict[str, Any]] = []
         for did, ver in targets:
-            bundle = load_cached_bundle(self.data_dir, did, ver)
+            bundle = self._load_bundle(did, ver)
             rpath = (
                 self.data_dir / "domains" / did / "releases" / bundle.version / "domain-rules.txt"
             )

@@ -91,6 +91,13 @@ def test_ontology_graph_executor_actions_batching_and_scope_isolation(tmp_path: 
     assert rc_ver == 1 and bad_ver["ok"] is False
     assert "越权查询被拒绝" in bad_ver["error"]
 
+    # A version without an explicit domain must not be silently ignored in favor of all locked scopes.
+    bad_global_ver, rc_global_ver = ex.execute(
+        {"action": "overview", "version": "1.0.0+import.14", "description": "尝试越权读取全局版本"}
+    )
+    assert rc_global_ver == 1 and bad_global_ver["ok"] is False
+    assert "越权查询被拒绝" in bad_global_ver["error"]
+
     # 4. Domain-knowledge inspect (clean domain view by default; modeling diagnostics opt-in) + batch queries
     batch_res, rc_batch = ex.execute(
         {

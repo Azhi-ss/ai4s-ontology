@@ -104,6 +104,8 @@ def test_immutable_boundaries_skills_commands_and_readonly_sandbox_mount(tmp_pat
     assert "candidates.json" in ctx
     assert "draft.json" in ctx
     assert "skills/workbench-ops/SKILL.md" in ctx
+    assert "ontology_graph" in ctx
+    assert "lfp@1.0.0+import.13" in ctx
 
     # Check 3 slash commands & absence of /review
     assert BUILDER_SLASH_COMMANDS == ("/search", "/build", "/refine")
@@ -547,6 +549,71 @@ def test_cold_start_upload_sse_slash_refine_and_legacy_session_compatibility(tmp
     assert (leg_dirs["session_dir"] / "papers" / "SRC_leg01.md").is_file()
     assert (leg_dirs["session_dir"] / "baseline" / "ontology.json").is_file()
     assert (leg_dirs["session_dir"] / "skills" / "workbench-ops" / "SKILL.md").is_file()
+
+
+def test_cold_start_builder_executes_graph_tool_against_empty_baseline(tmp_path: Path) -> None:
+    """A real offline Builder turn queries its in-memory 0.0.0 graph and persists the tool output."""
+    from test_freehand_graph_tool import _graph_tool_call
+    from test_freehand_vendor import _ScriptedChatProvider, _chat_resp
+    from workbench.actor import ActorContext
+    from workbench.extraction.session_extraction_turn import _run_single_freehand_session_turn
+    from workbench.extraction.session_store import get_extraction_session_record
+
+    client, data_dir, corpus_dir = _make_client(tmp_path)
+    created = client.post(
+        "/api/v1/extraction/sessions",
+        json={"mode": "cold_start", "domain_id": "new_alloy", "domain_name": "新合金"},
+    )
+    assert created.status_code == 201
+    sid = created.json()["session"]["session_id"]
+    provider = _ScriptedChatProvider(
+        [
+            _chat_resp(
+                tool_calls=[
+                    _graph_tool_call(
+                        "builder_graph_call",
+                        {"description": "核查冷启动空基线", "action": "overview"},
+                    )
+                ],
+                input_tokens=60,
+                output_tokens=15,
+            ),
+            _chat_resp(content="已确认当前 0.0.0 基线为空，未查询任何已发布版本。"),
+        ]
+    )
+    events: list[tuple[str, dict[str, Any]]] = []
+    result = _run_single_freehand_session_turn(
+        data_dir=data_dir,
+        corpus_dir=corpus_dir,
+        repo_root=Path(__file__).resolve().parents[2],
+        actor=ActorContext(name="咏欣", email="yongxin@example.com"),
+        session=get_extraction_session_record(data_dir, sid),
+        user_text="请先检查当前冷启动基线，不要修改草稿。",
+        action="auto",
+        selected_candidate_ids=None,
+        direct_bypass=False,
+        use_stub=False,
+        stub_delay_ms=0,
+        emit=lambda kind, payload: events.append((kind, payload)),
+        provider_override=provider,
+    )
+
+    assert result["turn_kind"] == "discussion"
+    sent = json.dumps(provider.sent_bodies[0], ensure_ascii=False)
+    assert "ontology_graph" in sent
+    assert "new_alloy@0.0.0" in sent
+    assert any(
+        kind == "log" and str(payload.get("log") or "").startswith("ontology_graph:")
+        for kind, payload in events
+    ), events[-12:]
+    session_dir = get_extraction_session_dirs(data_dir, sid)["session_dir"]
+    saved = json.loads((session_dir / "log" / "outputs" / "t001_c1.txt").read_text())
+    assert saved["ok"] is True
+    assert [(g["domain_id"], g["version"]) for g in saved["graphs"]] == [
+        ("new_alloy", "0.0.0")
+    ]
+    assert saved["graphs"][0]["display_name"] == "新合金"
+    assert all(value == 0 for value in saved["graphs"][0]["counts"].values())
 
 
 def test_session_extraction_turn_shares_global_409_mutex_lock(tmp_path: Path) -> None:

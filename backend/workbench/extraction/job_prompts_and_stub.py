@@ -30,6 +30,11 @@ from workbench.qa_engine.freehand_adapter import _resolve_pricing_per_token
 from workbench.qa_engine.freehand_runtime import agent as fh_agent
 from workbench.qa_engine.freehand_runtime import calltrace as fh_trace
 from workbench.qa_engine.freehand_runtime import providers as fh_providers
+from workbench.qa_engine.graph_tool import (
+    GRAPH_TOOL_NAME,
+    make_freehand_graph_tool_handler,
+    ontology_graph_tool_spec,
+)
 from workbench.qa_engine.llm_config import (
     RuntimeLlmConfig,
     _discover_pi_providers,
@@ -199,6 +204,7 @@ def build_incremental_first_message(
 - `domain-rules.txt`：当前领域抽取与建模补充规则
 - `literature-manifest.json` 与 `sources/*.md`：正式计入文献清单与带章节/`[¶n]`段落号的解析全文
 - `extraction_cli.py`：沙箱内专用 CLI 工具
+- 只读 `ontology_graph`：优先查询当前「{domain_name}」基线 `{baseline_version}`；范围由运行时锁定，禁止改查其他领域或版本，不得用它修改草稿或已发布数据。
 
 只读原版三套建模 Skill 文档（动笔前必须先阅读核心规则）：
 - `{skills["domain_ontology_design"]}`
@@ -307,6 +313,7 @@ def build_cold_start_first_message(
 - `domain-rules.txt`：待你编写的本领域补充抽取规则（冷启动必填）
 - `sources/` 与 `literature-manifest.json`：工作区正式计入文献与 `[¶n]` 解析全文
 - `extraction_cli.py`：沙箱内专用 CLI 工具
+- 只读 `ontology_graph`：查询当前「{domain_name}」空基线 `{baseline_version}`；四组词项为空数组是正常结果，禁止改查其他领域或已发布版本，不得用它修改草稿或已发布数据。
 
 只读原版三套建模 Skill 文档（动笔前必须先阅读核心方法与契约）：
 - `{skills["materials_kg_method"]}`
@@ -388,6 +395,8 @@ def _prepare_freehand_extraction_agent(
     session_dir: Path,
     trace_dir: Path,
     data_dir: Path,
+    baseline_bundle: OntologyBundle,
+    allowed_scopes: list[dict[str, str]],
     corpus_dir: Path,
     bridge_port: int,
     bridge_token: str,
@@ -399,7 +408,7 @@ def _prepare_freehand_extraction_agent(
     extra_deny_paths: list[Path] | None = None,
     provider_override: Any | None = None,
 ) -> fh_agent.Agent:
-    """Create a `freehand_runtime` Agent with untouched `prompt.md` and Seatbelt `bash` as the sole tool."""
+    """Create a Builder Agent with controlled bash and baseline-scoped read-only graph queries."""
     session_dir.mkdir(parents=True, exist_ok=True)
     trace_dir.mkdir(parents=True, exist_ok=True)
     prompt_sha = assert_freehand_prompt_untouched()
@@ -449,7 +458,13 @@ def _prepare_freehand_extraction_agent(
     agent.trace = fh_trace.Trace(trace_dir)
     agent.log_to_stderr = False
     agent.start()
-    agent.extra_tools = []
+    agent.extra_tools = [ontology_graph_tool_spec()]
+    agent.tool_handlers[GRAPH_TOOL_NAME] = make_freehand_graph_tool_handler(
+        agent=agent,
+        data_dir=data_dir,
+        allowed_scopes=allowed_scopes,
+        baseline_bundle=baseline_bundle,
+    )
     agent.bash_argv_wrapper = make_extraction_freehand_bash_wrapper(
         repo_root=repo_root,
         session_dir=session_dir,

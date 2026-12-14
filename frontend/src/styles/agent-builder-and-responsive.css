@@ -335,6 +335,15 @@
   .builder-workspace-grid.no-sessions.no-evidence {
     grid-template-columns: 1fr;
   }
+  .chat-main-stream {
+    order: 1;
+  }
+  .chat-evidence-sidebar {
+    order: 2;
+  }
+  .chat-session-sidebar {
+    order: 3;
+  }
   .chat-session-sidebar,
   .chat-evidence-sidebar,
   .builder-canvas-pane {
@@ -342,6 +351,7 @@
     border-left: 0;
   }
   .chat-session-sidebar {
+    border-top: var(--border-1);
     border-bottom: var(--border-1);
   }
   .chat-evidence-sidebar,
@@ -405,6 +415,18 @@
   .qa-scope-pill,
   .qa-scope-version-select,
   .lit-section-select {
+    min-height: 44px;
+  }
+  .qa-runtime-details {
+    flex: 1 1 100%;
+  }
+  .qa-runtime-details-body {
+    position: static;
+    width: 100%;
+    margin-top: 4px;
+    box-shadow: none;
+  }
+  .qa-runtime-summary {
     min-height: 44px;
   }
   .qa-scope-option-row {

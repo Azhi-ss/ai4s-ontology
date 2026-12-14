@@ -404,6 +404,8 @@ def _run_single_freehand_session_turn(
                 session_dir=session_dir,
                 trace_dir=trace_dir,
                 data_dir=data_dir,
+                baseline_bundle=baseline_bundle,
+                allowed_scopes=[{"domain_id": did, "version": bver}],
                 corpus_dir=corpus_dir,
                 bridge_port=port,
                 bridge_token=bridge.token,
@@ -444,10 +446,12 @@ def _run_single_freehand_session_turn(
 
             def _on_agent_obs(ev_kind: str, data: dict[str, Any]) -> None:
                 if ev_kind == "tool_start":
+                    tool_name = str(data.get("name") or "bash")
                     args = data.get("args") if isinstance(data.get("args"), dict) else {}
                     desc = str(args.get("description") or "").strip()
-                    cmd_str = str(args.get("command") or "").strip().splitlines()[0][:110]
-                    step_msg = f"bash: {desc or cmd_str}"
+                    cmd_lines = str(args.get("command") or "").strip().splitlines()
+                    cmd_str = cmd_lines[0][:110] if cmd_lines else ""
+                    step_msg = f"{tool_name}: {desc or cmd_str or '执行查询'}"
                     progress_logs.append(f"[{utc_now_iso()}] {step_msg}")
                     emit("log", {"log": step_msg, "command": cmd_str, "description": desc})
                 elif ev_kind in ("model_call", "tool_end"):

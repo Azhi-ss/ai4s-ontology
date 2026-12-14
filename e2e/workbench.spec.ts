@@ -558,7 +558,8 @@ test.describe.serial('Ontology Workbench End-to-End Verification (E2E-01 to E2E-
     // 3. Explicit scope selector visible with per-domain toggle + version select + zero-selection guard
     const scopeSelector = page.getByTestId('qa-scope-selector');
     await expect(scopeSelector).toBeVisible();
-    await expect(scopeSelector).toContainText('选择本次对话回答所依据的本体图谱（发送首问后锁定）');
+    await expect(scopeSelector).toContainText('选择问答图谱');
+    await expect(scopeSelector).toContainText('发送首问后锁定范围');
     await expect(page.getByTestId('qa-scope-option-steel')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByTestId('qa-scope-version-steel')).toHaveValue('0.4');
     await expect(page.getByTestId('qa-scope-version-lfp')).toHaveValue('1.0.0+import.13');

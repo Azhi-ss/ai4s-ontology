@@ -129,6 +129,7 @@ def build_builder_workspace_context(
         "- `skills/materials-kg-method/SKILL.md`（及 `references/literature-search.md`）：检索策略、范围界定与全文核验",
         "- `skills/domain-ontology-design/SKILL.md`：7 步文献驱动 TBox 建模、类与实例区分及连续逐字 `quote` 规范",
         "- `skills/domain-ontology-studio/references/workbench-contract.md`：`kg-ontology-1` 契约与 `scripts/build_bundle.py`",
+        f"- 基线查询优先用只读 `ontology_graph`，范围锁定 `{domain_id}@{baseline_version}`，禁止改查其他领域/版本；冷启动无已发布基线时按空基线处理，私有草稿仍查工作区文件。",
         "",
         "人机交互与读写铁律（必须严格执行）：",
         "1. **定资料停顿**：",

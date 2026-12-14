@@ -685,7 +685,6 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
             />
           )}
           <h2 style={{ fontSize: '16px', fontWeight: 700 }}>知识问答</h2>
-          <span className="tag">只读 · 断网</span>
           <span className="tag" data-testid="qa-toolbar-scope-summary">
             {toolbarScopeSummary}
           </span>
@@ -697,6 +696,13 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
               ? `沙箱已启用 (${agentConfig.sandbox.backend})`
               : `沙箱：${agentConfig?.sandbox?.label ?? '检测中…'}`}
           </span>
+          <details className="qa-runtime-details">
+            <summary className="tag qa-runtime-summary">只读 · 断网</summary>
+            <div className="qa-runtime-details-body">
+              <strong>运行环境</strong>
+              <span className="meta-text">图谱只读检索，沙箱无网络与密钥访问权限</span>
+            </div>
+          </details>
         </div>
 
         <div className="row-wrap">

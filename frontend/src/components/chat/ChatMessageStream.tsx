@@ -1,10 +1,16 @@
-import React from 'react';
+import React, { useRef, useState } from 'react';
 import type {
   AgentChatMessage,
   AgentScope,
   DomainInfo,
 } from '../../types/ontology';
 import { MarkdownAnswer } from '../MarkdownAnswer';
+import {
+  getMatchingQaSlashCommands,
+  isIncompleteQaSlashPrefix,
+  parseQaSlashCommand,
+  type QaSlashCommandItem,
+} from './qaSlashCommands';
 
 export interface ChatScopeGroup {
   domains: DomainInfo[];
@@ -94,6 +100,30 @@ export const ChatMessageStream: React.FC<ChatMessageStreamProps> = ({
     onOpenInlineLiterature,
     onBridgeToBuilder,
   } = actions;
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const [slashIndex, setSlashIndex] = useState(0);
+  const slashMatches = getMatchingQaSlashCommands(input);
+  const slashSelection = parseQaSlashCommand(input);
+  const slashNeedsArgument = Boolean(slashSelection && !slashSelection.argument);
+  const showSlashMenu = !streaming && slashMatches.length > 0;
+
+  const handleApplySlashCommand = (cmd: QaSlashCommandItem) => {
+    const argument = input.replace(/^\s*\/[a-zA-Z]*\s*/, '');
+    onChangeInput(argument ? `${cmd.command} ${argument}` : `${cmd.command} `);
+    setSlashIndex(0);
+    requestAnimationFrame(() => textareaRef.current?.focus());
+  };
+
+  const submitInput = () => {
+    if (!slashSelection) {
+      onSend();
+      return;
+    }
+    if (!slashSelection.argument) return;
+    onChangeInput('');
+    onSend(slashSelection.command.buildQuestion(slashSelection.argument));
+  };
+
   return (
     <div
       className="chat-main-stream"
@@ -140,9 +170,10 @@ export const ChatMessageStream: React.FC<ChatMessageStreamProps> = ({
                 aria-label="本体图谱范围选择器"
               >
                 <div className="qa-scope-header">
-                  <strong className="wrap-anywhere">
-                    选择本次对话回答所依据的本体图谱（发送首问后锁定）
-                  </strong>
+                  <div className="stack-sm qa-scope-heading">
+                    <strong>选择问答图谱</strong>
+                    <span className="meta-text">发送首问后锁定范围，回答附原文依据</span>
+                  </div>
                   <button
                     type="button"
                     data-testid="qa-scope-select-all"
@@ -222,11 +253,10 @@ export const ChatMessageStream: React.FC<ChatMessageStreamProps> = ({
               </div>
             )}
 
-            <div className="subtle-region stack-sm">
-              <strong>沙箱受控问答</strong>
+            <div className="qa-welcome">
+              <strong>从本体与原文中找答案</strong>
               <p className="meta-text prose-measure">
-                模型优先通过显式 <code>ontology_graph</code> 图谱工具在进程内检索已锁定本体图谱并核对原文依据，同时保留受控沙箱{' '}
-                <code>bash</code>（<code>$ONTOLOGY_DATA_DIR</code> 只读）用于上下文整理与草稿产出，未选图谱由系统沙箱隔离，无网络与密钥访问权限。
+                可以直接提问，或从下面的问题开始。回答可定位到图谱概念，并在右侧核对引用原文。
               </p>
             </div>
 
@@ -487,47 +517,108 @@ export const ChatMessageStream: React.FC<ChatMessageStreamProps> = ({
         className="chat-composer-form"
         onSubmit={(e) => {
           e.preventDefault();
-          onSend();
+          submitInput();
         }}
       >
-        <textarea
-          data-testid="agent-chat-input"
-          rows={3}
-          value={input}
-          onChange={(e) => onChangeInput(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey) {
-              e.preventDefault();
-              onSend();
-            }
-          }}
-          placeholder="输入任意本体查询问题（Enter 发送，Shift+Enter 换行）…"
-        />
-        <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
-          <span className="meta-text">
-            {selectedScopes.length === 0
-              ? '请至少选择一个本体图谱后再发送提问'
-              : '会话记录保存至 transcript.json · 支持在图谱中定位引用概念'}
-          </span>
-          <div className="row-wrap">
-            {streaming && (
+        {showSlashMenu && (
+          <div
+            className="builder-slash-menu qa-slash-menu"
+            data-testid="qa-slash-menu"
+            role="listbox"
+            aria-label="问答快捷命令"
+          >
+            {slashMatches.map((item, idx) => (
               <button
+                key={item.id}
                 type="button"
-                className="btn-danger"
-                data-testid="btn-agent-stop"
-                onClick={onStop}
+                role="option"
+                aria-selected={idx === slashIndex % slashMatches.length}
+                data-testid={`qa-slash-option-${item.id}`}
+                className={`builder-slash-menu-item ${idx === slashIndex % slashMatches.length ? 'is-highlighted' : ''}`}
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  handleApplySlashCommand(item);
+                }}
               >
-                停止生成
+                <span className="code-id builder-slash-cmd-token">{item.command}</span>
+                <span>{item.shortLabel}</span>
+                <span className="builder-slash-cmd-desc">{item.description}</span>
               </button>
-            )}
-            <button
-              type="submit"
-              className="btn-primary"
-              data-testid="btn-agent-send"
-              disabled={streaming || !input.trim() || selectedScopes.length === 0}
-            >
-              {streaming ? '推演中…' : '发送提问'}
-            </button>
+            ))}
+          </div>
+        )}
+        <div className="chat-composer-box">
+          <textarea
+            ref={textareaRef}
+            data-testid="agent-chat-input"
+            rows={3}
+            value={input}
+            onChange={(e) => {
+              onChangeInput(e.target.value);
+              setSlashIndex(0);
+            }}
+            onKeyDown={(e) => {
+              if (showSlashMenu) {
+                if (e.key === 'ArrowDown') {
+                  e.preventDefault();
+                  setSlashIndex((prev) => (prev + 1) % slashMatches.length);
+                  return;
+                }
+                if (e.key === 'ArrowUp') {
+                  e.preventDefault();
+                  setSlashIndex((prev) => (prev - 1 + slashMatches.length) % slashMatches.length);
+                  return;
+                }
+                if (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey && isIncompleteQaSlashPrefix(input))) {
+                  e.preventDefault();
+                  handleApplySlashCommand(slashMatches[slashIndex % slashMatches.length]);
+                  return;
+                }
+              }
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                submitInput();
+              }
+            }}
+            placeholder="输入问题，或输入 / 使用快捷命令…"
+            aria-label="输入问答问题"
+          />
+          <div className="chat-composer-footer">
+            <span className="meta-text chat-composer-note">
+              {selectedScopes.length === 0
+                ? '请至少选择一个本体图谱后再发送提问'
+                : slashNeedsArgument
+                  ? `请输入：${slashSelection!.command.placeholderArg}`
+                  : slashMatches.length > 0
+                    ? '选择快捷命令，或继续输入筛选'
+                    : '/ 快捷命令 · Enter 发送 · Shift+Enter 换行'}
+            </span>
+            <div className="chat-composer-actions">
+              {streaming && (
+                <button
+                  type="button"
+                  className="btn-danger"
+                  data-testid="btn-agent-stop"
+                  onClick={onStop}
+                >
+                  停止生成
+                </button>
+              )}
+              <button
+                type="submit"
+                className="btn-primary"
+                data-testid="btn-agent-send"
+                disabled={
+                  streaming ||
+                  !input.trim() ||
+                  selectedScopes.length === 0 ||
+                  slashMatches.length > 0 ||
+                  slashNeedsArgument
+                }
+              >
+                {streaming ? '回答中…' : '发送'}
+              </button>
+            </div>
           </div>
         </div>
       </form>

@@ -7,6 +7,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 
+from workbench.meta_schema.models import OntologyBundle
 from workbench.qa_engine.freehand_runtime import agent as fh_agent
 from workbench.qa_engine.graph_executor import OntologyGraphExecutor
 from workbench.qa_engine.graph_loader import (
@@ -275,10 +276,15 @@ def make_freehand_graph_tool_handler(
     agent: fh_agent.Agent,
     data_dir: Path,
     allowed_scopes: list[dict[str, str]] | None = None,
+    baseline_bundle: OntologyBundle | None = None,
     on_complete: Callable[[int, int], None] | None = None,
 ) -> Callable[[dict[str, Any], int], str]:
     """Build FreeHand tool handler that persists full JSON to agent.out_path(k) and truncates oversized outputs."""
-    executor = OntologyGraphExecutor(data_dir=data_dir, allowed_scopes=allowed_scopes)
+    executor = OntologyGraphExecutor(
+        data_dir=data_dir,
+        allowed_scopes=allowed_scopes,
+        baseline_bundle=baseline_bundle,
+    )
 
     def _handle(args: dict[str, Any], k: int) -> str:
         t0 = time.monotonic()
