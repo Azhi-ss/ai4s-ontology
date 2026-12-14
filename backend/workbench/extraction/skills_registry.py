@@ -6,6 +6,11 @@ import hashlib
 from pathlib import Path
 import re
 
+from workbench.extraction.path_safety import (
+    resolve_contained_no_symlink,
+    safe_mirror_directory_to_workspace,
+)
+
 VENDORED_SKILLS_ROOT = (
     Path(__file__).resolve().parents[1] / "plugin_host" / "skills"
 )
@@ -124,20 +129,15 @@ def assert_vendored_skills_untouched() -> int:
 
 
 def mount_readonly_skills_into_workspace(session_dir: Path) -> Path:
-    """Expose the 4 read-only skill directories under `<session_dir>/skills/`."""
-    skills_root = session_dir.resolve() / "skills"
-    if skills_root.is_symlink():
-        skills_root.unlink()
+    """Expose the 4 read-only skill directories under `<session_dir>/skills/` without symlinks."""
+    skills_root = resolve_contained_no_symlink(session_dir, "skills", must_exist=False)
     skills_root.mkdir(parents=True, exist_ok=True)
-
     for mount_name, target_dir in SANDBOX_SKILL_MOUNTS:
-        link_path = skills_root / mount_name
-        resolved_target = target_dir.resolve()
-        if link_path.is_symlink():
-            if link_path.resolve() == resolved_target:
-                continue
-            link_path.unlink()
-        elif link_path.exists():
+        dest_sub = resolve_contained_no_symlink(
+            session_dir, f"skills/{mount_name}", must_exist=False
+        )
+        skill_md = dest_sub / "SKILL.md"
+        if dest_sub.is_dir() and not skill_md.is_symlink() and skill_md.is_file():
             continue
-        link_path.symlink_to(resolved_target, target_is_directory=True)
+        safe_mirror_directory_to_workspace(target_dir, session_dir, f"skills/{mount_name}")
     return skills_root

@@ -98,7 +98,7 @@ def test_immutable_boundaries_skills_commands_and_readonly_sandbox_mount(tmp_pat
         baseline_version="1.0.0+import.13",
     )
     ctx_lines = ctx.splitlines()
-    assert 20 <= len(ctx_lines) <= 45
+    assert 30 <= len(ctx_lines) <= 45
     assert "/review" not in ctx
     assert "baseline/ontology.json" in ctx
     assert "candidates.json" in ctx
@@ -114,7 +114,7 @@ def test_immutable_boundaries_skills_commands_and_readonly_sandbox_mount(tmp_pat
         assert parsed_arg == "测试参数"
         expanded = expand_builder_command(parsed_cmd, parsed_arg)  # type: ignore[arg-type]
         exp_lines = expanded.splitlines()
-        assert 8 <= len(exp_lines) <= 20
+        assert 12 <= len(exp_lines) <= 20
         assert "/review" not in expanded
         assert "review-draft" not in expanded
 
@@ -247,13 +247,12 @@ def test_single_freehand_loop_hash_sync_readonly_chat_and_deferred_g11_submit(
     )
     assert empty_sel_resp.status_code == 422
 
-    # Turn 2: Confirm paper selection -> drives `/build` on SAME `transcript.json`, fast gate updates `private_draft`
+    # Turn 2: Confirm paper selection via `selected_candidate_ids` (even with default `action="auto"`) -> drives `/build`
     selected_t1_ids = [c["candidate_id"] for c in sess_t1["candidate_papers"]]
     t2_resp = client.post(
         f"/api/v1/extraction/sessions/{sid}/messages",
         json={
             "content": "确认选文并开始建本体",
-            "action": "start_extraction",
             "selected_candidate_ids": selected_t1_ids,
             "stub_mode": True,
         },
@@ -352,9 +351,10 @@ def test_single_freehand_loop_hash_sync_readonly_chat_and_deferred_g11_submit(
     leaf_step_code = next(
         e["code"] for e in patch_entries if e["code"].startswith("ControlledAtmosphereStep")
     )
+    monkeypatch.setenv("ONTOLOGY_LLM_OFFLINE", "1")
     bad_submit = client.post(
         f"/api/v1/extraction/sessions/{sid}/submit",
-        json={"excluded_codes": [stage_code], "stub_mode": True},
+        json={"excluded_codes": [stage_code]},
     )
     assert bad_submit.status_code == 422
     assert leaf_step_code in bad_submit.json()["detail"]["affected_codes"]
@@ -363,7 +363,7 @@ def test_single_freehand_loop_hash_sync_readonly_chat_and_deferred_g11_submit(
     # Submit attempt 2: exclude only leaf `leaf_step_code` -> runs deferred G11 (`g11_calls == 1`) & publishes `draft_for_audit`!
     ok_submit = client.post(
         f"/api/v1/extraction/sessions/{sid}/submit",
-        json={"excluded_codes": [leaf_step_code], "stub_mode": True},
+        json={"excluded_codes": [leaf_step_code]},
     )
     assert ok_submit.status_code == 201
     assert len(g11_calls) == 1
@@ -603,3 +603,167 @@ def test_session_extraction_turn_shares_global_409_mutex_lock(tmp_path: Path) ->
     assert results.get("s1") == 200
     s2_detail = client.get(f"/api/v1/extraction/sessions/{s2}").json()["session"]
     assert s2_detail["message_count"] == 0
+
+
+def test_locked_cold_start_post_release_continuation_and_failed_gate_recovery(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Verify:
+    1. A locked `cold_start` session continues multi-turn dialogue even after its V0.1 release is published;
+    2. If Turn N writes `draft.json` with empty `domain-rules.txt` (failing cold-start gate), fixing `domain-rules.txt`
+       on Turn N+1 without modifying `draft.json` still detects unsynced draft state and compiles `private_draft`.
+    """
+    from workbench.actor import ActorContext
+    from workbench.extraction.session_extraction_turn import _run_single_freehand_session_turn
+    from workbench.extraction.session_store import get_extraction_session_record
+    from workbench.extraction.path_safety import safe_write_bytes_no_symlink
+    from workbench.qa_engine.freehand_runtime import providers as fh_providers
+
+    monkeypatch.setenv("ONTOLOGY_LLM_OFFLINE", "1")
+    client, data_dir, corpus_dir = _make_client(tmp_path)
+
+    c_resp = client.post(
+        "/api/v1/extraction/sessions",
+        json={"mode": "cold_start", "domain_id": "magnesium", "domain_name": "镁合金挤压"},
+    )
+    assert c_resp.status_code == 201
+    sid = c_resp.json()["session"]["session_id"]
+    up_resp = client.post(
+        f"/api/v1/extraction/sessions/{sid}/upload",
+        files={"file": ("mg.xml", SAMPLE_SESSION_XML.encode("utf-8"), "application/xml")},
+    )
+    assert up_resp.status_code == 201
+    up_sid = up_resp.json()["material"]["source_id"]
+
+    # Build draft, submit, and approve V0.1 release so `magnesium` now has published version `0.1.0`
+    b_resp = client.post(
+        f"/api/v1/extraction/sessions/{sid}/messages",
+        json={"content": "/build 基于已上传文献构建初稿", "stub_mode": True},
+    )
+    assert b_resp.status_code == 200
+    sub_resp = client.post(f"/api/v1/extraction/sessions/{sid}/submit", json={})
+    assert sub_resp.status_code == 201
+    draft_id = sub_resp.json()["draft"]["draft_id"]
+
+    rel_resp = client.post(
+        f"/api/v1/domains/magnesium/drafts/{draft_id}/release",
+        json={"new_version": "0.1.0", "release_notes": "首次发布镁合金 V0.1"},
+    )
+    assert rel_resp.status_code == 200
+
+    # Locked cold_start session MUST still accept follow-up read-only discussion after V0.1 is published!
+    follow_resp = client.post(
+        f"/api/v1/extraction/sessions/{sid}/messages",
+        json={"content": "请解释当前草稿里热调质工序的划分依据", "stub_mode": True},
+    )
+    assert follow_resp.status_code == 200
+    assert follow_resp.json()["turn_kind"] == "discussion"
+
+    # Part 2: Failed-gate recovery when Turn N writes `draft.json` with empty `domain-rules.txt`, and Turn N+1 fixes only `domain-rules.txt`
+    c2 = client.post(
+        "/api/v1/extraction/sessions",
+        json={"mode": "cold_start", "domain_id": "zircalloy", "domain_name": "锆合金包壳"},
+    ).json()["session"]["session_id"]
+    up2 = client.post(
+        f"/api/v1/extraction/sessions/{c2}/upload",
+        files={"file": ("zr.xml", SAMPLE_SESSION_XML.encode("utf-8"), "application/xml")},
+    ).json()["material"]["source_id"]
+    sdir2 = get_extraction_session_dirs(data_dir, c2)["session_dir"]
+
+    bad_cold_draft = {
+        "analysis": {
+            "scope": "锆合金热调质",
+            "competency_questions": ["CQ1: 热调质如何影响微观结构？"],
+            "modeling_decisions": ["仅提取通用工序类"],
+        },
+        "additions": {
+            "entity_types": [
+                {
+                    "code": "ZrConditioningStage",
+                    "name": "锆合金热调质工序",
+                    "definition": "在流动氮气保护下稳定中间态前驱体颗粒形态的受控热调质工序。",
+                    "parent": None,
+                    "module": "工艺活动",
+                }
+            ],
+            "relation_types": [],
+            "properties": [],
+            "parameter_catalog": [],
+        },
+        "evidence": [
+            {
+                "code": "ZrConditioningStage",
+                "source_id": up2,
+                "quote": "Controlled thermal conditioning stage stabilizes intermediate precursor particles under flowing nitrogen prior to final calcination.",
+                "modeling_reason": "建立受控热调质通用工序类",
+            }
+        ],
+        "conflicts": [],
+        "extraction_rules_addition": "",
+    }
+
+    class _WriteDraftOnlyProvider(fh_providers.Chat):
+        def __init__(self, cmd: str) -> None:
+            self.cmd = cmd
+            self.step = 0
+
+        def send(self, agent: Any, token: str | None, kind: str) -> dict[str, Any]:
+            agent.sending(self.body(agent), "messages")
+            self.step += 1
+            if self.step == 1:
+                tc = {
+                    "id": f"tc_{self.step}",
+                    "type": "function",
+                    "function": {
+                        "name": "bash",
+                        "arguments": json.dumps({"command": self.cmd, "description": "test step"}),
+                    },
+                }
+                return {"output": {"role": "assistant", "content": "", "tool_calls": [tc]}, "usage": {}, "status": "completed"}
+            return {"output": {"role": "assistant", "content": "ok"}, "usage": {}, "status": "completed"}
+
+    safe_write_bytes_no_symlink(
+        sdir2,
+        ".state/bad_draft.json",
+        json.dumps(bad_cold_draft, ensure_ascii=False).encode("utf-8"),
+    )
+    actor = ActorContext(name="咏欣", email="yongxin@example.com")
+    with pytest.raises(RuntimeError, match="确定性结构门禁"):
+        _run_single_freehand_session_turn(
+            data_dir=data_dir,
+            corpus_dir=corpus_dir,
+            repo_root=Path(__file__).resolve().parents[2],
+            actor=actor,
+            session=get_extraction_session_record(data_dir, c2),
+            user_text="/build",
+            action="auto",
+            selected_candidate_ids=None,
+            direct_bypass=False,
+            use_stub=False,
+            stub_delay_ms=0,
+            emit=lambda _e, _p: None,
+            provider_override=_WriteDraftOnlyProvider("cp .state/bad_draft.json draft.json"),
+        )
+    assert get_extraction_session_record(data_dir, c2)["has_private_draft"] is False
+
+    # Turn N+1 fixes ONLY `domain-rules.txt` without touching `draft.json` -> recovers & syncs `private_draft`!
+    res_recover = _run_single_freehand_session_turn(
+        data_dir=data_dir,
+        corpus_dir=corpus_dir,
+        repo_root=Path(__file__).resolve().parents[2],
+        actor=actor,
+        session=get_extraction_session_record(data_dir, c2),
+        user_text="/build",
+        action="auto",
+        selected_candidate_ids=None,
+        direct_bypass=False,
+        use_stub=False,
+        stub_delay_ms=0,
+        emit=lambda _e, _p: None,
+        provider_override=_WriteDraftOnlyProvider(
+            "printf '1. 仅抽取锆合金通用TBox工序与结构表征概念，禁止将批号与单次实验数值建类。\\n' > domain-rules.txt && python3 extraction_cli.py validate"
+        ),
+    )
+    assert res_recover["turn_kind"] == "draft_build"
+    assert res_recover["session"]["has_private_draft"] is True
+    assert res_recover["session"]["added_terms_count"] == 1

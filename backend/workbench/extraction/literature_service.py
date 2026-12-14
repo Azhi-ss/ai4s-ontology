@@ -29,6 +29,7 @@ from workbench.extraction.path_safety import (
     resolve_contained_no_symlink,
     safe_write_bytes_no_symlink,
     validate_safe_source_id,
+    write_parsed_paper_markdown,
 )
 from workbench.governance.store import (
     domain_dir,
@@ -553,11 +554,9 @@ def stage_session_uploaded_literature(
             raise LiteratureUploadValidationError(
                 "上传的 XML 未解析出任何有效 JATS 章节段落块，请上传包含完整 <body> 或 <abstract> 的 JATS XML 文献。"
             )
-        parsed_rel_path = f"papers/{source_id}.md"
-        md_bytes = md_text.encode("utf-8")
-        for rel_md in (parsed_rel_path, f"sources/{source_id}.md"):
-            safe_write_bytes_no_symlink(host_vault_dir, rel_md, md_bytes)
-            safe_write_bytes_no_symlink(session_dir, rel_md, md_bytes)
+        parsed_rel_path = write_parsed_paper_markdown(
+            (host_vault_dir, session_dir), source_id, md_text
+        )
         block_count = len(parsed_doc.blocks)
         reading_status = f"会话上传 JATS XML 并完成解析（共 {block_count} 段）"
         upload_status = "included"
@@ -580,11 +579,9 @@ def stage_session_uploaded_literature(
             upload_status = "unreadable_scan"
         else:
             parsed_doc = parse_structured_markdown(pdf_res.markdown, source_id=source_id)
-            parsed_rel_path = f"papers/{source_id}.md"
-            md_bytes = pdf_res.markdown.encode("utf-8")
-            for rel_md in (parsed_rel_path, f"sources/{source_id}.md"):
-                safe_write_bytes_no_symlink(host_vault_dir, rel_md, md_bytes)
-                safe_write_bytes_no_symlink(session_dir, rel_md, md_bytes)
+            parsed_rel_path = write_parsed_paper_markdown(
+                (host_vault_dir, session_dir), source_id, pdf_res.markdown
+            )
             block_count = len(parsed_doc.blocks)
             reading_status = f"会话上传 PDF 并完成分段解析（共 {pdf_res.page_count} 页，{block_count} 段）"
             upload_status = "included"

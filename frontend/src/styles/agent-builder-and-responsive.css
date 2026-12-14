@@ -182,8 +182,8 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  min-height: 28px;
-  padding: 2px 9px;
+  min-height: 32px;
+  padding: 4px 10px;
   font-size: 12px;
   border-radius: var(--radius-control);
   border: var(--border-1);
@@ -405,6 +405,8 @@
   }
   button,
   .btn-link,
+  .builder-slash-pill,
+  .builder-slash-menu-item,
   .chat-session-select-btn,
   .concept-chip,
   .qa-scope-pill,

@@ -41,6 +41,36 @@ from workbench.extraction.review_proposal_normalizer import (
 )
 
 
+def compute_reviewer_source_char_budget(runtime_llm: RuntimeLlmConfig) -> int:
+    """Return G11 reviewer source-excerpt character budget scaled to model context window."""
+    ctx_win = runtime_llm.context_window or 128000
+    if ctx_win >= 500000:
+        return 480000
+    if ctx_win >= 200000:
+        return 300000
+    return 160000
+
+
+def build_skipped_offline_auto_review(
+    reviewed_codes: list[str],
+    *,
+    round_index: int = 1,
+    reason: str = "离线或测试桩模式：已跳过外部大模型 G11 复核，确定性结构门禁与逐字引文校验全部通过。",
+) -> dict[str, Any]:
+    """Return canonical `skipped_offline` `ontology-auto-review-v1` payload."""
+    return {
+        "reviewer_id": "ontology-auto-review-v1",
+        "approved": True,
+        "state": "skipped_offline",
+        "issues": [],
+        "reviewed_codes": sorted(set(reviewed_codes)),
+        "reason": reason,
+        "latency_s": 0.0,
+        "usage": {},
+        "llm_review_round": round_index,
+    }
+
+
 def evaluate_draft_with_reviewer(
     *,
     review_fn: Callable[..., dict[str, Any]],
@@ -621,16 +651,11 @@ def evaluate_draft_with_reviewer(
     if run_llm_review and runtime_llm.online and runtime_llm.api_key:
         review_proposal = copy.deepcopy(proposal)
         review_proposal["evidence"] = verified_evidence_for_reviewer
-        max_src_chars = (
-            480000
-            if (runtime_llm.context_window or 128000) >= 500000
-            else (300000 if (runtime_llm.context_window or 128000) >= 200000 else 160000)
-        )
         sources_for_reviewer = _build_sources_payload_for_reviewer(
             parsed_docs=parsed_docs,
             entry_by_sid=entry_by_sid,
             verified_evidence=verified_evidence_for_reviewer,
-            max_total_chars=max_src_chars,
+            max_total_chars=compute_reviewer_source_char_budget(runtime_llm),
         )
         auto_review = review_fn(
             runtime_llm=runtime_llm,
@@ -661,17 +686,9 @@ def evaluate_draft_with_reviewer(
             notes_with_review["auto_review"] = auto_review
             _export_studio_bundle(notes_with_review)
     elif include_offline_auto_review:
-        auto_review = {
-            "reviewer_id": "ontology-auto-review-v1",
-            "approved": True,
-            "state": "skipped_offline",
-            "issues": [],
-            "reviewed_codes": sorted(seen_batch_codes),
-            "reason": "离线或测试桩模式：已跳过外部大模型 G11 复核，确定性结构门禁与逐字引文校验全部通过。",
-            "latency_s": 0.0,
-            "usage": {},
-            "llm_review_round": llm_review_round_index,
-        }
+        auto_review = build_skipped_offline_auto_review(
+            list(seen_batch_codes), round_index=llm_review_round_index
+        )
         overall_ok = True
         convergence_mode = "approved"
         notes_with_review = copy.deepcopy(modeling_notes_obj)

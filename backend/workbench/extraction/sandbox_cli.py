@@ -274,12 +274,11 @@ def cmd_search(args: argparse.Namespace) -> int:
     seen_keys: set[str] = set()
     for item in existing:
         is_uploaded = item.get("source_kind") == "uploaded" or item.get("source") == "uploaded"
-        if is_uploaded or (args.append and item.get("selected")) or args.append:
-            if is_uploaded or args.append:
-                k = _cand_dedup_key(item)
-                if k and k not in seen_keys:
-                    seen_keys.add(k)
-                    kept.append(item)
+        if is_uploaded or args.append:
+            k = _cand_dedup_key(item)
+            if k and k not in seen_keys:
+                seen_keys.add(k)
+                kept.append(item)
 
     fresh: list[dict[str, Any]] = []
     query_summaries: list[dict[str, Any]] = []

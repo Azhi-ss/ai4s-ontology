@@ -6,16 +6,18 @@ import copy
 import json
 from pathlib import Path
 import re
-import shutil
 from typing import Any
 
 from workbench.actor import ActorContext
 from workbench.extraction.job_manager import SANDBOX_CLI_SRC
 from workbench.extraction.path_safety import (
     UnsafeWorkspacePathError,
+    read_parsed_paper_markdown_bytes,
+    resolve_contained_no_symlink,
     safe_read_bytes_no_symlink,
     safe_write_bytes_no_symlink,
     validate_safe_source_id,
+    write_parsed_paper_markdown,
 )
 from workbench.extraction.skills_registry import mount_readonly_skills_into_workspace
 from workbench.governance.release_service import collect_historical_codes
@@ -186,22 +188,9 @@ def _load_combined_session_corpus(
             continue
         entries_by_sid[safe_vsid] = ve
         if ve.inclusion_status == "included":
-            rel_candidates = [
-                p
-                for p in (
-                    ve.parsed_rel_path,
-                    f"papers/{safe_vsid}.md",
-                    f"sources/{safe_vsid}.md",
-                )
-                if p
-            ]
-            md_bytes: bytes | None = None
-            for rel_p in rel_candidates:
-                try:
-                    md_bytes = safe_read_bytes_no_symlink(host_vault_dir, rel_p)
-                    break
-                except (UnsafeWorkspacePathError, FileNotFoundError):
-                    continue
+            md_bytes = read_parsed_paper_markdown_bytes(
+                host_vault_dir, safe_vsid, ve.parsed_rel_path
+            )
             if md_bytes is not None:
                 docs_by_sid[safe_vsid] = parse_structured_markdown(
                     md_bytes.decode("utf-8"),
@@ -314,17 +303,17 @@ def _stage_workspace_environment(
     baseline_bytes = (
         json.dumps(export_kg_ontology_1(baseline_bundle), ensure_ascii=False, indent=2) + "\n"
     ).encode("utf-8")
-    if not (session_dir / "baseline" / "ontology.json").is_file():
+    if not resolve_contained_no_symlink(session_dir, "baseline/ontology.json", must_exist=False).is_file():
         safe_write_bytes_no_symlink(session_dir, "baseline/ontology.json", baseline_bytes)
-    if not (session_dir / "baseline_ontology.json").is_file():
+    if not resolve_contained_no_symlink(session_dir, "baseline_ontology.json", must_exist=False).is_file():
         safe_write_bytes_no_symlink(session_dir, "baseline_ontology.json", baseline_bytes)
-    if not (session_dir / "domain-rules.txt").is_file():
+    if not resolve_contained_no_symlink(session_dir, "domain-rules.txt", must_exist=False).is_file():
         safe_write_bytes_no_symlink(
             session_dir,
             "domain-rules.txt",
             ((baseline_bundle.domain_rules or "") + "\n").encode("utf-8"),
         )
-    shutil.copyfile(SANDBOX_CLI_SRC, session_dir / "extraction_cli.py")
+    safe_write_bytes_no_symlink(session_dir, "extraction_cli.py", SANDBOX_CLI_SRC.read_bytes())
     mount_readonly_skills_into_workspace(session_dir)
 
     v_manifest = _load_or_init_vault_manifest(
@@ -345,19 +334,11 @@ def _stage_workspace_environment(
             safe_sid = validate_safe_source_id(ve.source_id)
         except UnsafeWorkspacePathError:
             continue
-        md_bytes: bytes | None = None
-        for rel_src in (ve.parsed_rel_path, f"papers/{safe_sid}.md", f"sources/{safe_sid}.md"):
-            if not rel_src:
-                continue
-            try:
-                md_bytes = safe_read_bytes_no_symlink(host_vault_dir, rel_src)
-                break
-            except (UnsafeWorkspacePathError, FileNotFoundError):
-                continue
+        md_bytes = read_parsed_paper_markdown_bytes(
+            host_vault_dir, safe_sid, ve.parsed_rel_path
+        )
         if md_bytes is not None:
-            for rel_dst in (f"papers/{safe_sid}.md", f"sources/{safe_sid}.md"):
-                safe_write_bytes_no_symlink(host_vault_dir, rel_dst, md_bytes)
-                safe_write_bytes_no_symlink(session_dir, rel_dst, md_bytes)
+            write_parsed_paper_markdown((host_vault_dir, session_dir), safe_sid, md_bytes)
 
     # Mount any selected domain-manifest papers (which live in data_dir outside Seatbelt)
     selected_cards = [c for c in candidate_papers if isinstance(c, dict) and c.get("selected")]
@@ -385,10 +366,9 @@ def _stage_workspace_environment(
                 except (UnsafeWorkspacePathError, FileNotFoundError):
                     continue
             if md_bytes_dom is not None:
-                rel_papers = f"papers/{sid}.md"
-                for rel_dst in (rel_papers, f"sources/{sid}.md"):
-                    safe_write_bytes_no_symlink(host_vault_dir, rel_dst, md_bytes_dom)
-                    safe_write_bytes_no_symlink(session_dir, rel_dst, md_bytes_dom)
+                rel_papers = write_parsed_paper_markdown(
+                    (host_vault_dir, session_dir), sid, md_bytes_dom
+                )
                 doc = parse_structured_markdown(md_bytes_dom.decode("utf-8"), source_id=sid)
                 staged_ent = ent.model_copy(update={"parsed_rel_path": rel_papers})
                 v_manifest.entries.append(staged_ent)

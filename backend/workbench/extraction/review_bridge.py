@@ -32,7 +32,13 @@ from workbench.meta_schema.models import (
 )
 from workbench.meta_schema.verbatim_matcher import ParsedDocument
 from workbench.qa_engine.llm_config import RuntimeLlmConfig
-from workbench.extraction.review_evaluator import GROUPS, REVIEWER_MAX_TOKENS, evaluate_draft_with_reviewer
+from workbench.extraction.review_evaluator import (
+    GROUPS,
+    REVIEWER_MAX_TOKENS,
+    build_skipped_offline_auto_review,
+    compute_reviewer_source_char_budget,
+    evaluate_draft_with_reviewer,
+)
 from workbench.extraction.review_proposal_normalizer import _build_sources_payload_for_reviewer
 
 FORBIDDEN_PORTS = frozenset({8765, 8766, 18765, 18769, 18770, 18771})
@@ -352,17 +358,11 @@ def run_g11_review_for_pruned_draft(
                     )
 
     if not runtime_llm.online or not runtime_llm.api_key or not runtime_llm.base_url:
-        return {
-            "reviewer_id": "ontology-auto-review-v1",
-            "approved": True,
-            "state": "skipped_offline",
-            "issues": [],
-            "reviewed_codes": sorted(set(kept_codes)),
-            "reason": "离线或测试桩模式：已跳过外部大模型 G11 复核，提交前确定性结构门禁与逐字引句核验通过。",
-            "latency_s": 0.0,
-            "usage": {},
-            "llm_review_round": 1,
-        }
+        return build_skipped_offline_auto_review(
+            kept_codes,
+            round_index=1,
+            reason="离线或测试桩模式：已跳过外部大模型 G11 复核，提交前确定性结构门禁与逐字引句核验通过。",
+        )
 
     notes = pruned_draft.modeling_notes if isinstance(pruned_draft.modeling_notes, dict) else {}
     proposal_for_g11 = {
@@ -376,16 +376,11 @@ def run_g11_review_for_pruned_draft(
         "conflicts": list(notes.get("open_questions") or []),
         "extraction_rules_addition": str(pruned_draft.domain_rules or ""),
     }
-    max_src_chars = (
-        480000
-        if (runtime_llm.context_window or 128000) >= 500000
-        else (300000 if (runtime_llm.context_window or 128000) >= 200000 else 160000)
-    )
     sources_payload = _build_sources_payload_for_reviewer(
         parsed_docs=combined_docs,
         entry_by_sid=combined_manifest.entry_by_source_id_map(),
         verified_evidence=verified_evidence,
-        max_total_chars=max_src_chars,
+        max_total_chars=compute_reviewer_source_char_budget(runtime_llm),
     )
     review_res = call_independent_auto_review_v1(
         runtime_llm=runtime_llm,

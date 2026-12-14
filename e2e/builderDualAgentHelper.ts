@@ -1,13 +1,4 @@
 import { expect, type Page } from '@playwright/test';
-import fs from 'node:fs';
-import path from 'node:path';
-
-async function maybeCaptureScreenshot(page: Page, name: string) {
-  const dir = process.env.ONTOLOGY_SCREENSHOT_DIR;
-  if (!dir) return;
-  fs.mkdirSync(dir, { recursive: true });
-  await page.screenshot({ path: path.join(dir, name), fullPage: false });
-}
 
 export async function runDualAgentBuilderE2E(page: Page) {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -91,7 +82,6 @@ export async function runDualAgentBuilderE2E(page: Page) {
   await expect(slashMenu).toContainText('/build');
   await expect(slashMenu).toContainText('/refine');
   await expect(slashMenu).not.toContainText('/review');
-  await maybeCaptureScreenshot(page, '01-desktop-1440x900-slash-menu.png');
 
   await page.getByTestId('slash-menu-option-search').click();
   await expect(page.getByTestId('builder-chat-input')).toHaveValue('/search ');
@@ -106,7 +96,6 @@ export async function runDualAgentBuilderE2E(page: Page) {
   await expect(page.getByTestId('builder-candidate-card').first()).toBeVisible();
   await expect(page.getByTestId('btn-confirm-selection-extract')).toBeVisible();
   await expect(page.locator('button.btn-primary')).toHaveCount(1);
-  await maybeCaptureScreenshot(page, '02-desktop-1440x900-candidate-selection.png');
 
   // 5. Turn 2: Click "确认选文并开始建本体" -> drives `/build` -> fast deterministic gate updates Canvas (skipping slow G11!)
   await page.getByTestId('btn-confirm-selection-extract').click();
@@ -114,7 +103,6 @@ export async function runDualAgentBuilderE2E(page: Page) {
   await expect(page.getByTestId('builder-graph-canvas')).toBeVisible();
   await expect(page.getByTestId('builder-session-status-badge')).toContainText('私有草稿就绪');
   await expect(page.locator('button.btn-primary')).toHaveCount(1);
-  await maybeCaptureScreenshot(page, '03-desktop-1440x900-builder-graph-ready.png');
 
   const midDraftsResp = await page.request.get('/api/v1/domains/lfp/drafts');
   expect(((await midDraftsResp.json()).drafts ?? []).length).toBe(beforeDraftCount);
@@ -144,7 +132,6 @@ export async function runDualAgentBuilderE2E(page: Page) {
     'aria-pressed',
     'true',
   );
-  await maybeCaptureScreenshot(page, '04-desktop-1440x900-layered-review-after-refine.png');
 
   await page.getByTestId('btn-builder-terms-mode-flat').click();
   await expect(page.getByTestId('btn-builder-terms-mode-flat')).toHaveAttribute(
@@ -188,9 +175,6 @@ export async function runDualAgentBuilderE2E(page: Page) {
       () => document.documentElement.scrollWidth > window.innerWidth,
     );
     expect(overflow, `Expected no horizontal overflow in ontology builder at ${w}px`).toBe(false);
-    if (w === 390) {
-      await maybeCaptureScreenshot(page, '05-mobile-390x844-builder-workspace.png');
-    }
   }
   await page.setViewportSize({ width: 1440, height: 900 });
 

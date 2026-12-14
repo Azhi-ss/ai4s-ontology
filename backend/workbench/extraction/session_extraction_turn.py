@@ -14,6 +14,7 @@ from workbench.extraction.builder_commands import (
     BuilderSlashCommand,
     build_builder_workspace_context,
     build_legacy_session_upgrade_note,
+    compute_draft_state_sha256,
     expand_builder_command,
     file_sha256_no_symlink,
     load_workspace_candidates,
@@ -28,6 +29,11 @@ from workbench.extraction.job_manager import (
     resolve_extraction_llm,
 )
 from workbench.extraction.offline_builder_provider import ScriptedOfflineBuilderProvider
+from workbench.extraction.path_safety import (
+    read_parsed_paper_markdown_bytes,
+    safe_read_bytes_no_symlink,
+    safe_write_bytes_no_symlink,
+)
 from workbench.extraction.review_bridge import (
     ExtractionLoopbackBridge,
     evaluate_and_review_draft,
@@ -52,6 +58,7 @@ from workbench.extraction.session_target_and_vault import (
     _resolve_incremental_target,
     _validate_explicit_cold_start_slug,
 )
+from workbench.extraction.literature_service import validate_domain_slug
 from workbench.governance.store import read_literature_manifest, utc_now_iso
 from workbench.meta_schema.verbatim_matcher import parse_structured_markdown
 from workbench.plugin_host.bundle_importer import build_empty_baseline_bundle
@@ -71,17 +78,18 @@ def _sync_materials_from_vault_manifest(
             continue
         fmt = "pdf" if (ent.pdf_rel_path or ent.corpus_rel_path or "").lower().endswith(".pdf") else "xml"
         blk_count = 0
-        for rel_p in (ent.parsed_rel_path, f"papers/{ent.source_id}.md", f"sources/{ent.source_id}.md"):
-            if rel_p and (host_vault_dir / rel_p).is_file():
-                try:
-                    doc = parse_structured_markdown(
-                        (host_vault_dir / rel_p).read_text(encoding="utf-8"),
-                        source_id=ent.source_id,
-                    )
-                    blk_count = len(doc.blocks)
-                    break
-                except Exception:  # noqa: BLE001
-                    pass
+        md_raw = read_parsed_paper_markdown_bytes(
+            host_vault_dir, ent.source_id, ent.parsed_rel_path
+        )
+        if md_raw is not None:
+            try:
+                doc = parse_structured_markdown(
+                    md_raw.decode("utf-8"),
+                    source_id=ent.source_id,
+                )
+                blk_count = len(doc.blocks)
+            except Exception:  # noqa: BLE001
+                pass
         materials_by_sid[ent.source_id] = {
             "source_id": ent.source_id,
             "title": ent.title or ent.source_id,
@@ -125,7 +133,7 @@ def _run_single_freehand_session_turn(
     if effective_cmd is None:
         if action == "search_only":
             effective_cmd, effective_arg = "search", user_text
-        elif action == "start_extraction" or direct_bypass:
+        elif action == "start_extraction" or direct_bypass or selected_candidate_ids is not None:
             effective_cmd, effective_arg = "build", user_text
         elif action == "refine":
             effective_cmd, effective_arg = "refine", user_text
@@ -140,6 +148,8 @@ def _run_single_freehand_session_turn(
             )
             did = did or inferred_did
             dname = dname or inferred_dname
+        elif session.get("target_locked"):
+            did = validate_domain_slug(did)
         else:
             did = _validate_explicit_cold_start_slug(data_dir, did)
         bver = "0.0.0"
@@ -258,9 +268,23 @@ def _run_single_freehand_session_turn(
         materials_by_sid = {str(m["source_id"]): m for m in materials if m.get("source_id")}
         sync_candidates_to_workspace(session_dir, candidates)
 
-        # Record pre-turn SHA-256 hashes AFTER syncing user's UI checkbox state
+        # Record pre-turn SHA-256 hashes & last-synced draft state AFTER syncing user's UI checkbox state
         pre_draft_sha = file_sha256_no_symlink(session_dir, "draft.json")
+        pre_draft_state_sha = compute_draft_state_sha256(session_dir)
         pre_candidates_sha = file_sha256_no_symlink(session_dir, "candidates.json")
+        synced_sha_rel = ".state/synced_draft.sha256"
+        try:
+            synced_draft_sha: str | None = (
+                safe_read_bytes_no_symlink(session_dir, synced_sha_rel).decode("utf-8").strip() or None
+            )
+        except FileNotFoundError:
+            synced_draft_sha = (
+                pre_draft_state_sha if session.get("has_private_draft") else None
+            )
+            if synced_draft_sha is not None:
+                safe_write_bytes_no_symlink(
+                    session_dir, synced_sha_rel, f"{synced_draft_sha}\n".encode("utf-8")
+                )
 
         def _set_stage(stage_key: str, log_text: str | None = None) -> None:
             label = SESSION_STAGE_LABELS.get(stage_key, stage_key)
@@ -385,7 +409,7 @@ def _run_single_freehand_session_turn(
                 bridge_token=bridge.token,
                 runtime_llm=runtime_llm,
                 request_extra=request_extra,
-                max_turns=45,
+                max_turns=60,
                 extra_deny_paths=[host_vault_dir, audit_dir],
                 provider_override=effective_provider,
             )
@@ -395,7 +419,9 @@ def _run_single_freehand_session_turn(
             pre_cached = int(agent.meta.get("cached_tokens") or 0)
             pre_out = int(agent.meta.get("output_tokens") or 0)
             pre_cost = float(agent.meta.get("cost_usd") or 0.0)
+            agent.cfg["max_cost_usd"] = round(pre_cost + 2.5, 4)
             prev_metrics = {**DEFAULT_METRICS, **(session.get("metrics") or {})}
+            base_elapsed = float(prev_metrics.get("elapsed_sec") or 0.0)
 
             def _emit_live_metrics() -> None:
                 in_tok = int(agent.meta.get("input_tokens") or 0)
@@ -410,7 +436,7 @@ def _run_single_freehand_session_turn(
                         "cached_tokens": cached_tok,
                         "cache_hit_rate_pct": hit_pct,
                         "output_tokens": int(agent.meta.get("output_tokens") or 0),
-                        "elapsed_sec": round(time.monotonic() - t0, 2),
+                        "elapsed_sec": round(base_elapsed + (time.monotonic() - t0), 2),
                         "cost_usd": round(float(agent.meta.get("cost_usd") or 0.0), 6),
                         "model": model_tag,
                     },
@@ -434,8 +460,8 @@ def _run_single_freehand_session_turn(
                 if effective_cmd is not None
                 else user_text
             )
-            harness_marker = session_dir / ".state" / "harness_v2"
-            harness_marker.parent.mkdir(parents=True, exist_ok=True)
+            harness_marker_rel = ".state/harness_v2"
+            has_harness_marker = file_sha256_no_symlink(session_dir, harness_marker_rel) is not None
             if len(agent.items) == 0:
                 ctx_block = build_builder_workspace_context(
                     mode=mode,
@@ -444,17 +470,17 @@ def _run_single_freehand_session_turn(
                     baseline_version=bver,
                 )
                 prompt_to_send = f"{ctx_block}\n\n{turn_body}"
-                harness_marker.write_text("v2\n", encoding="utf-8")
-            elif not harness_marker.is_file():
+                safe_write_bytes_no_symlink(session_dir, harness_marker_rel, b"v2\n")
+            elif not has_harness_marker:
                 upgrade_note = build_legacy_session_upgrade_note()
                 prompt_to_send = f"{upgrade_note}\n\n{turn_body}"
-                harness_marker.write_text("v2\n", encoding="utf-8")
+                safe_write_bytes_no_symlink(session_dir, harness_marker_rel, b"v2\n")
             else:
                 prompt_to_send = turn_body
 
             fh_status, final_reply = agent.submit(prompt_to_send)
-            if fh_status == "error":
-                raise RuntimeError(f"FreeHand 执行出错：{final_reply}")
+            if fh_status in ("error", "context_full", "stopped_usage_limit"):
+                raise RuntimeError(f"FreeHand 执行中断（{fh_status}）：{final_reply}")
 
             elapsed_s = round(time.monotonic() - t0, 2)
             tot_in = int(agent.meta.get("input_tokens") or 0)
@@ -492,16 +518,27 @@ def _run_single_freehand_session_turn(
         finally:
             bridge.stop()
 
-        assistant_reply_body = (final_reply or "").strip()
+        assistant_reply_body = (
+            (final_reply or "").strip() if fh_status in ("replied", "done") else ""
+        )
         _sync_materials_from_vault_manifest(host_vault_dir, did, bver, materials_by_sid)
 
-        # Pure SHA-256 file-hash state synchronization
+        # Pure SHA-256 file-hash state synchronization (tracking last-synced draft state for failed-gate recovery)
         post_draft_sha = file_sha256_no_symlink(session_dir, "draft.json")
+        post_draft_state_sha = compute_draft_state_sha256(session_dir)
         post_candidates_sha = file_sha256_no_symlink(session_dir, "candidates.json")
-        draft_changed = post_draft_sha is not None and post_draft_sha != pre_draft_sha
+        draft_changed = (
+            post_draft_sha is not None
+            and post_draft_state_sha is not None
+            and post_draft_state_sha != synced_draft_sha
+        )
         candidates_changed = (
             post_candidates_sha is not None and post_candidates_sha != pre_candidates_sha
         )
+        if fh_status not in ("replied", "done") and not draft_changed and not candidates_changed:
+            raise RuntimeError(
+                f"FreeHand 轮次预算已达上限且未产生有效落盘产物（{fh_status}: {final_reply}）。"
+            )
         latest_candidates = load_workspace_candidates(session_dir, candidates)
 
         # Branch 1: `draft.json` SHA-256 changed -> fast deterministic G01–G10 + compute_patch (skip slow G11!)
@@ -530,6 +567,12 @@ def _run_single_freehand_session_turn(
                 )[:400]
                 raise RuntimeError(f"草稿未通过确定性结构门禁：{err_hint}")
 
+            synced_now = compute_draft_state_sha256(session_dir)
+            if synced_now is not None:
+                safe_write_bytes_no_symlink(
+                    session_dir, synced_sha_rel, f"{synced_now}\n".encode("utf-8")
+                )
+
             private_draft = _compile_private_draft_snapshot(
                 data_dir=data_dir,
                 session_id=sid,
@@ -552,7 +595,11 @@ def _run_single_freehand_session_turn(
             )
             tree_sum = private_draft["tree_summary"]
             gate_passed = bool(private_draft["gate_report"].get("passed"))
-            turn_kind = "draft_build" if pre_draft_sha is None else "draft_refine"
+            turn_kind = (
+                "draft_build"
+                if (synced_draft_sha is None and not session.get("has_private_draft"))
+                else "draft_refine"
+            )
 
             summary_card = {
                 "added_count": private_draft["added_count"],

@@ -372,9 +372,10 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
 
     try {
       const sess = await ensureSessionOnServer();
-      const selectedIds = (sess.candidate_papers ?? [])
-        .filter((c) => c.selected)
-        .map((c) => c.candidate_id);
+      const isConfirmSelectionAction = opts.action === 'start_extraction';
+      const selectedIds = isConfirmSelectionAction
+        ? (sess.candidate_papers ?? []).filter((c) => c.selected).map((c) => c.candidate_id)
+        : undefined;
       if (opts.text === input) {
         setInput('');
       }
@@ -384,7 +385,7 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
         {
           content: cleanText || '确认选文并开始建本体',
           action: opts.action ?? 'auto',
-          selected_candidate_ids: selectedIds.length > 0 ? selectedIds : undefined,
+          selected_candidate_ids: selectedIds,
         },
         {
           onUserMessage: (uMsg) => {

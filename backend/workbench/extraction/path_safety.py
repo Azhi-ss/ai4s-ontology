@@ -124,3 +124,36 @@ def safe_mirror_directory_to_workspace(src_dir: Path, workspace_root: Path, rel_
         elif item.is_file():
             safe_write_bytes_no_symlink(dest_dir, rel, item.read_bytes())
     return dest_dir
+
+
+def write_parsed_paper_markdown(
+    roots: tuple[Path, ...] | list[Path],
+    source_id: str,
+    markdown_data: str | bytes,
+) -> str:
+    """Write `<source_id>.md` into both `papers/` and legacy `sources/` across all given roots safely."""
+    safe_sid = validate_safe_source_id(source_id)
+    payload = markdown_data.encode("utf-8") if isinstance(markdown_data, str) else markdown_data
+    canonical_rel = f"papers/{safe_sid}.md"
+    legacy_rel = f"sources/{safe_sid}.md"
+    for root in roots:
+        safe_write_bytes_no_symlink(root, canonical_rel, payload)
+        safe_write_bytes_no_symlink(root, legacy_rel, payload)
+    return canonical_rel
+
+
+def read_parsed_paper_markdown_bytes(
+    root: Path,
+    source_id: str,
+    parsed_rel_path: str | None = None,
+) -> bytes | None:
+    """Read `<source_id>.md` from `parsed_rel_path`, `papers/<sid>.md`, or legacy `sources/<sid>.md` safely."""
+    safe_sid = validate_safe_source_id(source_id)
+    for rel_cand in (parsed_rel_path, f"papers/{safe_sid}.md", f"sources/{safe_sid}.md"):
+        if not rel_cand:
+            continue
+        try:
+            return safe_read_bytes_no_symlink(root, rel_cand)
+        except (UnsafeWorkspacePathError, FileNotFoundError):
+            continue
+    return None

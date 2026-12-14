@@ -24,6 +24,7 @@ from workbench.extraction.path_safety import (
     UnsafeWorkspacePathError,
     resolve_contained_no_symlink,
     safe_write_bytes_no_symlink,
+    write_parsed_paper_markdown,
 )
 from workbench.extraction.skills_registry import RESEARCH_FILES_SCRIPT
 from workbench.meta_schema.models import (
@@ -294,9 +295,7 @@ def fetch_academic_fulltext(
         rel_raw_stub = f"raw_fetched/{sid_stub}.xml"
         raw_path_stub = safe_write_bytes_no_symlink(auth_root, rel_raw_stub, stub_xml)
         md_stub, title_stub = parse_jats_xml_to_markdown(raw_path_stub, title_hint=sid_stub)
-        parsed_rel_stub = f"papers/{sid_stub}.md"
-        safe_write_bytes_no_symlink(auth_root, parsed_rel_stub, md_stub.encode("utf-8"))
-        safe_write_bytes_no_symlink(auth_root, f"sources/{sid_stub}.md", md_stub.encode("utf-8"))
+        parsed_rel_stub = write_parsed_paper_markdown((auth_root,), sid_stub, md_stub)
         parsed_doc_stub = parse_structured_markdown(md_stub, source_id=sid_stub)
         mpath_stub = resolve_contained_no_symlink(auth_root, "literature-manifest.json", must_exist=False)
         manifest_stub = (
@@ -337,8 +336,7 @@ def fetch_academic_fulltext(
         ws_real_stub = workspace_dir.resolve()
         if ws_real_stub != auth_root:
             safe_write_bytes_no_symlink(ws_real_stub, rel_raw_stub, stub_xml)
-            safe_write_bytes_no_symlink(ws_real_stub, parsed_rel_stub, md_stub.encode("utf-8"))
-            safe_write_bytes_no_symlink(ws_real_stub, f"sources/{sid_stub}.md", md_stub.encode("utf-8"))
+            write_parsed_paper_markdown((ws_real_stub,), sid_stub, md_stub)
             safe_write_bytes_no_symlink(
                 ws_real_stub,
                 "literature-manifest.json",
@@ -583,15 +581,8 @@ def fetch_academic_fulltext(
                     source_id = dom_ent.source_id
                     break
 
-    parsed_rel = f"papers/{source_id}.md"
-    legacy_sources_rel = f"sources/{source_id}.md"
-    md_bytes = md_text.encode("utf-8")
-    parsed_file = safe_write_bytes_no_symlink(auth_root, parsed_rel, md_bytes)
-    safe_write_bytes_no_symlink(auth_root, legacy_sources_rel, md_bytes)
     parsed_doc = parse_structured_markdown(md_text, source_id=source_id)
     if not parsed_doc.blocks:
-        parsed_file.unlink(missing_ok=True)
-        (auth_root / legacy_sources_rel).unlink(missing_ok=True)
         return {
             "ok": False,
             "stop_reason": "empty_parsed_blocks",
@@ -599,6 +590,7 @@ def fetch_academic_fulltext(
             "verify_file": verify_report,
             "attempts": attempts,
         }
+    parsed_rel = write_parsed_paper_markdown((auth_root,), source_id, md_text)
 
     manifest_path = resolve_contained_no_symlink(
         auth_root, "literature-manifest.json", must_exist=False
@@ -656,8 +648,7 @@ def fetch_academic_fulltext(
     if ws_real != auth_root:
         try:
             safe_write_bytes_no_symlink(ws_real, rel_raw, acquired_path.read_bytes())
-            safe_write_bytes_no_symlink(ws_real, parsed_rel, md_text.encode("utf-8"))
-            safe_write_bytes_no_symlink(ws_real, f"sources/{source_id}.md", md_text.encode("utf-8"))
+            write_parsed_paper_markdown((ws_real,), source_id, md_text)
             safe_write_bytes_no_symlink(
                 ws_real,
                 "literature-manifest.json",

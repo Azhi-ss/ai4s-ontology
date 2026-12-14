@@ -133,7 +133,6 @@ class ExtractionSessionSubmitRequest(BaseModel):
     excluded_codes: list[str] | None = None
     title: str | None = None
     draft_label: str | None = None
-    stub_mode: bool = False
 
 
 @router.post("/extraction/search-papers")
@@ -610,7 +609,7 @@ def post_submit_extraction_session_draft(
             excluded_codes=body.excluded_codes,
             title=body.title,
             draft_label=body.draft_label,
-            stub_mode=body.stub_mode,
+            stub_mode=_is_offline_env(),
         )
     except GateBlockedError as exc:
         raise HTTPException(

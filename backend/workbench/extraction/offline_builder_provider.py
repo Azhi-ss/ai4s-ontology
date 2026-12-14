@@ -12,10 +12,17 @@ from pathlib import Path
 import re
 from typing import Any, Literal
 
-from workbench.extraction.builder_commands import BuilderSlashCommand
+from workbench.extraction.builder_commands import BuilderSlashCommand, file_sha256_no_symlink
 from workbench.extraction.job_prompts_and_stub import (
     _build_stub_draft_payload,
     _extract_clean_verbatim_quotes_from_workspace,
+)
+from workbench.extraction.path_safety import (
+    read_parsed_paper_markdown_bytes,
+    resolve_contained_no_symlink,
+    safe_read_bytes_no_symlink,
+    safe_write_bytes_no_symlink,
+    write_parsed_paper_markdown,
 )
 from workbench.extraction.session_refinement_helpers import _apply_stub_refinement_to_draft
 from workbench.extraction.session_target_and_vault import _CN_EN_TOPIC_HINTS
@@ -137,7 +144,7 @@ class ScriptedOfflineBuilderProvider(fh_providers.Chat):
         self._summary_reply = ""
 
     def _decide_intent(self) -> Literal["search", "build", "refine", "discuss"]:
-        has_draft = (self.session_dir / "draft.json").is_file()
+        has_draft = file_sha256_no_symlink(self.session_dir, "draft.json") is not None
         if self.slash_cmd == "search":
             return "search"
         if self.slash_cmd == "build":
@@ -217,11 +224,11 @@ class ScriptedOfflineBuilderProvider(fh_providers.Chat):
     ) -> tuple[str, str]:
         q_en = _pick_english_search_query(self.user_text, self.domain_name)
         safe_q = q_en.replace('"', "")
-        pending_file = self.session_dir / ".state" / "pending_proposal.txt"
-        pending_file.parent.mkdir(parents=True, exist_ok=True)
+        pending_rel = ".state/pending_proposal.txt"
 
         if intent == "search":
-            append_flag = " --append" if (self.session_dir / "candidates.json").is_file() else ""
+            has_cands = file_sha256_no_symlink(self.session_dir, "candidates.json") is not None
+            append_flag = " --append" if has_cands else ""
             self._summary_reply = (
                 f"已按 `workbench-ops` 规范完成四源学术检索（`{safe_q}`）并更新 `candidates.json`。\n\n"
                 f"- **建议建模范围**：围绕「{self.domain_name or '目标领域'}」提炼通用工序、结构表征与物理单位指标（排除具体试样批号与单次实验值）。\n"
@@ -233,7 +240,9 @@ class ScriptedOfflineBuilderProvider(fh_providers.Chat):
             )
 
         if intent == "discuss":
-            pending_file.write_text(self.user_text.strip(), encoding="utf-8")
+            safe_write_bytes_no_symlink(
+                self.session_dir, pending_rel, self.user_text.strip().encode("utf-8")
+            )
             self._summary_reply = (
                 "已按只读探讨模式核查当前 `draft.json` 与 `papers/` 原文依据（**未修改 `draft.json`**）：\n\n"
                 f"- 针对你提出的「{self.user_text.strip()[:60]}」，建议在保持现有合格父类与逐字引句闭合的前提下，按你的思路原位增补/收敛对应词项并同步核验 `validate`。\n"
@@ -244,7 +253,6 @@ class ScriptedOfflineBuilderProvider(fh_providers.Chat):
                 "只读核查当前草稿与原文段落（不修改 draft.json）",
             )
 
-        # For `build` or `refine`, ensure at least one paper is mounted (fetch selected or search+fetch)
         has_manifest_paper = False
         mpath = self.host_vault_dir / "literature-manifest.json"
         if mpath.is_file():
@@ -257,37 +265,40 @@ class ScriptedOfflineBuilderProvider(fh_providers.Chat):
             except Exception:  # noqa: BLE001
                 has_manifest_paper = False
 
-        # Stage stub paper if needed so verbatim quotes are ready for draft writing
         sid_used, quotes_used = _extract_clean_verbatim_quotes_from_workspace(
             self.host_vault_dir, count=3
         )
-        # Mirror stub paper & manifest into session_dir (`papers/` and `sources/`) so sandbox sees it
-        for sub_rel in (
-            "literature-manifest.json",
-            f"sources/{sid_used}.md",
-            f"papers/{sid_used}.md",
-        ):
-            src_f = self.host_vault_dir / sub_rel
-            if not src_f.is_file() and sub_rel == f"papers/{sid_used}.md":
-                alt = self.host_vault_dir / f"sources/{sid_used}.md"
-                if alt.is_file():
-                    (self.host_vault_dir / "papers").mkdir(parents=True, exist_ok=True)
-                    src_f.write_bytes(alt.read_bytes())
-            if src_f.is_file():
-                dst_f = self.session_dir / sub_rel
-                dst_f.parent.mkdir(parents=True, exist_ok=True)
-                dst_f.write_bytes(src_f.read_bytes())
+        md_bytes = read_parsed_paper_markdown_bytes(self.host_vault_dir, sid_used)
+        if md_bytes is not None:
+            write_parsed_paper_markdown((self.host_vault_dir, self.session_dir), sid_used, md_bytes)
+        if mpath.is_file():
+            safe_write_bytes_no_symlink(
+                self.session_dir, "literature-manifest.json", mpath.read_bytes()
+            )
 
-        staged_payload_file = self.session_dir / ".state" / "staged_draft_payload.json"
-        if intent == "refine" and (self.session_dir / "draft.json").is_file():
-            existing_draft = json.loads((self.session_dir / "draft.json").read_text(encoding="utf-8"))
+        staged_payload_rel = ".state/staged_draft_payload.json"
+        has_existing_draft = file_sha256_no_symlink(self.session_dir, "draft.json") is not None
+        if intent == "refine" and has_existing_draft:
+            existing_draft = json.loads(
+                safe_read_bytes_no_symlink(self.session_dir, "draft.json").decode("utf-8")
+            )
             effective_instr = self.user_text
-            if _is_explicit_confirmation(self.user_text) and pending_file.is_file():
-                saved_prop = pending_file.read_text(encoding="utf-8").strip()
-                if saved_prop:
-                    effective_instr = saved_prop
-                pending_file.unlink(missing_ok=True)
-            turn_seq = max(1, int((self.session_dir / ".state" / "meta.json").is_file()) + len(existing_draft.get("evidence") or []))
+            if _is_explicit_confirmation(self.user_text):
+                try:
+                    saved_prop = (
+                        safe_read_bytes_no_symlink(self.session_dir, pending_rel)
+                        .decode("utf-8")
+                        .strip()
+                    )
+                    if saved_prop:
+                        effective_instr = saved_prop
+                    resolve_contained_no_symlink(
+                        self.session_dir, pending_rel, must_exist=True
+                    ).unlink(missing_ok=True)
+                except FileNotFoundError:
+                    pass
+            has_meta = file_sha256_no_symlink(self.session_dir, ".state/meta.json") is not None
+            turn_seq = max(1, int(has_meta) + len(existing_draft.get("evidence") or []))
             next_draft, note = _apply_stub_refinement_to_draft(
                 draft_doc=existing_draft,
                 user_instruction=effective_instr,
@@ -296,9 +307,10 @@ class ScriptedOfflineBuilderProvider(fh_providers.Chat):
                 quotes=quotes_used,
                 turn_seq=turn_seq,
             )
-            staged_payload_file.write_text(
-                json.dumps(next_draft, ensure_ascii=False, indent=2) + "\n",
-                encoding="utf-8",
+            safe_write_bytes_no_symlink(
+                self.session_dir,
+                staged_payload_rel,
+                (json.dumps(next_draft, ensure_ascii=False, indent=2) + "\n").encode("utf-8"),
             )
             self._summary_reply = note
             return (
@@ -313,20 +325,23 @@ class ScriptedOfflineBuilderProvider(fh_providers.Chat):
             quotes=quotes_used,
             suffix=self.session_id[-4:],
         )
-        staged_payload_file.write_text(
-            json.dumps(stub_draft, ensure_ascii=False, indent=2) + "\n",
-            encoding="utf-8",
+        safe_write_bytes_no_symlink(
+            self.session_dir,
+            staged_payload_rel,
+            (json.dumps(stub_draft, ensure_ascii=False, indent=2) + "\n").encode("utf-8"),
         )
         rules_cmd = ""
         if self.mode == "cold_start" and stub_draft.get("extraction_rules_addition"):
-            staged_rules = self.session_dir / ".state" / "staged_rules.txt"
-            staged_rules.write_text(
-                str(stub_draft["extraction_rules_addition"]) + "\n", encoding="utf-8"
+            safe_write_bytes_no_symlink(
+                self.session_dir,
+                ".state/staged_rules.txt",
+                (str(stub_draft["extraction_rules_addition"]) + "\n").encode("utf-8"),
             )
             rules_cmd = " && cp .state/staged_rules.txt domain-rules.txt"
 
         fetch_prefix = ""
-        if not has_manifest_paper and (self.session_dir / "candidates.json").is_file():
+        has_cands_now = file_sha256_no_symlink(self.session_dir, "candidates.json") is not None
+        if not has_manifest_paper and has_cands_now:
             fetch_prefix = "python3 extraction_cli.py fetch --selected >/dev/null && "
         elif not has_manifest_paper and not self.has_uploaded_materials:
             fetch_prefix = (
