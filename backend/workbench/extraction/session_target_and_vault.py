@@ -13,6 +13,10 @@ import uuid
 
 
 from workbench.actor import ActorContext
+from workbench.extraction.builder_commands import (
+    normalize_candidate_item,
+    sync_candidates_to_workspace,
+)
 from workbench.extraction.job_manager import STAGE_LABELS, ExtractionMode
 from workbench.extraction.literature_service import stage_session_uploaded_literature, validate_domain_slug
 from workbench.extraction.session_store import (
@@ -40,8 +44,9 @@ SESSION_STAGE_LABELS: dict[str, str] = {
     "idle": "待输入建模议题",
     "planning_search": "分析建模目标与检索策略中",
     "awaiting_selection": "候选文献已就绪（待确认选文）",
-    "refining_freehand": "FreeHand 续接上下文原位精修中",
-    "draft_ready": "会话私有草稿已就绪（可继续口头精修或提交待审）",
+    "validating_draft": "确定性结构与逐字引句门禁校验中（G01–G10）",
+    "refining_freehand": "FreeHand 续接上下文执行中",
+    "draft_ready": "会话私有草稿已就绪（可探讨、精修或提交待审）",
     "submitted": "已提交至「变更与发版」待审队列",
 }
 
@@ -357,11 +362,14 @@ def patch_ontology_build_session(
 
     if selected_candidate_ids is not None:
         sel_set = {c.strip() for c in selected_candidate_ids if isinstance(c, str) and c.strip()}
-        cands = copy.deepcopy(existing.get("candidate_papers") or [])
-        for c in cands:
-            if isinstance(c, dict):
-                c["selected"] = str(c.get("candidate_id") or "") in sel_set
+        cands = [
+            normalize_candidate_item({**c, "selected": str(c.get("candidate_id") or "") in sel_set})
+            for c in copy.deepcopy(existing.get("candidate_papers") or [])
+            if isinstance(c, dict)
+        ]
         updates["candidate_papers"] = cands
+        dirs = get_extraction_session_dirs(data_dir, session_id)
+        sync_candidates_to_workspace(dirs["session_dir"], cands)
 
     if excluded_codes is not None:
         clean_excl = sorted({c.strip() for c in excluded_codes if isinstance(c, str) and c.strip()})
@@ -472,35 +480,42 @@ def upload_session_literature(
     ]
     cands.insert(
         0,
-        {
-            "candidate_id": cand_id,
-            "source_kind": "uploaded",
-            "source_id": sid,
-            "title": entry_api.get("title") or filename,
-            "authors": [],
-            "year": None,
-            "journal": "本地上传文献",
-            "doi": entry_api.get("doi"),
-            "pmcid": None,
-            "arxiv_id": None,
-            "oa_pdf_url": None,
-            "sources_hit": ["local_upload"],
-            "is_oa": True,
-            "has_jats_xml": entry_api.get("source_format") == "XML",
-            "fetchable_via_whitelist": bool(up_res.get("readable")),
-            "oa_status_label": (
-                f"本地已上传全文（{entry_api.get('source_format')} · {up_res.get('block_count', 0)} 段）"
-                if up_res.get("readable")
-                else "不可读扫描件（无法逐字取证）"
-            ),
-            "recommendation_reason": (
-                "用户上传的本地文献，已通过文件头核验与分段解析并挂载至本会话私有材料箱。"
-                if up_res.get("readable")
-                else (up_res.get("warning") or "扫描件无文本层，无法用于正式词项逐字取证。")
-            ),
-            "selected": bool(up_res.get("readable")),
-        },
+        normalize_candidate_item(
+            {
+                "candidate_id": cand_id,
+                "source_kind": "uploaded",
+                "source": "uploaded",
+                "source_id": sid,
+                "title": entry_api.get("title") or filename,
+                "authors": [],
+                "year": None,
+                "venue": "本地上传文献",
+                "journal": "本地上传文献",
+                "doi": entry_api.get("doi"),
+                "pmcid": None,
+                "arxiv_id": None,
+                "oa_url": None,
+                "oa_pdf_url": None,
+                "sources_hit": ["local_upload"],
+                "is_oa": True,
+                "has_jats_xml": entry_api.get("source_format") == "XML",
+                "is_oa_fulltext": bool(up_res.get("readable")),
+                "fetchable_via_whitelist": bool(up_res.get("readable")),
+                "oa_status_label": (
+                    f"本地已上传全文（{entry_api.get('source_format')} · {up_res.get('block_count', 0)} 段）"
+                    if up_res.get("readable")
+                    else "不可读扫描件（无法逐字取证）"
+                ),
+                "relevance_reason": (
+                    "用户上传的本地文献，已通过文件头核验与分段解析并挂载至本会话私有材料箱。"
+                    if up_res.get("readable")
+                    else (up_res.get("warning") or "扫描件无文本层，无法用于正式词项逐字取证。")
+                ),
+                "selected": bool(up_res.get("readable")),
+            }
+        ),
     )
+    sync_candidates_to_workspace(dirs["session_dir"], cands)
     updated_session = update_extraction_session_record(
         data_dir,
         session_id,

@@ -650,7 +650,13 @@ export interface ExtractionSessionMessage {
   session_id: string;
   seq: number;
   role: 'user' | 'assistant';
-  turn_kind: 'user' | 'paper_selection' | 'draft_build' | 'draft_refine' | 'system_notice';
+  turn_kind:
+    | 'user'
+    | 'paper_selection'
+    | 'draft_build'
+    | 'draft_refine'
+    | 'discussion'
+    | 'system_notice';
   content: string;
   candidate_papers?: ExtractionSessionCandidatePaper[] | null;
   attachments?: Array<Record<string, unknown>>;

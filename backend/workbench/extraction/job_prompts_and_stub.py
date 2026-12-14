@@ -18,6 +18,7 @@ from workbench.extraction.skills_registry import (
     FREEHAND_PROMPT_MD_PATH,
     assert_freehand_prompt_untouched,
     get_vendored_skill_doc_paths,
+    mount_readonly_skills_into_workspace,
 )
 from workbench.meta_schema.models import (
     LiteratureAlignmentManifest,
@@ -396,6 +397,7 @@ def _prepare_freehand_extraction_agent(
     max_cost_usd: float = 1.5,
     bash_timeout_s: int = 90,
     extra_deny_paths: list[Path] | None = None,
+    provider_override: Any | None = None,
 ) -> fh_agent.Agent:
     """Create a `freehand_runtime` Agent with untouched `prompt.md` and Seatbelt `bash` as the sole tool."""
     session_dir.mkdir(parents=True, exist_ok=True)
@@ -404,13 +406,14 @@ def _prepare_freehand_extraction_agent(
     shutil.copyfile(FREEHAND_PROMPT_MD_PATH, session_dir / "prompt.md")
     if hashlib.sha256((session_dir / "prompt.md").read_bytes()).hexdigest() != prompt_sha:
         raise RuntimeError("Copied session prompt.md SHA-256 mismatch!")
+    mount_readonly_skills_into_workspace(session_dir)
 
     cfg = {
-        "model": runtime_llm.model,
+        "model": runtime_llm.model or "stub-deterministic",
         "api_base": runtime_llm.base_url or "",
         "provider": fh_providers.CHAT,
         "api_key_env": "ONTOLOGY_LLM_API_KEY",
-        "auth": "api_key",
+        "auth": "api_key" if runtime_llm.online else "none",
         "stream": True,
         "prompt_cache_key": True,
         "reasoning_effort": None,
@@ -457,8 +460,13 @@ def _prepare_freehand_extraction_agent(
         trace_dir=agent.trace.dir,
         extra_deny_paths=extra_deny_paths,
     )
-    secret_key = runtime_llm.api_key
-    agent.credentials = lambda force_refresh=False: (secret_key, "api_key")  # type: ignore[method-assign]
+    if runtime_llm.online and runtime_llm.api_key:
+        secret_key = runtime_llm.api_key
+        agent.credentials = lambda force_refresh=False: (secret_key, "api_key")  # type: ignore[method-assign]
+    else:
+        agent.credentials = lambda force_refresh=False: (None, "none")  # type: ignore[method-assign]
+    if provider_override is not None:
+        agent.provider = provider_override
     return agent
 
 

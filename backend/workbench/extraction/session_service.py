@@ -1,21 +1,36 @@
-"""Multi-turn conversational ontology-building session service (2-stage paper selection, direct bypass, FreeHand continuation, private draft & gated submission)."""
+"""Multi-turn conversational ontology-building session service (single FreeHand loop, file-hash state sync, fast/slow gate split)."""
 
 from __future__ import annotations
 
-import json
+import copy
 from pathlib import Path
 from typing import Any
 
-
 from workbench.actor import ActorContext
-from workbench.extraction.job_manager import _truthy_env
+from workbench.extraction.job_manager import _truthy_env, resolve_extraction_llm
 from workbench.extraction.literature_service import archive_cited_workspace_papers, validate_domain_slug
+from workbench.extraction.review_bridge import run_g11_review_for_pruned_draft
+from workbench.extraction.session_extraction_turn import _run_single_freehand_session_turn
+from workbench.extraction.session_refinement_helpers import _load_combined_session_corpus
 from workbench.extraction.session_store import (
     append_extraction_session_message,
     get_extraction_session_dirs,
     get_extraction_session_record,
     update_extraction_session_record,
     validate_extraction_session_id,
+)
+from workbench.extraction.session_target_and_vault import (
+    SESSION_STAGE_LABELS,
+    EventCallback,
+    ExtractionSessionStateError,
+    ExtractionTargetLockedError,
+    TurnAction,
+    _resolve_incremental_target,
+    compute_ontology_tree_summary,
+    create_ontology_build_session,
+    delete_ontology_build_session,
+    patch_ontology_build_session,
+    upload_session_literature,
 )
 from workbench.governance.release_service import (
     GateBlockedError,
@@ -32,25 +47,21 @@ from workbench.plugin_host.bundle_importer import (
     build_empty_baseline_bundle,
     ensure_cold_start_domain_baseline,
 )
-from workbench.extraction.session_extraction_turn import _run_extraction_or_refinement_turn
-from workbench.extraction.session_paper_turn import _run_paper_selection_turn, classify_session_turn_intent
-from workbench.extraction.session_refinement_helpers import (
-    _load_combined_session_corpus,
-    build_refinement_turn_message,
-)
-from workbench.extraction.session_target_and_vault import (
-    SESSION_STAGE_LABELS,
-    EventCallback,
-    ExtractionSessionStateError,
-    ExtractionTargetLockedError,
-    TurnAction,
-    _resolve_incremental_target,
-    compute_ontology_tree_summary,
-    create_ontology_build_session,
-    delete_ontology_build_session,
-    patch_ontology_build_session,
-    upload_session_literature,
-)
+from workbench.qa_engine.llm_config import RuntimeLlmConfig
+
+__all__ = [
+    "EventCallback",
+    "ExtractionSessionStateError",
+    "ExtractionTargetLockedError",
+    "TurnAction",
+    "compute_ontology_tree_summary",
+    "create_ontology_build_session",
+    "delete_ontology_build_session",
+    "patch_ontology_build_session",
+    "process_session_message",
+    "submit_session_draft",
+    "upload_session_literature",
+]
 
 
 def process_session_message(
@@ -67,8 +78,9 @@ def process_session_message(
     stub_mode: bool = False,
     stub_delay_ms: int | None = None,
     on_event: EventCallback | None = None,
+    provider_override: Any | None = None,
 ) -> dict[str, Any]:
-    """Process one user message turn in a multi-turn ontology-building session."""
+    """Process one conversational turn on the session's persistent FreeHand Agent."""
     sid = validate_extraction_session_id(session_id)
     clean_text = (content or "").strip()
     if not clean_text and action == "start_extraction":
@@ -87,50 +99,21 @@ def process_session_message(
         if on_event is not None:
             on_event(ev, payload)
 
-    intent = classify_session_turn_intent(
-        session,
+    out = _run_single_freehand_session_turn(
+        data_dir=data_dir,
+        corpus_dir=corpus_dir,
+        repo_root=repo_root,
+        actor=actor,
+        session=session,
         user_text=clean_text,
         action=action,
+        selected_candidate_ids=selected_candidate_ids,
         direct_bypass=direct_bypass,
+        use_stub=use_stub,
+        stub_delay_ms=effective_delay_ms,
+        emit=_emit,
+        provider_override=provider_override,
     )
-
-    if intent == "paper_selection":
-        user_msg = append_extraction_session_message(
-            data_dir,
-            sid,
-            role="user",
-            turn_kind="user",
-            content=clean_text,
-        )
-        _emit("user_message", {"message": user_msg})
-        refreshed_session = get_extraction_session_record(data_dir, sid)
-        res = _run_paper_selection_turn(
-            data_dir=data_dir,
-            session=refreshed_session,
-            user_text=clean_text,
-            selected_candidate_ids=selected_candidate_ids,
-            use_stub=use_stub,
-            emit=_emit,
-        )
-        out = {
-            "user_message": user_msg,
-            **res,
-        }
-    else:
-        out = _run_extraction_or_refinement_turn(
-            data_dir=data_dir,
-            corpus_dir=corpus_dir,
-            repo_root=repo_root,
-            actor=actor,
-            session=session,
-            user_text=clean_text,
-            is_refinement=(intent == "refine"),
-            selected_candidate_ids=selected_candidate_ids,
-            use_stub=use_stub,
-            stub_delay_ms=effective_delay_ms,
-            emit=_emit,
-        )
-
     _emit("done", out)
     return out
 
@@ -144,8 +127,9 @@ def submit_session_draft(
     excluded_codes: list[str] | None = None,
     title: str | None = None,
     draft_label: str | None = None,
+    stub_mode: bool = False,
 ) -> dict[str, Any]:
-    """Validate G01–G10 (blocking dangling `excluded_codes` with 422 `GateBlockedError`), archive cited papers, and publish `draft_for_audit`."""
+    """Validate G01–G10, run deferred G11 `ontology-auto-review-v1`, archive cited papers, and publish `draft_for_audit`."""
     sid = validate_extraction_session_id(session_id)
     session = get_extraction_session_record(data_dir, sid)
     private_draft = session.get("private_draft")
@@ -156,7 +140,7 @@ def submit_session_draft(
     host_vault_dir = dirs["host_vault_dir"]
     studio_dir = host_vault_dir / "approved_studio_bundle"
     if not (studio_dir / "ontology.json").is_file():
-        raise ExtractionSessionStateError("未找到会话私有 Studio 草稿包文件，请重新执行一轮精修生成。")
+        raise ExtractionSessionStateError("未找到会话私有 Studio 草稿包文件，请重新执行一轮校验生成。")
 
     mode = str(session["mode"])
     did = validate_domain_slug(str(session["domain_id"]))
@@ -195,7 +179,6 @@ def submit_session_draft(
     )
     effective_label = (draft_label or "").strip() or ("V0.1" if mode == "cold_start" else "V0.2")
     draft_id = str(session.get("submitted_draft_id") or f"draft-{sid}")
-    auto_review = private_draft.get("auto_review")
 
     candidate_draft, raw_kg_payload = build_draft_from_studio_directory(
         studio_dir,
@@ -209,7 +192,7 @@ def submit_session_draft(
         manifest=combined_manifest,
         parsed_docs=combined_docs,
         generation_mode="online_extraction",
-        auto_review=auto_review,
+        auto_review=private_draft.get("auto_review"),
         source_session_id=sid,
     )
 
@@ -219,7 +202,7 @@ def submit_session_draft(
         else candidate_draft
     )
 
-    # Pre-submit G01–G10 structural gate check (strictly blocks dangling dependencies with 422 BEFORE writing public draft!)
+    # 1. Pre-submit G01–G10 structural gate check (blocks dangling `excluded_codes` with HTTP 422 before G11/write!)
     pre_patch, pre_merged = compute_patch(baseline_bundle, pruned_draft)
     pre_gate: GateReport = evaluate_structural_gate(
         baseline_bundle,
@@ -268,8 +251,41 @@ def submit_session_draft(
             dependencies=dependencies,
         )
 
-    # Now that pre-submit G01–G10 passed cleanly:
-    # 1. Stage cold-start 0.0.0 baseline if cold_start
+    # 2. Run deferred G11 `ontology-auto-review-v1` semantic review for the kept terms
+    use_stub = bool(stub_mode or _truthy_env("ONTOLOGY_LLM_OFFLINE"))
+    if use_stub:
+        runtime_llm = RuntimeLlmConfig(online=False, mode="offline", source="stub")
+        request_extra: dict[str, Any] = {}
+    else:
+        runtime_llm, request_extra = resolve_extraction_llm(data_dir)
+
+    g11_review = run_g11_review_for_pruned_draft(
+        pruned_draft=pruned_draft,
+        baseline_bundle=baseline_bundle,
+        topic_prompt=effective_title,
+        combined_manifest=combined_manifest,
+        combined_docs=combined_docs,
+        runtime_llm=runtime_llm,
+        request_extra=request_extra,
+    )
+    updated_notes = copy.deepcopy(pruned_draft.modeling_notes) if isinstance(pruned_draft.modeling_notes, dict) else {}
+    if updated_notes:
+        updated_notes["auto_review"] = g11_review
+        if g11_review.get("issues"):
+            existing_oq = list(updated_notes.get("open_questions") or [])
+            for iss in g11_review["issues"]:
+                note_line = f"G11 独立复核建议：{iss}"
+                if note_line not in existing_oq:
+                    existing_oq.append(note_line)
+            updated_notes["open_questions"] = existing_oq
+    pruned_draft = pruned_draft.model_copy(
+        update={
+            "auto_review": g11_review,
+            "modeling_notes": updated_notes or pruned_draft.modeling_notes,
+        }
+    )
+
+    # 3. Stage cold-start 0.0.0 baseline if cold_start
     if mode == "cold_start":
         ensure_cold_start_domain_baseline(
             data_dir=data_dir,
@@ -279,7 +295,7 @@ def submit_session_draft(
             baseline_version="0.0.0",
         )
 
-    # 2. Archive ONLY the cited papers of kept (non-excluded) terms into shared corpus & domain manifest
+    # 4. Archive ONLY cited papers of kept terms into shared corpus & domain manifest
     cited_sids: set[str] = set()
     for items in pruned_draft.upserts.values():
         if isinstance(items, list):
@@ -308,7 +324,7 @@ def submit_session_draft(
         baseline_version=bver,
     )
 
-    # 3. Persist formal `draft_for_audit` into `domains/<did>/drafts/<draft_id>/`
+    # 5. Persist formal `draft_for_audit` into `domains/<did>/drafts/<draft_id>/`
     saved_draft, saved_patch, saved_gate, _merged = submit_or_update_draft(
         data_dir,
         did,
@@ -319,18 +335,20 @@ def submit_session_draft(
 
     now_sub = utc_now_iso()
     kept_added = sum(1 for e in saved_patch.entries if e.op == "add")
+    g11_badge = "通过" if g11_review.get("approved") else f"附 {len(g11_review.get('issues') or [])} 条建议"
     append_extraction_session_message(
         data_dir,
         sid,
         role="assistant",
         turn_kind="system_notice",
         content=(
-            f"已正式提交为待审草稿 **`{saved_draft.draft_id}`**（标签 `{saved_draft.draft_label}`，"
+            f"已完成 G11 独立语义复核（`{g11_badge}`）并正式提交为待审草稿 **`{saved_draft.draft_id}`**（标签 `{saved_draft.draft_label}`，"
             f"共纳入 **{kept_added} 项**新增词项"
             f"{f'，剔除 {len(excl_set)} 项未勾选词项' if excl_set else ''}），"
             "现已进入「变更与发版」待审队列供领域负责人审定。"
         ),
     )
+    updated_private_draft = {**private_draft, "auto_review": g11_review}
     updated_session = update_extraction_session_record(
         data_dir,
         sid,
@@ -338,6 +356,7 @@ def submit_session_draft(
             "status": "submitted",
             "stage": "submitted",
             "stage_label": SESSION_STAGE_LABELS["submitted"],
+            "private_draft": updated_private_draft,
             "excluded_codes": excl_list,
             "submitted_draft_id": saved_draft.draft_id,
             "submitted_at": now_sub,
@@ -349,5 +368,6 @@ def submit_session_draft(
         "draft": saved_draft.model_dump(mode="json"),
         "patch": saved_patch.model_dump(mode="json"),
         "gate_report": saved_gate.model_dump(mode="json"),
+        "auto_review": g11_review,
         "archived_papers_count": len(archived_entries),
     }

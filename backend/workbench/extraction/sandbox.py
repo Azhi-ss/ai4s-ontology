@@ -139,6 +139,7 @@ def build_extraction_seatbelt_profile(
 )
 (deny file-write*
   (subpath "{_sbpl_escape(repo_real)}")
+  (subpath "{_sbpl_escape(sess_real / 'skills')}")
 )
 (deny network*)
 (allow network-outbound

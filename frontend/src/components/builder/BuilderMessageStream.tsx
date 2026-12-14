@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef, useState } from 'react';
 import type {
   DomainInfo,
   ExtractionJobMetrics,
@@ -8,6 +8,12 @@ import type {
   ExtractionSessionPrivateDraft,
 } from '../../types/ontology';
 import { MarkdownAnswer } from '../MarkdownAnswer';
+import {
+  BuilderSlashCommandBar,
+  type BuilderSlashCommandItem,
+  getMatchingSlashCommands,
+  isIncompleteSlashPrefix,
+} from './BuilderSlashCommandBar';
 
 export interface BuilderTargetConfigGroup {
   domains: DomainInfo[];
@@ -113,6 +119,20 @@ export const BuilderMessageStream: React.FC<BuilderMessageStreamProps> = ({
     onOpenMaterialsTab,
     onLocateInAtlas,
   } = actions;
+
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const [slashIndex, setSlashIndex] = useState(0);
+
+  const handleApplySlashCommand = (cmd: BuilderSlashCommandItem) => {
+    const stripped = input.replace(/^\s*\/[a-zA-Z]*\s*/, '');
+    const nextVal = stripped ? `${cmd.command} ${stripped}` : `${cmd.command} `;
+    onChangeInput(nextVal);
+    setSlashIndex(0);
+    requestAnimationFrame(() => {
+      textareaRef.current?.focus();
+    });
+  };
+
   return (
     <div
       className="chat-main-stream"
@@ -232,13 +252,13 @@ export const BuilderMessageStream: React.FC<BuilderMessageStreamProps> = ({
         {!activeSession || (activeSession.messages?.length ?? 0) === 0 ? (
           <div className="stack-md">
             <div className="subtle-region stack-sm">
-              <strong>两段式对话建本体（支持选文确认与多轮原位精修）</strong>
+              <strong>对话式建本体（选文确认 · 只读探讨 · 按令改稿）</strong>
               <p className="meta-text prose-measure">
-                1. 提出建模议题或上传本地 PDF/XML 文献，智能体默认先调用四源开放学术检索（OpenAlex / Europe PMC / Crossref / arXiv）返回候选论文卡片供你核对（若首句明确“直接抽完初稿”则一步直通）；
+                1. 输入建模议题（或用 <code className="code-id">/search</code>）检索四源开放学术文献，也可直接上传本地 PDF/XML；默认先返回候选文献卡供勾选确认；
                 <br />
-                2. 确认选文后，在禁公网直连的 Seatbelt 沙箱内运行 FreeHand 建模与 G01–G11 逐字引句及独立复核，产出会话私有草稿到右侧工作台；
+                2. 勾选确认后点击「确认选文并开始建本体」（或输入 <code className="code-id">/build</code>），在受控沙箱内读取全文、构建草稿并通过确定性结构与逐字引句校验；
                 <br />
-                3. 可无限轮口头提修改意见续接同一上下文原位打磨，满意后再点「提交为待审草稿」进入变更与发版。
+                3. 已有草稿后普通对话默认为<strong>只读探讨</strong>（核查依据、商讨方案而不误改草稿）；回复确认或用 <code className="code-id">/refine</code> 才落刀修改，满意后点右侧「提交为待审草稿」。
               </p>
             </div>
 
@@ -274,7 +294,7 @@ export const BuilderMessageStream: React.FC<BuilderMessageStreamProps> = ({
             const isInteractiveSelection =
               msg.turn_kind === 'paper_selection' &&
               msg.message_id === latestSelectionMsgId &&
-              activeSession.status === 'awaiting_selection';
+              activeSession.status !== 'submitted';
 
             const cardsToRender: ExtractionSessionCandidatePaper[] = isInteractiveSelection
               ? activeSession.candidate_papers ?? []
@@ -525,13 +545,42 @@ export const BuilderMessageStream: React.FC<BuilderMessageStreamProps> = ({
           </div>
         )}
 
+        <BuilderSlashCommandBar
+          input={input}
+          activeIndex={slashIndex}
+          disabled={runningTurn}
+          onSelectCommand={handleApplySlashCommand}
+        />
+
         <textarea
+          ref={textareaRef}
           data-testid="builder-chat-input"
           rows={3}
           value={input}
           disabled={runningTurn}
-          onChange={(e) => onChangeInput(e.target.value)}
+          onChange={(e) => {
+            onChangeInput(e.target.value);
+            setSlashIndex(0);
+          }}
           onKeyDown={(e) => {
+            const matches = getMatchingSlashCommands(input);
+            if (matches.length > 0) {
+              if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                setSlashIndex((prev) => (prev + 1) % matches.length);
+                return;
+              }
+              if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                setSlashIndex((prev) => (prev - 1 + matches.length) % matches.length);
+                return;
+              }
+              if (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey && isIncompleteSlashPrefix(input))) {
+                e.preventDefault();
+                handleApplySlashCommand(matches[slashIndex % matches.length]);
+                return;
+              }
+            }
             if (e.key === 'Enter' && !e.shiftKey) {
               e.preventDefault();
               onExecuteTurn({ text: input });
@@ -539,10 +588,10 @@ export const BuilderMessageStream: React.FC<BuilderMessageStreamProps> = ({
           }}
           placeholder={
             privateDraft
-              ? '直接口头输入修改意见（如：把某属性挪到某实体下 / 删掉过细子类 / 再查一篇论文补充指标），或拖拽 PDF/XML 上传…'
+              ? '输入提问或修改探讨（默认只读不改稿）；确认方案后回复“好，按你刚说的改”或用 /refine 直接改稿…'
               : activeSession?.status === 'awaiting_selection'
-                ? '回复自然语言增删候选论文、补搜新关键词，或直接回复“确认开抽”…'
-                : '输入建模议题（支持拖拽或回形针上传本地 PDF/XML 文献；默认先选文确认，也可注明“直接抽完初稿”）…'
+                ? '用 /search 补搜关键词、在上方勾选文献，或输入 /build 开始构建草稿…'
+                : '输入建模议题（或输入 / 呼出 /search · /build · /refine 命令；支持拖拽上传本地 PDF/XML）…'
           }
         />
 
@@ -567,7 +616,7 @@ export const BuilderMessageStream: React.FC<BuilderMessageStreamProps> = ({
             data-testid="btn-builder-send"
             disabled={runningTurn || !input.trim()}
           >
-            {runningTurn ? '执行中…' : privateDraft ? '发送精修指令' : '发送'}
+            {runningTurn ? '执行中…' : '发送'}
           </button>
         </div>
       </form>

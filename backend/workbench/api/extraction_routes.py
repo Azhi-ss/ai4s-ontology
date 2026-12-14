@@ -33,7 +33,6 @@ from workbench.extraction.session_service import (
     ExtractionSessionStateError,
     ExtractionTargetLockedError,
     TurnAction,
-    classify_session_turn_intent,
     create_ontology_build_session,
     delete_ontology_build_session,
     patch_ontology_build_session,
@@ -134,6 +133,7 @@ class ExtractionSessionSubmitRequest(BaseModel):
     excluded_codes: list[str] | None = None
     title: str | None = None
     draft_label: str | None = None
+    stub_mode: bool = False
 
 
 @router.post("/extraction/search-papers")
@@ -511,16 +511,9 @@ def stream_extraction_session_message(
             detail={"code": "session_busy", "message": "当前会话正在处理上一轮请求，请等待完成后再发送。"},
         )
 
-    intent = classify_session_turn_intent(
-        sess,
-        user_text=clean_text,
-        action=body.action,
-        direct_bypass=body.direct_bypass,
-    )
-    if intent in ("start_extraction", "refine"):
-        active = extraction_job_manager.get_active_job_summary(settings.data_dir)
-        if active is not None:
-            raise _raise_lock_conflict_http(ExtractionLockConflictError(active))
+    active = extraction_job_manager.get_active_job_summary(settings.data_dir)
+    if active is not None:
+        raise _raise_lock_conflict_http(ExtractionLockConflictError(active))
 
     event_queue: queue.Queue[tuple[str, dict[str, Any]] | None] = queue.Queue()
 
@@ -617,6 +610,7 @@ def post_submit_extraction_session_draft(
             excluded_codes=body.excluded_codes,
             title=body.title,
             draft_label=body.draft_label,
+            stub_mode=body.stub_mode,
         )
     except GateBlockedError as exc:
         raise HTTPException(

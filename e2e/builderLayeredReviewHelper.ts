@@ -1,4 +1,13 @@
 import { expect, type Page } from '@playwright/test';
+import fs from 'node:fs';
+import path from 'node:path';
+
+async function maybeCaptureScreenshot(page: Page, name: string) {
+  const dir = process.env.ONTOLOGY_SCREENSHOT_DIR;
+  if (!dir) return;
+  fs.mkdirSync(dir, { recursive: true });
+  await page.screenshot({ path: path.join(dir, name), fullPage: false });
+}
 
 export async function runBuilderLayeredReviewAndGraphModalE2E(page: Page) {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -61,6 +70,7 @@ export async function runBuilderLayeredReviewAndGraphModalE2E(page: Page) {
   await expect(page.getByTestId('builder-modal-node-inspector')).toContainText(
     '制造与工艺活动',
   );
+  await maybeCaptureScreenshot(page, '06-desktop-1440x900-wide-graph-modal.png');
 
   // Switch to wide-screen layered review table inside modal, then back to graph
   await page.getByTestId('btn-modal-view-table').click();

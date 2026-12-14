@@ -515,6 +515,9 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
   const latestSelectionMsgId = useMemo(() => {
     const msgs = activeSession?.messages ?? [];
     for (let i = msgs.length - 1; i >= 0; i -= 1) {
+      if (msgs[i].turn_kind === 'draft_build' || msgs[i].turn_kind === 'draft_refine') {
+        return null;
+      }
       if (msgs[i].turn_kind === 'paper_selection') {
         return msgs[i].message_id;
       }

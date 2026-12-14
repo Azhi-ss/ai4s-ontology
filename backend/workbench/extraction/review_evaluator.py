@@ -51,12 +51,14 @@ def evaluate_draft_with_reviewer(
     runtime_llm: RuntimeLlmConfig,
     request_extra: dict[str, Any] | None = None,
     run_llm_review: bool = True,
+    allow_auto_downgrade: bool = False,
+    include_offline_auto_review: bool = True,
     llm_review_round_index: int = 1,
     max_llm_review_rounds: int = 3,
     vault_dir: Path | None = None,
     domain_manifest: LiteratureAlignmentManifest | None = None,
 ) -> dict[str, Any]:
-    """Run deterministic StructuralGate (G01–G10 + G09 verbatim) + vendored `build_bundle.py` + G11 `ontology-auto-review-v1`."""
+    """Run deterministic StructuralGate (G01–G10 + G09 verbatim) + vendored `build_bundle.py` (+ optional G11)."""
     try:
         draft_raw_bytes = safe_read_bytes_no_symlink(workspace_dir, draft_rel_path)
     except UnsafeWorkspacePathError as exc:
@@ -81,7 +83,29 @@ def evaluate_draft_with_reviewer(
             "error": f"草稿 JSON 解析失败：{exc}",
         }
 
-    proposal, pre_errors = _normalize_proposal_payload(raw_draft)
+    companion_notes: dict[str, Any] | None = None
+    try:
+        notes_raw = safe_read_bytes_no_symlink(workspace_dir, "modeling-notes.json")
+        parsed_notes = json.loads(notes_raw.decode("utf-8-sig"))
+        if isinstance(parsed_notes, dict):
+            companion_notes = parsed_notes
+    except FileNotFoundError:
+        companion_notes = None
+    except UnsafeWorkspacePathError as exc:
+        return {
+            "ok": False,
+            "overall_approved": False,
+            "error": f"工作区 modeling-notes.json 检测到符号链接或越界，已拒绝读取：{exc}",
+        }
+    except Exception:  # noqa: BLE001
+        companion_notes = None
+
+    baseline_codes = {t.code: (k, t.name) for k, t in iter_bundle_terms(baseline_bundle)}
+    proposal, pre_errors = _normalize_proposal_payload(
+        raw_draft,
+        companion_notes=companion_notes,
+        baseline_codes=set(baseline_codes.keys()),
+    )
     additions = proposal.get("additions") or {g: [] for g in GROUPS}
     total_added = sum(len(additions.get(g) or []) for g in GROUPS)
     if total_added == 0:
@@ -101,10 +125,9 @@ def evaluate_draft_with_reviewer(
             parsed_docs.pop(ex_sid, None)
     if not parsed_docs:
         pre_errors.append(
-            "当前工作区 `sources/` 中尚无已拉取解析的正式文献，请先用 `lit fetch` 获取全文或使用已挂载文献。"
+            "当前工作区 `papers/` 中尚无已拉取解析的正式文献，请先用 `extraction_cli.py fetch` 获取全文或使用已挂载文献。"
         )
 
-    baseline_codes = {t.code: (k, t.name) for k, t in iter_bundle_terms(baseline_bundle)}
     is_cold_start = len(baseline_codes) == 0
     if is_cold_start and len(additions.get("entity_types") or []) == 0:
         pre_errors.append("冷启动空基线模式下 `additions.entity_types` 至少需要包含 1 个实体类型。")
@@ -350,7 +373,7 @@ def evaluate_draft_with_reviewer(
         baseline_bundle,
         patch,
         merged,
-        allow_auto_downgrade=False,
+        allow_auto_downgrade=allow_auto_downgrade,
         package_codes=seen_batch_codes,
         literature_manifest=manifest,
         parsed_docs=parsed_docs,
@@ -377,6 +400,10 @@ def evaluate_draft_with_reviewer(
             "auto_review": None,
         }
 
+    downgraded_codes = sorted(
+        {w.code for w in gate_report.warnings if w.code and w.details.get("downgraded")}
+    )
+    downgraded_set = set(downgraded_codes)
     merged_by_code = {t.code: t for _k, t in iter_bundle_terms(merged)}
     entry_by_sid = manifest.entry_by_source_id_map()
 
@@ -410,7 +437,9 @@ def evaluate_draft_with_reviewer(
         m_term = merged_by_code[code]
         term_evs = []
         for anc in m_term.evidence:
-            if anc.source_id != "S0":
+            if code in downgraded_set and anc.source_id != "S0":
+                anc.quote_kind = "source_summary"
+            if anc.source_id != "S0" and code not in downgraded_set:
                 empirical_anchor_count += 1
             term_evs.append(
                 {
@@ -445,7 +474,7 @@ def evaluate_draft_with_reviewer(
             notes_terms[code] = {
                 "reason": m_term.why_needed
                 or (m_term.evidence[0].modeling_reason if m_term.evidence else ""),
-                "status": "正式采用",
+                "status": "待专家审定" if code in downgraded_set else "正式采用",
                 "source_kind": "research_article",
                 "evidence": term_evs,
             }
@@ -567,6 +596,11 @@ def evaluate_draft_with_reviewer(
         if auth_vault != ws_real:
             try:
                 safe_mirror_directory_to_workspace(studio_out_dir, ws_real, "studio_bundle")
+                compiled_notes_file = studio_out_dir / "modeling-notes.json"
+                if compiled_notes_file.is_file():
+                    safe_write_bytes_no_symlink(
+                        ws_real, "modeling-notes.json", compiled_notes_file.read_bytes()
+                    )
             except UnsafeWorkspacePathError as exc:
                 return False, {}, f"镜像导出 studio_bundle 时检测到工作区符号链接篡改：{exc}"
         return True, summary_local, ""
@@ -583,21 +617,21 @@ def evaluate_draft_with_reviewer(
             "auto_review": None,
         }
 
-    review_proposal = copy.deepcopy(proposal)
-    review_proposal["evidence"] = verified_evidence_for_reviewer
-    max_src_chars = (
-        480000
-        if (runtime_llm.context_window or 128000) >= 500000
-        else (300000 if (runtime_llm.context_window or 128000) >= 200000 else 160000)
-    )
-    sources_for_reviewer = _build_sources_payload_for_reviewer(
-        parsed_docs=parsed_docs,
-        entry_by_sid=entry_by_sid,
-        verified_evidence=verified_evidence_for_reviewer,
-        max_total_chars=max_src_chars,
-    )
-
+    auto_review: dict[str, Any] | None = None
     if run_llm_review and runtime_llm.online and runtime_llm.api_key:
+        review_proposal = copy.deepcopy(proposal)
+        review_proposal["evidence"] = verified_evidence_for_reviewer
+        max_src_chars = (
+            480000
+            if (runtime_llm.context_window or 128000) >= 500000
+            else (300000 if (runtime_llm.context_window or 128000) >= 200000 else 160000)
+        )
+        sources_for_reviewer = _build_sources_payload_for_reviewer(
+            parsed_docs=parsed_docs,
+            entry_by_sid=entry_by_sid,
+            verified_evidence=verified_evidence_for_reviewer,
+            max_total_chars=max_src_chars,
+        )
         auto_review = review_fn(
             runtime_llm=runtime_llm,
             request_extra=request_extra,
@@ -607,7 +641,26 @@ def evaluate_draft_with_reviewer(
             proposal=review_proposal,
             max_tokens=REVIEWER_MAX_TOKENS,
         )
-    else:
+        auto_review["llm_review_round"] = llm_review_round_index
+        overall_ok = bool(auto_review.get("approved") is True)
+        convergence_mode = "approved" if overall_ok else "needs_revision"
+        if not overall_ok and llm_review_round_index >= max_llm_review_rounds:
+            advisory_notes = [
+                f"待人工复核（G11 独立复核器第 {llm_review_round_index} 轮建议）：{iss}"
+                for iss in (auto_review.get("issues") or [])
+            ]
+            modeling_notes_obj["open_questions"] = (
+                list(modeling_notes_obj.get("open_questions") or []) + advisory_notes
+            )
+            auto_review["advisory_converged_after_max_rounds"] = True
+            auto_review["state"] = "advisory_pending_human"
+            overall_ok = True
+            convergence_mode = "advisory_after_max_llm_rounds"
+        if overall_ok:
+            notes_with_review = copy.deepcopy(modeling_notes_obj)
+            notes_with_review["auto_review"] = auto_review
+            _export_studio_bundle(notes_with_review)
+    elif include_offline_auto_review:
         auto_review = {
             "reviewer_id": "ontology-auto-review-v1",
             "approved": True,
@@ -617,32 +670,16 @@ def evaluate_draft_with_reviewer(
             "reason": "离线或测试桩模式：已跳过外部大模型 G11 复核，确定性结构门禁与逐字引文校验全部通过。",
             "latency_s": 0.0,
             "usage": {},
+            "llm_review_round": llm_review_round_index,
         }
-
-    auto_review["llm_review_round"] = llm_review_round_index
-    overall_ok = bool(auto_review.get("approved") is True)
-    convergence_mode = "approved" if overall_ok else "needs_revision"
-
-    # Per domain-ontology-design Step 8 (with auto-publish removed): after 2–3 LLM review rounds,
-    # if deterministic StructuralGate + G09 verbatim + build_bundle pass, convert remaining fine-grained
-    # advisory notes into `modeling-notes.json` `open_questions` for human review.
-    if not overall_ok and llm_review_round_index >= max_llm_review_rounds:
-        advisory_notes = [
-            f"待人工复核（G11 独立复核器第 {llm_review_round_index} 轮建议）：{iss}"
-            for iss in (auto_review.get("issues") or [])
-        ]
-        modeling_notes_obj["open_questions"] = (
-            list(modeling_notes_obj.get("open_questions") or []) + advisory_notes
-        )
-        auto_review["advisory_converged_after_max_rounds"] = True
-        auto_review["state"] = "advisory_pending_human"
         overall_ok = True
-        convergence_mode = "advisory_after_max_llm_rounds"
-
-    if overall_ok:
+        convergence_mode = "approved"
         notes_with_review = copy.deepcopy(modeling_notes_obj)
         notes_with_review["auto_review"] = auto_review
         _export_studio_bundle(notes_with_review)
+    else:
+        overall_ok = True
+        convergence_mode = "deterministic_validated"
 
     empirical_term_count = total_added - len(s0_only_codes)
     cited_sids = sorted(
@@ -655,9 +692,11 @@ def evaluate_draft_with_reviewer(
     return {
         "ok": True,
         "overall_approved": overall_ok,
+        "passed": overall_ok,
         "convergence_mode": convergence_mode,
         "stage": "completed",
         "added_count": total_added,
+        "downgraded_codes": downgraded_codes,
         "added_by_group": {
             g: [r["code"] for r in additions.get(g) or []] for g in GROUPS
         },
@@ -666,8 +705,13 @@ def evaluate_draft_with_reviewer(
             "total_terms": total_added,
             "skeleton_s0_terms": len(s0_only_codes),
             "empirical_terms": empirical_term_count,
+            "downgraded_terms": len(downgraded_codes),
             "empirical_verbatim_anchors": empirical_anchor_count,
-            "verbatim_hit_rate_pct": 100.0 if empirical_term_count > 0 else 0.0,
+            "verbatim_hit_rate_pct": (
+                round(((empirical_term_count - len(downgraded_codes)) / empirical_term_count) * 100.0, 2)
+                if empirical_term_count > 0
+                else 0.0
+            ),
         },
         "verified_locations": {
             ev["code"]: f"{ev['source_id']} @ {ev['location']}"

@@ -116,10 +116,24 @@ def _load_workspace_corpus(
 
     parsed_docs: dict[str, ParsedDocument] = {}
     for entry in manifest.entries:
-        if entry.inclusion_status == "included" and entry.parsed_rel_path:
-            try:
-                md_bytes = safe_read_bytes_no_symlink(corpus_root, entry.parsed_rel_path)
-            except (FileNotFoundError, UnsafeWorkspacePathError):
+        if entry.inclusion_status == "included":
+            candidates = [
+                p
+                for p in (
+                    entry.parsed_rel_path,
+                    f"papers/{entry.source_id}.md",
+                    f"sources/{entry.source_id}.md",
+                )
+                if p
+            ]
+            md_bytes: bytes | None = None
+            for rel_cand in candidates:
+                try:
+                    md_bytes = safe_read_bytes_no_symlink(corpus_root, rel_cand)
+                    break
+                except (FileNotFoundError, UnsafeWorkspacePathError):
+                    continue
+            if md_bytes is None:
                 continue
             parsed_docs[entry.source_id] = parse_structured_markdown(
                 md_bytes.decode("utf-8"),
@@ -128,21 +142,35 @@ def _load_workspace_corpus(
     return manifest, parsed_docs
 
 
-def _normalize_proposal_payload(raw: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
-    """Normalize agent draft JSON into canonical `domain-ontology-design` proposal dict."""
+def _normalize_proposal_payload(
+    raw: dict[str, Any],
+    *,
+    companion_notes: dict[str, Any] | None = None,
+    baseline_codes: set[str] | None = None,
+) -> tuple[dict[str, Any], list[str]]:
+    """Normalize agent draft JSON (plus optional `modeling-notes.json`) into canonical proposal dict."""
     pre_errors: list[str] = []
     if not isinstance(raw, dict):
         return {}, ["草稿顶层必须为 JSON 对象。"]
 
+    notes_dict = companion_notes if isinstance(companion_notes, dict) else {}
     analysis = raw.get("analysis")
     if not isinstance(analysis, dict):
-        pre_errors.append(
-            "缺少必填对象 `analysis`（须含 `scope`, `competency_questions`, `modeling_decisions`）。"
-        )
-        analysis = {}
-    scope = str(analysis.get("scope") or "").strip()
-    cqs = analysis.get("competency_questions")
-    decisions = analysis.get("modeling_decisions")
+        if notes_dict.get("scope") or notes_dict.get("competency_questions"):
+            analysis = {
+                "scope": notes_dict.get("scope") or "",
+                "competency_questions": notes_dict.get("competency_questions") or [],
+                "modeling_decisions": notes_dict.get("assumptions")
+                or ["遵循 TBox 类与实例分离及文献逐字引句规范"],
+            }
+        else:
+            pre_errors.append(
+                "缺少必填对象 `analysis`（须含 `scope`, `competency_questions`, `modeling_decisions`）。"
+            )
+            analysis = {}
+    scope = str(analysis.get("scope") or notes_dict.get("scope") or "").strip()
+    cqs = analysis.get("competency_questions") or notes_dict.get("competency_questions")
+    decisions = analysis.get("modeling_decisions") or notes_dict.get("assumptions")
     if not scope:
         pre_errors.append("`analysis.scope` 必须为非空字符串。")
     if not isinstance(cqs, list) or not cqs or any(
@@ -158,7 +186,9 @@ def _normalize_proposal_payload(raw: dict[str, Any]) -> tuple[dict[str, Any], li
             "`analysis.modeling_decisions` 必须为非空字符串数组（记录类/实例/复用取舍理由）。"
         )
 
-    additions_src = raw.get("additions") if isinstance(raw.get("additions"), dict) else raw
+    has_explicit_additions = isinstance(raw.get("additions"), dict)
+    is_full_kg_closure = not has_explicit_additions and raw.get("format") == "kg-ontology-1"
+    additions_src = raw["additions"] if has_explicit_additions else raw
     additions: dict[str, list[dict[str, Any]]] = {g: [] for g in GROUPS}
     inline_evidence: list[dict[str, Any]] = []
 
@@ -175,7 +205,12 @@ def _normalize_proposal_payload(raw: dict[str, Any]) -> tuple[dict[str, Any], li
                 continue
             item_copy = dict(item)
             code = str(item_copy["code"]).strip()
+            if is_full_kg_closure and baseline_codes and code in baseline_codes:
+                continue
             item_copy["code"] = code
+            if is_full_kg_closure:
+                item_copy.pop("iri", None)
+                item_copy.pop("upstream_refs", None)
             if isinstance(item_copy.get("evidence"), list):
                 for ev in item_copy.pop("evidence"):
                     if isinstance(ev, dict):
@@ -190,7 +225,33 @@ def _normalize_proposal_payload(raw: dict[str, Any]) -> tuple[dict[str, Any], li
                 evidence_list.append(dict(ev))
     evidence_list.extend(inline_evidence)
 
-    conflicts = raw.get("conflicts") if isinstance(raw.get("conflicts"), list) else []
+    ev_codes_present = {str(e.get("code") or "").strip() for e in evidence_list}
+    notes_terms = notes_dict.get("terms") if isinstance(notes_dict.get("terms"), dict) else {}
+    for t_code, t_info in notes_terms.items():
+        if t_code in ev_codes_present or not isinstance(t_info, dict):
+            continue
+        reason_fallback = str(t_info.get("reason") or t_info.get("why_needed") or "").strip()
+        for ev in t_info.get("evidence") or []:
+            if isinstance(ev, dict):
+                evidence_list.append(
+                    {
+                        "code": str(t_code).strip(),
+                        "source_id": ev.get("source_id") or "",
+                        "location": ev.get("location") or "",
+                        "quote": ev.get("quote") or "",
+                        "modeling_reason": ev.get("modeling_reason") or reason_fallback,
+                    }
+                )
+
+    conflicts = (
+        raw.get("conflicts")
+        if isinstance(raw.get("conflicts"), list)
+        else (
+            notes_dict.get("open_questions")
+            if isinstance(notes_dict.get("open_questions"), list)
+            else []
+        )
+    )
     rules_add = str(
         raw.get("extraction_rules_addition")
         or raw.get("extraction_rules")

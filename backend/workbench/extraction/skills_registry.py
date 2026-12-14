@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 from pathlib import Path
+import re
 
 VENDORED_SKILLS_ROOT = (
     Path(__file__).resolve().parents[1] / "plugin_host" / "skills"
@@ -12,6 +13,14 @@ VENDORED_SKILLS_ROOT = (
 MATERIALS_KG_METHOD_DIR = VENDORED_SKILLS_ROOT / "materials-kg-method"
 DOMAIN_ONTOLOGY_DESIGN_DIR = VENDORED_SKILLS_ROOT / "domain-ontology-design"
 DOMAIN_ONTOLOGY_STUDIO_DIR = VENDORED_SKILLS_ROOT / "domain-ontology-studio"
+WORKBENCH_OPS_SKILL_DIR = Path(__file__).resolve().parent / "skills" / "workbench-ops"
+
+SANDBOX_SKILL_MOUNTS: tuple[tuple[str, Path], ...] = (
+    ("materials-kg-method", MATERIALS_KG_METHOD_DIR),
+    ("domain-ontology-design", DOMAIN_ONTOLOGY_DESIGN_DIR),
+    ("domain-ontology-studio", DOMAIN_ONTOLOGY_STUDIO_DIR),
+    ("workbench-ops", WORKBENCH_OPS_SKILL_DIR),
+)
 
 RESEARCH_FILES_SCRIPT = MATERIALS_KG_METHOD_DIR / "scripts" / "research_files.py"
 STUDIO_BUILD_BUNDLE_SCRIPT = DOMAIN_ONTOLOGY_STUDIO_DIR / "scripts" / "build_bundle.py"
@@ -65,3 +74,70 @@ def assert_freehand_prompt_untouched() -> str:
             "Red-line violation: freehand_runtime/prompt.md appears modified!"
         )
     return hashlib.sha256(raw).hexdigest()
+
+
+def assert_vendored_skills_untouched() -> int:
+    """Verify all 83 files across the 3 vendored skills match `VENDORED.md` SHA-256 digests."""
+    vendored_md_path = VENDORED_SKILLS_ROOT / "VENDORED.md"
+    text = vendored_md_path.read_text(encoding="utf-8")
+    section_dirs = {
+        "materials-kg-method/": MATERIALS_KG_METHOD_DIR,
+        "domain-ontology-design/": DOMAIN_ONTOLOGY_DESIGN_DIR,
+        "domain-ontology-studio/": DOMAIN_ONTOLOGY_STUDIO_DIR,
+    }
+    current_dir: Path | None = None
+    expected_by_dir: dict[Path, dict[str, str]] = {d: {} for d in section_dirs.values()}
+
+    for line in text.splitlines():
+        sec_m = re.match(r"^### `([^`]+)`", line.strip())
+        if sec_m:
+            current_dir = section_dirs.get(sec_m.group(1))
+            continue
+        if current_dir is not None and line.startswith("| `"):
+            row_m = re.match(r"^\|\s*`([^`]+)`\s*\|\s*(\d+)\s*\|\s*`([0-9a-f]{64})`\s*\|", line)
+            if row_m:
+                expected_by_dir[current_dir][row_m.group(1)] = row_m.group(3)
+
+    total_verified = 0
+    for skill_dir, expected_map in expected_by_dir.items():
+        actual_files = {
+            p.relative_to(skill_dir).as_posix(): p
+            for p in skill_dir.rglob("*")
+            if p.is_file() and "__pycache__" not in p.parts
+        }
+        if set(actual_files.keys()) != set(expected_map.keys()):
+            diff = set(actual_files.keys()) ^ set(expected_map.keys())
+            raise RuntimeError(
+                f"Red-line violation: vendored skill {skill_dir.name} file set changed: {sorted(diff)}"
+            )
+        for rel_path, expected_sha in expected_map.items():
+            actual_sha = hashlib.sha256(actual_files[rel_path].read_bytes()).hexdigest()
+            if actual_sha != expected_sha:
+                raise RuntimeError(
+                    f"Red-line violation: vendored file {skill_dir.name}/{rel_path} SHA-256 mismatch!"
+                )
+            total_verified += 1
+
+    if total_verified != 83:
+        raise RuntimeError(f"Expected 83 vendored skill files, verified {total_verified}.")
+    return total_verified
+
+
+def mount_readonly_skills_into_workspace(session_dir: Path) -> Path:
+    """Expose the 4 read-only skill directories under `<session_dir>/skills/`."""
+    skills_root = session_dir.resolve() / "skills"
+    if skills_root.is_symlink():
+        skills_root.unlink()
+    skills_root.mkdir(parents=True, exist_ok=True)
+
+    for mount_name, target_dir in SANDBOX_SKILL_MOUNTS:
+        link_path = skills_root / mount_name
+        resolved_target = target_dir.resolve()
+        if link_path.is_symlink():
+            if link_path.resolve() == resolved_target:
+                continue
+            link_path.unlink()
+        elif link_path.exists():
+            continue
+        link_path.symlink_to(resolved_target, target_is_directory=True)
+    return skills_root

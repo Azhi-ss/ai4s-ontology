@@ -25,9 +25,15 @@ from workbench.extraction.path_safety import (
     safe_write_bytes_no_symlink,
 )
 from workbench.extraction.skills_registry import load_design_skill_review_prompt
-from workbench.meta_schema.models import LiteratureAlignmentManifest, OntologyBundle
+from workbench.meta_schema.models import (
+    LiteratureAlignmentManifest,
+    OntologyBundle,
+    TopicDraftBundle,
+)
+from workbench.meta_schema.verbatim_matcher import ParsedDocument
 from workbench.qa_engine.llm_config import RuntimeLlmConfig
 from workbench.extraction.review_evaluator import GROUPS, REVIEWER_MAX_TOKENS, evaluate_draft_with_reviewer
+from workbench.extraction.review_proposal_normalizer import _build_sources_payload_for_reviewer
 
 FORBIDDEN_PORTS = frozenset({8765, 8766, 18765, 18769, 18770, 18771})
 
@@ -268,12 +274,14 @@ def evaluate_and_review_draft(
     runtime_llm: RuntimeLlmConfig,
     request_extra: dict[str, Any] | None = None,
     run_llm_review: bool = True,
+    allow_auto_downgrade: bool = False,
+    include_offline_auto_review: bool = True,
     llm_review_round_index: int = 1,
     max_llm_review_rounds: int = 3,
     vault_dir: Path | None = None,
     domain_manifest: LiteratureAlignmentManifest | None = None,
 ) -> dict[str, Any]:
-    """Run deterministic StructuralGate (G01–G10 + G09 verbatim) + vendored `build_bundle.py` + G11 `ontology-auto-review-v1`."""
+    """Run deterministic StructuralGate (G01–G10 + G09 verbatim) + vendored `build_bundle.py` (+ optional G11)."""
     return evaluate_draft_with_reviewer(
         review_fn=call_independent_auto_review_v1,
         workspace_dir=workspace_dir,
@@ -283,11 +291,113 @@ def evaluate_and_review_draft(
         runtime_llm=runtime_llm,
         request_extra=request_extra,
         run_llm_review=run_llm_review,
+        allow_auto_downgrade=allow_auto_downgrade,
+        include_offline_auto_review=include_offline_auto_review,
         llm_review_round_index=llm_review_round_index,
         max_llm_review_rounds=max_llm_review_rounds,
         vault_dir=vault_dir,
         domain_manifest=domain_manifest,
     )
+
+
+def run_g11_review_for_pruned_draft(
+    *,
+    pruned_draft: TopicDraftBundle,
+    baseline_bundle: OntologyBundle,
+    topic_prompt: str,
+    combined_manifest: LiteratureAlignmentManifest,
+    combined_docs: dict[str, ParsedDocument],
+    runtime_llm: RuntimeLlmConfig,
+    request_extra: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Run deferred G11 `ontology-auto-review-v1` semantic review when submitting a session draft for audit."""
+    additions: dict[str, list[dict[str, Any]]] = {g: [] for g in GROUPS}
+    verified_evidence: list[dict[str, Any]] = []
+    kept_codes: list[str] = []
+
+    for g in GROUPS:
+        for raw_term in pruned_draft.upserts.get(g) or []:
+            if not isinstance(raw_term, dict) or not raw_term.get("code"):
+                continue
+            code = str(raw_term["code"])
+            kept_codes.append(code)
+            clean_term = {
+                k: v
+                for k, v in raw_term.items()
+                if k
+                not in (
+                    "iri",
+                    "evidence",
+                    "adoption_status",
+                    "audit_status",
+                    "source_note",
+                    "lifecycle_status",
+                    "upstream_refs",
+                    "emmo_refs",
+                )
+            }
+            additions[g].append(clean_term)
+            for ev in raw_term.get("evidence") or []:
+                if isinstance(ev, dict):
+                    verified_evidence.append(
+                        {
+                            "code": code,
+                            "source_id": str(ev.get("source_id") or ""),
+                            "location": str(ev.get("location") or ""),
+                            "quote": str(ev.get("quote") or ""),
+                            "modeling_reason": str(
+                                ev.get("modeling_reason") or raw_term.get("why_needed") or ""
+                            ),
+                        }
+                    )
+
+    if not runtime_llm.online or not runtime_llm.api_key or not runtime_llm.base_url:
+        return {
+            "reviewer_id": "ontology-auto-review-v1",
+            "approved": True,
+            "state": "skipped_offline",
+            "issues": [],
+            "reviewed_codes": sorted(set(kept_codes)),
+            "reason": "离线或测试桩模式：已跳过外部大模型 G11 复核，提交前确定性结构门禁与逐字引句核验通过。",
+            "latency_s": 0.0,
+            "usage": {},
+            "llm_review_round": 1,
+        }
+
+    notes = pruned_draft.modeling_notes if isinstance(pruned_draft.modeling_notes, dict) else {}
+    proposal_for_g11 = {
+        "analysis": {
+            "scope": str(notes.get("scope") or pruned_draft.topic_description or pruned_draft.title),
+            "competency_questions": list(notes.get("competency_questions") or [pruned_draft.title]),
+            "modeling_decisions": list(notes.get("assumptions") or ["遵循会话校验草稿增量建模"]),
+        },
+        "additions": additions,
+        "evidence": verified_evidence,
+        "conflicts": list(notes.get("open_questions") or []),
+        "extraction_rules_addition": str(pruned_draft.domain_rules or ""),
+    }
+    max_src_chars = (
+        480000
+        if (runtime_llm.context_window or 128000) >= 500000
+        else (300000 if (runtime_llm.context_window or 128000) >= 200000 else 160000)
+    )
+    sources_payload = _build_sources_payload_for_reviewer(
+        parsed_docs=combined_docs,
+        entry_by_sid=combined_manifest.entry_by_source_id_map(),
+        verified_evidence=verified_evidence,
+        max_total_chars=max_src_chars,
+    )
+    review_res = call_independent_auto_review_v1(
+        runtime_llm=runtime_llm,
+        request_extra=request_extra,
+        baseline=baseline_bundle,
+        topic_prompt=topic_prompt,
+        sources_payload=sources_payload,
+        proposal=proposal_for_g11,
+        max_tokens=REVIEWER_MAX_TOKENS,
+    )
+    review_res["llm_review_round"] = 1
+    return review_res
 
 
 class _ThreadedHTTPServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
@@ -308,6 +418,7 @@ class ExtractionLoopbackBridge:
         request_extra: dict[str, Any] | None = None,
         domain_manifest: LiteratureAlignmentManifest | None = None,
         allow_auto_search: bool = True,
+        stub_mode: bool = False,
         max_llm_review_rounds: int = 3,
         on_event: Callable[[str, dict[str, Any]], None] | None = None,
         vault_dir: Path | None = None,
@@ -323,15 +434,19 @@ class ExtractionLoopbackBridge:
         self.request_extra = request_extra
         self.domain_manifest = domain_manifest
         self.allow_auto_search = allow_auto_search
+        self.stub_mode = stub_mode
         self.max_llm_review_rounds = max_llm_review_rounds
         self.on_event = on_event
         self.token = secrets.token_urlsafe(32)
         self._lock = threading.Lock()
         self.review_round = 0
+        self.validate_round = 0
         self.llm_review_round = 0
         self._review_cache_by_hash: dict[str, dict[str, Any]] = {}
+        self._validate_cache_by_hash: dict[str, dict[str, Any]] = {}
         self.search_calls: list[dict[str, Any]] = []
         self.fetch_calls: list[dict[str, Any]] = []
+        self.validate_calls: list[dict[str, Any]] = []
         self.review_calls: list[dict[str, Any]] = []
         self._server: _ThreadedHTTPServer | None = None
         self._thread: threading.Thread | None = None
@@ -402,6 +517,7 @@ class ExtractionLoopbackBridge:
                             q,
                             limit=lim,
                             manifest=bridge.domain_manifest,
+                            stub_mode=bridge.stub_mode,
                         )
                     except (ValueError, TypeError) as exc:
                         self._send_json(400, {"ok": False, "error": str(exc)})
@@ -446,6 +562,7 @@ class ExtractionLoopbackBridge:
                             doi=req.get("doi"),
                             arxiv_id=req.get("arxiv"),
                             pdf_url=req.get("pdf_url"),
+                            stub_mode=bridge.stub_mode,
                         )
                     except (ValueError, TypeError) as exc:
                         self._send_json(400, {"ok": False, "error": str(exc)})
@@ -460,6 +577,70 @@ class ExtractionLoopbackBridge:
                         )
                     bridge._emit("lit_fetch", {"request": req, "result": res})
                     self._send_json(200 if res.get("ok") else 422, res)
+                    return
+
+                if self.path == "/validate":
+                    draft_rel = str(req.get("draft") or "draft.json").strip() or "draft.json"
+                    try:
+                        for check_rel in (draft_rel, "domain-rules.txt", "modeling-notes.json"):
+                            try:
+                                safe_read_bytes_no_symlink(bridge.workspace_dir, check_rel)
+                            except FileNotFoundError:
+                                pass
+                    except UnsafeWorkspacePathError as exc:
+                        self._send_json(
+                            400,
+                            {
+                                "ok": False,
+                                "passed": False,
+                                "overall_approved": False,
+                                "error": f"工作区路径检测到符号链接或越界，已拒绝校验：{exc}",
+                            },
+                        )
+                        return
+                    with bridge._lock:
+                        bridge.validate_round += 1
+                        vno = bridge.validate_round
+                    try:
+                        res = evaluate_and_review_draft(
+                            workspace_dir=bridge.workspace_dir,
+                            vault_dir=bridge.vault_dir,
+                            domain_manifest=bridge.domain_manifest,
+                            draft_rel_path=draft_rel,
+                            baseline_bundle=bridge.baseline_bundle,
+                            topic_prompt=bridge.topic_prompt,
+                            runtime_llm=bridge.runtime_llm,
+                            request_extra=bridge.request_extra,
+                            run_llm_review=False,
+                            allow_auto_downgrade=True,
+                            include_offline_auto_review=False,
+                        )
+                    except Exception as exc:  # noqa: BLE001
+                        res = {
+                            "ok": False,
+                            "passed": False,
+                            "overall_approved": False,
+                            "stage": "internal_bridge_error",
+                            "error": f"{type(exc).__name__}: {exc}",
+                        }
+                    res["round"] = vno
+                    res["passed"] = bool(res.get("overall_approved"))
+                    try:
+                        safe_write_bytes_no_symlink(
+                            bridge.workspace_dir,
+                            "last_validate_result.json",
+                            (json.dumps(res, ensure_ascii=False, indent=2) + "\n").encode("utf-8"),
+                        )
+                    except UnsafeWorkspacePathError:
+                        pass
+                    with bridge._lock:
+                        bridge.validate_calls.append(res)
+                        (bridge.audit_dir / f"validate_round_{vno:02d}_result.json").write_text(
+                            json.dumps(res, ensure_ascii=False, indent=2) + "\n",
+                            encoding="utf-8",
+                        )
+                    bridge._emit("validate_draft", res)
+                    self._send_json(200, res)
                     return
 
                 if self.path == "/review-draft":

@@ -1,4 +1,4 @@
-"""Multi-turn conversational ontology-building session service (2-stage paper selection, direct bypass, FreeHand continuation, private draft & gated submission)."""
+"""Workspace staging, private draft compilation, and deterministic stub refinement helpers."""
 
 from __future__ import annotations
 
@@ -9,9 +9,7 @@ import re
 import shutil
 from typing import Any
 
-
 from workbench.actor import ActorContext
-from workbench.extraction.academic_search import fetch_academic_fulltext
 from workbench.extraction.job_manager import SANDBOX_CLI_SRC
 from workbench.extraction.path_safety import (
     UnsafeWorkspacePathError,
@@ -19,6 +17,7 @@ from workbench.extraction.path_safety import (
     safe_write_bytes_no_symlink,
     validate_safe_source_id,
 )
+from workbench.extraction.skills_registry import mount_readonly_skills_into_workspace
 from workbench.governance.release_service import collect_historical_codes
 from workbench.governance.store import domain_dir, load_domain_corpus, utc_now_iso
 from workbench.meta_schema.converter import export_kg_ontology_1
@@ -32,42 +31,10 @@ from workbench.meta_schema.structural_gate import evaluate_structural_gate
 from workbench.meta_schema.verbatim_matcher import ParsedDocument, parse_structured_markdown
 from workbench.plugin_host.bundle_importer import build_draft_from_studio_directory
 from workbench.extraction.session_target_and_vault import (
-    SESSION_STAGE_LABELS,
-    EventCallback,
     _load_or_init_vault_manifest,
     _save_vault_and_session_manifest,
     compute_ontology_tree_summary,
 )
-
-
-def build_refinement_turn_message(
-    *,
-    user_instruction: str,
-    domain_name: str,
-    mode: str,
-    newly_mounted_notes: str = "",
-) -> str:
-    """Build follow-up user prompt sent to the same FreeHand `Agent(root=session_dir)` for oral refinement."""
-    extra_lit = f"\n补充挂载文献提示：{newly_mounted_notes}\n" if newly_mounted_notes else ""
-    rules_hint = (
-        "（冷启动模式下若新增/调整了抽取边界，请同步更新 `domain-rules.txt`）"
-        if mode == "cold_start"
-        else ""
-    )
-    return f"""<refinement_instruction>
-用户对当前「{domain_name}」会话私有本体草稿（`draft.json`）提出了新的口头精修指令：
-{user_instruction.strip()}
-{extra_lit}
-请在当前工作区既有 `draft.json` 与 `sources/*.md` 基础上**原位增量修改**（严禁推倒重来丢失用户未要求删除的既有合格词项）：
-1. 先读取当前 `draft.json` 核对现有词项编码、继承父类、关系端点与 `evidence`；如用户指令要求补查新方向文献，可调用 `python extraction_cli.py lit search --query "..."` 与 `lit fetch` 拉取开放全文并阅读 `sources/*.md` 对应 `[¶n]` 段落。
-2. 严格按用户指令修改 `draft.json`{rules_hint}：
-   - 若移动父类或修改关系/属性归属，确保目标 `code` 在 `baseline_ontology.json` 或修改后的 `draft.json` `entity_types` 中真实存在且无环；
-   - 若删除过细/牌号/越界词项，必须一并清理 `evidence` 中该 `code` 的记录，并检查是否有子类或关系悬空引用该 `code`；
-   - 若新增或改写词项，所有实证词项的 `quote` 必须从 `sources/*.md` 连续逐字复制（100% 命中，不含 `[¶n]` 标签），指标 `units` 必须有原文依据。
-3. 运行 `python extraction_cli.py review-draft --draft draft.json` 重跑 G01–G10 结构门禁（含 G09 逐字引文定位与 `build_bundle.py` 6 件套重编译）及 G11 独立复核（`ontology-auto-review-v1`）。若返回未通过，请阅读 `last_review_result.json` 修正直至 `"overall_approved": true`。
-4. 用 2～4 句清晰的中文总结本轮具体修改了哪些词项（列出 `code` 与中文名）以及门禁复核结果。
-</refinement_instruction>
-"""
 
 
 def _apply_stub_refinement_to_draft(
@@ -79,7 +46,7 @@ def _apply_stub_refinement_to_draft(
     quotes: list[str],
     turn_seq: int,
 ) -> tuple[dict[str, Any], str]:
-    """Deterministically mutate `draft.json` in `stub_mode` according to the user's oral refinement instruction."""
+    """Deterministically mutate `draft.json` in `stub_mode` according to an authorized refinement instruction."""
     mutated = copy.deepcopy(draft_doc)
     additions = mutated.setdefault("additions", {})
     entities: list[dict[str, Any]] = additions.setdefault("entity_types", [])
@@ -95,7 +62,7 @@ def _apply_stub_refinement_to_draft(
     text = (user_instruction or "").strip()
     mentioned_codes = re.findall(r"[A-Za-z][A-Za-z0-9_]{2,79}", text)
 
-    # 1. Reparenting / re-owning instruction ("把 X 挪到 Y 下面" / "移到" / "挂到")
+    # 1. Reparenting / re-owning instruction
     if any(k in text for k in ("挪到", "移到", "挂到", "改挂", "归属到", "parent")) and len(mentioned_codes) >= 2:
         src_code, dst_code = mentioned_codes[0], mentioned_codes[1]
         if dst_code in all_entity_codes and src_code != dst_code:
@@ -108,8 +75,8 @@ def _apply_stub_refinement_to_draft(
                     prop["owners"] = [dst_code]
                     return mutated, f"已将数据属性 `{src_code}`（{prop.get('name')}）的归属实体调整为 `{dst_code}`。"
 
-    # 2. Deletion instruction ("删掉" / "删除" / "去掉" / "移除")
-    if any(k in text for k in ("删掉", "删除", "去掉", "移除", "剔除")):
+    # 2. Deletion instruction
+    if any(k in text for k in ("删掉", "删除", "去掉", "移除", "剔除", "收拢")):
         target_del: str | None = None
         draft_codes = {
             str(item.get("code"))
@@ -122,7 +89,6 @@ def _apply_stub_refinement_to_draft(
                 target_del = mc
                 break
         if target_del is None:
-            # Prefer deleting a leaf entity (not referenced as parent or relation endpoint)
             referenced: set[str] = set()
             for e in entities:
                 if e.get("parent"):
@@ -160,17 +126,23 @@ def _apply_stub_refinement_to_draft(
             mutated["evidence"] = [ev for ev in evidence if ev.get("code") != target_del]
             return mutated, f"已按要求从草稿中删除词项 `{target_del}` 并同步清理关联证据。"
 
-    # 3. Default / additive oral refinement: add a new property or parameter anchored to an existing entity
+    # 3. Additive refinement
     anchor_entity = (
         str(entities[0]["code"])
         if entities
         else next(iter(all_entity_codes), "ManufacturingActivityRoot")
     )
-    prop_code = f"atmosphereControlRegimeR{turn_seq}"
+    existing_prop_codes = {str(p.get("code")) for p in properties if isinstance(p, dict)}
+    seq = turn_seq
+    prop_code = f"atmosphereControlRegimeR{seq}"
+    while prop_code in existing_prop_codes:
+        seq += 1
+        prop_code = f"atmosphereControlRegimeR{seq}"
+
     properties.append(
         {
             "code": prop_code,
-            "name": f"气氛控制制度R{turn_seq}",
+            "name": f"气氛控制制度R{seq}",
             "definition": f"表征受控热处理或调质过程中的保护气氛控制模式（响应精修要求：{text[:36]}）。",
             "owners": [anchor_entity],
             "datatype": "xsd:string",
@@ -185,74 +157,7 @@ def _apply_stub_refinement_to_draft(
             "modeling_reason": f"按多轮口头精修意见补充 `{anchor_entity}` 的受控气氛属性定义",
         }
     )
-    return mutated, f"已按精修指令在 `{anchor_entity}` 下新增数据属性 `{prop_code}`（气氛控制制度R{turn_seq}）并完成原文引句核验。"
-
-
-def _append_stub_transcript_turn(
-    session_dir: Path,
-    *,
-    user_msg: str,
-    assistant_msg: str,
-) -> dict[str, Any]:
-    """Maintain real `transcript.json` and `.state/meta.json` continuity across deterministic `stub_mode` turns."""
-    state_dir = session_dir / ".state"
-    state_dir.mkdir(parents=True, exist_ok=True)
-    tpath = session_dir / "transcript.json"
-    mpath = state_dir / "meta.json"
-
-    items: list[dict[str, Any]] = []
-    if tpath.is_file():
-        try:
-            loaded = json.loads(tpath.read_text(encoding="utf-8"))
-            if isinstance(loaded, dict) and isinstance(loaded.get("items"), list):
-                items = list(loaded["items"])
-            elif isinstance(loaded, list):
-                items = list(loaded)
-        except Exception:  # noqa: BLE001
-            items = []
-
-    meta: dict[str, Any] = {}
-    if mpath.is_file():
-        try:
-            meta = json.loads(mpath.read_text(encoding="utf-8"))
-        except Exception:  # noqa: BLE001
-            meta = {}
-
-    prev_turn = int(meta.get("turn") or 0)
-    prev_bash = int(meta.get("bash_calls") or 0)
-    prev_in = int(meta.get("input_tokens") or 0)
-    prev_cached = int(meta.get("cached_tokens") or 0)
-    prev_out = int(meta.get("output_tokens") or 0)
-
-    items.append({"role": "user", "content": user_msg})
-    items.append(
-        {
-            "role": "assistant",
-            "content": assistant_msg,
-            "stub_turn": prev_turn + 2,
-        }
-    )
-    tpath.write_text(
-        json.dumps({"items": items}, ensure_ascii=False, indent=2) + "\n",
-        encoding="utf-8",
-    )
-
-    next_in = prev_in + 1400
-    next_cached = prev_cached + (1050 if prev_turn > 0 else 850)
-    next_out = prev_out + 380
-    meta.update(
-        {
-            "turn": prev_turn + 2,
-            "bash_calls": prev_bash + 2,
-            "input_tokens": next_in,
-            "cached_tokens": next_cached,
-            "output_tokens": next_out,
-            "cost_usd": 0.0,
-            "status": "idle",
-        }
-    )
-    mpath.write_text(json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    return meta
+    return mutated, f"已按精修指令在 `{anchor_entity}` 下新增数据属性 `{prop_code}`（气氛控制制度R{seq}）并完成原文引句核验。"
 
 
 def _load_combined_session_corpus(
@@ -280,15 +185,28 @@ def _load_combined_session_corpus(
         except UnsafeWorkspacePathError:
             continue
         entries_by_sid[safe_vsid] = ve
-        if ve.inclusion_status == "included" and ve.parsed_rel_path:
-            try:
-                md_bytes = safe_read_bytes_no_symlink(host_vault_dir, ve.parsed_rel_path)
-            except (UnsafeWorkspacePathError, FileNotFoundError):
-                continue
-            docs_by_sid[safe_vsid] = parse_structured_markdown(
-                md_bytes.decode("utf-8"),
-                source_id=safe_vsid,
-            )
+        if ve.inclusion_status == "included":
+            rel_candidates = [
+                p
+                for p in (
+                    ve.parsed_rel_path,
+                    f"papers/{safe_vsid}.md",
+                    f"sources/{safe_vsid}.md",
+                )
+                if p
+            ]
+            md_bytes: bytes | None = None
+            for rel_p in rel_candidates:
+                try:
+                    md_bytes = safe_read_bytes_no_symlink(host_vault_dir, rel_p)
+                    break
+                except (UnsafeWorkspacePathError, FileNotFoundError):
+                    continue
+            if md_bytes is not None:
+                docs_by_sid[safe_vsid] = parse_structured_markdown(
+                    md_bytes.decode("utf-8"),
+                    source_id=safe_vsid,
+                )
 
     merged_entries = list(entries_by_sid.values())
     combined_manifest = LiteratureAlignmentManifest(
@@ -382,7 +300,7 @@ def _compile_private_draft_snapshot(
     }
 
 
-def _stage_workspace_baseline_and_selected_papers(
+def _stage_workspace_environment(
     *,
     data_dir: Path,
     session_dir: Path,
@@ -391,23 +309,23 @@ def _stage_workspace_baseline_and_selected_papers(
     domain_manifest: LiteratureAlignmentManifest | None,
     candidate_papers: list[dict[str, Any]],
     existing_materials: list[dict[str, Any]],
-    is_refinement: bool,
-    use_stub: bool,
-    emit: EventCallback,
-    progress_logs: list[str],
 ) -> list[dict[str, Any]]:
-    """Stage baseline files, mount domain/uploaded papers, and fetch any newly checked OA candidate papers."""
-    if not is_refinement or not (session_dir / "baseline_ontology.json").is_file():
-        (session_dir / "baseline_ontology.json").write_text(
-            json.dumps(export_kg_ontology_1(baseline_bundle), ensure_ascii=False, indent=2) + "\n",
-            encoding="utf-8",
-        )
-    if not is_refinement and not (session_dir / "domain-rules.txt").is_file():
-        (session_dir / "domain-rules.txt").write_text(
-            (baseline_bundle.domain_rules or "") + "\n",
-            encoding="utf-8",
+    """Stage `baseline/ontology.json`, `domain-rules.txt`, `extraction_cli.py`, `skills/`, and mounted local/domain papers."""
+    baseline_bytes = (
+        json.dumps(export_kg_ontology_1(baseline_bundle), ensure_ascii=False, indent=2) + "\n"
+    ).encode("utf-8")
+    if not (session_dir / "baseline" / "ontology.json").is_file():
+        safe_write_bytes_no_symlink(session_dir, "baseline/ontology.json", baseline_bytes)
+    if not (session_dir / "baseline_ontology.json").is_file():
+        safe_write_bytes_no_symlink(session_dir, "baseline_ontology.json", baseline_bytes)
+    if not (session_dir / "domain-rules.txt").is_file():
+        safe_write_bytes_no_symlink(
+            session_dir,
+            "domain-rules.txt",
+            ((baseline_bundle.domain_rules or "") + "\n").encode("utf-8"),
         )
     shutil.copyfile(SANDBOX_CLI_SRC, session_dir / "extraction_cli.py")
+    mount_readonly_skills_into_workspace(session_dir)
 
     v_manifest = _load_or_init_vault_manifest(
         host_vault_dir, baseline_bundle.domain_id, baseline_bundle.version
@@ -421,9 +339,28 @@ def _stage_workspace_baseline_and_selected_papers(
         if isinstance(m, dict) and m.get("source_id")
     }
 
-    selected_cards = [c for c in candidate_papers if isinstance(c, dict) and c.get("selected")]
+    # Ensure any legacy `sources/<sid>.md` in host_vault_dir or session_dir is also mirrored to `papers/<sid>.md`
+    for ve in v_manifest.entries:
+        try:
+            safe_sid = validate_safe_source_id(ve.source_id)
+        except UnsafeWorkspacePathError:
+            continue
+        md_bytes: bytes | None = None
+        for rel_src in (ve.parsed_rel_path, f"papers/{safe_sid}.md", f"sources/{safe_sid}.md"):
+            if not rel_src:
+                continue
+            try:
+                md_bytes = safe_read_bytes_no_symlink(host_vault_dir, rel_src)
+                break
+            except (UnsafeWorkspacePathError, FileNotFoundError):
+                continue
+        if md_bytes is not None:
+            for rel_dst in (f"papers/{safe_sid}.md", f"sources/{safe_sid}.md"):
+                safe_write_bytes_no_symlink(host_vault_dir, rel_dst, md_bytes)
+                safe_write_bytes_no_symlink(session_dir, rel_dst, md_bytes)
 
-    # 1. Mount any selected domain-manifest papers not yet in host_vault
+    # Mount any selected domain-manifest papers (which live in data_dir outside Seatbelt)
+    selected_cards = [c for c in candidate_papers if isinstance(c, dict) and c.get("selected")]
     if domain_manifest is not None:
         dom_by_sid = domain_manifest.entry_by_source_id_map()
         ddir = domain_dir(data_dir, baseline_bundle.domain_id)
@@ -440,21 +377,20 @@ def _stage_workspace_baseline_and_selected_papers(
             ent = dom_by_sid.get(sid)
             if ent is None or ent.inclusion_status != "included" or not ent.parsed_rel_path:
                 continue
-            md_bytes: bytes | None = None
+            md_bytes_dom: bytes | None = None
             for root_cand in (data_dir, ddir):
                 try:
-                    md_bytes = safe_read_bytes_no_symlink(root_cand, ent.parsed_rel_path)
+                    md_bytes_dom = safe_read_bytes_no_symlink(root_cand, ent.parsed_rel_path)
                     break
                 except (UnsafeWorkspacePathError, FileNotFoundError):
                     continue
-            if md_bytes is not None:
-                rel_dst = f"sources/{sid}.md"
-                safe_write_bytes_no_symlink(host_vault_dir, rel_dst, md_bytes)
-                safe_write_bytes_no_symlink(session_dir, rel_dst, md_bytes)
-                doc = parse_structured_markdown(
-                    md_bytes.decode("utf-8"), source_id=sid
-                )
-                staged_ent = ent.model_copy(update={"parsed_rel_path": rel_dst})
+            if md_bytes_dom is not None:
+                rel_papers = f"papers/{sid}.md"
+                for rel_dst in (rel_papers, f"sources/{sid}.md"):
+                    safe_write_bytes_no_symlink(host_vault_dir, rel_dst, md_bytes_dom)
+                    safe_write_bytes_no_symlink(session_dir, rel_dst, md_bytes_dom)
+                doc = parse_structured_markdown(md_bytes_dom.decode("utf-8"), source_id=sid)
+                staged_ent = ent.model_copy(update={"parsed_rel_path": rel_papers})
                 v_manifest.entries.append(staged_ent)
                 v_by_sid[sid] = staged_ent
                 materials_by_sid.setdefault(
@@ -464,7 +400,11 @@ def _stage_workspace_baseline_and_selected_papers(
                         "title": ent.title,
                         "doi": ent.doi,
                         "pmcid": None,
-                        "format": "pdf" if (ent.pdf_rel_path or ent.corpus_rel_path or "").lower().endswith(".pdf") else "xml",
+                        "format": (
+                            "pdf"
+                            if (ent.pdf_rel_path or ent.corpus_rel_path or "").lower().endswith(".pdf")
+                            else "xml"
+                        ),
                         "block_count": len(doc.blocks),
                         "has_pdf": bool(
                             (ent.pdf_rel_path and ent.pdf_rel_path.lower().endswith(".pdf"))
@@ -477,63 +417,4 @@ def _stage_workspace_baseline_and_selected_papers(
                 )
 
     _save_vault_and_session_manifest(host_vault_dir, session_dir, v_manifest)
-
-    # 2. Fetch any selected online search candidates not yet fetched
-    online_to_fetch = [
-        c
-        for c in selected_cards
-        if c.get("source_kind") == "search"
-        and not (c.get("source_id") and str(c["source_id"]) in v_by_sid)
-    ]
-    if online_to_fetch and not use_stub:
-        msg = f"正在从学术白名单拉取并核验已勾选的 {len(online_to_fetch)} 篇候选论文全文…"
-        progress_logs.append(f"[{utc_now_iso()}] {msg}")
-        emit(
-            "stage",
-            {
-                "stage": "fetching_papers",
-                "stage_label": SESSION_STAGE_LABELS["fetching_papers"],
-                "log": msg,
-            },
-        )
-        for card in online_to_fetch:
-            f_res = fetch_academic_fulltext(
-                workspace_dir=session_dir,
-                vault_dir=host_vault_dir,
-                domain_manifest=domain_manifest,
-                domain_id=baseline_bundle.domain_id,
-                baseline_version=baseline_bundle.version,
-                pmcid=card.get("pmcid"),
-                doi=card.get("doi"),
-                arxiv_id=card.get("arxiv_id"),
-                pdf_url=card.get("oa_pdf_url"),
-            )
-            if f_res.get("ok"):
-                fsid = str(f_res["source_id"])
-                card["source_id"] = fsid
-                fmt = str(f_res.get("format") or "xml").lower()
-                materials_by_sid[fsid] = {
-                    "source_id": fsid,
-                    "title": f_res.get("title") or card.get("title") or fsid,
-                    "doi": f_res.get("doi") or card.get("doi"),
-                    "pmcid": f_res.get("pmcid") or card.get("pmcid"),
-                    "format": fmt,
-                    "block_count": int(f_res.get("block_count") or 0),
-                    "has_pdf": fmt == "pdf",
-                    "readable": True,
-                    "origin": "fetched",
-                    "status_label": f"白名单已拉取全文（{fmt.upper()} · {f_res.get('block_count', 0)} 段）",
-                }
-                log_ok = (
-                    f"已拉取并解析全文 `{fsid}`（{str(f_res.get('title') or '')[:48]}，{f_res.get('block_count', 0)} 段）。"
-                )
-                progress_logs.append(f"[{utc_now_iso()}] {log_ok}")
-                emit("log", {"log": log_ok, "paper": materials_by_sid[fsid]})
-            else:
-                log_warn = (
-                    f"候选文献《{str(card.get('title') or '')[:38]}》全文未直取：{f_res.get('error')}"
-                )
-                progress_logs.append(f"[{utc_now_iso()}] {log_warn}")
-                emit("log", {"log": log_warn})
-
     return list(materials_by_sid.values())

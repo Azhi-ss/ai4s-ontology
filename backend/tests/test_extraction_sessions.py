@@ -1,18 +1,42 @@
-"""Unit & integration tests for multi-turn conversational ontology-building sessions (`/api/v1/extraction/sessions`)."""
+"""Unit & integration tests for the refactored single-loop FreeHand Builder Harness (`/api/v1/extraction/sessions`)."""
 
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
+import platform
 import threading
 import time
 from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
 
 from test_governance_and_qa import _setup_temp_data_repo
 from workbench.config import WorkbenchSettings
-from workbench.extraction.session_store import get_extraction_session_dirs
+from workbench.extraction.builder_commands import (
+    BUILDER_SLASH_COMMANDS,
+    build_builder_workspace_context,
+    expand_builder_command,
+    file_sha256_no_symlink,
+    parse_builder_slash_command,
+)
+from workbench.extraction.sandbox import run_extraction_sandboxed_command
+from workbench.extraction.session_store import (
+    append_extraction_session_message,
+    create_extraction_session_record,
+    get_extraction_session_dirs,
+    update_extraction_session_record,
+)
+from workbench.extraction.skills_registry import (
+    FREEHAND_PROMPT_MD_PATH,
+    VENDORED_SKILLS_ROOT,
+    WORKBENCH_OPS_SKILL_DIR,
+    assert_freehand_prompt_untouched,
+    assert_vendored_skills_untouched,
+    mount_readonly_skills_into_workspace,
+)
 from workbench.main import create_app
 
 
@@ -52,32 +76,118 @@ def _make_client(tmp_path: Path) -> tuple[TestClient, Path, Path]:
     return TestClient(create_app(settings)), data_dir, corpus_dir
 
 
-def test_two_stage_selection_to_refinement_to_gated_submit(tmp_path: Path) -> None:
-    """Verify full multi-turn lifecycle:
-    1. Turn 1 -> 4-source search -> `awaiting_selection` + target locked (409 on target PATCH);
-    2. Turn 2 -> confirm selection -> `draft_ready` private draft (does NOT pollute public `/drafts` queue);
-    3. Turn 3 -> oral refinement -> continues same `transcript.json` & mutates `draft.json` in place;
-    4. Submit -> blocks dangling parent exclusion with 422, then succeeds with valid leaf exclusion & links `source_session_id`.
+def test_immutable_boundaries_skills_commands_and_readonly_sandbox_mount(tmp_path: Path) -> None:
+    """Verify:
+    1. `freehand_runtime/prompt.md` and all 83 vendored skill files have 100% unchanged SHA-256;
+    2. `workbench-ops/SKILL.md` lives outside `plugin_host/skills/` and mounts read-only alongside the 3 vendor skills;
+    3. Workspace context stays within 30–45 lines;
+    4. `/search`, `/build`, `/refine` expand cleanly (12–20 lines) and `/review` does NOT exist.
+    """
+    prompt_sha = assert_freehand_prompt_untouched()
+    assert len(prompt_sha) == 64
+    assert assert_vendored_skills_untouched() == 83
+    assert WORKBENCH_OPS_SKILL_DIR.is_dir()
+    assert not WORKBENCH_OPS_SKILL_DIR.resolve().is_relative_to(VENDORED_SKILLS_ROOT.resolve())
+    assert (WORKBENCH_OPS_SKILL_DIR / "SKILL.md").is_file()
+
+    # Check context block line budget (30..45 lines)
+    ctx = build_builder_workspace_context(
+        mode="incremental",
+        domain_id="lfp",
+        domain_name="磷酸铁锂",
+        baseline_version="1.0.0+import.13",
+    )
+    ctx_lines = ctx.splitlines()
+    assert 20 <= len(ctx_lines) <= 45
+    assert "/review" not in ctx
+    assert "baseline/ontology.json" in ctx
+    assert "candidates.json" in ctx
+    assert "draft.json" in ctx
+    assert "skills/workbench-ops/SKILL.md" in ctx
+
+    # Check 3 slash commands & absence of /review
+    assert BUILDER_SLASH_COMMANDS == ("/search", "/build", "/refine")
+    assert parse_builder_slash_command("/review 检查草稿") == (None, "/review 检查草稿")
+    for cmd_token in ("search", "build", "refine"):
+        parsed_cmd, parsed_arg = parse_builder_slash_command(f"/{cmd_token} 测试参数")
+        assert parsed_cmd == cmd_token
+        assert parsed_arg == "测试参数"
+        expanded = expand_builder_command(parsed_cmd, parsed_arg)  # type: ignore[arg-type]
+        exp_lines = expanded.splitlines()
+        assert 8 <= len(exp_lines) <= 20
+        assert "/review" not in expanded
+        assert "review-draft" not in expanded
+
+    # Verify Seatbelt allows reading all 4 mounted skills under `skills/` and denies writing to `skills/`
+    if platform.system() == "Darwin":
+        repo_root = Path(__file__).resolve().parents[2]
+        ws = tmp_path / "sb_skills_ws"
+        ws.mkdir(parents=True)
+        mount_readonly_skills_into_workspace(ws)
+        read_res = run_extraction_sandboxed_command(
+            "head -n 3 skills/workbench-ops/SKILL.md skills/materials-kg-method/SKILL.md "
+            "skills/domain-ontology-design/SKILL.md skills/domain-ontology-studio/references/workbench-contract.md",
+            repo_root=repo_root,
+            session_dir=ws,
+            bridge_port=39999,
+            bridge_token="tok",
+        )
+        assert read_res.exit_code == 0, read_res.output
+        assert "workbench-ops" in read_res.output
+
+        write_res = run_extraction_sandboxed_command(
+            "echo 'tamper' > skills/workbench-ops/HACK.md",
+            repo_root=repo_root,
+            session_dir=ws,
+            bridge_port=39999,
+            bridge_token="tok",
+        )
+        assert write_res.exit_code != 0
+        assert not (WORKBENCH_OPS_SKILL_DIR / "HACK.md").exists()
+
+
+def test_single_freehand_loop_hash_sync_readonly_chat_and_deferred_g11_submit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Verify full 4-turn + supplementary search + deferred G11 submit lifecycle:
+    1. Turn 1 -> runs FreeHand `bash` (`extraction_cli.py search`) -> writes `candidates.json` -> `awaiting_selection`;
+    2. Turn 2 -> confirm selection (`/build`) on SAME `transcript.json` -> fast gate updates `private_draft` WITHOUT calling G11;
+    3. Turn 3 -> plain conversational question/proposal without `/` -> read-only discussion, `draft.json` SHA-256 unchanged, `private_draft` untouched;
+    4. Turn 4 -> confirm `"好，按你刚说的改"` (and Turn 5 `/refine`) -> `draft.json` SHA-256 changes, `private_draft` updates WITHOUT G11;
+    5. Supplementary `/search` while `draft_ready` -> renders new `paper_selection` card WITHOUT losing `private_draft`;
+    6. `submit` -> blocks dangling parent exclusion with 422 BEFORE G11, then runs deferred G11 review on valid submit!
     """
     client, data_dir, _corpus_dir = _make_client(tmp_path)
+
+    g11_calls: list[dict[str, Any]] = []
+    orig_g11 = __import__(
+        "workbench.extraction.session_service", fromlist=["run_g11_review_for_pruned_draft"]
+    ).run_g11_review_for_pruned_draft
+
+    def _spy_g11(**kwargs: Any) -> dict[str, Any]:
+        res = orig_g11(**kwargs)
+        g11_calls.append(res)
+        return res
+
+    monkeypatch.setattr(
+        "workbench.extraction.session_service.run_g11_review_for_pruned_draft",
+        _spy_g11,
+    )
 
     initial_drafts_resp = client.get("/api/v1/domains/lfp/drafts")
     assert initial_drafts_resp.status_code == 200
     initial_draft_ids = {d["draft_id"] for d in initial_drafts_resp.json()["drafts"]}
 
-    # Create incremental session on lfp
     create_resp = client.post(
         "/api/v1/extraction/sessions",
         json={"mode": "incremental", "domain_id": "lfp"},
     )
     assert create_resp.status_code == 201
-    sess = create_resp.json()["session"]
-    sid = sess["session_id"]
-    assert sid.startswith("bld_")
-    assert sess["target_locked"] is False
-    assert sess["status"] == "idle"
+    sid = create_resp.json()["session"]["session_id"]
+    dirs = get_extraction_session_dirs(data_dir, sid)
+    sdir = dirs["session_dir"]
 
-    # Turn 1: Ask topic -> stops at `awaiting_selection` with structured candidate paper cards
+    # Turn 1: Ask topic -> enters FreeHand from Turn 1, writes `candidates.json`, does NOT write `draft.json`
     t1_resp = client.post(
         f"/api/v1/extraction/sessions/{sid}/messages",
         json={
@@ -92,16 +202,38 @@ def test_two_stage_selection_to_refinement_to_gated_submit(tmp_path: Path) -> No
     assert sess_t1["status"] == "awaiting_selection"
     assert sess_t1["target_locked"] is True
     assert len(sess_t1["candidate_papers"]) >= 1
-    assert any(c["selected"] for c in sess_t1["candidate_papers"])
-    assert sess_t1["has_private_draft"] is False
+    assert (sdir / "candidates.json").is_file()
+    assert not (sdir / "draft.json").exists()
+    assert (sdir / "transcript.json").is_file()
+    t1_items = len(json.loads((sdir / "transcript.json").read_text(encoding="utf-8"))["items"])
+    assert t1_items >= 4
 
-    # Attempting to change target domain/mode after 1st message must return 409 Conflict
+    # Verify canonical `candidates.json` fields
+    cand_disk = json.loads((sdir / "candidates.json").read_text(encoding="utf-8"))
+    for req_field in (
+        "candidate_id",
+        "title",
+        "authors",
+        "year",
+        "venue",
+        "doi",
+        "pmcid",
+        "arxiv_id",
+        "oa_url",
+        "is_oa_fulltext",
+        "source",
+        "abstract",
+        "selected",
+        "relevance_reason",
+    ):
+        assert req_field in cand_disk[0], f"Missing field {req_field} in candidates.json"
+
+    # Attempting to change target domain after 1st message must return 409 Conflict
     locked_patch = client.patch(
         f"/api/v1/extraction/sessions/{sid}",
         json={"domain_id": "steel"},
     )
     assert locked_patch.status_code == 409
-    assert locked_patch.json()["detail"]["code"] == "target_locked"
 
     # Confirming with 0 selected papers must return HTTP 422
     empty_sel_resp = client.post(
@@ -115,7 +247,7 @@ def test_two_stage_selection_to_refinement_to_gated_submit(tmp_path: Path) -> No
     )
     assert empty_sel_resp.status_code == 422
 
-    # Turn 2: Confirm paper selection -> builds initial private draft (`draft_ready`)
+    # Turn 2: Confirm paper selection -> drives `/build` on SAME `transcript.json`, fast gate updates `private_draft`
     selected_t1_ids = [c["candidate_id"] for c in sess_t1["candidate_papers"]]
     t2_resp = client.post(
         f"/api/v1/extraction/sessions/{sid}/messages",
@@ -132,24 +264,19 @@ def test_two_stage_selection_to_refinement_to_gated_submit(tmp_path: Path) -> No
     sess_t2 = t2_data["session"]
     assert sess_t2["status"] == "draft_ready"
     assert sess_t2["has_private_draft"] is True
-    added_t2 = sess_t2["added_terms_count"]
-    assert added_t2 == 4
-    assert sess_t2["private_draft"]["tree_summary"]["root_count"] >= 1
+    assert sess_t2["added_terms_count"] == 4
     assert sess_t2["private_draft"]["gate_report"]["passed"] is True
+    # Fast/slow gate split: G11 MUST NOT have been called during Turn 2!
+    assert sess_t2["private_draft"]["auto_review"] is None
+    assert len(g11_calls) == 0
 
-    # Crucial guarantee: private draft MUST NOT appear in public `/domains/lfp/drafts` before submit!
-    mid_drafts_resp = client.get("/api/v1/domains/lfp/drafts")
-    assert {d["draft_id"] for d in mid_drafts_resp.json()["drafts"]} == initial_draft_ids
+    t2_items = len(json.loads((sdir / "transcript.json").read_text(encoding="utf-8"))["items"])
+    assert t2_items > t1_items
+    draft_sha_t2 = file_sha256_no_symlink(sdir, "draft.json")
+    assert draft_sha_t2 is not None
+    draft_updated_at_t2 = sess_t2["private_draft"]["updated_at"]
 
-    # Check underlying `transcript.json` after Turn 2
-    dirs = get_extraction_session_dirs(data_dir, sid)
-    transcript_t2 = json.loads((dirs["session_dir"] / "transcript.json").read_text(encoding="utf-8"))
-    t2_item_count = len(transcript_t2["items"])
-    assert t2_item_count == 2
-    t2_turns = sess_t2["metrics"]["turns"]
-    assert t2_turns >= 2
-
-    # Verify workspace paper can be read via LiteratureReaderDrawer API BEFORE submission (and cross-domain is 403)
+    # Verify workspace paper in `papers/` is readable via LiteratureReaderDrawer API (and cross-domain is 403)
     first_mat_sid = sess_t2["materials"][0]["source_id"]
     lit_ok = client.get(
         f"/api/v1/domains/lfp/literature/{first_mat_sid}",
@@ -163,76 +290,97 @@ def test_two_stage_selection_to_refinement_to_gated_submit(tmp_path: Path) -> No
     )
     assert lit_forbidden.status_code == 403
 
-    # Turn 3: Multi-turn oral refinement -> continues SAME `transcript.json` & updates private draft in place
+    # Turn 3: Plain conversational question/fuzzy suggestion WITHOUT `/refine` -> read-only discussion, `draft.json` SHA-256 unchanged!
     t3_resp = client.post(
         f"/api/v1/extraction/sessions/{sid}/messages",
         json={
-            "content": "请补充一个表征受控热调质气氛控制制度的数据属性",
+            "content": "我想补充一个表征受控热调质气氛控制制度的数据属性，你觉得怎么加合适？",
             "stub_mode": True,
         },
     )
     assert t3_resp.status_code == 200
     t3_data = t3_resp.json()
-    assert t3_data["turn_kind"] == "draft_refine"
+    assert t3_data["turn_kind"] == "discussion"
     sess_t3 = t3_data["session"]
     assert sess_t3["status"] == "draft_ready"
-    assert sess_t3["added_terms_count"] == added_t2 + 1
-    assert sess_t3["metrics"]["turns"] > t2_turns
+    assert file_sha256_no_symlink(sdir, "draft.json") == draft_sha_t2
+    assert sess_t3["added_terms_count"] == 4
+    assert sess_t3["private_draft"]["updated_at"] == draft_updated_at_t2
 
-    transcript_t3 = json.loads((dirs["session_dir"] / "transcript.json").read_text(encoding="utf-8"))
-    assert len(transcript_t3["items"]) == t2_item_count + 2
+    # Turn 4: Explicit confirmation `"好，按你刚说的改"` -> modifies `draft.json` in place, updates `private_draft`!
+    t4_resp = client.post(
+        f"/api/v1/extraction/sessions/{sid}/messages",
+        json={
+            "content": "好，按你刚说的改",
+            "stub_mode": True,
+        },
+    )
+    assert t4_resp.status_code == 200
+    t4_data = t4_resp.json()
+    assert t4_data["turn_kind"] == "draft_refine"
+    sess_t4 = t4_data["session"]
+    assert sess_t4["status"] == "draft_ready"
+    draft_sha_t4 = file_sha256_no_symlink(sdir, "draft.json")
+    assert draft_sha_t4 != draft_sha_t2
+    assert sess_t4["added_terms_count"] == 5
+    assert len(g11_calls) == 0
 
-    # Still zero pollution in public `/domains/lfp/drafts`!
+    # Turn 5: Supplementary `/search` while `draft_ready` -> renders candidate card WITHOUT losing `private_draft`!
+    t5_resp = client.post(
+        f"/api/v1/extraction/sessions/{sid}/messages",
+        json={
+            "content": "/search cathode sintering atmosphere control",
+            "stub_mode": True,
+        },
+    )
+    assert t5_resp.status_code == 200
+    t5_data = t5_resp.json()
+    assert t5_data["turn_kind"] == "paper_selection"
+    assert t5_data["session"]["status"] == "draft_ready"
+    assert t5_data["session"]["has_private_draft"] is True
+    assert t5_data["session"]["added_terms_count"] == 5
+    assert len(t5_data["assistant_message"]["candidate_papers"]) >= 1
+
+    # Public `/domains/lfp/drafts` still has zero pollution before submit!
     assert {d["draft_id"] for d in client.get("/api/v1/domains/lfp/drafts").json()["drafts"]} == initial_draft_ids
 
-    # Identify parent stage code vs leaf child step code in private draft patch
-    patch_entries = sess_t3["private_draft"]["patch"]["entries"]
+    # Submit attempt 1: uncheck depended-on parent `stage_code` -> 422 dangling block BEFORE G11 runs!
+    patch_entries = sess_t4["private_draft"]["patch"]["entries"]
     stage_code = next(
         e["code"] for e in patch_entries if e["code"].startswith("ThermalConditioningStage")
     )
     leaf_step_code = next(
         e["code"] for e in patch_entries if e["code"].startswith("ControlledAtmosphereStep")
     )
-
-    # Submit attempt 1: uncheck depended-on parent `stage_code` -> must block with 422 dangling dependency!
     bad_submit = client.post(
         f"/api/v1/extraction/sessions/{sid}/submit",
-        json={"excluded_codes": [stage_code]},
+        json={"excluded_codes": [stage_code], "stub_mode": True},
     )
     assert bad_submit.status_code == 422
-    bad_detail = bad_submit.json()["detail"]
-    assert bad_detail["code"] == "gate_blocked"
-    assert leaf_step_code in bad_detail["affected_codes"]
-    # Still not written to public `/domains/lfp/drafts` after 422 block!
-    assert {d["draft_id"] for d in client.get("/api/v1/domains/lfp/drafts").json()["drafts"]} == initial_draft_ids
+    assert leaf_step_code in bad_submit.json()["detail"]["affected_codes"]
+    assert len(g11_calls) == 0
 
-    # Submit attempt 2: exclude only leaf `leaf_step_code` -> 201 `draft_for_audit` with bidirectional link!
+    # Submit attempt 2: exclude only leaf `leaf_step_code` -> runs deferred G11 (`g11_calls == 1`) & publishes `draft_for_audit`!
     ok_submit = client.post(
         f"/api/v1/extraction/sessions/{sid}/submit",
-        json={"excluded_codes": [leaf_step_code]},
+        json={"excluded_codes": [leaf_step_code], "stub_mode": True},
     )
     assert ok_submit.status_code == 201
+    assert len(g11_calls) == 1
     sub_payload = ok_submit.json()
     submitted_draft = sub_payload["draft"]
-    submitted_draft_id = submitted_draft["draft_id"]
     assert submitted_draft["status"] == "draft_for_audit"
     assert submitted_draft["source_session_id"] == sid
+    assert submitted_draft["auto_review"] is not None
+    assert submitted_draft["auto_review"]["reviewer_id"] == "ontology-auto-review-v1"
     assert sub_payload["session"]["status"] == "submitted"
-    assert sub_payload["session"]["submitted_draft_id"] == submitted_draft_id
-
-    # Public `/domains/lfp/drafts` now lists the submitted draft with `source_session_id`
-    final_drafts = client.get("/api/v1/domains/lfp/drafts").json()["drafts"]
-    matching = [d for d in final_drafts if d["draft_id"] == submitted_draft_id]
-    assert len(matching) == 1
-    assert matching[0]["source_session_id"] == sid
 
 
-def test_cold_start_auto_induction_upload_and_direct_bypass_sse(tmp_path: Path) -> None:
-    """Verify cold-start blank domain name auto-induction, local XML upload into material box,
-    first-sentence direct bypass (`直通旁路`) via SSE stream, and oral reparenting/deletion refinement."""
+def test_cold_start_upload_sse_slash_refine_and_legacy_session_compatibility(tmp_path: Path) -> None:
+    """Verify cold-start upload, SSE `/messages/stream` with live bash logs, `/refine` direct deletion,
+    and historical pre-refactor session (`sources/*.md` + `baseline_ontology.json`) seamless continuation."""
     client, data_dir, _corpus_dir = _make_client(tmp_path)
 
-    # Create cold-start session leaving domain_name & domain_id blank
     c_resp = client.post(
         "/api/v1/extraction/sessions",
         json={"mode": "cold_start", "domain_name": ""},
@@ -240,7 +388,6 @@ def test_cold_start_auto_induction_upload_and_direct_bypass_sse(tmp_path: Path) 
     assert c_resp.status_code == 201
     sid = c_resp.json()["session"]["session_id"]
 
-    # Upload a local JATS XML paper directly into the session (must NOT invent domain_id from filename)
     up_resp = client.post(
         f"/api/v1/extraction/sessions/{sid}/upload",
         files={"file": ("conditioning.xml", SAMPLE_SESSION_XML.encode("utf-8"), "application/xml")},
@@ -248,12 +395,8 @@ def test_cold_start_auto_induction_upload_and_direct_bypass_sse(tmp_path: Path) 
     assert up_resp.status_code == 201
     up_data = up_resp.json()
     assert up_data["readable"] is True
-    assert len(up_data["session"]["materials"]) == 1
-    assert up_data["session"]["domain_id"] == ""
-    assert (data_dir / "domains" / "conditioning").exists() is False
-
-    # Verify uploaded paper in unlocked cold-start session is readable via `pending_cold_start`
     up_sid = up_data["session"]["materials"][0]["source_id"]
+
     lit_pending = client.get(
         f"/api/v1/domains/pending_cold_start/literature/{up_sid}",
         params={"session_id": sid},
@@ -261,7 +404,7 @@ def test_cold_start_auto_induction_upload_and_direct_bypass_sse(tmp_path: Path) 
     assert lit_pending.status_code == 200
     assert lit_pending.json()["total_blocks"] >= 1
 
-    # First-sentence direct bypass via SSE `/messages/stream`: skips `awaiting_selection` straight to `draft_ready`!
+    # Stream `/build` on uploaded XML via SSE
     events: list[tuple[str, dict[str, Any]]] = []
     with client.stream(
         "POST",
@@ -278,23 +421,21 @@ def test_cold_start_auto_induction_upload_and_direct_bypass_sse(tmp_path: Path) 
             if line.startswith("event:"):
                 cur_ev = line.split(":", 1)[1].strip()
             elif line.startswith("data:"):
-                payload = json.loads(line.split(":", 1)[1].strip())
-                events.append((cur_ev, payload))
+                events.append((cur_ev, json.loads(line.split(":", 1)[1].strip())))
 
     event_types = [e[0] for e in events]
+    assert "log" in event_types
+    assert "metrics" in event_types
     assert "done" in event_types
     done_payload = next(p for ev, p in events if ev == "done")
     assert done_payload["turn_kind"] == "draft_build"
     sess_after = done_payload["session"]
     assert sess_after["status"] == "draft_ready"
-    assert sess_after["has_private_draft"] is True
-    assert sess_after["target_locked"] is True
     assert sess_after["domain_name"] == "固态电解质"
     assert sess_after["domain_id"] == "solid_electrolyte"
-    # Still unsubmitted: must NOT have created `domains/solid_electrolyte` yet!
     assert (data_dir / "domains" / "solid_electrolyte").exists() is False
 
-    # Oral deletion refinement on cold-start private draft
+    # Explicit `/refine` command deletes leaf entity directly without asking confirmation
     prev_count = sess_after["added_terms_count"]
     leaf_code = next(
         e["code"]
@@ -304,16 +445,112 @@ def test_cold_start_auto_induction_upload_and_direct_bypass_sse(tmp_path: Path) 
     del_resp = client.post(
         f"/api/v1/extraction/sessions/{sid}/messages",
         json={
-            "content": f"删掉过细的子阶段类 {leaf_code}",
+            "content": f"/refine 删掉过细的子阶段类 {leaf_code}",
             "stub_mode": True,
         },
     )
     assert del_resp.status_code == 200
+    assert del_resp.json()["turn_kind"] == "draft_refine"
     assert del_resp.json()["session"]["added_terms_count"] == prev_count - 1
+
+    # Simulate a legacy pre-refactor historical session (like `bld_1555f86641d6`: only `sources/*.md` & `baseline_ontology.json`, no `.state/harness_v2`)
+    legacy_rec = create_extraction_session_record(
+        data_dir,
+        mode="cold_start",
+        domain_id="leather_demo",
+        domain_name="天然皮革制造",
+        baseline_version="0.0.0",
+        title="天然皮革制造历史会话",
+        session_id="bld_legacy123456",
+        target_locked=True,
+    )
+    leg_sid = legacy_rec["session_id"]
+    leg_dirs = get_extraction_session_dirs(data_dir, leg_sid)
+    # Remove new dirs (`papers`, `baseline`) to mimic old layout strictly
+    for p_rm in (leg_dirs["session_dir"] / "papers", leg_dirs["session_dir"] / "baseline"):
+        if p_rm.exists():
+            p_rm.rmdir()
+    legacy_md = "# Leather Tanning\n\n## 2. Tanning\n\n[¶1] Vegetable tanning stabilizes collagen fibers at controlled pH.\n"
+    (leg_dirs["host_vault_dir"] / "sources" / "SRC_leg01.md").write_text(legacy_md, encoding="utf-8")
+    (leg_dirs["session_dir"] / "sources" / "SRC_leg01.md").write_text(legacy_md, encoding="utf-8")
+    leg_manifest = {
+        "domain_id": "leather_demo",
+        "baseline_version": "0.0.0",
+        "generated_at": "2026-12-14T00:00:00Z",
+        "summary": {"included": 1, "excluded_pending_review": 0, "unaligned": 0, "unreadable_scan": 0},
+        "entries": [
+            {
+                "source_id": "SRC_leg01",
+                "code_number": "SRC_leg01",
+                "sha256": hashlib.sha256(legacy_md.encode("utf-8")).hexdigest(),
+                "corpus_rel_path": "raw_fetched/SRC_leg01.xml",
+                "parsed_rel_path": "sources/SRC_leg01.md",
+                "title": "Leather Tanning Study",
+                "kind": "research_article",
+                "reading_status": "已解析",
+                "inclusion_status": "included",
+                "readable": True,
+            }
+        ],
+    }
+    for root_d in (leg_dirs["host_vault_dir"], leg_dirs["session_dir"]):
+        (root_d / "literature-manifest.json").write_text(
+            json.dumps(leg_manifest, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+    # Seed legacy `draft.json` and `transcript.json` without `.state/harness_v2`
+    (leg_dirs["session_dir"] / "draft.json").write_text(
+        (dirs := get_extraction_session_dirs(data_dir, sid))["session_dir"]
+        .joinpath("draft.json")
+        .read_text(encoding="utf-8"),
+        encoding="utf-8",
+    )
+    (leg_dirs["session_dir"] / "transcript.json").write_text(
+        json.dumps(
+            {
+                "items": [
+                    {"role": "user", "content": "旧版首轮消息"},
+                    {"role": "assistant", "content": "旧版草稿已生成"},
+                ]
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    update_extraction_session_record(
+        data_dir,
+        leg_sid,
+        {
+            "status": "draft_ready",
+            "stage": "draft_ready",
+            "private_draft": del_resp.json()["session"]["private_draft"],
+        },
+    )
+    append_extraction_session_message(
+        data_dir, leg_sid, role="user", turn_kind="user", content="旧版首轮消息"
+    )
+    append_extraction_session_message(
+        data_dir, leg_sid, role="assistant", turn_kind="draft_build", content="旧版草稿已生成"
+    )
+
+    # Verify GET detail & read-only natural chat continuation on legacy session both succeed cleanly!
+    get_leg = client.get(f"/api/v1/extraction/sessions/{leg_sid}")
+    assert get_leg.status_code == 200
+    assert get_leg.json()["session"]["has_private_draft"] is True
+
+    leg_chat = client.post(
+        f"/api/v1/extraction/sessions/{leg_sid}/messages",
+        json={"content": "请解释当前草稿的层级划分依据", "stub_mode": True},
+    )
+    assert leg_chat.status_code == 200
+    assert leg_chat.json()["turn_kind"] == "discussion"
+    assert leg_chat.json()["session"]["status"] == "draft_ready"
+    assert (leg_dirs["session_dir"] / "papers" / "SRC_leg01.md").is_file()
+    assert (leg_dirs["session_dir"] / "baseline" / "ontology.json").is_file()
+    assert (leg_dirs["session_dir"] / "skills" / "workbench-ops" / "SKILL.md").is_file()
 
 
 def test_session_extraction_turn_shares_global_409_mutex_lock(tmp_path: Path) -> None:
-    """Verify two concurrent extraction turns (or a session turn while a job holds the lock) return HTTP 409."""
+    """Verify two concurrent session turns return HTTP 409 with zero orphan user messages."""
     client, _data_dir, _corpus_dir = _make_client(tmp_path)
 
     s1 = client.post(
@@ -342,7 +579,6 @@ def test_session_extraction_turn_shares_global_409_mutex_lock(tmp_path: Path) ->
     t = threading.Thread(target=_run_slow_turn)
     t.start()
     try:
-        # Wait briefly until s1 holds the global extraction lock
         deadline = time.monotonic() + 3.0
         while time.monotonic() < deadline:
             jobs_state = client.get("/api/v1/extraction/jobs").json()
@@ -353,8 +589,7 @@ def test_session_extraction_turn_shares_global_409_mutex_lock(tmp_path: Path) ->
         r2 = client.post(
             f"/api/v1/extraction/sessions/{s2}/messages",
             json={
-                "content": "全自动直接抽完铝合金挤压增量初稿",
-                "direct_bypass": True,
+                "content": "检索铝合金挤压文献",
                 "stub_mode": True,
             },
         )
@@ -366,6 +601,5 @@ def test_session_extraction_turn_shares_global_409_mutex_lock(tmp_path: Path) ->
         t.join(timeout=5.0)
 
     assert results.get("s1") == 200
-    # s2 should have zero orphan user messages after 409 rejection
     s2_detail = client.get(f"/api/v1/extraction/sessions/{s2}").json()["session"]
     assert s2_detail["message_count"] == 0

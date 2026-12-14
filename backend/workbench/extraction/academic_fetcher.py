@@ -266,6 +266,7 @@ def fetch_academic_fulltext(
     pdf_url: str | None = None,
     vault_dir: Path | None = None,
     domain_manifest: LiteratureAlignmentManifest | None = None,
+    stub_mode: bool = False,
 ) -> dict[str, Any]:
     """Fetch open JATS XML or OA PDF from whitelisted academic hosts, verify header, parse `[¶n]` Markdown, and register in workspace manifest."""
     norm_pmc = normalize_pmcid(pmcid)
@@ -273,6 +274,93 @@ def fetch_academic_fulltext(
     norm_arxiv = (arxiv_id or "").strip() or None
     resolved_title = ""
     candidate_pdf_url = (pdf_url or "").strip() or None
+
+    if stub_mode:
+        stub_key = norm_doi or norm_pmc or norm_arxiv or candidate_pdf_url or "10.3390/stub.2026.0101"
+        stub_xml = (
+            '<?xml version="1.0" encoding="UTF-8"?>\n'
+            '<article article-type="research-article"><front><article-meta>'
+            f'<article-id pub-id-type="doi">{norm_doi or "10.3390/stub.2026.0101"}</article-id>'
+            f"<title-group><article-title>Thermal Processing Stage and Surface Microstructure Study ({stub_key})</article-title></title-group>"
+            "</article-meta></front><body>"
+            "<sec><title>2. Experimental Processing</title>"
+            "<p>Controlled thermal conditioning stage refines the precursor microstructure at 650 °C for 4 h under inert atmosphere.</p>"
+            "<p>Secondary microstructure characterization evaluates surface layer uniformity and interfacial stability across specimens.</p>"
+            "</sec></body></article>\n"
+        ).encode("utf-8")
+        auth_root = (vault_dir or workspace_dir).resolve()
+        sha_stub = hashlib.sha256(stub_xml).hexdigest()
+        sid_stub = f"SRC_{sha_stub[:10]}"
+        rel_raw_stub = f"raw_fetched/{sid_stub}.xml"
+        raw_path_stub = safe_write_bytes_no_symlink(auth_root, rel_raw_stub, stub_xml)
+        md_stub, title_stub = parse_jats_xml_to_markdown(raw_path_stub, title_hint=sid_stub)
+        parsed_rel_stub = f"papers/{sid_stub}.md"
+        safe_write_bytes_no_symlink(auth_root, parsed_rel_stub, md_stub.encode("utf-8"))
+        safe_write_bytes_no_symlink(auth_root, f"sources/{sid_stub}.md", md_stub.encode("utf-8"))
+        parsed_doc_stub = parse_structured_markdown(md_stub, source_id=sid_stub)
+        mpath_stub = resolve_contained_no_symlink(auth_root, "literature-manifest.json", must_exist=False)
+        manifest_stub = (
+            LiteratureAlignmentManifest.model_validate_json(mpath_stub.read_text(encoding="utf-8"))
+            if mpath_stub.is_file()
+            else LiteratureAlignmentManifest(
+                domain_id=domain_id,
+                baseline_version=baseline_version,
+                generated_at=datetime.now(timezone.utc).isoformat(),
+                summary={"included": 0, "excluded_pending_review": 0, "unaligned": 0, "unreadable_scan": 0},
+                entries=[],
+            )
+        )
+        if manifest_stub.find_entry(source_id=sid_stub, doi=norm_doi) is None:
+            manifest_stub.entries.append(
+                LiteratureManifestEntry(
+                    source_id=sid_stub,
+                    code_number=str(norm_pmc or norm_doi or sid_stub),
+                    doi=norm_doi or "10.3390/stub.2026.0101",
+                    inclusion_status="included",
+                    sha256=sha_stub,
+                    corpus_rel_path=rel_raw_stub,
+                    parsed_rel_path=parsed_rel_stub,
+                    title=title_stub,
+                    kind="research_article",
+                    reading_status="测试桩白名单开放文献全文解析完成",
+                    readable=True,
+                )
+            )
+            manifest_stub.summary["included"] = sum(
+                1 for e in manifest_stub.entries if e.inclusion_status == "included"
+            )
+            safe_write_bytes_no_symlink(
+                auth_root,
+                "literature-manifest.json",
+                (json.dumps(manifest_stub.model_dump(mode="json"), ensure_ascii=False, indent=2) + "\n").encode("utf-8"),
+            )
+        ws_real_stub = workspace_dir.resolve()
+        if ws_real_stub != auth_root:
+            safe_write_bytes_no_symlink(ws_real_stub, rel_raw_stub, stub_xml)
+            safe_write_bytes_no_symlink(ws_real_stub, parsed_rel_stub, md_stub.encode("utf-8"))
+            safe_write_bytes_no_symlink(ws_real_stub, f"sources/{sid_stub}.md", md_stub.encode("utf-8"))
+            safe_write_bytes_no_symlink(
+                ws_real_stub,
+                "literature-manifest.json",
+                (auth_root / "literature-manifest.json").read_bytes(),
+            )
+        return {
+            "ok": True,
+            "source_id": sid_stub,
+            "code_number": norm_pmc or norm_doi or sid_stub,
+            "doi": norm_doi or "10.3390/stub.2026.0101",
+            "pmcid": norm_pmc,
+            "arxiv_id": norm_arxiv,
+            "title": title_stub,
+            "format": "xml",
+            "final_url": "stub://jats-xml",
+            "verify_file": {"format_matches": True, "sha256": sha_stub},
+            "parsed_path": parsed_rel_stub,
+            "block_count": len(parsed_doc_stub.blocks),
+            "char_count": len(md_stub),
+            "sections_preview": [b.section_title for b in parsed_doc_stub.blocks if b.section_title],
+            "attempts": [{"url": "stub://jats-xml", "status": "ok_stub_jats_xml"}],
+        }
 
     if domain_manifest is not None:
         excl_pre = domain_manifest.find_excluded_entry(doi=norm_doi, code_number=norm_pmc)
@@ -495,13 +583,15 @@ def fetch_academic_fulltext(
                     source_id = dom_ent.source_id
                     break
 
-    parsed_rel = f"sources/{source_id}.md"
-    parsed_file = safe_write_bytes_no_symlink(
-        auth_root, parsed_rel, md_text.encode("utf-8")
-    )
+    parsed_rel = f"papers/{source_id}.md"
+    legacy_sources_rel = f"sources/{source_id}.md"
+    md_bytes = md_text.encode("utf-8")
+    parsed_file = safe_write_bytes_no_symlink(auth_root, parsed_rel, md_bytes)
+    safe_write_bytes_no_symlink(auth_root, legacy_sources_rel, md_bytes)
     parsed_doc = parse_structured_markdown(md_text, source_id=source_id)
     if not parsed_doc.blocks:
         parsed_file.unlink(missing_ok=True)
+        (auth_root / legacy_sources_rel).unlink(missing_ok=True)
         return {
             "ok": False,
             "stop_reason": "empty_parsed_blocks",
@@ -567,6 +657,7 @@ def fetch_academic_fulltext(
         try:
             safe_write_bytes_no_symlink(ws_real, rel_raw, acquired_path.read_bytes())
             safe_write_bytes_no_symlink(ws_real, parsed_rel, md_text.encode("utf-8"))
+            safe_write_bytes_no_symlink(ws_real, f"sources/{source_id}.md", md_text.encode("utf-8"))
             safe_write_bytes_no_symlink(
                 ws_real,
                 "literature-manifest.json",

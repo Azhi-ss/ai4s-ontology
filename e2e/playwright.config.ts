@@ -37,6 +37,7 @@ export default defineConfig({
     timeout: 30_000,
     env: {
       ...process.env,
+      PYTHONPATH: path.join(repoRoot, 'backend'),
       ONTOLOGY_DATA_DIR: e2eDataDir,
       ONTOLOGY_CORPUS_DIR: e2eCorpusDir,
       ONTOLOGY_LLM_OFFLINE: '1',

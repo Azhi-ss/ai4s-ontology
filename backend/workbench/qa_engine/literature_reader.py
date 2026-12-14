@@ -330,9 +330,10 @@ def _load_parsed_doc_for_entry(
         return None
     if extra_vault_dir is not None:
         vault_real = extra_vault_dir.resolve()
+        vault_papers = (vault_real / "papers").resolve()
         vault_sources = (vault_real / "sources").resolve()
         vcand = (vault_real / raw_rel).resolve()
-        if vcand.is_relative_to(vault_sources) and vcand.is_file():
+        if (vcand.is_relative_to(vault_papers) or vcand.is_relative_to(vault_sources)) and vcand.is_file():
             return parse_structured_markdown(
                 vcand.read_text(encoding="utf-8"), source_id=entry.source_id
             )

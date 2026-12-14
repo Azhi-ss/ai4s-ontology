@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor, as_completed
+import hashlib
 import json
 import re
 import time
@@ -300,6 +301,8 @@ def build_offline_stub_search_results(
                 first_existing_doi = normalize_doi_string(e.doi)
                 break
 
+    q_num = int(hashlib.sha256(query.strip().lower().encode("utf-8")).hexdigest()[:5], 16) % 89999 + 10000
+    stub_arxiv_id = f"2501.{q_num:05d}"
     candidates: list[dict[str, Any]] = [
         {
             "doi": "10.3390/ma19214515",
@@ -320,9 +323,9 @@ def build_offline_stub_search_results(
             "sources_hit": ["openalex", "europe_pmc"],
         },
         {
-            "doi": "10.48550/arxiv.2501.01234",
+            "doi": f"10.48550/arxiv.{stub_arxiv_id}",
             "pmcid": None,
-            "arxiv_id": "2501.01234",
+            "arxiv_id": stub_arxiv_id,
             "title": f"Domain Ontology Modeling and Process Parameter Correlation in {query[:50]}",
             "authors": ["C. Scientist", "D. Engineer"],
             "year": 2025,
@@ -332,8 +335,8 @@ def build_offline_stub_search_results(
             ),
             "is_oa": True,
             "has_jats_xml": False,
-            "oa_pdf_url": "https://arxiv.org/pdf/2501.01234.pdf",
-            "raw_oa_pdf_url": "https://arxiv.org/pdf/2501.01234.pdf",
+            "oa_pdf_url": f"https://arxiv.org/pdf/{stub_arxiv_id}.pdf",
+            "raw_oa_pdf_url": f"https://arxiv.org/pdf/{stub_arxiv_id}.pdf",
             "sources_hit": ["arxiv", "openalex"],
         },
     ]

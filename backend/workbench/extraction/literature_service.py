@@ -553,10 +553,11 @@ def stage_session_uploaded_literature(
             raise LiteratureUploadValidationError(
                 "上传的 XML 未解析出任何有效 JATS 章节段落块，请上传包含完整 <body> 或 <abstract> 的 JATS XML 文献。"
             )
-        parsed_rel_path = f"sources/{source_id}.md"
+        parsed_rel_path = f"papers/{source_id}.md"
         md_bytes = md_text.encode("utf-8")
-        safe_write_bytes_no_symlink(host_vault_dir, parsed_rel_path, md_bytes)
-        safe_write_bytes_no_symlink(session_dir, parsed_rel_path, md_bytes)
+        for rel_md in (parsed_rel_path, f"sources/{source_id}.md"):
+            safe_write_bytes_no_symlink(host_vault_dir, rel_md, md_bytes)
+            safe_write_bytes_no_symlink(session_dir, rel_md, md_bytes)
         block_count = len(parsed_doc.blocks)
         reading_status = f"会话上传 JATS XML 并完成解析（共 {block_count} 段）"
         upload_status = "included"
@@ -564,9 +565,7 @@ def stage_session_uploaded_literature(
         effective_doi = norm_doi_in
         doc_title = (title or "").strip() or Path(raw_fname).stem
         pdf_res = parse_pdf_to_markdown(dst_raw_path, title_hint=doc_title)
-        effective_code_num = (
-            (code_number or "").strip() or effective_doi or source_id
-        )
+        effective_code_num = (code_number or "").strip() or effective_doi or source_id
         if not pdf_res.readable or not pdf_res.markdown:
             readable = False
             unreadable_reason = (
@@ -581,14 +580,13 @@ def stage_session_uploaded_literature(
             upload_status = "unreadable_scan"
         else:
             parsed_doc = parse_structured_markdown(pdf_res.markdown, source_id=source_id)
-            parsed_rel_path = f"sources/{source_id}.md"
+            parsed_rel_path = f"papers/{source_id}.md"
             md_bytes = pdf_res.markdown.encode("utf-8")
-            safe_write_bytes_no_symlink(host_vault_dir, parsed_rel_path, md_bytes)
-            safe_write_bytes_no_symlink(session_dir, parsed_rel_path, md_bytes)
+            for rel_md in (parsed_rel_path, f"sources/{source_id}.md"):
+                safe_write_bytes_no_symlink(host_vault_dir, rel_md, md_bytes)
+                safe_write_bytes_no_symlink(session_dir, rel_md, md_bytes)
             block_count = len(parsed_doc.blocks)
-            reading_status = (
-                f"会话上传 PDF 并完成分段解析（共 {pdf_res.page_count} 页，{block_count} 段）"
-            )
+            reading_status = f"会话上传 PDF 并完成分段解析（共 {pdf_res.page_count} 页，{block_count} 段）"
             upload_status = "included"
 
     new_entry = LiteratureManifestEntry(

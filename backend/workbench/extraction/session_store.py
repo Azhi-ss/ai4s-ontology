@@ -60,8 +60,11 @@ def get_extraction_session_dirs(data_dir: Path, session_id: str) -> dict[str, Pa
     trace_dir = base / "calltrace"
     for d in (
         session_dir,
+        session_dir / "baseline",
+        session_dir / "papers",
         session_dir / "sources",
         host_vault_dir,
+        host_vault_dir / "papers",
         host_vault_dir / "sources",
         host_vault_dir / "raw_fetched",
         audit_dir,
