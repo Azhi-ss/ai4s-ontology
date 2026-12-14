@@ -9,6 +9,7 @@ export interface DomainInfo {
   owner: string;
   head_version: string;
   release_versions: string[];
+  suggested_questions?: string[];
 }
 
 export interface ActorInfo {

@@ -1534,3 +1534,66 @@ def test_cli_query_paths_detail_samples_and_no_s0_placeholder(tmp_path: Path) ->
     assert "E28ec1092f3" in cited_codes
     assert "E3792dae1dc" not in cited_codes
     assert all(c["source_id"] != "S0" for c in cites)
+
+
+def test_suggested_questions_passthrough_and_sync_preservation(
+    tmp_path: Path, monkeypatch
+) -> None:
+    data_dir, actor = _setup_temp_data_repo(tmp_path)
+    monkeypatch.setenv("ONTOLOGY_DATA_DIR", str(data_dir))
+
+    djson_path = domain_dir(data_dir, "lfp") / "domain.json"
+    meta = json.loads(djson_path.read_text(encoding="utf-8"))
+    curated = [
+        "  前驱体喷雾干燥与高温烧结工序如何衔接关键控制参数？ ",
+        "",
+        "碳包覆工艺如何影响晶相结构与循环保持率？",
+        "成品粉体的水分与磁性异物如何检测与判定质量？",
+    ]
+    meta["suggested_questions"] = curated
+    djson_path.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    # Ensure sync_registry_for_domain preserves and normalizes suggested_questions
+    sync_registry_for_domain(
+        data_dir=data_dir,
+        domain_id="lfp",
+        display_name="磷酸铁锂（LFP）",
+        owner=actor.name,
+        head_version="1.0.0+import.13",
+    )
+
+    app = create_app(WorkbenchSettings(data_dir=data_dir))
+    client = TestClient(app)
+
+    expected = [
+        "前驱体喷雾干燥与高温烧结工序如何衔接关键控制参数？",
+        "碳包覆工艺如何影响晶相结构与循环保持率？",
+        "成品粉体的水分与磁性异物如何检测与判定质量？",
+    ]
+
+    ctx_resp = client.get("/api/v1/context")
+    assert ctx_resp.status_code == 200
+    ctx_lfp = next(d for d in ctx_resp.json()["domains"] if d["id"] == "lfp")
+    assert ctx_lfp["suggested_questions"] == expected
+
+    dom_resp = client.get("/api/v1/domains")
+    assert dom_resp.status_code == 200
+    dom_lfp = next(d for d in dom_resp.json()["domains"] if d["id"] == "lfp")
+    assert dom_lfp["suggested_questions"] == expected
+
+    # Removing suggested_questions from domain.json must not retain stale registry.json values
+    meta.pop("suggested_questions", None)
+    djson_path.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
+    ctx_cleared = next(d for d in client.get("/api/v1/context").json()["domains"] if d["id"] == "lfp")
+    assert ctx_cleared["suggested_questions"] == []
+
+    sync_registry_for_domain(
+        data_dir=data_dir,
+        domain_id="lfp",
+        display_name="磷酸铁锂（LFP）",
+        owner=actor.name,
+        head_version="1.0.0+import.13",
+    )
+    reg_raw = json.loads((data_dir / "registry.json").read_text(encoding="utf-8"))
+    reg_lfp = next(d for d in reg_raw["domains"] if d["id"] == "lfp")
+    assert "suggested_questions" not in reg_lfp

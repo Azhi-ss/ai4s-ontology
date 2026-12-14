@@ -62,6 +62,7 @@ def get_context(
                 "owner": d.get("owner") or actor.name,
                 "head_version": d.get("head_version") or "",
                 "release_versions": list_release_versions(settings.data_dir, did),
+                "suggested_questions": d.get("suggested_questions") or [],
             }
         )
     return {

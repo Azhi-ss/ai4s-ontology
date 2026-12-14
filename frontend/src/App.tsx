@@ -7,6 +7,7 @@ import { GapDrawer, isActionableGap } from './components/GapDrawer';
 import type { BuilderPrefillRequest } from './components/OntologyBuilderWorkspace';
 import { ReviewReleaseCenter } from './components/ReviewReleaseCenter';
 import { TopLayerPanorama } from './components/TopLayerPanorama';
+import { buildQaStarterPrompts } from './components/chat/ChatSettingsAndSidebar';
 import type {
   ActorInfo,
   AgentModeId,
@@ -464,8 +465,16 @@ export const App: React.FC = () => {
               setActiveNav('atlas');
             }}
             onOpenQaPaths={() => {
+              const prompts = buildQaStarterPrompts({
+                selectedScopes: selectedDomainId
+                  ? [{ domain_id: selectedDomainId, version: selectedVersion }]
+                  : [],
+                domains,
+                domainId: selectedDomainId,
+                fallbackDomainName: domainName,
+              });
               setAgentMode('qa');
-              setChatInitialPrompt('喷雾干燥到水分测定有哪些允许关系路径？引用了哪些文献依据？');
+              setChatInitialPrompt(prompts[0] ?? '');
               setActiveNav('chat');
             }}
             onPreviewDiffInAtlas={(title, previewBundle, entries) => {

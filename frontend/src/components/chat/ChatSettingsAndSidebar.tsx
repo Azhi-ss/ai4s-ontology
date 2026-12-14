@@ -5,51 +5,62 @@ import type {
   AgentModeId,
   AgentScope,
   AgentSessionSummary,
-  OntologyBundle,
+  DomainInfo,
 } from '../../types/ontology';
 import { AgentModeSwitcher } from '../AgentModeSwitcher';
 
 export function buildQaStarterPrompts(opts: {
   selectedScopes: AgentScope[];
-  bundle: OntologyBundle | null;
+  domains: DomainInfo[];
   domainId: string;
-  version: string;
-  getDomainDisplayName: (domainId: string) => string;
+  fallbackDomainName?: string;
 }): string[] {
-  const { selectedScopes, bundle, domainId, version, getDomainDisplayName } = opts;
+  const { selectedScopes, domains, domainId, fallbackDomainName } = opts;
+  const resolveDisplayName = (did: string): string => {
+    const found = domains.find((d) => d.id === did);
+    if (found?.display_name) return found.display_name;
+    if (did === domainId && fallbackDomainName) return fallbackDomainName;
+    return did;
+  };
   if (selectedScopes.length > 1) {
-    const names = selectedScopes.map((s) => getDomainDisplayName(s.domain_id));
+    const names = selectedScopes
+      .map((s) => resolveDisplayName(s.domain_id).trim())
+      .filter(Boolean);
+    const joinedNames =
+      names.length === 0
+        ? '已选材料领域'
+        : names.length === 2
+          ? names.join('与')
+          : names.join('、');
     return [
-      `对比 ${names.join(' 与 ')} 在工艺过程与表征指标命名上的共性与差异`,
-      `分别列出已选图谱（${names.join('、')}）的核心实体层级与主要关系约束`,
-      `总结已选图谱各自的待补缺口与四环节成熟度现状`,
+      `对比${joinedNames}的核心制备加工工序流程、关键设备及工艺控制条件`,
+      `对比${joinedNames}中热处理或烧结工艺对微观组织演化与关键性能指标的影响`,
+      `对比${joinedNames}的常见缺陷或杂质来源、表征检测方法与质量验收判据`,
     ];
   }
   const primaryScope = selectedScopes[0];
   const primaryDid = primaryScope?.domain_id ?? domainId;
-  const primaryVer = primaryScope?.version ?? version;
-  const primaryName = getDomainDisplayName(primaryDid);
-  const matchingBundle = bundle && bundle.domain_id === primaryDid ? bundle : null;
-
-  const entities = (matchingBundle?.entity_types ?? []).filter(
-    (e) => e.lifecycle_status !== 'deprecated',
-  );
-  const params = (matchingBundle?.parameter_catalog ?? []).filter(
-    (p) => p.lifecycle_status !== 'deprecated',
-  );
-  const leafEnt = entities.length > 2 ? entities[entities.length - 1] : entities[0];
-  const firstParam = params[0];
-  const prompts: string[] = [];
-  if (leafEnt && firstParam) {
-    prompts.push(
-      `${leafEnt.name}到${firstParam.name}有哪些允许关系路径？引用了哪些论文或标准依据？`,
-    );
+  const targetName = resolveDisplayName(primaryDid).trim() || '当前材料';
+  const fallbackPrompts = [
+    `${targetName}生产制备的核心工序如何前后衔接并配置关键设备与工艺控制参数？`,
+    `${targetName}的关键热加工或合成工艺条件如何调控微观组织结构与核心性能指标？`,
+    `${targetName}常见缺陷或杂质有哪些表征检测方法、工艺成因与质量控制措施？`,
+  ];
+  const curated = (domains.find((d) => d.id === primaryDid)?.suggested_questions ?? [])
+    .map((q) => q.trim())
+    .filter(Boolean);
+  if (curated.length >= 3) {
+    return curated.slice(0, 3);
   }
-  if (primaryName) {
-    prompts.push(`当前 ${primaryName}（${primaryVer}）有哪些待补缺口与四环节成熟度状态？`);
-    prompts.push(`读取 ${primaryName} 的 domain-rules.txt，总结关键抽取边界与单位约束`);
+  if (curated.length > 0) {
+    const padded = [...curated];
+    for (const fb of fallbackPrompts) {
+      if (padded.length >= 3) break;
+      if (!padded.includes(fb)) padded.push(fb);
+    }
+    return padded;
   }
-  return prompts.slice(0, 4);
+  return fallbackPrompts;
 }
 
 export function useAgentConfigState() {

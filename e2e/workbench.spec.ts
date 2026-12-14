@@ -558,6 +558,13 @@ test.describe.serial('Ontology Workbench End-to-End Verification (E2E-01 to E2E-
     await expect(page.getByTestId('qa-scope-version-steel')).toHaveValue('0.4');
     await expect(page.getByTestId('qa-scope-version-lfp')).toHaveValue('1.0.0+import.13');
 
+    // Verify starter prompt cards contain authentic domain QA examples and zero dev/governance jargon
+    const starterBtns = page.getByTestId('agent-starter-prompt');
+    await expect(starterBtns).toHaveCount(3);
+    await expect(page.locator('main')).not.toContainText('domain-rules.txt');
+    await expect(page.locator('main')).not.toContainText('四环节成熟度');
+    await expect(page.getByTestId('agent-message-list')).not.toContainText('允许关系路径');
+
     // Unchecking the only selected graph disables send and displays lightweight hint
     await page.getByTestId('qa-scope-option-steel').click();
     await expect(page.getByTestId('qa-scope-empty-hint')).toContainText('请至少选择一个本体图谱');
@@ -570,6 +577,10 @@ test.describe.serial('Ontology Workbench End-to-End Verification (E2E-01 to E2E-
     await expect(page.getByTestId('qa-scope-option-steel')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByTestId('qa-scope-option-alu')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByTestId('qa-scope-option-lfp')).toHaveAttribute('aria-pressed', 'true');
+    await expect(starterBtns).toHaveCount(3);
+    await expect(starterBtns.first()).toContainText('对比钢铁、铝合金、磷酸铁锂（LFP）');
+    await expect(page.locator('main')).not.toContainText('domain-rules.txt');
+    await expect(page.locator('main')).not.toContainText('四环节成熟度');
 
     await page.getByTestId('qa-scope-option-alu').click();
     await expect(page.getByTestId('qa-scope-option-alu')).toHaveAttribute('aria-pressed', 'false');
@@ -639,6 +650,36 @@ test.describe.serial('Ontology Workbench End-to-End Verification (E2E-01 to E2E-
     await page.getByTestId('btn-new-chat-switch-scope').click();
     await expect(page.getByTestId('qa-scope-selector')).toBeVisible();
     await expect(page.getByTestId('qa-scope-locked-bar')).toBeHidden();
+
+    // 7. Data-driven suggested_questions from domain.json render directly via /api/v1/context without any jargons
+    const steelDomainJsonPath = path.join(E2E_DATA_DIR, 'domains/steel/domain.json');
+    const origSteelDomainJson = fs.readFileSync(steelDomainJsonPath, 'utf-8');
+    try {
+      const parsedMeta = JSON.parse(origSteelDomainJson) as Record<string, unknown>;
+      const curatedQuestions = [
+        '从炼铁、转炉炼钢、炉外精炼到连铸热轧，工艺路线如何衔接原料批次与设备条件？',
+        '热轧与热处理的加热温度及冷却速率如何影响钢材晶相、组织组元与力学性能？',
+        '钢材非金属夹杂物与表面缺欠深度如何开展检验评级、根因追溯与预防改进建议？',
+      ];
+      parsedMeta.suggested_questions = curatedQuestions;
+      fs.writeFileSync(steelDomainJsonPath, JSON.stringify(parsedMeta, null, 2), 'utf-8');
+
+      await page.reload();
+      await page.getByTestId('domain-selector').selectOption('steel');
+      await page.getByTestId('nav-chat').click();
+      await page.getByTestId('btn-new-session').click();
+
+      const curatedBtns = page.getByTestId('agent-starter-prompt');
+      await expect(curatedBtns).toHaveCount(3);
+      for (let i = 0; i < curatedQuestions.length; i += 1) {
+        await expect(curatedBtns.nth(i)).toHaveText(curatedQuestions[i]);
+      }
+      await expect(page.locator('main')).not.toContainText('domain-rules.txt');
+      await expect(page.locator('main')).not.toContainText('四环节成熟度');
+      await expect(page.getByTestId('agent-message-list')).not.toContainText('允许关系路径');
+    } finally {
+      fs.writeFileSync(steelDomainJsonPath, origSteelDomainJson, 'utf-8');
+    }
   });
 
   test('E2E-05: Modal draft import, Gate block, mandatory review comment, subgraph_upsert release + Git tag + offline HTML', async ({

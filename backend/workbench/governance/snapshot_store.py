@@ -106,6 +106,19 @@ def list_release_versions(data_dir: Path, domain_id: str) -> list[str]:
     return versions
 
 
+def _normalize_suggested_questions(raw: Any) -> list[str]:
+    """Normalize optional domain-curated starter questions to a clean string list."""
+    if not isinstance(raw, list):
+        return []
+    cleaned: list[str] = []
+    for item in raw:
+        if isinstance(item, str):
+            text = item.strip()
+            if text:
+                cleaned.append(text)
+    return cleaned
+
+
 def list_domains(data_dir: Path) -> list[dict[str, Any]]:
     """Dynamically list domains from registry.json AND domains/*/domain.json."""
     registry = read_registry(data_dir)
@@ -135,6 +148,8 @@ def list_domains(data_dir: Path) -> list[dict[str, Any]]:
                 ordered_ids.append(did)
                 by_id[did] = meta
             else:
+                if "suggested_questions" not in meta:
+                    by_id[did].pop("suggested_questions", None)
                 by_id[did].update(meta)
 
     result: list[dict[str, Any]] = []
@@ -150,6 +165,9 @@ def list_domains(data_dir: Path) -> list[dict[str, Any]]:
         entry["id"] = did
         entry["head_version"] = head_version
         entry["versions"] = versions
+        entry["suggested_questions"] = _normalize_suggested_questions(
+            entry.get("suggested_questions")
+        )
         if head_version:
             bpath = release_dir(data_dir, did, head_version) / "bundle.json"
             if bpath.exists():
@@ -381,26 +399,30 @@ def sync_registry_for_domain(
 
     registry = read_registry(data_dir)
     domains_list: list[dict[str, Any]] = list(registry.get("domains", []))
+    normalized_questions = _normalize_suggested_questions(meta.get("suggested_questions"))
+
+    def _build_registry_entry(base: dict[str, Any] | None = None) -> dict[str, Any]:
+        entry_item: dict[str, Any] = {
+            **(base or {}),
+            "id": domain_id,
+            "display_name": display_name,
+            "owner": owner,
+            "head_version": head_version,
+        }
+        if normalized_questions:
+            entry_item["suggested_questions"] = normalized_questions
+        else:
+            entry_item.pop("suggested_questions", None)
+        return entry_item
+
     found = False
     for idx, item in enumerate(domains_list):
         if item.get("id") == domain_id:
-            domains_list[idx] = {
-                "id": domain_id,
-                "display_name": display_name,
-                "owner": owner,
-                "head_version": head_version,
-            }
+            domains_list[idx] = _build_registry_entry(item)
             found = True
             break
     if not found:
-        domains_list.append(
-            {
-                "id": domain_id,
-                "display_name": display_name,
-                "owner": owner,
-                "head_version": head_version,
-            }
-        )
+        domains_list.append(_build_registry_entry())
     write_registry(data_dir, {"domains": domains_list, "updated_at": now})
 
 

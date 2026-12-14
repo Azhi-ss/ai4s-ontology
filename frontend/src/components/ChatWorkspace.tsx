@@ -204,12 +204,11 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
     () =>
       buildQaStarterPrompts({
         selectedScopes,
-        bundle,
+        domains,
         domainId,
-        version,
-        getDomainDisplayName,
+        fallbackDomainName: domainName,
       }),
-    [selectedScopes, bundle, domainId, version, getDomainDisplayName],
+    [selectedScopes, domains, domainId, domainName],
   );
 
   const applyLoadedSession = useCallback((det: {
