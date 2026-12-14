@@ -63,6 +63,9 @@ export function buildQaStarterPrompts(opts: {
   return fallbackPrompts;
 }
 
+const DEEPSEEK_FLASH_PROVIDER = 'gpugeek';
+const DEEPSEEK_FLASH_MODEL = 'DeepSeek-V4.1-Flash-1017';
+
 export function useAgentConfigState() {
   const [agentConfig, setAgentConfig] = useState<AgentConfigStatus | null>(null);
   const [showSettings, setShowSettings] = useState(false);
@@ -78,7 +81,11 @@ export function useAgentConfigState() {
     try {
       const cfg = await apiClient.getAgentConfig();
       setAgentConfig(cfg);
-      setCfgMode(cfg.mode || 'auto');
+      const isDeepSeekFlash =
+        cfg.mode === 'pi_candidate' &&
+        cfg.provider_id === DEEPSEEK_FLASH_PROVIDER &&
+        cfg.model === DEEPSEEK_FLASH_MODEL;
+      setCfgMode(isDeepSeekFlash ? 'deepseek_flash' : cfg.mode || 'auto');
       if (cfg.provider_id && cfg.model) {
         setCfgCandidateId(`${cfg.provider_id}:${cfg.model}`);
       } else if (cfg.candidate_models.length > 0) {
@@ -107,7 +114,18 @@ export function useAgentConfigState() {
         base_url?: string | null;
         api_key?: string | null;
       } = { mode: cfgMode };
-      if (cfgMode === 'pi_candidate' && cfgCandidateId) {
+      if (cfgMode === 'deepseek_flash') {
+        const matched = agentConfig?.candidate_models.find(
+          (c) =>
+            c.provider_id === DEEPSEEK_FLASH_PROVIDER && c.model === DEEPSEEK_FLASH_MODEL,
+        );
+        if (!matched) throw new Error('本机尚未配置 GpuGeek DeepSeek Flash 密钥');
+        payload = {
+          mode: 'pi_candidate',
+          provider_id: matched.provider_id,
+          model: matched.model,
+        };
+      } else if (cfgMode === 'pi_candidate' && cfgCandidateId) {
         const matched = agentConfig?.candidate_models.find((c) => c.id === cfgCandidateId);
         if (matched) {
           payload = {
@@ -226,8 +244,8 @@ export const ChatModelSettingsForm: React.FC<ChatModelSettingsFormProps> = ({
       data-testid="agent-settings-panel"
       onSubmit={onSaveConfig}
     >
-      <div className="row-wrap">
-        <div className="field-group" style={{ flex: '1 1 200px' }}>
+      <div className="row-wrap agent-model-settings-row">
+        <div className="field-group agent-model-field">
           <label className="field-label" htmlFor="agent-mode-select">
             推理模式（沙箱始终强制开启）
           </label>
@@ -237,6 +255,7 @@ export const ChatModelSettingsForm: React.FC<ChatModelSettingsFormProps> = ({
             onChange={(e) => onChangeCfgMode(e.target.value)}
           >
             <option value="auto">自动探测本机 OpenAI 配置</option>
+            <option value="deepseek_flash">DeepSeek-V4.1-Flash-1017（GpuGeek）</option>
             <option value="pi_candidate">选择本机已配置候选模型</option>
             <option value="custom">自定义 OpenAI 兼容接口</option>
             <option value="offline">仅使用沙箱离线工具回退</option>
@@ -245,7 +264,7 @@ export const ChatModelSettingsForm: React.FC<ChatModelSettingsFormProps> = ({
 
         {cfgMode === 'pi_candidate' &&
           (agentConfig?.candidate_models?.length ?? 0) > 0 && (
-            <div className="field-group" style={{ flex: '2 1 260px' }}>
+            <div className="field-group agent-model-field">
               <label className="field-label" htmlFor="agent-candidate-select">
                 候选模型
               </label>
