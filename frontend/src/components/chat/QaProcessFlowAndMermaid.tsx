@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import type { AgentCitation } from '../../types/ontology';
+import { SAFE_HTTP_URL_RE } from './ChatEvidenceSidebar';
 import { QaCitationPopoverBadge, QaMathFormula } from './QaMathAndCitation';
 import {
   sanitizePureDomainLabel,
@@ -7,7 +8,6 @@ import {
   type QaProcessFlowSpec,
 } from './qaRichBlocksParser';
 
-const SAFE_HTTP_URL_RE = /^https?:\/\//i;
 const INLINE_MATH_RE =
   /(?<!\\)\$(?!\s)([^$\n]+?)(?<!\s)\$(?![0-9])|\\\(\s*([\s\S]+?)\s*\\\)/g;
 

@@ -2,7 +2,7 @@ import React from 'react';
 import type { AgentCitation, AgentScope } from '../../types/ontology';
 import { resolvePdfUnavailableMessage } from '../LiteratureReaderDrawer';
 
-const SAFE_EXTERNAL_URL_RE = /^https?:\/\//i;
+export const SAFE_HTTP_URL_RE = /^https?:\/\//i;
 
 export function isPlaceholderSource(
   sourceId?: string,
@@ -17,6 +17,18 @@ export function isPlaceholderSource(
     /^S0$/i.test((sourceNote ?? '').trim()) ||
     /项目语义建模方法|公共语义骨架|共性骨架/.test(raw)
   );
+}
+
+export function filterVisibleCitations(citations: AgentCitation[]): AgentCitation[] {
+  return citations.filter((cite) => {
+    const isWeb = cite.source_type === 'web' || cite.citation_type === 'web';
+    if (isWeb) return Boolean(cite.url && SAFE_HTTP_URL_RE.test(cite.url.trim()));
+    const hasPaperSource = Boolean(
+      (cite.canonical_source_id || cite.source_id || cite.doi || '').trim(),
+    );
+    if (!hasPaperSource) return false;
+    return !isPlaceholderSource(cite.source_id, cite.doi, cite.source_note);
+  });
 }
 
 interface ChatEvidenceSidebarProps {
@@ -38,15 +50,7 @@ export const ChatEvidenceSidebar: React.FC<ChatEvidenceSidebarProps> = ({
   getDomainDisplayName,
   onOpenCitationLiterature,
 }) => {
-  const visibleCitations = activeCitations.filter((cite) => {
-    const isWeb = cite.source_type === 'web' || cite.citation_type === 'web';
-    if (isWeb) return Boolean(cite.url && SAFE_EXTERNAL_URL_RE.test(cite.url.trim()));
-    const hasPaperSource = Boolean(
-      (cite.canonical_source_id || cite.source_id || cite.doi || '').trim(),
-    );
-    if (!hasPaperSource) return false;
-    return !isPlaceholderSource(cite.source_id, cite.doi, cite.source_note);
-  });
+  const visibleCitations = filterVisibleCitations(activeCitations);
 
   return (
     <aside

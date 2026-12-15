@@ -1,6 +1,9 @@
 import React from 'react';
 import type { AgentCitation, AgentScope } from '../../types/ontology';
-import { ChatEvidenceSidebar, isPlaceholderSource } from './ChatEvidenceSidebar';
+import {
+  ChatEvidenceSidebar,
+  filterVisibleCitations,
+} from './ChatEvidenceSidebar';
 import { QaMirroredTableCard, QaScientificChartCard } from './QaChartAndTableCards';
 import { QaMermaidCard, QaProcessFlowCard } from './QaProcessFlowAndMermaid';
 import type {
@@ -8,18 +11,8 @@ import type {
   ResearchCanvasTabId,
 } from './qaRichBlocksParser';
 
-const SAFE_EXTERNAL_URL_RE = /^https?:\/\//i;
-
 export function countVisibleCitations(citations: AgentCitation[]): number {
-  return citations.filter((cite) => {
-    const isWeb = cite.source_type === 'web' || cite.citation_type === 'web';
-    if (isWeb) return Boolean(cite.url && SAFE_EXTERNAL_URL_RE.test(cite.url.trim()));
-    const hasPaperSource = Boolean(
-      (cite.canonical_source_id || cite.source_id || cite.doi || '').trim(),
-    );
-    if (!hasPaperSource) return false;
-    return !isPlaceholderSource(cite.source_id, cite.doi, cite.source_note);
-  }).length;
+  return filterVisibleCitations(citations).length;
 }
 
 export function resolveDefaultCanvasTab(

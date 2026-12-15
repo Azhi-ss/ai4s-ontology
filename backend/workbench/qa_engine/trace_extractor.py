@@ -140,7 +140,12 @@ def extract_trace_step(
         repo_root=repo_root,
         session_dir=session_dir,
     )
-    clean_desc = " ".join((description or "").split()).strip()
+    clean_desc = sanitize_command_summary(
+        description or "",
+        data_dir=data_dir,
+        repo_root=repo_root,
+        session_dir=session_dir,
+    )
 
     if kind == "联网检索" and web_query:
         verb = "抓取外部文献页面" if is_fetch else "检索外部学术与技术文献"

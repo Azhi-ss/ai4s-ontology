@@ -41,6 +41,16 @@ function kindToClassSuffix(kind: AgentTraceStepKind): string {
   }
 }
 
+function sanitizeClientRawCommand(raw: string): string {
+  return (raw || '')
+    .split('\n')[0]
+    .replace(/\/(?:Users|home|var|private|tmp)\/[^\s"']*?\/domains\//g, 'domains/')
+    .replace(/(?:\/private)?\/var\/folders\/[^\s"':;]+/g, '$TMPDIR')
+    .replace(/\/tmp\/[^\s"':;]+/g, '$TMPDIR')
+    .replace(/\/(?:Users|home)\/[^\s"':;]+/g, '<workspace>')
+    .slice(0, 160);
+}
+
 function kindToLiveVerb(kind: AgentTraceStepKind): string {
   switch (kind) {
     case '馆藏目录':
@@ -202,9 +212,9 @@ export const QaArchivalTraceBar: React.FC<QaArchivalTraceBarProps> = ({
 
             {st.rawCommand &&
               !st.rawCommand.includes('citations.json') &&
-              st.rawCommand !== st.commandSummary && (
+              sanitizeClientRawCommand(st.rawCommand) !== st.commandSummary && (
                 <code className="qa-trace-raw-cmd wrap-anywhere">
-                  $ {st.rawCommand.split('\n')[0].slice(0, 160)}
+                  $ {sanitizeClientRawCommand(st.rawCommand)}
                 </code>
               )}
 

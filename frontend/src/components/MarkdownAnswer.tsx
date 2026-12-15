@@ -1,6 +1,7 @@
 import React from 'react';
 import type { AgentCitation } from '../types/ontology';
 import { QaCitationPopoverBadge, QaMathFormula } from './chat/QaMathAndCitation';
+import { isGfmSeparator, splitGfmRow } from './chat/qaRichBlocksParser';
 
 interface MarkdownAnswerProps {
   content: string;
@@ -303,35 +304,6 @@ function renderInlineTokens(
   return nodes;
 }
 
-function splitTableRow(line: string): string[] {
-  const trimmed = line.trim().replace(/^\|/, '').replace(/(?<!\\)\|$/, '');
-  const cells: string[] = [];
-  let buf = '';
-  let inBackticks = false;
-  for (let i = 0; i < trimmed.length; i += 1) {
-    const ch = trimmed[i];
-    if (ch === '`' && (i === 0 || trimmed[i - 1] !== '\\')) {
-      inBackticks = !inBackticks;
-      buf += ch;
-    } else if (ch === '\\' && i + 1 < trimmed.length && trimmed[i + 1] === '|') {
-      buf += '|';
-      i += 1;
-    } else if (ch === '|' && !inBackticks) {
-      cells.push(buf.trim());
-      buf = '';
-    } else {
-      buf += ch;
-    }
-  }
-  cells.push(buf.trim());
-  return cells;
-}
-
-function isTableSeparatorLine(line: string): boolean {
-  const trimmed = line.trim();
-  return /^\|?(?:\s*:?-{3,}:?\s*\|)+\s*(?::?-{3,}:?\s*\|?)?$/.test(trimmed);
-}
-
 /**
  * Pure-React streaming-safe Markdown renderer (zero dangerouslySetInnerHTML / raw HTML execution).
  * Supports Scholarly Atlas Core Thesis blocks, KaTeX `$...$` / `$$...$$` formulas, Hover Popover `[1]` badges,
@@ -565,13 +537,13 @@ export const MarkdownAnswer: React.FC<MarkdownAnswerProps> = ({
     if (
       idx + 1 < lines.length &&
       trimmed.includes('|') &&
-      isTableSeparatorLine(lines[idx + 1])
+      isGfmSeparator(lines[idx + 1])
     ) {
-      const headers = splitTableRow(line);
+      const headers = splitGfmRow(line);
       idx += 2;
       const rows: string[][] = [];
       while (idx < lines.length && lines[idx].trim().includes('|') && lines[idx].trim() !== '') {
-        rows.push(splitTableRow(lines[idx]));
+        rows.push(splitGfmRow(lines[idx]));
         idx += 1;
       }
       const k = `b-${blockKey++}`;
@@ -647,7 +619,7 @@ export const MarkdownAnswer: React.FC<MarkdownAnswerProps> = ({
         !curTrim ||
         /^\s*(?:```|~~~|#{1,6}\s|>\s?|[-*+]\s|\d+[.)]\s|\$\$|\\\[)/.test(cur) ||
         /^(?:---+|\*\*\*+|___+)\s*$/.test(curTrim) ||
-        (idx + 1 < lines.length && curTrim.includes('|') && isTableSeparatorLine(lines[idx + 1]))
+        (idx + 1 < lines.length && curTrim.includes('|') && isGfmSeparator(lines[idx + 1]))
       ) {
         break;
       }

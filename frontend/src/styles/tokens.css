@@ -120,6 +120,7 @@
   --sa-tertiary: #74817c;
   --sa-disabled: #9aa39d;
   --sa-on-accent: #fffcf6;
+  --sa-on-accent-pill: rgba(255, 252, 246, 0.22);
 
   --sa-accent: #296b68;
   --sa-accent-hover: #215855;

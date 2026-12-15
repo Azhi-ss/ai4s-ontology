@@ -103,6 +103,8 @@ const CAMEL_ONTOLOGY_PARENS_RE =
   /\s*[（(]\s*[A-Z][a-z0-9]+(?:[A-Z][A-Za-z0-9]+)+\s*[)）]/g;
 const ONTOLOGY_BRACKET_CHIP_RE =
   /\[\s*([^\]|@·]+?)\s*·\s*[A-Z][A-Za-z0-9_:-]+\s*(?:[|@][^\]]*)?\]/g;
+const ONTOLOGY_AT_VER_CHIP_RE =
+  /\s*\[\s*[A-Za-z][A-Za-z0-9_:-]+\s*@\s*[^\]]+\]/g;
 const ONTOLOGY_META_CODE_PARENS_RE =
   /\s*[（(]\s*(?:E[0-9a-f]{8,12}|TBox|ABox)\s*[)）]/gi;
 
@@ -114,6 +116,7 @@ export function sanitizePureDomainLabel(raw: unknown): string {
   if (typeof raw !== 'string') return '';
   return raw
     .replace(ONTOLOGY_BRACKET_CHIP_RE, '$1')
+    .replace(ONTOLOGY_AT_VER_CHIP_RE, '')
     .replace(CAMEL_ONTOLOGY_PARENS_RE, '')
     .replace(ONTOLOGY_META_CODE_PARENS_RE, '')
     .replace(/^[●◆■]\s+/, '')
@@ -265,7 +268,7 @@ function parseQaChartBlock(
   };
 }
 
-function splitGfmRow(line: string): string[] {
+export function splitGfmRow(line: string): string[] {
   const trimmed = line.trim().replace(/^\|/, '').replace(/(?<!\\)\|$/, '');
   const cells: string[] = [];
   let buf = '';
@@ -289,7 +292,7 @@ function splitGfmRow(line: string): string[] {
   return cells;
 }
 
-function isGfmSeparator(line: string): boolean {
+export function isGfmSeparator(line: string): boolean {
   return /^\|?(?:\s*:?-{3,}:?\s*\|)+\s*(?::?-{3,}:?\s*\|?)?$/.test(line.trim());
 }
 

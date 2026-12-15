@@ -383,7 +383,7 @@ export const ChatSessionSidebar: React.FC<ChatSessionSidebarProps> = ({
       <div className="chat-session-list" data-testid="chat-session-list">
         {sessions.length === 0 ? (
           <p className="meta-text">
-            暂无历史会话，选择本体图谱并提问即可开始（跨图谱历史会话全部保留在此）。
+            暂无历史会话，选择领域知识库并提问即可开始（跨领域历史会话全部保留在此）。
           </p>
         ) : (
           sessions.map((s) => {

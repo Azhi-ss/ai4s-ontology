@@ -119,6 +119,32 @@ export const ChatMessageStream: React.FC<ChatMessageStreamProps> = ({
   const assistantMessages = messages.filter((m) => m.role === 'assistant');
   const hasMultipleAssistantTurns = assistantMessages.length > 1;
 
+  const lockedScopeBar = isLocked ? (
+    <div
+      className="qa-scope-locked-bar"
+      data-testid="qa-scope-locked-bar"
+      role="region"
+      aria-label="已锁定知识库范围"
+    >
+      <div className="row-wrap" style={{ minWidth: 0, flex: '1 1 auto' }}>
+        <span className="field-label">已锁定知识库：</span>
+        {selectedScopes.map((sc) => (
+          <span key={`${sc.domain_id}@${sc.version}`} className="tag tag-selected">
+            {getDomainDisplayName(sc.domain_id)} · {sc.version}
+          </span>
+        ))}
+      </div>
+      <button
+        type="button"
+        data-testid="btn-new-chat-switch-scope"
+        onClick={onStartNewDraft}
+        disabled={streaming}
+      >
+        新建对话切换知识库
+      </button>
+    </div>
+  ) : null;
+
   const composerForm = (
     <form
       className={`chat-composer-form ${isEmptyWelcome ? 'is-home-composer' : 'is-reading-composer'}`}
@@ -307,34 +333,7 @@ export const ChatMessageStream: React.FC<ChatMessageStreamProps> = ({
               </div>
             )}
 
-            {isLocked && (
-              <div
-                className="qa-scope-locked-bar"
-                data-testid="qa-scope-locked-bar"
-                role="region"
-                aria-label="已锁定知识库范围"
-              >
-                <div className="row-wrap" style={{ minWidth: 0, flex: '1 1 auto' }}>
-                  <span className="field-label">已锁定知识库：</span>
-                  {selectedScopes.map((sc) => (
-                    <span
-                      key={`${sc.domain_id}@${sc.version}`}
-                      className="tag tag-selected"
-                    >
-                      {getDomainDisplayName(sc.domain_id)} · {sc.version}
-                    </span>
-                  ))}
-                </div>
-                <button
-                  type="button"
-                  data-testid="btn-new-chat-switch-scope"
-                  onClick={onStartNewDraft}
-                  disabled={streaming}
-                >
-                  新建对话切换知识库
-                </button>
-              </div>
-            )}
+            {lockedScopeBar}
 
             <div className="chat-starter-grid">
               {starterPrompts.map((promptText, idx) => (
@@ -365,34 +364,7 @@ export const ChatMessageStream: React.FC<ChatMessageStreamProps> = ({
       data-testid="chat-main-stream"
       aria-label="沉浸阅读与追问流"
     >
-      {isLocked && (
-        <div
-          className="qa-scope-locked-bar"
-          data-testid="qa-scope-locked-bar"
-          role="region"
-          aria-label="已锁定知识库范围"
-        >
-          <div className="row-wrap" style={{ minWidth: 0, flex: '1 1 auto' }}>
-            <span className="field-label">已锁定知识库：</span>
-            {selectedScopes.map((sc) => (
-              <span
-                key={`${sc.domain_id}@${sc.version}`}
-                className="tag tag-selected"
-              >
-                {getDomainDisplayName(sc.domain_id)} · {sc.version}
-              </span>
-            ))}
-          </div>
-          <button
-            type="button"
-            data-testid="btn-new-chat-switch-scope"
-            onClick={onStartNewDraft}
-            disabled={streaming}
-          >
-            新建对话切换知识库
-          </button>
-        </div>
-      )}
+      {lockedScopeBar}
 
       <div className="qa-reading-scroll" data-testid="agent-message-list">
         <div className="qa-prose-measure">
@@ -471,7 +443,6 @@ export const ChatMessageStream: React.FC<ChatMessageStreamProps> = ({
                             getDomainDisplayName={getDomainDisplayName}
                             onLocateInAtlas={onLocateInAtlas}
                             onOpenCitationLiterature={(cite, tab) => {
-                              onBindTurnToCanvas(msg.id);
                               onOpenCitationLiterature(cite, tab);
                             }}
                             onHighlightCitationRef={(refNum) =>

@@ -340,6 +340,9 @@ export function useQaWorkspaceController({
     try {
       const det = await apiClient.getAgentSession(sessionId);
       applyLoadedSession(det.session);
+      if ((det.session.messages ?? []).length > 0) {
+        setShowSessionCol(false);
+      }
     } catch {
       // Ignore
     }

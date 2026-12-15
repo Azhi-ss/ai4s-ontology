@@ -2,8 +2,7 @@ import katex from 'katex';
 import 'katex/contrib/mhchem';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { AgentCitation } from '../../types/ontology';
-
-const SAFE_HTTP_URL_RE = /^https?:\/\//i;
+import { SAFE_HTTP_URL_RE } from './ChatEvidenceSidebar';
 
 export interface QaMathFormulaProps {
   tex: string;
@@ -76,7 +75,7 @@ export const QaCitationPopoverBadge: React.FC<QaCitationPopoverBadgeProps> = ({
   onOpenLiterature,
 }) => {
   const [open, setOpen] = useState(false);
-  const [alignEdge, setAlignEdge] = useState<'left' | 'center' | 'right'>('center');
+  const [shiftPx, setShiftPx] = useState<number>(0);
   const [placeAbove, setPlaceAbove] = useState(false);
   const wrapRef = useRef<HTMLSpanElement | null>(null);
   const closeTimerRef = useRef<number | null>(null);
@@ -95,16 +94,15 @@ export const QaCitationPopoverBadge: React.FC<QaCitationPopoverBadgeProps> = ({
       ? scrollHost.getBoundingClientRect()
       : { left: 0, right: window.innerWidth, top: 0, bottom: window.innerHeight };
 
-    const spaceLeft = rect.left - Math.max(0, hostRect.left);
-    const spaceRight = Math.min(window.innerWidth, hostRect.right) - rect.right;
-
-    if (spaceLeft < 185) {
-      setAlignEdge('left');
-    } else if (spaceRight < 185) {
-      setAlignEdge('right');
-    } else {
-      setAlignEdge('center');
-    }
+    const boundLeft = Math.max(8, hostRect.left + 8);
+    const boundRight = Math.min(window.innerWidth - 8, hostRect.right - 8);
+    const popW = Math.min(336, window.innerWidth - 24);
+    const desiredLeft = rect.left + rect.width / 2 - popW / 2;
+    const clampedLeft = Math.min(
+      Math.max(boundLeft, desiredLeft),
+      Math.max(boundLeft, boundRight - popW),
+    );
+    setShiftPx(Math.round(clampedLeft - rect.left));
 
     const spaceBelow = Math.min(window.innerHeight, hostRect.bottom) - rect.bottom;
     setPlaceAbove(rect.top - hostRect.top > 250 && spaceBelow < 230);
@@ -178,6 +176,8 @@ export const QaCitationPopoverBadge: React.FC<QaCitationPopoverBadgeProps> = ({
       className="qa-cite-popover-anchor"
       onMouseEnter={handleEnter}
       onMouseLeave={handleLeave}
+      onFocusCapture={handleEnter}
+      onBlurCapture={handleLeave}
     >
       {isWeb && safeUrl ? (
         <a
@@ -187,8 +187,6 @@ export const QaCitationPopoverBadge: React.FC<QaCitationPopoverBadgeProps> = ({
           target="_blank"
           rel="noopener noreferrer"
           aria-label={`引用 [${refNum}] 外部检索：${title}`}
-          onFocus={handleEnter}
-          onBlur={handleLeave}
           onClick={() => onHighlightRef?.(refNum)}
         >
           [{refNum}]
@@ -199,8 +197,6 @@ export const QaCitationPopoverBadge: React.FC<QaCitationPopoverBadgeProps> = ({
           className={`qa-cite-ref is-library ${isHighlighted ? 'is-active' : ''}`}
           data-testid={`qa-inline-ref-${refNum}`}
           aria-label={`引用 [${refNum}] 馆藏文献：${title}`}
-          onFocus={handleEnter}
-          onBlur={handleLeave}
           onClick={(e) => {
             e.stopPropagation();
             onHighlightRef?.(refNum);
@@ -217,9 +213,8 @@ export const QaCitationPopoverBadge: React.FC<QaCitationPopoverBadgeProps> = ({
         <span
           role="tooltip"
           data-testid={`qa-cite-popover-${refNum}`}
-          className={`qa-cite-popover align-${alignEdge} ${
-            placeAbove ? 'place-above' : 'place-below'
-          }`}
+          style={{ '--qa-pop-shift': `${shiftPx}px` } as React.CSSProperties}
+          className={`qa-cite-popover ${placeAbove ? 'place-above' : 'place-below'}`}
           onMouseEnter={handleEnter}
           onMouseLeave={handleLeave}
         >
