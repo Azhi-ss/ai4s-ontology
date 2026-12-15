@@ -1,13 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { getExportHtmlUrl } from '../api/client';
-import {
-  echarts,
-  type GraphECharts,
-  type GraphEChartsOption,
-} from '../utils/echartsGraph';
-import { getAtlasChartPalette } from '../styles/themeTokens';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
-  EntityType,
   LiteratureOpenRequest,
   OntologyBundle,
   PatchEntry,
@@ -16,22 +8,31 @@ import type {
   StageFilterId,
   UnifiedTermItem,
 } from '../types/ontology';
+import { AtlasConceptTreePane } from './atlas/AtlasConceptTreePane';
+import { AtlasStudioStagePane } from './atlas/AtlasStudioStagePane';
+import { AtlasTermInspector } from './atlas/AtlasTermInspector';
+import { AtlasTopToolbar } from './atlas/AtlasTopToolbar';
+import {
+  buildAtlasEntityTreeRows,
+  buildCodeToStagesMap,
+  setsEqual,
+} from './atlas/atlasTreeRowsHelper';
+import { useAtlasG6Controller } from './atlas/useAtlasG6Controller';
+import {
+  buildAtlasCapsuleGraph,
+  buildAtlasCeladonEntityGraph,
+  buildYongxinOntologyIndex,
+  type AtlasG6GraphResult,
+  type AtlasLensMode,
+} from './atlasG6GraphBuilder';
+import {
+  buildCollapsedSetForPreset,
+  buildHierarchyForest,
+  collapseForestNodeSubtree,
+  expandForestNodeOneLayer,
+  unfoldPathsToTargetCodes,
+} from './atlasHierarchyFolding';
 import { LiteratureReaderDrawer } from './LiteratureReaderDrawer';
-import { buildAtlasGraph } from './atlasGraphBuilder';
-import { AtlasConceptTreePane, type TreeRowItem } from "./atlas/AtlasConceptTreePane";
-import { AtlasTermInspector } from "./atlas/AtlasTermInspector";
-import { STAGE_LABELS } from "./termHelpers";
-
-const KNOWN_STAGES = new Set<string>(['recipe', 'process', 'characterize', 'quality']);
-
-function escapeHtml(raw: string): string {
-  return raw
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
 
 interface AtlasCanvasProps {
   bundle: OntologyBundle | null;
@@ -55,39 +56,6 @@ interface AtlasCanvasProps {
   error: string | null;
 }
 
-function buildCodeToStagesMap(
-  stageAssignments: Record<string, string[]>,
-): Map<string, ProcessStageId[]> {
-  const result = new Map<string, ProcessStageId[]>();
-  const entries = Object.entries(stageAssignments || {});
-  if (entries.length === 0) return result;
-
-  const keysLookLikeStages = entries.some(([k]) => KNOWN_STAGES.has(k));
-
-  if (keysLookLikeStages) {
-    for (const [stageKey, codes] of entries) {
-      if (!KNOWN_STAGES.has(stageKey) || !Array.isArray(codes)) continue;
-      const stageId = stageKey as ProcessStageId;
-      for (const code of codes) {
-        const prev = result.get(code) ?? [];
-        if (!prev.includes(stageId)) {
-          result.set(code, [...prev, stageId]);
-        }
-      }
-    }
-  } else {
-    for (const [code, stages] of entries) {
-      if (!Array.isArray(stages)) continue;
-      const valid = stages.filter((s): s is ProcessStageId => KNOWN_STAGES.has(s));
-      if (valid.length > 0) {
-        result.set(code, valid);
-      }
-    }
-  }
-
-  return result;
-}
-
 export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
   bundle,
   domainId,
@@ -109,21 +77,28 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
   loading,
   error,
 }) => {
+  const [activeLens, setActiveLens] = useState<AtlasLensMode>(() =>
+    diffEntries.length > 0 ? 'entity' : 'tree',
+  );
   const [searchQuery, setSearchQuery] = useState('');
   const [moduleFilter, setModuleFilter] = useState<string>('all');
-  const [showDeprecated, setShowDeprecated] = useState(false);
-  const [showAllLabels, setShowAllLabels] = useState(false);
-  const [expandProperties, setExpandProperties] = useState(false);
-  const [focusMode, setFocusMode] = useState(false);
-  const [collapsedCodes, setCollapsedCodes] = useState<Set<string>>(new Set());
+  const [relFilter, setRelFilter] = useState<string>('all');
+  const [showDeprecated, setShowDeprecated] = useState<boolean>(false);
+  const [showAllLabels, setShowAllLabels] = useState<boolean>(false);
+  const [expandProperties, setExpandProperties] = useState<boolean>(false);
+  const [overlayRelations, setOverlayRelations] = useState<boolean>(false);
+  const [collapsedState, setCollapsedState] = useState<{
+    domainKey: string;
+    ids: Set<string>;
+  }>({ domainKey: '', ids: new Set() });
+  const [draggedVersion, setDraggedVersion] = useState(0);
+  const [fitRequestTick, setFitRequestTick] = useState(0);
   const [litRequest, setLitRequest] = useState<LiteratureOpenRequest | null>(null);
 
-  const chartHostRef = useRef<HTMLDivElement | null>(null);
-  const chartInstanceRef = useRef<GraphECharts | null>(null);
-
-  useEffect(() => {
-    setFocusMode(false);
-  }, [bundle?.domain_id, bundle?.version]);
+  const prevNodePositionsRef = useRef<Map<string, { x: number; y: number }>>(new Map());
+  const pendingExpandOriginsRef = useRef<Map<string, { x: number; y: number }>>(new Map());
+  const draggedPositionsRef = useRef<Map<string, { x: number; y: number }>>(new Map());
+  const lastToggleAtRef = useRef<{ id: string; time: number }>({ id: '', time: 0 });
 
   const codeToStages = useMemo(
     () => buildCodeToStagesMap(stageAssignments),
@@ -148,6 +123,11 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
     ];
   }, [bundle]);
 
+  const yongxinIndex = useMemo(
+    () => buildYongxinOntologyIndex(bundle, showDeprecated),
+    [bundle, showDeprecated],
+  );
+
   const termByCode = useMemo(() => {
     const map = new Map<string, UnifiedTermItem>();
     for (const item of allTerms) {
@@ -155,147 +135,6 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
     }
     return map;
   }, [allTerms]);
-
-  const modules = useMemo(() => {
-    const set = new Set<string>();
-    for (const t of allTerms) {
-      if (t.module) set.add(t.module);
-    }
-    return Array.from(set).sort();
-  }, [allTerms]);
-
-  const deprecatedCount = useMemo(
-    () => allTerms.filter((t) => t.lifecycle_status === 'deprecated').length,
-    [allTerms],
-  );
-
-  const matchesFilters = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return (term: UnifiedTermItem): boolean => {
-      if (!showDeprecated && term.lifecycle_status === 'deprecated') {
-        return false;
-      }
-      if (moduleFilter !== 'all' && term.module !== moduleFilter) {
-        return false;
-      }
-      if (stageFilter !== 'all') {
-        const stages = codeToStages.get(term.code) ?? [];
-        if (!stages.includes(stageFilter)) return false;
-      }
-      if (q) {
-        const haystack = [
-          term.code,
-          term.name,
-          term.definition,
-          term.module ?? '',
-          term.why_needed,
-          ...(term.evidence ?? []).map((ev) => `${ev.quote} ${ev.doi ?? ''}`),
-        ]
-          .join(' ')
-          .toLowerCase();
-        if (!haystack.includes(q)) return false;
-      }
-      return true;
-    };
-  }, [showDeprecated, moduleFilter, stageFilter, codeToStages, searchQuery]);
-
-  const filteredTerms = useMemo(
-    () => allTerms.filter(matchesFilters),
-    [allTerms, matchesFilters],
-  );
-
-  const filteredEntities = useMemo(
-    () =>
-      filteredTerms.filter(
-        (t): t is UnifiedTermItem & { kind: 'entity' } => t.kind === 'entity',
-      ),
-    [filteredTerms],
-  );
-
-  const filteredRelations = useMemo(
-    () =>
-      filteredTerms.filter(
-        (t): t is UnifiedTermItem & { kind: 'relation' } => t.kind === 'relation',
-      ),
-    [filteredTerms],
-  );
-
-  const filteredProperties = useMemo(
-    () =>
-      filteredTerms.filter(
-        (t): t is UnifiedTermItem & { kind: 'attribute' } => t.kind === 'attribute',
-      ),
-    [filteredTerms],
-  );
-
-  const filteredParameters = useMemo(
-    () =>
-      filteredTerms.filter(
-        (t): t is UnifiedTermItem & { kind: 'parameter' } => t.kind === 'parameter',
-      ),
-    [filteredTerms],
-  );
-
-  const entityTreeRows = useMemo<TreeRowItem[]>(() => {
-    if (!bundle) return [];
-    const entities = bundle.entity_types.filter((e) =>
-      showDeprecated ? true : e.lifecycle_status !== 'deprecated',
-    );
-    const matchingSet = new Set(filteredEntities.map((e) => e.code));
-    const byCode = new Map(entities.map((e) => [e.code, e]));
-    const childrenMap = new Map<string, EntityType[]>();
-    const roots: EntityType[] = [];
-
-    for (const e of entities) {
-      if (e.parent && byCode.has(e.parent) && e.parent !== e.code) {
-        const arr = childrenMap.get(e.parent) ?? [];
-        arr.push(e);
-        childrenMap.set(e.parent, arr);
-      } else {
-        roots.push(e);
-      }
-    }
-
-    const isFilteredMode =
-      searchQuery.trim() !== '' || stageFilter !== 'all' || moduleFilter !== 'all';
-
-    if (isFilteredMode) {
-      return filteredEntities.map((e) => ({ entity: e, depth: 0 }));
-    }
-
-    const rows: TreeRowItem[] = [];
-    const visited = new Set<string>();
-    const visit = (node: EntityType, depth: number) => {
-      if (visited.has(node.code)) return;
-      visited.add(node.code);
-      if (matchingSet.has(node.code)) {
-        rows.push({ entity: node, depth });
-      }
-      if (collapsedCodes.has(node.code)) return;
-      const children = childrenMap.get(node.code) ?? [];
-      for (const child of children) {
-        visit(child, depth + 1);
-      }
-    };
-
-    for (const root of roots) {
-      visit(root, 0);
-    }
-    for (const e of filteredEntities) {
-      if (!visited.has(e.code)) {
-        rows.push({ entity: e, depth: 0 });
-      }
-    }
-    return rows;
-  }, [
-    bundle,
-    showDeprecated,
-    filteredEntities,
-    searchQuery,
-    stageFilter,
-    moduleFilter,
-    collapsedCodes,
-  ]);
 
   const diffOpByCode = useMemo(() => {
     const map = new Map<string, PatchEntry['op']>();
@@ -305,344 +144,487 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
     return map;
   }, [diffEntries]);
 
-  const activeTerm = useMemo<UnifiedTermItem | null>(() => {
-    if (!bundle) return null;
-    if (selectedCode && termByCode.has(selectedCode)) {
-      return termByCode.get(selectedCode) ?? null;
+  const modules = useMemo(() => {
+    const set = new Set<string>();
+    for (const item of allTerms) {
+      if (item.module) set.add(item.module);
     }
-    if (bundle.root_code && termByCode.has(bundle.root_code)) {
-      return termByCode.get(bundle.root_code) ?? null;
-    }
-    return filteredTerms[0] ?? allTerms[0] ?? null;
-  }, [bundle, selectedCode, termByCode, filteredTerms, allTerms]);
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'zh-CN'));
+  }, [allTerms]);
 
-  const atlasGraph = useMemo(
+  useEffect(() => {
+    setModuleFilter('all');
+    setRelFilter('all');
+  }, [domainId]);
+
+  const hierarchyForest = useMemo(() => {
+    const ents = (bundle?.entity_types ?? []).filter((e) =>
+      showDeprecated ? true : e.lifecycle_status !== 'deprecated',
+    );
+    return buildHierarchyForest(
+      ents,
+      bundle?.domain_name || bundle?.domain_id || '核心模块',
+    );
+  }, [bundle, showDeprecated]);
+
+  const l1PresetSet = useMemo(
+    () => buildCollapsedSetForPreset(hierarchyForest, 1),
+    [hierarchyForest],
+  );
+  const l2PresetSet = useMemo(
+    () => buildCollapsedSetForPreset(hierarchyForest, 2),
+    [hierarchyForest],
+  );
+  const fullPresetSet = useMemo(() => new Set<string>(), []);
+
+  const currentDomainKey = bundle
+    ? `${bundle.domain_id}::${bundle.version}`
+    : '';
+
+  const collapsedIds = useMemo(() => {
+    if (!bundle) return new Set<string>();
+    if (collapsedState.domainKey === currentDomainKey) {
+      return collapsedState.ids;
+    }
+    let initial = buildCollapsedSetForPreset(
+      hierarchyForest,
+      hierarchyForest.defaultPresetLevel,
+    );
+    if (diffEntries.length > 0) {
+      initial = unfoldPathsToTargetCodes(
+        hierarchyForest,
+        initial,
+        diffEntries.map((d) => d.code),
+      );
+    }
+    return initial;
+  }, [bundle, collapsedState, currentDomainKey, diffEntries, hierarchyForest]);
+
+  useEffect(() => {
+    if (!bundle || !currentDomainKey) return;
+    draggedPositionsRef.current.clear();
+    pendingExpandOriginsRef.current.clear();
+    prevNodePositionsRef.current.clear();
+    setCollapsedState((prev) =>
+      prev.domainKey === currentDomainKey
+        ? prev
+        : { domainKey: currentDomainKey, ids: collapsedIds },
+    );
+  }, [bundle, collapsedIds, currentDomainKey]);
+
+  useEffect(() => {
+    if (diffEntries.length === 0 || !currentDomainKey) return;
+    setActiveLens('entity');
+    setCollapsedState((prev) => {
+      const base =
+        prev.domainKey === currentDomainKey ? prev.ids : collapsedIds;
+      return {
+        domainKey: currentDomainKey,
+        ids: unfoldPathsToTargetCodes(
+          hierarchyForest,
+          base,
+          diffEntries.map((d) => d.code),
+        ),
+      };
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [diffEntries, hierarchyForest, currentDomainKey]);
+
+  const filteredTerms = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return allTerms.filter((item) => {
+      if (!showDeprecated && item.lifecycle_status === 'deprecated') {
+        return false;
+      }
+      if (moduleFilter !== 'all' && item.module !== moduleFilter) {
+        return false;
+      }
+      if (stageFilter !== 'all') {
+        const stages = codeToStages.get(item.code) ?? [];
+        if (!stages.includes(stageFilter)) return false;
+      }
+      if (!q) return true;
+      if (item.code.toLowerCase().includes(q)) return true;
+      if (item.name.toLowerCase().includes(q)) return true;
+      if (item.definition.toLowerCase().includes(q)) return true;
+      if ((item.module ?? '').toLowerCase().includes(q)) return true;
+      if (item.why_needed.toLowerCase().includes(q)) return true;
+      return (item.evidence ?? []).some((ev) => {
+        const src = sourceMap.get(ev.source_id);
+        return (
+          (ev.quote ?? '').toLowerCase().includes(q) ||
+          (ev.modeling_reason ?? '').toLowerCase().includes(q) ||
+          (src?.title ?? '').toLowerCase().includes(q) ||
+          (ev.doi ?? src?.doi ?? '').toLowerCase().includes(q)
+        );
+      });
+    });
+  }, [
+    allTerms,
+    codeToStages,
+    moduleFilter,
+    searchQuery,
+    showDeprecated,
+    sourceMap,
+    stageFilter,
+  ]);
+
+  const filteredEntities = useMemo(
     () =>
-      buildAtlasGraph({
-        bundle,
-        termByCode,
-        filteredEntities,
-        activeTerm,
-        focusMode,
-        expandProperties,
-        showDeprecated,
-        showAllLabels,
-        diffEntries,
-        diffOpByCode,
-        palette: getAtlasChartPalette(),
-      }),
+      filteredTerms.filter(
+        (t): t is UnifiedTermItem & { kind: 'entity' } => t.kind === 'entity',
+      ),
+    [filteredTerms],
+  );
+  const filteredRelations = useMemo(
+    () =>
+      filteredTerms.filter(
+        (t): t is UnifiedTermItem & { kind: 'relation' } => t.kind === 'relation',
+      ),
+    [filteredTerms],
+  );
+  const filteredProperties = useMemo(
+    () =>
+      filteredTerms.filter(
+        (t): t is UnifiedTermItem & { kind: 'attribute' } => t.kind === 'attribute',
+      ),
+    [filteredTerms],
+  );
+  const filteredParameters = useMemo(
+    () =>
+      filteredTerms.filter(
+        (t): t is UnifiedTermItem & { kind: 'parameter' } => t.kind === 'parameter',
+      ),
+    [filteredTerms],
+  );
+
+  const hasActiveFilter =
+    Boolean(searchQuery.trim()) || stageFilter !== 'all' || moduleFilter !== 'all';
+
+  const filteredEntityCodeSet = useMemo(
+    () => (hasActiveFilter ? new Set(filteredEntities.map((e) => e.code)) : null),
+    [filteredEntities, hasActiveFilter],
+  );
+
+  const effectiveCollapsedIds = useMemo(() => {
+    const q = searchQuery.trim();
+    if (!q && diffEntries.length === 0) return collapsedIds;
+    const targets: string[] = [];
+    if (q) {
+      for (const ent of filteredEntities) targets.push(ent.code);
+    }
+    for (const d of diffEntries) targets.push(d.code);
+    return unfoldPathsToTargetCodes(hierarchyForest, collapsedIds, targets);
+  }, [collapsedIds, diffEntries, filteredEntities, hierarchyForest, searchQuery]);
+
+  const isAtL1 = useMemo(
+    () => setsEqual(effectiveCollapsedIds, l1PresetSet),
+    [effectiveCollapsedIds, l1PresetSet],
+  );
+  const isAtL2 = useMemo(
+    () =>
+      hierarchyForest.maxLevel >= 2 &&
+      setsEqual(effectiveCollapsedIds, l2PresetSet),
+    [effectiveCollapsedIds, hierarchyForest.maxLevel, l2PresetSet],
+  );
+  const isAtFull = useMemo(
+    () => setsEqual(effectiveCollapsedIds, fullPresetSet),
+    [effectiveCollapsedIds, fullPresetSet],
+  );
+
+  const applyForestPreset = useCallback(
+    (maxLevel: number) => {
+      draggedPositionsRef.current.clear();
+      pendingExpandOriginsRef.current.clear();
+      setCollapsedState({
+        domainKey: currentDomainKey,
+        ids: buildCollapsedSetForPreset(hierarchyForest, maxLevel),
+      });
+    },
+    [currentDomainKey, hierarchyForest],
+  );
+
+  const toggleCollapse = useCallback(
+    (nodeId: string, ev?: React.MouseEvent) => {
+      if (ev) ev.stopPropagation();
+      const fNode = hierarchyForest.nodesById.get(nodeId);
+      if (!fNode || fNode.childIds.length === 0) return;
+
+      const now = performance.now();
+      if (
+        lastToggleAtRef.current.id === nodeId &&
+        now - lastToggleAtRef.current.time < 180
+      ) {
+        return;
+      }
+      lastToggleAtRef.current = { id: nodeId, time: now };
+
+      setCollapsedState((prev) => {
+        const base =
+          prev.domainKey === currentDomainKey ? prev.ids : collapsedIds;
+        if (effectiveCollapsedIds.has(nodeId) || base.has(nodeId)) {
+          const parentPos = prevNodePositionsRef.current.get(nodeId);
+          if (parentPos) {
+            for (const cid of fNode.childIds) {
+              pendingExpandOriginsRef.current.set(cid, parentPos);
+            }
+          }
+          return {
+            domainKey: currentDomainKey,
+            ids: expandForestNodeOneLayer(hierarchyForest, base, nodeId),
+          };
+        }
+        return {
+          domainKey: currentDomainKey,
+          ids: collapseForestNodeSubtree(base, nodeId),
+        };
+      });
+    },
+    [collapsedIds, currentDomainKey, effectiveCollapsedIds, hierarchyForest],
+  );
+
+  const handleSelectCodeWithAutoUnfold = useCallback(
+    (code: string) => {
+      const term = termByCode.get(code);
+      if (term?.kind === 'entity') {
+        setCollapsedState((prev) => {
+          const base =
+            prev.domainKey === currentDomainKey ? prev.ids : collapsedIds;
+          return {
+            domainKey: currentDomainKey,
+            ids: unfoldPathsToTargetCodes(hierarchyForest, base, [code]),
+          };
+        });
+        if (relFilter !== 'all' && !yongxinIndex.relationByCode.has(relFilter)) {
+          setRelFilter('all');
+        }
+      } else if (term?.kind === 'relation') {
+        setRelFilter(term.code);
+        if (activeLens === 'tree') {
+          setActiveLens('connections');
+        }
+      }
+      onSelectCode(code);
+    },
     [
-      bundle,
+      activeLens,
+      collapsedIds,
+      currentDomainKey,
+      hierarchyForest,
+      onSelectCode,
+      relFilter,
       termByCode,
-      filteredEntities,
-      activeTerm,
-      focusMode,
-      expandProperties,
-      showDeprecated,
-      showAllLabels,
-      diffEntries,
-      diffOpByCode,
+      yongxinIndex.relationByCode,
     ],
   );
 
-  useEffect(() => {
-    const host = chartHostRef.current;
-    if (!host) return;
-    const pal = getAtlasChartPalette();
-
-    if (!chartInstanceRef.current) {
-      chartInstanceRef.current = echarts.init(host);
+  const activeTerm = useMemo<UnifiedTermItem | null>(() => {
+    if (!bundle) return null;
+    if (selectedCode && termByCode.has(selectedCode)) {
+      return termByCode.get(selectedCode)!;
     }
-    const chart = chartInstanceRef.current;
-    const nodeCount = atlasGraph.nodes.length;
-    const isDenseFull = atlasGraph.mode === 'full' && nodeCount > 45;
-    const defaultZoom =
-      atlasGraph.mode === 'focus'
-        ? 1
-        : nodeCount > 170
-          ? 0.62
-          : nodeCount > 90
-            ? 0.76
-            : 0.92;
+    if (bundle.root_code && termByCode.has(bundle.root_code)) {
+      return termByCode.get(bundle.root_code)!;
+    }
+    return filteredEntities[0] ?? filteredTerms[0] ?? allTerms[0] ?? null;
+  }, [allTerms, bundle, filteredEntities, filteredTerms, selectedCode, termByCode]);
 
-    const option: GraphEChartsOption = {
-      animationDuration: isDenseFull ? 0 : 180,
-      tooltip: {
-        trigger: 'item',
-        backgroundColor: pal.bgPanel,
-        borderColor: pal.line,
-        borderWidth: 1,
-        textStyle: {
-          color: pal.textPrimary,
-          fontSize: 12,
-        },
-        formatter: (params: unknown) => {
-          const p = params as {
-            dataType?: string;
-            data?: { code?: string; name?: string; relationLabel?: string };
-          };
-          if (p.dataType === 'edge' && p.data) {
-            return `关系：${escapeHtml(p.data.relationLabel ?? '')}`;
-          }
-          if (p.data?.code) {
-            return `<strong>${escapeHtml(p.data.name ?? '')}</strong><br/>${escapeHtml(p.data.code)}`;
-          }
-          return '';
-        },
-      },
-      series: [
-        {
-          type: 'graph',
-          layout: 'force',
-          roam: true,
-          draggable: true,
-          zoom: defaultZoom,
-          edgeSymbol: ['none', 'arrow'],
-          edgeSymbolSize: isDenseFull ? [3, 5.5] : [4, 7],
-          labelLayout: isDenseFull ? { hideOverlap: true } : undefined,
-          force: isDenseFull
-            ? {
-                repulsion: 170,
-                edgeLength: [48, 96],
-                gravity: 0.16,
-                friction: 0.6,
-                layoutAnimation: false,
-              }
-            : {
-                repulsion: 260,
-                edgeLength: [95, 160],
-                gravity: 0.08,
-                layoutAnimation: true,
-              },
-          data: atlasGraph.nodes,
-          links: atlasGraph.links,
-          emphasis: {
-            focus: 'adjacency',
-            lineStyle: {
-              width: 2.5,
-              opacity: 1,
-            },
-          },
-        },
-      ],
-    };
+  const activeOwnerEntityCode = useMemo<string | null>(() => {
+    if (activeTerm?.kind === 'entity' && yongxinIndex.entityByCode.has(activeTerm.code)) {
+      return activeTerm.code;
+    }
+    if (activeTerm?.kind === 'attribute' || activeTerm?.kind === 'parameter') {
+      const owners = yongxinIndex.ownersByAttrCode.get(activeTerm.code) ?? [];
+      const validOwner = owners.find((d) => yongxinIndex.entityByCode.has(d));
+      if (validOwner) return validOwner;
+    }
+    return (
+      filteredEntities[0]?.code ??
+      yongxinIndex.roots[0] ??
+      yongxinIndex.entities[0]?.code ??
+      null
+    );
+  }, [activeTerm, filteredEntities, yongxinIndex]);
 
-    chart.setOption(option, true);
+  const effectiveRelFilter = useMemo(() => {
+    if (activeTerm?.kind === 'relation' && yongxinIndex.relationByCode.has(activeTerm.code)) {
+      return activeTerm.code;
+    }
+    return relFilter;
+  }, [activeTerm, relFilter, yongxinIndex.relationByCode]);
 
-    const handleClick = (params: unknown) => {
-      const p = params as { dataType?: string; data?: { code?: string } };
-      if (p.dataType === 'node' && p.data?.code) {
-        onSelectCode(p.data.code);
+  const handleRelFilterChange = useCallback(
+    (nextRel: string) => {
+      setRelFilter(nextRel);
+      if (nextRel !== 'all' && termByCode.has(nextRel)) {
+        onSelectCode(nextRel);
+      } else if (
+        nextRel === 'all' &&
+        activeOwnerEntityCode &&
+        activeTerm?.kind === 'relation'
+      ) {
+        onSelectCode(activeOwnerEntityCode);
       }
-    };
+    },
+    [activeOwnerEntityCode, activeTerm?.kind, onSelectCode, termByCode],
+  );
 
-    chart.off('click');
-    chart.on('click', handleClick);
+  const { entityTreeRows, hasChildEntities } = useMemo(
+    () =>
+      buildAtlasEntityTreeRows({
+        bundle,
+        hierarchyForest,
+        filteredEntities,
+        effectiveCollapsedIds,
+        hasActiveFilter,
+        showDeprecated,
+      }),
+    [
+      bundle,
+      effectiveCollapsedIds,
+      filteredEntities,
+      hasActiveFilter,
+      hierarchyForest,
+      showDeprecated,
+    ],
+  );
 
-    const observer = new ResizeObserver(() => {
-      chart.resize();
+  const g6Graph = useMemo<AtlasG6GraphResult>(() => {
+    void draggedVersion;
+    if (activeLens === 'connections') {
+      return buildAtlasCapsuleGraph({
+        index: yongxinIndex,
+        activeEntityCode:
+          activeTerm?.kind === 'relation' ? null : activeOwnerEntityCode,
+        relFilter: effectiveRelFilter,
+        diffOpByCode,
+      });
+    }
+    return buildAtlasCeladonEntityGraph({
+      bundle,
+      index: yongxinIndex,
+      filteredEntities,
+      activeTerm,
+      expandProperties,
+      overlayRelations,
+      showDeprecated,
+      showAllLabels,
+      diffOpByCode,
+      forest: hierarchyForest,
+      collapsedIds: effectiveCollapsedIds,
+      draggedPositions: draggedPositionsRef.current,
     });
-    observer.observe(host);
+  }, [
+    activeLens,
+    activeOwnerEntityCode,
+    activeTerm,
+    bundle,
+    diffOpByCode,
+    draggedVersion,
+    effectiveCollapsedIds,
+    effectiveRelFilter,
+    expandProperties,
+    filteredEntities,
+    hierarchyForest,
+    overlayRelations,
+    showAllLabels,
+    showDeprecated,
+    yongxinIndex,
+  ]);
 
-    return () => {
-      observer.disconnect();
-    };
-  }, [atlasGraph, onSelectCode]);
+  // fitTriggerKey in 'entity' mode NEVER changes on expand/collapse/search/select -> 0.00px camera drift!
+  const fitTriggerKey = useMemo(() => {
+    if (activeLens === 'connections') {
+      return `${domainId}::${selectedVersion}::connections::${activeOwnerEntityCode ?? ''}::${effectiveRelFilter}::${fitRequestTick}`;
+    }
+    return `${domainId}::${selectedVersion}::entity::${stageFilter}::${moduleFilter}::${fitRequestTick}`;
+  }, [
+    activeLens,
+    activeOwnerEntityCode,
+    domainId,
+    effectiveRelFilter,
+    fitRequestTick,
+    moduleFilter,
+    selectedVersion,
+    stageFilter,
+  ]);
 
-  useEffect(() => {
-    return () => {
-      if (chartInstanceRef.current) {
-        chartInstanceRef.current.dispose();
-        chartInstanceRef.current = null;
-      }
-    };
+  const isG6Lens = activeLens === 'connections' || activeLens === 'entity';
+  const handleDraggedPositionsChanged = useCallback(() => {
+    setDraggedVersion((v) => v + 1);
   }, []);
 
-  const hasChildEntities = useMemo(() => {
-    const set = new Set<string>();
-    for (const e of bundle?.entity_types ?? []) {
-      if (e.parent && e.parent !== e.code) set.add(e.parent);
-    }
-    return set;
-  }, [bundle]);
+  const chartHostRef = useAtlasG6Controller({
+    isG6Lens,
+    g6Graph,
+    fitTriggerKey,
+    termByCode,
+    onSelectCode: handleSelectCodeWithAutoUnfold,
+    onToggleCollapse: toggleCollapse,
+    prevNodePositionsRef,
+    pendingExpandOriginsRef,
+    draggedPositionsRef,
+    onDraggedPositionsChanged: handleDraggedPositionsChanged,
+  });
 
-  const toggleCollapse = (code: string, e: React.MouseEvent) => {
-    e.stopPropagation();
-    setCollapsedCodes((prev) => {
-      const next = new Set(prev);
-      if (next.has(code)) next.delete(code);
-      else next.add(code);
-      return next;
-    });
-  };
-
-  const activeStages = activeTerm ? codeToStages.get(activeTerm.code) ?? [] : [];
+  const handleFitView = useCallback(() => {
+    setFitRequestTick((v) => v + 1);
+  }, []);
 
   if (loading && !bundle) {
     return (
-      <section className="page-surface surface-pane">
-        <p className="meta-text">正在加载领域本体包…</p>
+      <section className="panel" aria-busy="true">
+        <p className="secondary-text">正在加载本体图谱与文献依据…</p>
       </section>
     );
   }
 
-  if (error) {
+  if (error && !bundle) {
     return (
-      <section className="page-surface surface-pane">
-        <div className="banner banner-error">
-          <span>加载本体包失败：{error}</span>
-        </div>
+      <section className="panel" role="alert">
+        <p style={{ color: 'var(--danger)' }}>{error}</p>
       </section>
     );
   }
 
   if (!bundle) {
-    return (
-      <section className="page-surface surface-pane">
-        <p className="meta-text">当前暂无可展示的本体数据。</p>
-      </section>
-    );
+    return null;
   }
 
+  const activeStages = activeTerm ? codeToStages.get(activeTerm.code) ?? [] : [];
+  const deprecatedCount = allTerms.filter(
+    (t) => t.lifecycle_status === 'deprecated',
+  ).length;
+
   return (
-    <section className="page-surface" aria-label="本体图谱主画布">
-      {diffEntries.length > 0 && (
-        <div className="surface-toolbar banner-warning" data-testid="atlas-diff-banner">
-          <div className="row-wrap">
-            <strong>红绿 Diff 预览：{diffTitle || '草稿补丁'}</strong>
-            <span className="tag tag-success">新增</span>
-            <span className="tag tag-warning">修改</span>
-            <span className="tag tag-error">软废弃</span>
-          </div>
-          {onClearDiffPreview && (
-            <button type="button" onClick={onClearDiffPreview}>
-              退出红绿 Diff 预览
-            </button>
-          )}
-        </div>
-      )}
+    <section
+      className="panel panel-flush atlas-scholarly-surface"
+      aria-label="本体图谱与证据工作区"
+    >
+      <AtlasTopToolbar
+        domainId={domainId}
+        selectedVersion={selectedVersion}
+        searchQuery={searchQuery}
+        onSearchQueryChange={setSearchQuery}
+        stageFilter={stageFilter}
+        onStageFilterChange={onStageFilterChange}
+        allTermsCount={allTerms.length}
+        stageCounts={stageCounts}
+        modules={modules}
+        moduleFilter={moduleFilter}
+        onModuleFilterChange={setModuleFilter}
+        showDeprecated={showDeprecated}
+        onShowDeprecatedChange={setShowDeprecated}
+        deprecatedCount={deprecatedCount}
+        gapCount={gapCount}
+        onOpenGapDrawer={onOpenGapDrawer}
+        onOpenDomainRules={onOpenDomainRules}
+        diffEntries={diffEntries}
+        diffTitle={diffTitle}
+        onClearDiffPreview={onClearDiffPreview}
+      />
 
-      {/* UI-SPEC §6.1: Single-line toolbar (Left filters & module dropdown; Right secondary utility actions) */}
-      <div className="surface-toolbar">
-        <div className="atlas-toolbar-left">
-          <input
-            type="search"
-            className="atlas-search-input"
-            data-testid="atlas-search-input"
-            placeholder="搜索编码、名称、定义或引句…"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            aria-label="检索本体条目"
-          />
-
-          <div className="row-wrap" role="group" aria-label="工艺环节筛选">
-            {(['all', 'recipe', 'process', 'characterize', 'quality'] as StageFilterId[]).map(
-              (stageId) => {
-                const isActive = stageFilter === stageId;
-                const count =
-                  stageId === 'all' ? allTerms.length : stageCounts[stageId] ?? 0;
-                return (
-                  <button
-                    key={stageId}
-                    type="button"
-                    data-testid={`stage-filter-${stageId}`}
-                    className={isActive ? 'is-selected' : ''}
-                    aria-pressed={isActive}
-                    onClick={() => onStageFilterChange(stageId)}
-                  >
-                    <span>{STAGE_LABELS[stageId]}</span>
-                    <span className="meta-text">{count}</span>
-                  </button>
-                );
-              },
-            )}
-          </div>
-
-          {modules.length > 0 && (
-            <select
-              aria-label="按域内模块筛选"
-              data-testid="atlas-module-select"
-              value={moduleFilter}
-              onChange={(e) => setModuleFilter(e.target.value)}
-              style={{ width: 'auto', minWidth: '130px' }}
-            >
-              <option value="all">全部模块 ({modules.length})</option>
-              {modules.map((m) => (
-                <option key={m} value={m}>
-                  {m}
-                </option>
-              ))}
-            </select>
-          )}
-
-          <label className="switch-label">
-            <input
-              type="checkbox"
-              data-testid="toggle-show-deprecated"
-              checked={showDeprecated}
-              onChange={(e) => setShowDeprecated(e.target.checked)}
-            />
-            <span>显示已废弃 ({deprecatedCount})</span>
-          </label>
-
-          <label className="switch-label">
-            <input
-              type="checkbox"
-              data-testid="toggle-show-all-labels"
-              checked={showAllLabels}
-              onChange={(e) => setShowAllLabels(e.target.checked)}
-            />
-            <span>显示全部标签</span>
-          </label>
-
-          <label className="switch-label">
-            <input
-              type="checkbox"
-              data-testid="toggle-expand-properties"
-              checked={expandProperties}
-              disabled={focusMode}
-              onChange={(e) => setExpandProperties(e.target.checked)}
-            />
-            <span>展开属性节点</span>
-          </label>
-        </div>
-
-        <div className="atlas-toolbar-right">
-          <button
-            type="button"
-            data-testid="btn-gap-drawer"
-            onClick={onOpenGapDrawer}
-          >
-            <span>缺口候选</span>
-            {gapCount > 0 && (
-              <span className="tag" data-testid="gap-actionable-badge">
-                {gapCount}
-              </span>
-            )}
-          </button>
-
-          <button
-            type="button"
-            data-testid="btn-domain-rules"
-            onClick={onOpenDomainRules}
-          >
-            抽取规则
-          </button>
-
-          {domainId && selectedVersion && (
-            <a
-              className="btn-link"
-              data-testid="btn-export-offline-html"
-              href={getExportHtmlUrl(domainId, selectedVersion)}
-              download={`${domainId}-${selectedVersion}-atlas.html`}
-            >
-              导出离线图谱
-            </a>
-          )}
-        </div>
-      </div>
-
-      {/* Three Continuous Columns with 1px Dividers */}
+      {/* Three Continuous Columns */}
       <div className="atlas-grid">
         <AtlasConceptTreePane
           allTermsCount={allTerms.length}
@@ -654,55 +636,41 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
           filteredParameters={filteredParameters}
           activeCode={activeTerm?.code ?? null}
           hasChildEntities={hasChildEntities}
-          collapsedCodes={collapsedCodes}
+          collapsedCodes={effectiveCollapsedIds}
           searchQuery={searchQuery}
           stageFilter={stageFilter}
-          onSelectCode={onSelectCode}
+          onSelectCode={handleSelectCodeWithAutoUnfold}
           onToggleCollapse={toggleCollapse}
         />
 
-        {/* Center: ECharts Full-Overview & 1-Hop Focused Graph */}
-        <div className="atlas-graph-panel">
-          <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
-            <div className="row-wrap" data-testid="atlas-graph-summary">
-              <strong>{atlasGraph.summaryText}</strong>
-            </div>
-            <div className="row-wrap" role="group" aria-label="图谱视图模式">
-              <button
-                type="button"
-                data-testid="btn-atlas-mode-full"
-                className={!focusMode ? 'is-selected' : ''}
-                aria-pressed={!focusMode}
-                onClick={() => setFocusMode(false)}
-              >
-                全图总览
-              </button>
-              <button
-                type="button"
-                data-testid="btn-atlas-focus-selected"
-                className={focusMode ? 'is-selected' : ''}
-                aria-pressed={focusMode}
-                disabled={!activeTerm}
-                onClick={() => setFocusMode((prev) => !prev)}
-              >
-                聚焦选中节点
-              </button>
-            </div>
-          </div>
-
-          <div
-            ref={chartHostRef}
-            data-testid="atlas-echarts-canvas"
-            data-mode={atlasGraph.mode}
-            data-node-count={String(atlasGraph.nodes.length)}
-            data-entity-count={String(atlasGraph.entityNodeCount)}
-            data-property-count={String(atlasGraph.propertyNodeCount)}
-            data-total-entities={String(atlasGraph.totalEntityPoolCount)}
-            data-edge-count={String(atlasGraph.links.length)}
-            className="atlas-canvas-container"
-            aria-label={focusMode ? '本体局部邻域聚焦图' : '本体全域实体关系图'}
-          />
-        </div>
+        <AtlasStudioStagePane
+          activeLens={activeLens}
+          onChangeLens={setActiveLens}
+          filteredEntitiesCount={filteredEntities.length}
+          yongxinIndex={yongxinIndex}
+          activeTerm={activeTerm}
+          activeOwnerEntityCode={activeOwnerEntityCode}
+          filteredEntityCodeSet={filteredEntityCodeSet}
+          hasActiveFilter={hasActiveFilter}
+          diffOpByCode={diffOpByCode}
+          effectiveRelFilter={effectiveRelFilter}
+          onRelFilterChange={handleRelFilterChange}
+          hierarchyForest={hierarchyForest}
+          isAtL1={isAtL1}
+          isAtL2={isAtL2}
+          isAtFull={isAtFull}
+          onApplyPreset={applyForestPreset}
+          overlayRelations={overlayRelations}
+          onOverlayRelationsChange={setOverlayRelations}
+          expandProperties={expandProperties}
+          onExpandPropertiesChange={setExpandProperties}
+          showAllLabels={showAllLabels}
+          onShowAllLabelsChange={setShowAllLabels}
+          onFitView={handleFitView}
+          onSelectCodeWithAutoUnfold={handleSelectCodeWithAutoUnfold}
+          g6Graph={g6Graph}
+          chartHostRef={chartHostRef}
+        />
 
         <AtlasTermInspector
           bundle={bundle}
@@ -711,7 +679,7 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
           activeStages={activeStages}
           termByCode={termByCode}
           sourceMap={sourceMap}
-          onSelectCode={onSelectCode}
+          onSelectCode={handleSelectCodeWithAutoUnfold}
           onProposeFromNode={onProposeFromNode}
           onAskFromNode={onAskFromNode}
           onOpenLiterature={setLitRequest}
@@ -720,7 +688,7 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
 
       <LiteratureReaderDrawer
         request={litRequest}
-        domainDisplayName={bundle?.domain_name}
+        domainDisplayName={bundle.domain_name}
         onClose={() => setLitRequest(null)}
       />
     </section>

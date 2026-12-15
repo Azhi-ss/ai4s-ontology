@@ -39,11 +39,18 @@ export const App: React.FC = () => {
   const [actor, setActor] = useState<ActorInfo | string>('领域负责人');
   const [dataDirName, setDataDirName] = useState('ontology-workbench-data');
   const [domains, setDomains] = useState<DomainInfo[]>([]);
-  const [selectedDomainId, setSelectedDomainId] = useState<string>('');
+  const [selectedDomainId, setSelectedDomainId] = useState<string>(() => {
+    if (typeof window === 'undefined') return '';
+    return (new URLSearchParams(window.location.search).get('domain') || '').trim();
+  });
   const [selectedVersion, setSelectedVersion] = useState<string>('');
   const [contextError, setContextError] = useState<string | null>(null);
 
-  const [activeNav, setActiveNav] = useState<NavTabId>('panorama');
+  const [activeNav, setActiveNav] = useState<NavTabId>(() => {
+    if (typeof window === 'undefined') return 'panorama';
+    const params = new URLSearchParams(window.location.search);
+    return params.get('tab') === 'atlas' ? 'atlas' : 'panorama';
+  });
   const [agentMode, setAgentMode] = useState<AgentModeId>('qa');
   const [builderPrefill, setBuilderPrefill] = useState<BuilderPrefillRequest | null>(
     null,
@@ -163,7 +170,11 @@ export const App: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    void refreshContext();
+    const preferDomain =
+      typeof window !== 'undefined'
+        ? new URLSearchParams(window.location.search).get('domain') || undefined
+        : undefined;
+    void refreshContext(preferDomain);
   }, []);
 
   useEffect(() => {
@@ -187,6 +198,13 @@ export const App: React.FC = () => {
     setStageFilter('all');
     if (dom) {
       setSelectedVersion(dom.head_version);
+    }
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      if (url.searchParams.has('domain')) {
+        url.searchParams.set('domain', domainId);
+        window.history.replaceState({}, '', url.toString());
+      }
     }
   };
 

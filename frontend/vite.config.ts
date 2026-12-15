@@ -7,6 +7,9 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
+          if (id.includes('node_modules/@antv')) {
+            return 'antv-g6';
+          }
           if (id.includes('node_modules/zrender')) {
             return 'zrender';
           }
@@ -28,7 +31,7 @@ export default defineConfig({
     port: 5173,
     proxy: {
       '/api': {
-        target: 'http://127.0.0.1:8000',
+        target: process.env.VITE_API_TARGET || 'http://127.0.0.1:8765',
         changeOrigin: true,
       },
     },

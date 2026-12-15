@@ -48,7 +48,10 @@ test.describe.serial('Ontology Workbench End-to-End Verification (E2E-01 to E2E-
     await domainSelect.selectOption('steel');
     await expect(page.getByTestId('version-selector')).toHaveValue('0.4');
     await expect(page.getByTestId('atlas-tree')).toBeVisible();
-    await expect(page.getByTestId('atlas-echarts-canvas').locator('canvas')).toBeVisible();
+    await expect(page.getByTestId('atlas-orthogonal-tree-view')).toBeVisible();
+    await page.getByTestId('btn-atlas-mode-full').click();
+    await expect(page.getByTestId('atlas-echarts-canvas').locator('canvas').first()).toBeVisible();
+    await page.getByTestId('btn-atlas-lens-tree').click();
 
     await domainSelect.selectOption('alu');
     await expect(page.getByTestId('version-selector')).toHaveValue('1.0.0+import.15');
@@ -77,7 +80,8 @@ test.describe.serial('Ontology Workbench End-to-End Verification (E2E-01 to E2E-
     expect(fontCheck.titleFont).not.toMatch(/songti|georgia|ui-rounded/i);
     expect(fontCheck.primaryCount).toBeLessThanOrEqual(1);
 
-    // On-demand graph labels switch in toolbar
+    // On-demand graph labels switch in Entity Type overview lens
+    await page.getByTestId('btn-atlas-mode-full').click();
     const labelsToggle = page.getByTestId('toggle-show-all-labels');
     await expect(labelsToggle).not.toBeChecked();
     await labelsToggle.check();
@@ -705,7 +709,7 @@ test.describe.serial('Ontology Workbench End-to-End Verification (E2E-01 to E2E-
     await runDualAgentBuilderE2E(page);
   });
 
-  test('E2E-10: 本体图谱默认全图总览、环节筛选联动与聚焦选中节点双态切换', async ({
+  test('E2E-10: 本体图谱三视图切面（继承与属性树 / 实体关系图胶囊 / 实体类型青瓷簇 L1-L2-全量零跳动折叠）', async ({
     page,
   }) => {
     await runAtlasFullOverviewAndFocusE2E(page);

@@ -4,81 +4,76 @@ export async function runAtlasFullOverviewAndFocusE2E(page: Page) {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
   await page.getByTestId('nav-atlas').click();
-  await page.getByTestId('domain-selector').selectOption('steel');
-  await expect(page.getByTestId('version-selector')).toHaveValue('0.4');
+  await page.getByTestId('domain-selector').selectOption('alu');
+  await expect(page.getByTestId('version-selector')).toHaveValue('1.0.0+import.15');
   await expect(page.getByTestId('stage-filter-all')).toHaveAttribute('aria-pressed', 'true');
 
   const graphPanel = page.locator('.atlas-graph-panel');
-  const graphCanvas = page.getByTestId('atlas-echarts-canvas');
-  await expect(graphCanvas).toBeVisible();
+  const treeLensBtn = page.getByTestId('btn-atlas-lens-tree');
+  const relLensBtn = page.getByTestId('btn-atlas-focus-selected');
+  const entityLensBtn = page.getByTestId('btn-atlas-mode-full');
 
-  await expect(graphPanel).toContainText('关系图 · 112 / 112 实体（384 连线）');
-  await expect(graphPanel).not.toContainText('29 / 425');
-  await expect(graphCanvas).toHaveAttribute('data-mode', 'full');
-  await expect(graphCanvas).toHaveAttribute('data-node-count', '112');
-  await expect(graphCanvas).toHaveAttribute('data-entity-count', '112');
-  await expect(graphCanvas).toHaveAttribute('data-edge-count', '384');
+  // 1. Default lens is Lens 1 (`继承与属性树` orthogonal property cards)
+  await expect(treeLensBtn).toHaveAttribute('aria-pressed', 'true');
+  await expect(relLensBtn).toHaveAttribute('aria-pressed', 'false');
+  await expect(entityLensBtn).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByTestId('atlas-orthogonal-tree-view')).toBeVisible();
+  await expect(graphPanel).toContainText('父类 · 子类 · 后代 · 属性');
 
-  const fullModeBtn = page.getByTestId('btn-atlas-mode-full');
-  const focusModeBtn = page.getByTestId('btn-atlas-focus-selected');
-  await expect(fullModeBtn).toHaveAttribute('aria-pressed', 'true');
-  await expect(focusModeBtn).toHaveAttribute('aria-pressed', 'false');
-  await expect(graphPanel.getByRole('button', { name: '重置中心' })).toHaveCount(0);
-
-  await page.getByTestId('atlas-tree').getByText('试样', { exact: true }).first().click();
-  await expect(page.getByTestId('atlas-detail-panel')).toContainText('试样');
-  await expect(page.getByTestId('atlas-detail-panel')).toContainText('Sample');
-  await expect(graphPanel).toContainText('关系图 · 112 / 112 实体（384 连线）');
-  await expect(graphCanvas).toHaveAttribute('data-node-count', '112');
-
-  await page.getByTestId('stage-filter-process').click();
-  await expect(page.getByTestId('stage-filter-process')).toHaveAttribute('aria-pressed', 'true');
-  const filteredEntityCount = Number(await graphCanvas.getAttribute('data-entity-count'));
-  expect(filteredEntityCount).toBeGreaterThan(0);
-  expect(filteredEntityCount).toBeLessThan(112);
-  await expect(graphPanel).toContainText(`关系图 · ${filteredEntityCount} / 112 实体`);
-
-  await page.getByTestId('stage-filter-all').click();
-  await expect(graphPanel).toContainText('关系图 · 112 / 112 实体（384 连线）');
-  await expect(graphCanvas).toHaveAttribute('data-node-count', '112');
-
-  const expandPropsChk = page.getByTestId('toggle-expand-properties');
-  await expect(expandPropsChk).not.toBeChecked();
-  await expandPropsChk.check();
-  await expect(expandPropsChk).toBeChecked();
-  await expect(graphPanel).toContainText('关系图 · 112 / 112 实体 + 110 属性（537 连线）');
-  await expect(graphCanvas).toHaveAttribute('data-node-count', '222');
-  await expect(graphCanvas).toHaveAttribute('data-property-count', '110');
-  await expect(graphCanvas).toHaveAttribute('data-edge-count', '537');
-
-  await expandPropsChk.uncheck();
-  await expect(expandPropsChk).not.toBeChecked();
-  await expect(graphPanel).toContainText('关系图 · 112 / 112 实体（384 连线）');
-  await expect(graphCanvas).toHaveAttribute('data-node-count', '112');
-
-  await page.getByTestId('atlas-search-input').fill('ProcessExecution');
+  // 2. Switch to Lens 2 (`实体关系图` celadon rounded-rect capsules for active entity)
+  await page.getByTestId('atlas-search-input').fill('工艺执行');
   await page.getByTestId('atlas-tree').getByText('工艺执行', { exact: true }).first().click();
   await page.getByTestId('atlas-search-input').fill('');
 
-  await focusModeBtn.click();
-  await expect(focusModeBtn).toHaveAttribute('aria-pressed', 'true');
-  await expect(fullModeBtn).toHaveAttribute('aria-pressed', 'false');
-  await expect(graphCanvas).toHaveAttribute('data-mode', 'focus');
-  await expect(graphCanvas).toHaveAttribute('data-node-count', '29');
-  await expect(graphPanel).toContainText('邻域聚焦 · 29 节点（围绕 工艺执行）');
-  await expect(graphPanel.getByRole('button', { name: '重置中心' })).toHaveCount(0);
+  await relLensBtn.click();
+  await expect(relLensBtn).toHaveAttribute('aria-pressed', 'true');
+  const graphCanvas = page.getByTestId('atlas-echarts-canvas');
+  await expect(graphCanvas).toBeVisible();
+  await expect(graphCanvas).toHaveAttribute('data-engine', 'antv-g6');
+  await expect(graphCanvas).toHaveAttribute('data-mode', 'connections');
+  const capsuleCount = Number(await graphCanvas.getAttribute('data-entity-count'));
+  expect(capsuleCount).toBeGreaterThan(1);
+  expect(capsuleCount).toBeLessThan(40);
+  await expect(graphPanel).toContainText('围绕「工艺执行」');
 
-  await focusModeBtn.click();
-  await expect(focusModeBtn).toHaveAttribute('aria-pressed', 'false');
-  await expect(fullModeBtn).toHaveAttribute('aria-pressed', 'true');
-  await expect(graphCanvas).toHaveAttribute('data-mode', 'full');
-  await expect(graphCanvas).toHaveAttribute('data-node-count', '112');
-  await expect(graphPanel).toContainText('关系图 · 112 / 112 实体（384 连线）');
+  // 3. Switch to Lens 3 (`实体类型` pure-inheritance celadon cluster with L1 / L2 / 全量 presets)
+  await entityLensBtn.click();
+  await expect(entityLensBtn).toHaveAttribute('aria-pressed', 'true');
+  await expect(graphCanvas).toHaveAttribute('data-mode', 'entity');
 
-  await focusModeBtn.click();
-  await expect(graphCanvas).toHaveAttribute('data-mode', 'focus');
-  await fullModeBtn.click();
-  await expect(focusModeBtn).toHaveAttribute('aria-pressed', 'false');
-  await expect(fullModeBtn).toHaveAttribute('aria-pressed', 'true');
-  await expect(graphCanvas).toHaveAttribute('data-node-count', '112');
+  // Click `全量` -> 156 / 156 entities, pure inheritance edges (<= 156, NOT hairball)
+  await page.getByTestId('btn-depth-all').click();
+  await expect(page.getByTestId('btn-depth-all')).toHaveAttribute('aria-pressed', 'true');
+  await expect(graphCanvas).toHaveAttribute('data-entity-count', '156');
+  const pureInhEdges = Number(await graphCanvas.getAttribute('data-edge-count'));
+  expect(pureInhEdges).toBeLessThanOrEqual(156);
+
+  // Click `L1` -> collapses down to root layer (< 15 entities)
+  await page.getByTestId('btn-depth-l1').click();
+  await expect(page.getByTestId('btn-depth-l1')).toHaveAttribute('aria-pressed', 'true');
+  const l1Count = Number(await graphCanvas.getAttribute('data-entity-count'));
+  expect(l1Count).toBeGreaterThan(0);
+  expect(l1Count).toBeLessThan(15);
+
+  // Click `全量` and toggle `叠加跨树关系` + `展开属性节点`
+  await page.getByTestId('btn-depth-all').click();
+  const overlayChk = page.getByTestId('toggle-overlay-relations');
+  await overlayChk.check();
+  const withRelEdges = Number(await graphCanvas.getAttribute('data-edge-count'));
+  expect(withRelEdges).toBeGreaterThan(pureInhEdges);
+  await overlayChk.uncheck();
+
+  const expandPropsChk = page.getByTestId('toggle-expand-properties');
+  await expandPropsChk.check();
+  const propCount = Number(await graphCanvas.getAttribute('data-property-count'));
+  expect(propCount).toBeGreaterThan(0);
+  await expandPropsChk.uncheck();
+
+  // 4. Stage filter (`工艺过程`) dynamically filters entities and `全部` restores 156
+  await page.getByTestId('stage-filter-process').click();
+  const stageEntityCount = Number(await graphCanvas.getAttribute('data-entity-count'));
+  expect(stageEntityCount).toBeGreaterThan(0);
+  expect(stageEntityCount).toBeLessThan(156);
+  await page.getByTestId('stage-filter-all').click();
+  await expect(graphCanvas).toHaveAttribute('data-entity-count', '156');
 }
