@@ -209,10 +209,15 @@ def get_domain_literature_detail(
     source_id: str,
     location: str | None = Query(default=None),
     quote: str | None = Query(default=None),
+    center_block: int | None = Query(default=None, ge=0),
+    offset: int | None = Query(default=None, ge=0),
+    limit: int | None = Query(default=None, ge=1, le=400),
+    window: int = Query(default=40, ge=1, le=200),
+    full: bool = Query(default=False),
     session_id: str | None = Query(default=None),
     settings: WorkbenchSettings = Depends(get_settings),
 ) -> dict[str, Any]:
-    """Return structured chapters/paragraphs and target paragraph index for an `included` domain paper."""
+    """Return windowed chapters/paragraphs and target paragraph index for an `included` domain paper."""
     domain_id = require_valid_domain_id(domain_id)
     # Allow reading uploaded papers for cold-start domains even before domain.json is created,
     # as long as `domains/<domain_id>/literature-manifest.json` exists!
@@ -230,7 +235,12 @@ def get_domain_literature_detail(
             verify_pdf_on_disk=True,
             location=location,
             quote=quote,
-            return_all_blocks=True,
+            window=window,
+            center_block=center_block,
+            offset=offset,
+            limit=limit,
+            compact_toc=not full,
+            return_all_blocks=full,
             extra_vault_dir=extra_vault_dir,
         )
     except ValueError as exc:

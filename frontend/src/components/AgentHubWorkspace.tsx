@@ -49,9 +49,7 @@ export const AgentHubWorkspace: React.FC<AgentHubWorkspaceProps> = ({
   onClearChatInitialPrompt,
   builderPrefill,
   onConsumeBuilderPrefill,
-  onBridgeQaToBuilder,
   onLocateInAtlas,
-  onDraftImported,
   onOpenSubmittedDraft,
 }) => {
   if (agentMode === 'builder') {
@@ -79,9 +77,7 @@ export const AgentHubWorkspace: React.FC<AgentHubWorkspaceProps> = ({
       initialPrompt={chatInitialPrompt}
       onClearInitialPrompt={onClearChatInitialPrompt}
       onLocateInAtlas={onLocateInAtlas}
-      onDraftImported={onDraftImported}
       onSwitchAgentMode={onChangeAgentMode}
-      onBridgeToBuilder={onBridgeQaToBuilder}
     />
   );
 };

@@ -91,11 +91,14 @@ ontology-workbench/
 │   │   │   ├── fts_index.py                 # SQLite FTS5 trigram 索引管理
 │   │   │   ├── graph_explorer.py            # FTS5 全文检索 + 继承感知多跳允许关系路径走查
 │   │   │   ├── llm_config.py                # OpenAI 兼容模型配置加载与脱敏（严禁密钥泄露）
-│   │   │   ├── sandbox.py                   # 系统级 OS 沙箱（macOS Seatbelt / Linux Docker，禁网禁写禁读凭据）
-│   │   │   ├── sessions.py                  # 会话工作目录持久化（transcript.json / notes.md / 草稿导出）
-│   │   │   ├── freehand_runtime/            # Vendored microsoft/FreeHand@7d37015 原生运行时（可注入 bash_argv_wrapper 与 extra_tools/tool_handlers 扩展槽）
-│   │   │   ├── graph_tool.py                # FreeHand 显式 Function Calling 图谱工具（ontology_graph：进程内多域检索/详情/路径/样例/缺口/规则，默认领域知识视图 + 可选建模诊断）
-│   │   │   ├── freehand_adapter.py          # FreeHand 会话适配层、系统沙箱注入与 SSE 流式事件/每轮计量桥接（含离线回退）
+│   │   │   ├── sandbox.py                   # 系统级 OS 沙箱（macOS Seatbelt / Linux Docker，私有 $TMPDIR + 受控本地回环桥 + 禁写禁读凭据）
+│   │   │   ├── sessions.py                  # 会话工作目录持久化（transcript.json / citations.json / 联网补充开关状态）
+│   │   │   ├── freehand_runtime/            # Vendored microsoft/FreeHand@7d37015 原生运行时（单 bash 工具循环与只读 prompt.md）
+│   │   │   ├── catalog_builder.py           # 锁定领域只读馆藏文献索引与业务术语导航 CATALOG.md 构建器
+│   │   │   ├── web_search_bridge.py         # 受控本地 HTTP 回环检索桥（开放学术源 + 通用技术网页 + IP 绑定防 SSRF）与 qa_search.py
+│   │   │   ├── citation_verifier.py         # 每轮 citations.json 毫秒级确定性核验（馆藏逐字引句/诚实页码摘要 + 外部真实链接防幻觉）
+│   │   │   ├── graph_tool.py                # 共享本体图谱工具（供建本体 Builder Agent 与底层 TBox 查询复用）
+│   │   │   ├── freehand_adapter.py          # 纯领域知识 QA FreeHand 单 bash 会话适配层、沙箱与受控检索桥生命周期、SSE 流式事件桥接
 │   │   │   ├── offline_bash.py              # SSE 帧编码、多图谱引用抽取与离线沙箱 bash 确定性回退辅助
 │   │   │   └── tbox_qa.py                   # 单轮有据 TBox 问答接口
 │   │   ├── api/                             # FastAPI 路由层（/api/v1/...）
@@ -111,7 +114,7 @@ ontology-workbench/
 │       │   ├── GapDrawer.tsx                # 缺口候选与补全建议抽屉（区分候选缺证/来源未随包/historical_unconfirmed/owner_confirmed；定位图谱节点并一键转提改）
 │       │   ├── TopicDraftStudio.tsx         # 议题结果阅读与草稿导入页（LFP V0.1 示例路径走查 + 上传/导入外部 Skill 草稿包并选 subgraph_upsert / full_snapshot）
 │       │   ├── ReviewReleaseCenter.tsx      # 审阅与版本演进中心（待审草稿/提案、结构门禁报告、图谱与字段级红绿 Diff、单 Owner 批/驳、自动变基、确认版本号发版、Git Tag 版本时间线）
-│       │   └── ChatWorkspace.tsx            # 一级独立三栏「智能问答」工作区（会话管理、FreeHand 显式 ontology_graph 图谱工具 + Seatbelt/Docker 沙箱 bash SSE 流式对话与计量、概念证据卡片联动图谱定位）
+│       │   └── ChatWorkspace.tsx            # 一级独立三栏「智能问答」工作区（纯领域知识问答、领域范围首问锁定 + 联网补充开关、内联 [1][2] 角标与右侧馆藏文献/外部检索引用栏联动分段原文阅读抽屉）
 ├── e2e/                                     # Playwright 端到端全链路验收测试
 │   ├── playwright.config.ts
 │   └── workbench.spec.ts

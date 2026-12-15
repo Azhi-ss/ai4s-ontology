@@ -131,19 +131,23 @@ def test_vendored_prompt_tool_specs_and_context_block() -> None:
     assert "timeout_s" in specs[0]["parameters"]["properties"]
 
     ctx = build_domain_context_block("lfp", "磷酸铁锂", "1.0.0+import.13")
-    assert len(ctx.split()) <= 150
+    assert len(ctx.splitlines()) <= 35
     for needle in (
+        "<context>",
+        "<workspace_context>",
+        "CATALOG.md",
         "$ONTOLOGY_DATA_DIR",
-        "query domains",
-        "query search",
-        "query detail",
-        "query paths",
-        "query gaps",
-        "query rules",
-        "[code @ version | 出处/DOI]",
-        "当前本体版本未收录",
+        "$TMPDIR",
+        "qa_search.py",
+        "citations.json",
+        "[1]",
     ):
         assert needle in ctx
+
+    ctx_offline = build_domain_context_block(
+        "lfp", "磷酸铁锂", "1.0.0+import.13", web_search_enabled=False
+    )
+    assert "当前所选领域的入库文献未涉及该内容" in ctx_offline
 
 
 def test_strict_sandbox_escape_prevention_via_freehand_agent(tmp_path: Path, monkeypatch) -> None:

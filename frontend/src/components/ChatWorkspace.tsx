@@ -10,13 +10,13 @@ import type {
   LiteratureOpenRequest,
   OntologyBundle,
 } from '../types/ontology';
-import { AgentModeSwitcher } from './AgentModeSwitcher';
 import { LiteratureReaderDrawer } from './LiteratureReaderDrawer';
 import { ChatEvidenceSidebar } from './chat/ChatEvidenceSidebar';
 import { ChatMessageStream } from './chat/ChatMessageStream';
 import {
   ChatModelSettingsForm,
   ChatSessionSidebar,
+  ChatWorkspaceHeader,
   buildQaStarterPrompts,
   normalizeSessionScopes,
   useAgentConfigState,
@@ -31,13 +31,7 @@ interface ChatWorkspaceProps {
   initialPrompt?: string;
   onClearInitialPrompt?: () => void;
   onLocateInAtlas: (code: string, targetDomainId?: string, targetVersion?: string) => void;
-  onDraftImported?: (draftId: string) => void;
   onSwitchAgentMode?: (mode: AgentModeId) => void;
-  onBridgeToBuilder?: (opts: {
-    domainId: string;
-    baselineVersion: string;
-    prefillPrompt: string;
-  }) => void;
 }
 
 export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
@@ -49,28 +43,9 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
   initialPrompt = '',
   onClearInitialPrompt,
   onLocateInAtlas,
-  onDraftImported,
   onSwitchAgentMode,
-  onBridgeToBuilder,
 }) => {
-  const {
-    agentConfig,
-    showSettings,
-    setShowSettings,
-    cfgMode,
-    setCfgMode,
-    cfgCandidateId,
-    setCfgCandidateId,
-    cfgBaseUrl,
-    setCfgBaseUrl,
-    cfgModel,
-    setCfgModel,
-    cfgApiKey,
-    setCfgApiKey,
-    cfgBusy,
-    cfgMsg,
-    handleSaveConfig,
-  } = useAgentConfigState();
+  const cfg = useAgentConfigState();
   const [showSessionCol, setShowSessionCol] = useState(true);
   const [showEvidenceCol, setShowEvidenceCol] = useState(true);
 
@@ -81,13 +56,14 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
     domainId && version ? [{ domain_id: domainId, version }] : [],
   );
   const [scopeLocked, setScopeLocked] = useState<boolean>(false);
+  const [webSearchEnabled, setWebSearchEnabled] = useState<boolean>(true);
+  const [selectedCitationMsgId, setSelectedCitationMsgId] = useState<string | null>(null);
+  const [highlightedRef, setHighlightedRef] = useState<number | null>(null);
   const [versionChoiceByDomain, setVersionChoiceByDomain] = useState<Record<string, string>>({});
   const [scopeSyncError, setScopeSyncError] = useState<string | null>(null);
 
   const [input, setInput] = useState('');
   const [streaming, setStreaming] = useState(false);
-  const [importingFile, setImportingFile] = useState<string | null>(null);
-  const [importNotice, setImportNotice] = useState<string | null>(null);
   const [litRequest, setLitRequest] = useState<LiteratureOpenRequest | null>(null);
 
   const abortRef = useRef<AbortController | null>(null);
@@ -115,7 +91,6 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
     return [];
   }, [domainId, version, domainMap, domains]);
 
-  // Keep per-domain version choices seeded from published domains
   useEffect(() => {
     if (domains.length === 0) return;
     setVersionChoiceByDomain((prev) => {
@@ -135,7 +110,6 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
     });
   }, [domains, domainId, version]);
 
-  // Seed default draft scope once domains arrive (only if still in untouched empty draft)
   useEffect(() => {
     if (
       activeSessionId === null &&
@@ -169,7 +143,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
 
   const formatCompactScopes = useCallback(
     (scopesList: AgentScope[]): string => {
-      if (scopesList.length === 0) return '未选图谱';
+      if (scopesList.length === 0) return '未选知识库';
       const names = scopesList.map((s) => getDomainDisplayName(s.domain_id));
       if (names.length === 1) return names[0];
       if (names.length <= 2) return `${names[0]} + ${names[1]}`;
@@ -211,36 +185,43 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
     [selectedScopes, domains, domainId, domainName],
   );
 
-  const applyLoadedSession = useCallback((det: {
-    session_id: string;
-    domain_id: string;
-    version: string;
-    scopes?: AgentScope[];
-    scope_locked?: boolean;
-    messages?: AgentChatMessage[];
-  }) => {
-    const loadedMsgs = det.messages ?? [];
-    const loadedScopes = normalizeSessionScopes(det);
-    const locked = Boolean(det.scope_locked || loadedMsgs.length > 0);
-    setActiveSessionId(det.session_id);
-    setMessages(loadedMsgs);
-    setSelectedScopes(loadedScopes);
-    setScopeLocked(locked);
-    setScopeSyncError(null);
-    userTouchedDraftScopeRef.current = true;
-    setVersionChoiceByDomain((prev) => {
-      const next = { ...prev };
-      for (const sc of loadedScopes) {
-        if (sc.version) next[sc.domain_id] = sc.version;
-      }
-      return next;
-    });
-  }, []);
+  const applyLoadedSession = useCallback(
+    (det: {
+      session_id: string;
+      domain_id: string;
+      version: string;
+      scopes?: AgentScope[];
+      scope_locked?: boolean;
+      web_search_enabled?: boolean;
+      messages?: AgentChatMessage[];
+    }) => {
+      const loadedMsgs = det.messages ?? [];
+      const loadedScopes = normalizeSessionScopes(det);
+      const locked = Boolean(det.scope_locked || loadedMsgs.length > 0);
+      setActiveSessionId(det.session_id);
+      setMessages(loadedMsgs);
+      setSelectedScopes(loadedScopes);
+      setScopeLocked(locked);
+      setWebSearchEnabled(
+        typeof det.web_search_enabled === 'boolean' ? det.web_search_enabled : true,
+      );
+      setHighlightedRef(null);
+      setScopeSyncError(null);
+      userTouchedDraftScopeRef.current = true;
+      setVersionChoiceByDomain((prev) => {
+        const next = { ...prev };
+        for (const sc of loadedScopes) {
+          if (sc.version) next[sc.domain_id] = sc.version;
+        }
+        return next;
+      });
+    },
+    [],
+  );
 
   const loadSessions = useCallback(
     async (preferSessionId?: string | null) => {
       try {
-        // Always load ALL sessions across all graphs (no domain_id filter)
         const res = await apiClient.listAgentSessions();
         const rows = res.sessions ?? [];
         setSessions(rows);
@@ -255,7 +236,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
           !skipAutoSelectRef.current
         ) {
           const det = await apiClient.getAgentSession(rows[0].session_id);
-          applyLoadedSession(det.session);
+          if (!skipAutoSelectRef.current) applyLoadedSession(det.session);
         }
       } catch {
         // Ignore session list failure
@@ -276,6 +257,8 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
       setActiveSessionId(null);
       setMessages([]);
       setScopeLocked(false);
+      setWebSearchEnabled(true);
+      setHighlightedRef(null);
       setScopeSyncError(null);
       setSelectedScopes(buildDefaultDraftScopes());
       setInput(initialPrompt);
@@ -287,20 +270,33 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }, [messages]);
 
-  const activeCitations = useMemo<AgentCitation[]>(() => {
+  // Default right-column citations to the LATEST assistant message; allow clicking an earlier turn's `[n]` badge to inspect that turn
+  const latestAssistantMsg = useMemo<AgentChatMessage | null>(() => {
     for (let i = messages.length - 1; i >= 0; i -= 1) {
-      const msg = messages[i];
-      if (msg.role === 'assistant' && msg.citations && msg.citations.length > 0) {
-        return msg.citations;
-      }
+      if (messages[i].role === 'assistant') return messages[i];
     }
-    return [];
+    return null;
   }, [messages]);
+
+  const activeAssistantMsg = useMemo<AgentChatMessage | null>(() => {
+    if (selectedCitationMsgId) {
+      const found = messages.find(
+        (m) => m.id === selectedCitationMsgId && m.role === 'assistant',
+      );
+      if (found) return found;
+    }
+    return latestAssistantMsg;
+  }, [messages, selectedCitationMsgId, latestAssistantMsg]);
+
+  const activeCitations = useMemo<AgentCitation[]>(
+    () => activeAssistantMsg?.citations ?? [],
+    [activeAssistantMsg],
+  );
 
   const handleSelectSession = async (sessionId: string) => {
     if (streaming) return;
-    setImportNotice(null);
     setScopeSyncError(null);
+    setSelectedCitationMsgId(null);
     skipAutoSelectRef.current = false;
     try {
       const det = await apiClient.getAgentSession(sessionId);
@@ -310,20 +306,32 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
     }
   };
 
-  // Clean unlocked draft state — repeated clicks never create duplicate empty sessions
   const handleStartNewDraft = () => {
     if (streaming) return;
-    setImportNotice(null);
     setScopeSyncError(null);
     skipAutoSelectRef.current = true;
     userTouchedDraftScopeRef.current = false;
     setActiveSessionId(null);
     setMessages([]);
     setScopeLocked(false);
+    setWebSearchEnabled(true);
+    setHighlightedRef(null);
+    setSelectedCitationMsgId(null);
     const defaults = buildDefaultDraftScopes();
     setSelectedScopes(defaults);
     if (domainId && version) {
       setVersionChoiceByDomain((prev) => ({ ...prev, [domainId]: version }));
+    }
+  };
+
+  const handleToggleWebSearch = () => {
+    if (streaming) return;
+    const nextVal = !webSearchEnabled;
+    setWebSearchEnabled(nextVal);
+    if (activeSessionId) {
+      void apiClient
+        .patchAgentSession(activeSessionId, { web_search_enabled: nextVal })
+        .catch(() => undefined);
     }
   };
 
@@ -350,7 +358,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
         ),
       );
     } catch (err) {
-      setScopeSyncError(err instanceof Error ? err.message : '更新会话图谱范围失败');
+      setScopeSyncError(err instanceof Error ? err.message : '更新知识库范围失败');
     }
   };
 
@@ -430,13 +438,13 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
     const text = (overrideQuestion ?? input).trim();
     if (!text || streaming || selectedScopes.length === 0) return;
     if (!overrideQuestion) setInput('');
-    setImportNotice(null);
     setScopeSyncError(null);
+    setHighlightedRef(null);
+    setSelectedCitationMsgId(null);
 
     let sid = activeSessionId;
     const lockedScopesSnapshot = [...selectedScopes];
-
-    // Lock immediately on first user question submission
+    const webSearchSnapshot = webSearchEnabled;
     setScopeLocked(true);
 
     const userMsg: AgentChatMessage = {
@@ -453,8 +461,8 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
       content: '',
       tools: [],
       citations: [],
-      draft_files: [],
       metrics: null,
+      web_search_enabled: webSearchSnapshot,
       streaming: true,
     };
 
@@ -475,6 +483,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
           messages: historyPayload,
           scopes: lockedScopesSnapshot,
           session_id: sid ?? undefined,
+          web_search_enabled: webSearchSnapshot,
         },
         {
           onMeta: (meta) => {
@@ -488,6 +497,9 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
             if (meta.scope_locked === true) {
               setScopeLocked(true);
             }
+            if (typeof meta.web_search_enabled === 'boolean') {
+              setWebSearchEnabled(meta.web_search_enabled);
+            }
             const mName = typeof meta.model === 'string' ? meta.model : undefined;
             if (mName) {
               setMessages((prev) =>
@@ -498,7 +510,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
           onToolStart: (step) => {
             setMessages((prev) =>
               prev.map((m) =>
-                m.id === asstId ? { ...m, tools: [...(m.tools ?? []), step] } : m,
+                m.id === asstId ? { ...m, content: '', tools: [...(m.tools ?? []), step] } : m,
               ),
             );
           },
@@ -530,11 +542,9 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
               ),
             );
           },
-          onCitations: (citations, draftFiles) => {
+          onCitations: (citations) => {
             setMessages((prev) =>
-              prev.map((m) =>
-                m.id === asstId ? { ...m, citations, draft_files: draftFiles } : m,
-              ),
+              prev.map((m) => (m.id === asstId ? { ...m, citations } : m)),
             );
           },
           onMetrics: (metrics) => {
@@ -600,19 +610,39 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
         quoteKind: cite.quote_kind,
         pdfPage: cite.pdf_page ?? null,
         initialTab,
-        fallbackTitle: cite.source_title ?? cite.name,
+        fallbackTitle: cite.title ?? cite.source_title ?? cite.name,
         fallbackDoi: cite.doi ?? null,
       });
     },
     [selectedScopes, domainId, activeSessionId],
   );
 
+  const handleHighlightCitationRef = useCallback((refNum: number, messageId?: string) => {
+    if (messageId) setSelectedCitationMsgId(messageId);
+    setHighlightedRef(refNum);
+    setShowEvidenceCol(true);
+    window.setTimeout(() => {
+      document
+        .getElementById(`qa-citation-card-${refNum}`)
+        ?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }, 40);
+  }, []);
+
+  // Legacy `[文献: source_id @ domain | location]` fallback: match BOTH source_id AND location!
   const handleOpenInlineLiterature = useCallback(
     (req: { domainId?: string; sourceId: string; location?: string }) => {
       const targetDomain =
         req.domainId || selectedScopes[0]?.domain_id || domainId;
       if (!targetDomain || !req.sourceId) return;
-      const matchedCite = activeCitations.find(
+      const exactLocCite = req.location
+        ? activeCitations.find(
+            (c) =>
+              (c.canonical_source_id === req.sourceId || c.source_id === req.sourceId) &&
+              (!req.domainId || c.domain_id === req.domainId) &&
+              c.location === req.location,
+          )
+        : undefined;
+      const fallbackMetaCite = activeCitations.find(
         (c) =>
           (c.canonical_source_id === req.sourceId || c.source_id === req.sourceId) &&
           (!req.domainId || c.domain_id === req.domainId),
@@ -621,36 +651,23 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
         domainId: targetDomain,
         sourceId: req.sourceId,
         sessionId: activeSessionId,
-        location: req.location ?? matchedCite?.location,
-        quote: matchedCite?.quote,
-        quoteKind: matchedCite?.quote_kind,
-        pdfPage: matchedCite?.pdf_page ?? null,
+        location: req.location ?? exactLocCite?.location ?? fallbackMetaCite?.location,
+        quote: req.location ? exactLocCite?.quote : fallbackMetaCite?.quote,
+        quoteKind: req.location ? exactLocCite?.quote_kind : fallbackMetaCite?.quote_kind,
+        pdfPage: req.location
+          ? (exactLocCite?.pdf_page ?? null)
+          : (fallbackMetaCite?.pdf_page ?? null),
         initialTab: 'text',
-        fallbackTitle: matchedCite?.source_title ?? matchedCite?.name ?? null,
-        fallbackDoi: matchedCite?.doi ?? null,
+        fallbackTitle:
+          fallbackMetaCite?.title ??
+          fallbackMetaCite?.source_title ??
+          fallbackMetaCite?.name ??
+          null,
+        fallbackDoi: fallbackMetaCite?.doi ?? null,
       });
     },
     [selectedScopes, domainId, activeSessionId, activeCitations],
   );
-
-  const handleImportDraft = async (filename: string) => {
-    if (!activeSessionId) return;
-    setImportingFile(filename);
-    setImportNotice(null);
-    const targetDomainId = selectedScopes[0]?.domain_id || domainId;
-    try {
-      const res = await apiClient.importSessionDraft(activeSessionId, {
-        domain_id: targetDomainId,
-        filename,
-      });
-      setImportNotice(`已将 ${filename} 导入审阅草稿 ${res.draft.draft_id}`);
-      onDraftImported?.(res.draft.draft_id);
-    } catch (err) {
-      setImportNotice(err instanceof Error ? err.message : '草稿导入失败');
-    } finally {
-      setImportingFile(null);
-    }
-  };
 
   const gridClassName = [
     'chat-workspace-grid',
@@ -664,103 +681,45 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
     selectedScopes.length === 1
       ? `${getDomainDisplayName(selectedScopes[0].domain_id)} · ${selectedScopes[0].version}`
       : selectedScopes.length > 1
-        ? `已选 ${selectedScopes.length} 个图谱`
-        : '未选图谱';
+        ? `已选 ${selectedScopes.length} 个知识库`
+        : '未选知识库';
 
   return (
-    <section
-      className="page-surface"
-      data-testid="qa-drawer"
-      aria-label="智能问答工作区"
-    >
-      {/* UI-SPEC §6.2: Single-line neutral status bar */}
-      <div className="surface-toolbar">
-        <div className="row-wrap">
-          {!showSessionCol && onSwitchAgentMode && (
-            <AgentModeSwitcher
-              activeMode="qa"
-              onChangeMode={onSwitchAgentMode}
-              compact
-              disabled={streaming}
-            />
-          )}
-          <h2 style={{ fontSize: '16px', fontWeight: 700 }}>知识问答</h2>
-          <span className="tag" data-testid="qa-toolbar-scope-summary">
-            {toolbarScopeSummary}
-          </span>
-          <span className="tag" data-testid="agent-model-status">
-            {agentConfig?.online ? `模型：${agentConfig.model}` : '离线沙箱引擎'}
-          </span>
-          <span className="tag" data-testid="agent-sandbox-status">
-            {agentConfig?.sandbox?.available
-              ? `沙箱已启用 (${agentConfig.sandbox.backend})`
-              : `沙箱：${agentConfig?.sandbox?.label ?? '检测中…'}`}
-          </span>
-          <details className="qa-runtime-details">
-            <summary className="tag qa-runtime-summary">只读 · 断网</summary>
-            <div className="qa-runtime-details-body">
-              <strong>运行环境</strong>
-              <span className="meta-text">图谱只读检索，沙箱无网络与密钥访问权限</span>
-            </div>
-          </details>
-        </div>
+    <section className="page-surface" data-testid="qa-drawer" aria-label="智能问答工作区">
+      <ChatWorkspaceHeader
+        showSessionCol={showSessionCol}
+        showEvidenceCol={showEvidenceCol}
+        showSettings={cfg.showSettings}
+        streaming={streaming}
+        webSearchEnabled={webSearchEnabled}
+        toolbarScopeSummary={toolbarScopeSummary}
+        agentConfig={cfg.agentConfig}
+        onSwitchAgentMode={onSwitchAgentMode}
+        onToggleSessionCol={() => setShowSessionCol((prev) => !prev)}
+        onToggleEvidenceCol={() => setShowEvidenceCol((prev) => !prev)}
+        onToggleSettings={() => cfg.setShowSettings((prev) => !prev)}
+      />
 
-        <div className="row-wrap">
-          <button
-            type="button"
-            data-testid="btn-toggle-session-col"
-            onClick={() => setShowSessionCol((prev) => !prev)}
-          >
-            {showSessionCol ? '收起会话栏' : '展开会话栏'}
-          </button>
-          <button
-            type="button"
-            data-testid="btn-toggle-evidence-col"
-            onClick={() => setShowEvidenceCol((prev) => !prev)}
-          >
-            {showEvidenceCol ? '收起引用栏' : '展开引用栏'}
-          </button>
-          <button
-            type="button"
-            data-testid="btn-agent-settings"
-            className={showSettings ? 'is-selected' : ''}
-            onClick={() => setShowSettings((prev) => !prev)}
-          >
-            模型设置
-          </button>
-        </div>
-      </div>
-
-      {showSettings && (
+      {cfg.showSettings && (
         <ChatModelSettingsForm
-          agentConfig={agentConfig}
-          cfgMode={cfgMode}
-          cfgCandidateId={cfgCandidateId}
-          cfgBaseUrl={cfgBaseUrl}
-          cfgModel={cfgModel}
-          cfgApiKey={cfgApiKey}
-          cfgBusy={cfgBusy}
-          cfgMsg={cfgMsg}
-          onChangeCfgMode={setCfgMode}
-          onChangeCfgCandidateId={setCfgCandidateId}
-          onChangeCfgBaseUrl={setCfgBaseUrl}
-          onChangeCfgModel={setCfgModel}
-          onChangeCfgApiKey={setCfgApiKey}
-          onSaveConfig={handleSaveConfig}
-          onClose={() => setShowSettings(false)}
+          agentConfig={cfg.agentConfig}
+          cfgMode={cfg.cfgMode}
+          cfgCandidateId={cfg.cfgCandidateId}
+          cfgBaseUrl={cfg.cfgBaseUrl}
+          cfgModel={cfg.cfgModel}
+          cfgApiKey={cfg.cfgApiKey}
+          cfgBusy={cfg.cfgBusy}
+          cfgMsg={cfg.cfgMsg}
+          onChangeCfgMode={cfg.setCfgMode}
+          onChangeCfgCandidateId={cfg.setCfgCandidateId}
+          onChangeCfgBaseUrl={cfg.setCfgBaseUrl}
+          onChangeCfgModel={cfg.setCfgModel}
+          onChangeCfgApiKey={cfg.setCfgApiKey}
+          onSaveConfig={cfg.handleSaveConfig}
+          onClose={() => cfg.setShowSettings(false)}
         />
       )}
 
-      {importNotice && (
-        <div className="surface-toolbar banner-success">
-          <span>{importNotice}</span>
-          <button type="button" onClick={() => setImportNotice(null)}>
-            关闭
-          </button>
-        </div>
-      )}
-
-      {/* 3-Column Continuous Workspace */}
       <div className={gridClassName}>
         {showSessionCol && (
           <ChatSessionSidebar
@@ -796,29 +755,31 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
           composer={{
             starterPrompts,
             streaming,
-            importingFile,
             input,
+            webSearchEnabled,
             messagesEndRef,
             onChangeInput: setInput,
+            onToggleWebSearch: handleToggleWebSearch,
             onSend: (overrideQ) => void handleSend(overrideQ),
             onStop: () => abortRef.current?.abort(),
           }}
           actions={{
-            onImportDraft: (fname) => void handleImportDraft(fname),
             onLocateInAtlas,
+            onOpenCitationRef: (cite) => handleOpenCitationLiterature(cite, 'text'),
+            onHighlightCitationRef: handleHighlightCitationRef,
             onOpenInlineLiterature: handleOpenInlineLiterature,
-            onBridgeToBuilder,
           }}
         />
 
         {showEvidenceCol && (
           <ChatEvidenceSidebar
             activeCitations={activeCitations}
+            hasAssistantTurn={Boolean(latestAssistantMsg && !latestAssistantMsg.streaming)}
+            highlightedRef={highlightedRef}
             selectedScopes={selectedScopes}
             domainId={domainId}
             getDomainDisplayName={getDomainDisplayName}
             onOpenCitationLiterature={handleOpenCitationLiterature}
-            onLocateInAtlas={onLocateInAtlas}
           />
         )}
       </div>

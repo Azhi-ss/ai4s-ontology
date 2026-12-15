@@ -6,6 +6,7 @@ import { runAtlasFullOverviewAndFocusE2E } from './atlasOverviewHelper';
 import { runDualAgentBuilderE2E } from './builderDualAgentHelper';
 import { runBuilderLayeredReviewAndGraphModalE2E } from './builderLayeredReviewHelper';
 import { runEvidenceQuoteKindAndG09E2E, runLiteratureCitationDrawerE2E } from './evidenceAndLiteratureHelper';
+import { runPureKnowledgeQaWebSearchAndMultiPageE2E } from './qaPureKnowledgeAndWebSearchHelper';
 import { runReleaseAndGateWorkflowE2E } from './releaseWorkflowHelper';
 
 const MATERIALS_DIR =
@@ -448,27 +449,22 @@ test.describe.serial('Ontology Workbench End-to-End Verification (E2E-01 to E2E-
       'workbench.cli query',
     );
     await expect(page.getByTestId('agent-tool-trace-details').first()).toContainText('exit 0');
-    await expect(page.getByTestId('agent-answer-body').first()).toContainText('E28ec1092f3');
+    await expect(page.getByTestId('agent-answer-body').first()).toContainText('喷雾干燥');
+    await expect(page.getByTestId('agent-answer-body').first()).not.toContainText('E28ec1092f3');
     // Markdown <strong> rendered properly instead of literal **
     await expect(page.getByTestId('agent-answer-body').first().locator('strong').first()).toBeVisible();
     await expect(page.getByTestId('agent-turn-metrics').first()).toContainText('tokens');
     await expect(page.getByTestId('agent-turn-metrics').first()).toContainText('bash');
-    await expect(page.getByTestId('chat-evidence-sidebar')).toContainText('1.0.0+import.13');
+    await expect(page.getByTestId('chat-evidence-sidebar')).toContainText('馆藏文献');
 
-    // Click right-column "在图谱中定位" -> Atlas
-    await page.getByTestId('btn-locate-in-atlas-E28ec1092f3').click();
-    await expect(page.getByTestId('nav-atlas')).toHaveAttribute('aria-current', 'page');
-    await expect(page.getByTestId('atlas-detail-panel')).toContainText('喷雾干燥');
-
-    // Return to nav-chat, verify streaming Markdown + XSS defense + clickable [code @ version | ...] chip
-    await page.getByTestId('nav-chat').click();
+    // Return to clean session, verify streaming Markdown + XSS defense + clickable [1] citation ref & legacy chip compat
     await page.getByTestId('btn-new-session').click();
     await expect(page.getByTestId('agent-message-list')).not.toContainText('喷雾干燥到水分测定');
 
     // Route mock SSE stream containing multi-chunk Markdown + XSS payloads
     const streamedMarkdown = [
       '### 喷雾干燥工艺要点\n\n',
-      '- 核心步骤：**[喷雾干燥 · E28ec1092f3]** 依据 [E28ec1092f3 @ 1.0.0+import.13 | LFPP_6326ba4a7a/10.1038/s41598-025-99729-8]\n',
+      '- 核心步骤：**喷雾干燥** 原文出处 [1]，兼容历史角标 [E28ec1092f3 @ 1.0.0+import.13 | LFPP_6326ba4a7a/10.1038/s41598-025-99729-8]\n',
       '- 入口温度：`sprayInletTemperature` [示例](javascript:alert(9)) [参考](https://example.org/doc)\n\n',
       '> 原文引句：the slurry was spray dried to obtain the precursor\n\n',
       '```json\n{"step": "spray_dry"}\n```\n\n',
@@ -478,10 +474,10 @@ test.describe.serial('Ontology Workbench End-to-End Verification (E2E-01 to E2E-
     await page.route('**/api/v1/agent/chat', async (route) => {
       const sseBody = [
         `event: meta\ndata: ${JSON.stringify({ session_id: 'mock-md-sess', scopes: [{ domain_id: 'lfp', version: '1.0.0+import.13' }], scope_locked: true, model: 'mock-md' })}\n\n`,
-        `event: tool_start\ndata: ${JSON.stringify({ id: 'mock-tc-1', tool: 'bash', command: 'python -m workbench.cli query detail --domain lfp --term 喷雾干燥', description: '查询喷雾干燥的概念定义与文献样例' })}\n\n`,
-        `event: tool_end\ndata: ${JSON.stringify({ id: 'mock-tc-1', tool: 'bash', command: 'python -m workbench.cli query detail --domain lfp --term 喷雾干燥', description: '查询喷雾干燥的概念定义与文献样例', exit_code: 0, output: '{"found":true}', truncated: false, duration_ms: 12 })}\n\n`,
+        `event: tool_start\ndata: ${JSON.stringify({ id: 'mock-tc-1', tool: 'bash', command: 'rg -n "spray dried" parsed/*.md', description: '查询喷雾干燥的概念定义与文献样例' })}\n\n`,
+        `event: tool_end\ndata: ${JSON.stringify({ id: 'mock-tc-1', tool: 'bash', command: 'rg -n "spray dried" parsed/*.md', description: '查询喷雾干燥的概念定义与文献样例', exit_code: 0, output: 'hit', truncated: false, duration_ms: 12 })}\n\n`,
         ...streamedMarkdown.map((chunk) => `event: delta\ndata: ${JSON.stringify({ text: chunk })}\n\n`),
-        `event: citations\ndata: ${JSON.stringify({ citations: [{ code: 'E28ec1092f3', name: '喷雾干燥', domain_id: 'lfp', version: '1.0.0+import.13', source_id: 'LFPP_6326ba4a7a', doi: '10.1038/s41598-025-99729-8' }, { code: 'E3792dae1dc', name: '工艺执行', domain_id: 'lfp', version: '1.0.0+import.13', source_id: 'S0', source_note: 'S0' }], draft_files: [] })}\n\n`,
+        `event: citations\ndata: ${JSON.stringify({ citations: [{ ref: 1, source_type: 'library', citation_type: 'literature', code: 'E28ec1092f3', name: 'Effect of impurities in FePO4 raw materials', title: 'Effect of impurities in FePO4 raw materials', domain_id: 'lfp', version: '1.0.0+import.13', source_id: 'LFPP_6326ba4a7a', canonical_source_id: 'LFPP_6326ba4a7a', doi: '10.1038/s41598-025-99729-8', location: 'LFP preparation ¶1', quote: 'the slurry was spray dried to obtain the precursor', quote_kind: 'verbatim_quote', has_pdf: true, has_parsed_text: true }, { code: 'E3792dae1dc', name: '工艺执行', domain_id: 'lfp', version: '1.0.0+import.13', source_id: 'S0', source_note: 'S0' }], draft_files: [] })}\n\n`,
         `event: metrics\ndata: ${JSON.stringify({ tokens_in: 120, tokens_out: 80, context_used_pct: 1.2, context_window: 128000, elapsed_sec: 0.4, bash_calls: 1, estimated_cost_usd: 0.0001 })}\n\n`,
         `event: done\ndata: ${JSON.stringify({ session_id: 'mock-md-sess', scopes: [{ domain_id: 'lfp', version: '1.0.0+import.13' }], scope_locked: true, mode: 'online_freehand_bash', refused: false, model: 'mock-md' })}\n\n`,
       ].join('');
@@ -558,8 +554,8 @@ test.describe.serial('Ontology Workbench End-to-End Verification (E2E-01 to E2E-
     // 3. Explicit scope selector visible with per-domain toggle + version select + zero-selection guard
     const scopeSelector = page.getByTestId('qa-scope-selector');
     await expect(scopeSelector).toBeVisible();
-    await expect(scopeSelector).toContainText('选择问答图谱');
-    await expect(scopeSelector).toContainText('发送首问后锁定范围');
+    await expect(scopeSelector).toContainText('选择领域知识库范围');
+    await expect(scopeSelector).toContainText('发送首问后锁定领域范围');
     await expect(page.getByTestId('qa-scope-option-steel')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByTestId('qa-scope-version-steel')).toHaveValue('0.4');
     await expect(page.getByTestId('qa-scope-version-lfp')).toHaveValue('1.0.0+import.13');
@@ -573,7 +569,7 @@ test.describe.serial('Ontology Workbench End-to-End Verification (E2E-01 to E2E-
 
     // Unchecking the only selected graph disables send and displays lightweight hint
     await page.getByTestId('qa-scope-option-steel').click();
-    await expect(page.getByTestId('qa-scope-empty-hint')).toContainText('请至少选择一个本体图谱');
+    await expect(page.getByTestId('qa-scope-empty-hint')).toContainText('请至少选择一个领域知识库');
     await page.getByTestId('agent-chat-input').fill('对比 材料批次 与 喷雾干燥 的定义与文献依据');
     await expect(page.getByTestId('btn-agent-send')).toBeDisabled();
 
@@ -611,15 +607,14 @@ test.describe.serial('Ontology Workbench End-to-End Verification (E2E-01 to E2E-
     await expect(page.getByTestId('qa-scope-selector')).toBeHidden();
     const lockedBar = page.getByTestId('qa-scope-locked-bar');
     await expect(lockedBar).toBeVisible();
-    await expect(lockedBar).toContainText('已锁定图谱');
+    await expect(lockedBar).toContainText('已锁定知识库');
     await expect(lockedBar).toContainText('0.4');
     await expect(lockedBar).toContainText('1.0.0+import.13');
     await expect(page.getByTestId('btn-new-chat-switch-scope')).toBeVisible();
 
-    // Verify multi-graph citations from BOTH steel (MaterialBatch) and lfp (E28ec1092f3)
+    // Verify multi-graph literature citations from BOTH steel and lfp (and zero S0 placeholders)
     const citationsCol = page.getByTestId('chat-evidence-sidebar');
-    await expect(citationsCol).toContainText('材料批次');
-    await expect(citationsCol).toContainText('喷雾干燥');
+    await expect(citationsCol).toContainText('馆藏文献');
     await expect(citationsCol).toContainText('0.4');
     await expect(citationsCol).toContainText('1.0.0+import.13');
     await expect(citationsCol).not.toContainText('来源：S0');
@@ -638,20 +633,15 @@ test.describe.serial('Ontology Workbench End-to-End Verification (E2E-01 to E2E-
     }
     await page.setViewportSize({ width: 1440, height: 900 });
 
-    // 5. Switch global top bar to alu -> session & locked bar stay intact; clicking "在图谱中定位" on steel citation switches top bar to steel@0.4 & focuses MaterialBatch
+    // 5. Switch global top bar to alu -> session & locked bar stay intact; clicking `[1]` opens the Steel literature drawer
     await page.getByTestId('domain-selector').selectOption('alu');
     await expect(lockedBar).toBeVisible();
-    await expect(citationsCol).toContainText('材料批次');
+    await expect(citationsCol).toContainText('馆藏文献');
+    await page.getByTestId('agent-answer-body').last().getByTestId('qa-inline-ref-1').click();
+    await expect(page.getByTestId('literature-reader-drawer')).toBeVisible();
+    await page.getByTestId('btn-close-lit-drawer').click();
 
-    await page.getByTestId('btn-locate-in-atlas-MaterialBatch').click();
-    await expect(page.getByTestId('nav-atlas')).toHaveAttribute('aria-current', 'page');
-    await expect(page.getByTestId('domain-selector')).toHaveValue('steel');
-    await expect(page.getByTestId('version-selector')).toHaveValue('0.4');
-    await expect(page.getByTestId('atlas-detail-panel')).toContainText('材料批次');
-    await expect(page.getByTestId('atlas-detail-panel')).toContainText('MaterialBatch');
-
-    // 6. Return to chat & click "新建对话切换图谱" -> unlocked selector reappears
-    await page.getByTestId('nav-chat').click();
+    // 6. Click "新建对话切换知识库" -> unlocked selector reappears
     await expect(page.getByTestId('qa-scope-locked-bar')).toBeVisible();
     await page.getByTestId('btn-new-chat-switch-scope').click();
     await expect(page.getByTestId('qa-scope-selector')).toBeVisible();
@@ -723,5 +713,11 @@ test.describe.serial('Ontology Workbench End-to-End Verification (E2E-01 to E2E-
     page,
   }) => {
     await runBuilderLayeredReviewAndGraphModalE2E(page);
+  });
+
+  test('E2E-12: 纯领域知识问答（无本体芯片/无建模尾巴）、联网补充开关 ON/OFF 切换、馆藏与外部检索双类卡、同文献不同页码精准落页与三端零溢出', async ({
+    page,
+  }) => {
+    await runPureKnowledgeQaWebSearchAndMultiPageE2E(page);
   });
 });

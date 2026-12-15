@@ -36,6 +36,7 @@ from workbench.qa_engine.sessions import (
     list_sessions,
     lock_session_scope,
     update_session_scopes,
+    update_session_web_search,
 )
 from workbench.qa_engine.tbox_qa import answer_tbox_question
 
@@ -69,6 +70,7 @@ class AgentChatRequest(BaseModel):
     messages: list[AgentMessageInput]
     version: str | None = None
     session_id: str | None = None
+    web_search_enabled: bool | None = None
     force_offline: bool = False
 
 
@@ -76,6 +78,7 @@ class MultiDomainAgentChatRequest(BaseModel):
     messages: list[AgentMessageInput]
     session_id: str | None = None
     scopes: list[ScopeInput] | None = None
+    web_search_enabled: bool | None = None
     force_offline: bool = False
 
 
@@ -84,11 +87,13 @@ class SessionCreateRequest(BaseModel):
     version: str | None = None
     scopes: list[ScopeInput] | None = None
     title: str | None = None
+    web_search_enabled: bool = True
 
 
 class SessionPatchRequest(BaseModel):
     scopes: list[ScopeInput] | None = None
     title: str | None = None
+    web_search_enabled: bool | None = None
 
 
 class SessionImportDraftRequest(BaseModel):
@@ -210,6 +215,7 @@ def post_agent_session(
         scopes=persisted_scopes,
         title=custom_title or _build_default_session_title(resolved),
         is_default_title=not bool(custom_title),
+        web_search_enabled=body.web_search_enabled,
     )
     return {"session": created}
 
@@ -241,6 +247,10 @@ def patch_agent_session(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
     if body.scopes is None:
+        if body.web_search_enabled is not None:
+            existing = update_session_web_search(
+                settings.data_dir, session_id, web_search_enabled=body.web_search_enabled
+            )
         return {"session": existing}
 
     if existing.get("scope_locked") or int(existing.get("message_count") or 0) > 0:
@@ -258,6 +268,7 @@ def patch_agent_session(
             scopes=persisted_scopes,
             default_title=_build_default_session_title(resolved),
             title=body.title,
+            web_search_enabled=body.web_search_enabled,
         )
     except ScopeLockedError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
@@ -296,7 +307,7 @@ def post_import_session_draft(
     if (
         target.parent != sdir
         or not target.is_file()
-        or target.name in {"meta.json", "transcript.json", "config.json"}
+        or target.name in {"meta.json", "transcript.json", "config.json", "citations.json"}
         or target.name.startswith(".")
     ):
         raise HTTPException(status_code=404, detail=f"Session draft file not found: {body.filename}")
@@ -318,7 +329,8 @@ def _prepare_chat_session_and_scopes(
     *,
     session_id: str | None,
     requested_scopes: list[ScopeInput] | None,
-) -> tuple[str, list[dict[str, str]]]:
+    requested_web_search: bool | None = None,
+) -> tuple[str, list[dict[str, str]], bool]:
     """Resolve session + enforce session-level scope locking (HTTP 409 on conflict)."""
     existing: dict[str, Any] | None = None
     if session_id:
@@ -330,6 +342,15 @@ def _prepare_chat_session_and_scopes(
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     if existing is not None:
+        eff_ws = (
+            bool(requested_web_search)
+            if requested_web_search is not None
+            else bool(existing.get("web_search_enabled", True))
+        )
+        if requested_web_search is not None:
+            update_session_web_search(
+                data_dir, existing["session_id"], web_search_enabled=eff_ws
+            )
         if existing.get("scope_locked") or int(existing.get("message_count") or 0) > 0:
             if requested_scopes is not None:
                 req_resolved = _resolve_and_validate_scopes(data_dir, requested_scopes)
@@ -346,7 +367,7 @@ def _prepare_chat_session_and_scopes(
                 for s in (existing.get("scopes") or [])
             ]
             resolved = _resolve_and_validate_scopes(data_dir, locked_inputs)
-            return str(existing["session_id"]), resolved
+            return str(existing["session_id"]), resolved, eff_ws
 
         # Existing unlocked session: apply requested scopes (if any) and lock immediately
         if requested_scopes is not None:
@@ -366,13 +387,14 @@ def _prepare_chat_session_and_scopes(
             )
         except ScopeLockedError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
-        return str(existing["session_id"]), resolved
+        return str(existing["session_id"]), resolved, eff_ws
 
     # No existing session on disk: require explicit scopes, create & lock
     if not requested_scopes:
         raise HTTPException(status_code=400, detail="请至少选择一个本体图谱")
     resolved = _resolve_and_validate_scopes(data_dir, requested_scopes)
     persisted = _strip_scope_display_names(resolved)
+    eff_ws = True if requested_web_search is None else bool(requested_web_search)
     try:
         created = create_session(
             data_dir,
@@ -380,12 +402,13 @@ def _prepare_chat_session_and_scopes(
             title=_build_default_session_title(resolved),
             session_id=session_id,
             is_default_title=True,
+            web_search_enabled=eff_ws,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     sid = str(created["session_id"])
     lock_session_scope(data_dir, sid, scopes=persisted)
-    return sid, resolved
+    return sid, resolved, eff_ws
 
 
 def _build_chat_streaming_response(
@@ -394,6 +417,7 @@ def _build_chat_streaming_response(
     session_id: str,
     resolved_scopes: list[dict[str, str]],
     messages: list[AgentMessageInput],
+    web_search_enabled: bool,
     force_offline: bool,
 ) -> StreamingResponse:
     runtime_llm = resolve_runtime_llm(settings.data_dir, force_offline=force_offline)
@@ -411,6 +435,7 @@ def _build_chat_streaming_response(
             messages=msg_dicts,
             runtime_llm=runtime_llm,
             session_id=session_id,
+            web_search_enabled=web_search_enabled,
         ),
         media_type="text/event-stream",
         headers=SSE_RESPONSE_HEADERS,
@@ -422,16 +447,18 @@ def post_multi_domain_agent_chat(
     body: MultiDomainAgentChatRequest,
     settings: WorkbenchSettings = Depends(get_settings),
 ) -> StreamingResponse:
-    sid, resolved_scopes = _prepare_chat_session_and_scopes(
+    sid, resolved_scopes, eff_ws = _prepare_chat_session_and_scopes(
         settings.data_dir,
         session_id=body.session_id,
         requested_scopes=body.scopes,
+        requested_web_search=body.web_search_enabled,
     )
     return _build_chat_streaming_response(
         settings=settings,
         session_id=sid,
         resolved_scopes=resolved_scopes,
         messages=body.messages,
+        web_search_enabled=eff_ws,
         force_offline=body.force_offline,
     )
 
@@ -442,16 +469,18 @@ def post_domain_agent_chat(
     body: AgentChatRequest,
     settings: WorkbenchSettings = Depends(get_settings),
 ) -> StreamingResponse:
-    sid, resolved_scopes = _prepare_chat_session_and_scopes(
+    sid, resolved_scopes, eff_ws = _prepare_chat_session_and_scopes(
         settings.data_dir,
         session_id=body.session_id,
         requested_scopes=[ScopeInput(domain_id=domain_id, version=body.version)],
+        requested_web_search=body.web_search_enabled,
     )
     return _build_chat_streaming_response(
         settings=settings,
         session_id=sid,
         resolved_scopes=resolved_scopes,
         messages=body.messages,
+        web_search_enabled=eff_ws,
         force_offline=body.force_offline,
     )
 

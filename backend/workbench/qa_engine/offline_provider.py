@@ -3,19 +3,19 @@
 from __future__ import annotations
 
 import json
-import re
 from pathlib import Path
+import re
 from typing import Any
 
 from workbench.qa_engine.freehand_runtime import providers as fh_providers
 from workbench.qa_engine.offline_bash import (
     approx_tokens,
-    format_evidence_ref,
     plan_offline_queries_for_scopes,
 )
 
 _EXIT_TAIL_RE = re.compile(r"\n?\[exit (-?\d+), ([\d.]+)s\]\s*$")
 _TIMEOUT_TAIL_RE = re.compile(r"\n?\[killed after \d+s timeout\]\s*$")
+_ABSURD_REFUSAL_KEYWORDS = ("暗物质", "超光速", "永动机", "魔法阵")
 
 
 def _strip_freehand_tail(tool_output: str) -> str:
@@ -42,8 +42,21 @@ def _parse_tool_meta(
     )
 
 
+def _bash_tool_call(call_id: str, command: str, description: str) -> dict[str, Any]:
+    return {
+        "id": call_id,
+        "type": "function",
+        "function": {
+            "name": "bash",
+            "arguments": json.dumps(
+                {"command": command, "description": description}, ensure_ascii=False
+            ),
+        },
+    }
+
+
 class ScriptedOfflineChatProvider(fh_providers.Chat):
-    """Scripted Chat provider for offline/test runs across 1..N locked scopes without API calls."""
+    """Scripted Chat provider for deterministic offline/E2E runs producing pure domain prose & `citations.json`."""
 
     def __init__(
         self,
@@ -54,6 +67,7 @@ class ScriptedOfflineChatProvider(fh_providers.Chat):
         version: str = "",
         scopes: list[dict[str, str]] | None = None,
         question: str,
+        web_search_enabled: bool = True,
     ) -> None:
         self.data_dir = data_dir
         if scopes:
@@ -81,8 +95,11 @@ class ScriptedOfflineChatProvider(fh_providers.Chat):
         self.version = self.scopes[0]["version"]
         self._display_by_domain = {s["domain_id"]: s["display_name"] for s in self.scopes}
         self.question = question.strip()
+        self.web_search_enabled = bool(web_search_enabled)
         self._round = 0
         self._base_item_count = 0
+        self._did_web_search = False
+        self._pending_answer: str | None = None
 
     def _collect_turn_tool_outputs(self, items: list[dict[str, Any]]) -> list[str]:
         return [
@@ -91,27 +108,53 @@ class ScriptedOfflineChatProvider(fh_providers.Chat):
             if it.get("role") == "tool"
         ]
 
-    def _scope_prefix(self, dom: str, ver: str) -> str:
+    def _scope_prefix(self, dom: str) -> str:
         if len(self.scopes) <= 1:
             return ""
         dname = self._display_by_domain.get(dom, dom)
-        return f"【{dname} ({dom} @ {ver})】"
+        return f"【{dname}】"
 
-    @staticmethod
-    def _format_offline_evidence_tail(ev: dict[str, Any]) -> str:
-        ev_q = str(ev.get("quote") or "").strip()
-        if not ev_q or ev.get("source_id") == "S0":
-            return ""
-        ev_qk = ev.get("quote_kind") or "verbatim_quote"
-        ev_loc = str(ev.get("location") or "").strip()
-        loc_str = f"（{ev_loc}）" if ev_loc else ""
-        if ev_qk == "source_summary" or ev_q.endswith("…"):
-            return f"；来源摘要/归纳{loc_str}：{ev_q}"
-        return f"；原文引句{loc_str}：“{ev_q}”"
-
-    def _extract_sections(self, outputs: list[str]) -> list[str]:
+    def _extract_sections_and_citations(
+        self, outputs: list[str]
+    ) -> tuple[list[str], list[dict[str, Any]]]:
         sections: list[str] = []
-        multi = len(self.scopes) > 1
+        citations: list[dict[str, Any]] = []
+        ref_by_key: dict[str, int] = {}
+
+        def _register_lib_cite(
+            dom: str,
+            sid: str,
+            loc: str,
+            quote: str,
+            qkind: str,
+            doi: str | None = None,
+        ) -> int | None:
+            clean_sid = (sid or "").strip()
+            if not clean_sid or clean_sid.upper() == "S0":
+                return None
+            key = f"lib:{dom}:{clean_sid}:{loc}"
+            if key in ref_by_key:
+                return ref_by_key[key]
+            ref_no = len(citations) + 1
+            ref_by_key[key] = ref_no
+            rec: dict[str, Any] = {
+                "ref": ref_no,
+                "source_type": "library",
+                "domain_id": dom,
+                "source_id": clean_sid,
+                "location": loc,
+                "quote_kind": qkind,
+            }
+            if doi:
+                rec["doi"] = doi
+            if qkind == "verbatim_quote" and quote and not quote.endswith("…"):
+                rec["quote"] = quote
+            else:
+                rec["quote"] = ""
+                rec["summary"] = quote
+            citations.append(rec)
+            return ref_no
+
         for raw in outputs:
             cleaned = _strip_freehand_tail(raw)
             if not cleaned.startswith("{"):
@@ -120,78 +163,103 @@ class ScriptedOfflineChatProvider(fh_providers.Chat):
                 parsed = json.loads(cleaned)
             except json.JSONDecodeError:
                 continue
+
+            # Check if this output came from `qa_search.py search`
+            if parsed.get("academic_results") is not None or parsed.get("web_results") is not None:
+                ext_items = list(parsed.get("academic_results") or []) + list(
+                    parsed.get("web_results") or []
+                )
+                for ext in ext_items[:2]:
+                    u = str(ext.get("url") or "").strip()
+                    t = str(ext.get("title") or "").strip()
+                    snip = str(ext.get("snippet") or "").strip()
+                    if not u or not t:
+                        continue
+                    ref_no = len(citations) + 1
+                    citations.append(
+                        {
+                            "ref": ref_no,
+                            "source_type": "web",
+                            "title": t,
+                            "url": u,
+                            "snippet": snip,
+                            "source_label": str(ext.get("source_label") or "External"),
+                        }
+                    )
+                    sections.append(
+                        f"- **{t}**：{snip or '外部检索技术资料要点。'} [{ref_no}]"
+                    )
+                continue
+
             dom = str(parsed.get("domain_id") or self.domain_id)
-            ver = str(parsed.get("version") or self.version)
-            prefix = self._scope_prefix(dom, ver)
-            dom_tag = f" ({self._display_by_domain.get(dom, dom)} · {dom} @ {ver})" if multi else ""
+            prefix = self._scope_prefix(dom)
             if parsed.get("paths") or parsed.get("schema_constraint_paths"):
                 recorded_rows = [
                     p
                     for p in (parsed.get("paths") or [])
                     if p.get("layer") != "literature_sample"
                 ]
-                sample_rows = [
-                    p
-                    for p in (parsed.get("paths") or [])
-                    if p.get("layer") == "literature_sample"
-                ]
                 schema_rows = parsed.get("schema_constraint_paths") or []
-                for p0 in recorded_rows[:2]:
+                for p0 in (recorded_rows + schema_rows)[:2]:
                     chain = " → ".join(
-                        f"[{n['name']} · {n['code']}]" for n in p0.get("nodes", [])
+                        str(n.get("name") or "") for n in p0.get("nodes", []) if n.get("name")
                     )
-                    heading = (
-                        f"{prefix}**关联关系链路（{p0['hops']} 跳）：**"
-                        if p0.get("layer") == "schema_constraint"
-                        else f"{prefix}**已收录关联路径（{p0['hops']} 跳）：**"
-                    )
-                    sections.append(f"{heading}\n{chain}")
-                for s0 in sample_rows[:2]:
-                    ref_parts = [p for p in (s0.get("doi"), s0.get("location")) if p]
-                    ref_tag = f"（{' / '.join(ref_parts)}）" if ref_parts else ""
-                    sections.append(
-                        f"{prefix}**文献抽取记录{ref_tag}：**\n{s0.get('summary') or ''}"
-                    )
-                for sc in schema_rows[:2]:
-                    chain = " → ".join(
-                        f"[{n['name']} · {n['code']}]" for n in sc.get("nodes", [])
-                    )
-                    sections.append(
-                        f"{prefix}**关联关系链路（{sc['hops']} 跳）：**\n{chain}"
-                    )
-            elif parsed.get("allowed_schema_relations"):
-                rel_lines = []
-                for rel in parsed["allowed_schema_relations"][:3]:
-                    src_txt = "、".join(rel.get("source") or [])
-                    tgt_txt = "、".join(rel.get("target") or [])
-                    rel_lines.append(
-                        f"- {rel.get('name')} ({rel.get('code')})：{src_txt} → {tgt_txt}"
-                    )
-                if rel_lines:
-                    sections.append(
-                        f"{prefix}**本体收录关联关系：**\n" + "\n".join(rel_lines)
-                    )
+                    if chain:
+                        sections.append(f"{prefix}**工艺与技术衔接链路：**\n{chain}")
             elif parsed.get("found"):
-                ev_list = parsed.get("evidence") or []
+                ev_list = [
+                    e for e in (parsed.get("evidence") or []) if e.get("source_id") != "S0"
+                ]
                 ev = ev_list[0] if ev_list else {}
-                ref = format_evidence_ref(ev, parsed.get("source_note") or "")
-                if ref:
-                    q_tail = self._format_offline_evidence_tail(ev)
-                    sections.append(
-                        f"- {prefix}**[{parsed['name']} · {parsed['code']}]**{dom_tag}："
-                        f"{parsed.get('definition') or '已受控词项'}{q_tail} [{parsed['code']} @ {ver} | {ref}]"
-                    )
+                ev_q = str(ev.get("quote") or "").strip()
+                ev_qk = str(ev.get("quote_kind") or "verbatim_quote")
+                ev_loc = str(ev.get("location") or "").strip()
+                ref_no = _register_lib_cite(
+                    dom,
+                    str(ev.get("source_id") or ""),
+                    ev_loc,
+                    ev_q,
+                    ev_qk,
+                    ev.get("doi"),
+                )
+                ref_mark = f" [{ref_no}]" if ref_no else ""
+                loc_str = f"（{ev_loc}）" if ev_loc else ""
+                if ev_q and (ev_qk == "source_summary" or ev_q.endswith("…")):
+                    tail = f"；来源摘要{loc_str}：{ev_q}"
+                elif ev_q:
+                    tail = f"；原文记载{loc_str}：“{ev_q}”"
+                else:
+                    tail = ""
+                sections.append(
+                    f"- {prefix}**{parsed['name']}**：{parsed.get('definition') or '核心工艺概念'}{tail}{ref_mark}"
+                )
             elif parsed.get("hits"):
                 for h in parsed["hits"][:3]:
-                    ev_l = h.get("evidence") or []
+                    ev_l = [e for e in (h.get("evidence") or []) if e.get("source_id") != "S0"]
                     ev0 = ev_l[0] if ev_l else {}
-                    ref = format_evidence_ref(ev0, h.get("source_note") or "")
-                    if ref:
-                        q_tail = self._format_offline_evidence_tail(ev0)
-                        sections.append(
-                            f"- {prefix}**[{h['name']} · {h['code']}]**{dom_tag}："
-                            f"{h.get('definition') or '已受控词项'}{q_tail} [{h['code']} @ {ver} | {ref}]"
-                        )
+                    ev_q = str(ev0.get("quote") or "").strip()
+                    ev_qk = str(ev0.get("quote_kind") or "verbatim_quote")
+                    ev_loc = str(ev0.get("location") or "").strip()
+                    ref_no = _register_lib_cite(
+                        dom,
+                        str(ev0.get("source_id") or ""),
+                        ev_loc,
+                        ev_q,
+                        ev_qk,
+                        ev0.get("doi"),
+                    )
+                    if not ref_no:
+                        continue
+                    loc_str = f"（{ev_loc}）" if ev_loc else ""
+                    if ev_q and (ev_qk == "source_summary" or ev_q.endswith("…")):
+                        tail = f"；来源摘要{loc_str}：{ev_q}"
+                    elif ev_q:
+                        tail = f"；原文记载{loc_str}：“{ev_q}”"
+                    else:
+                        tail = ""
+                    sections.append(
+                        f"- {prefix}**{h['name']}**：{h.get('definition') or '领域技术要点'}{tail} [{ref_no}]"
+                    )
             elif parsed.get("source_id") and isinstance(parsed.get("blocks"), list):
                 p_sid = str(parsed["source_id"])
                 p_title = str(parsed.get("title") or p_sid)
@@ -200,17 +268,45 @@ class ScriptedOfflineChatProvider(fh_providers.Chat):
                     b0 = blks[0]
                     b_loc = str(b0.get("location") or "¶1")
                     b_txt = str(b0.get("text") or "").strip()
+                    ref_no = _register_lib_cite(dom, p_sid, b_loc, b_txt, "verbatim_quote")
+                    ref_mark = f" [{ref_no}]" if ref_no else ""
                     sections.append(
-                        f"- {prefix}**{p_title}**（{p_sid}）：原文段落（{b_loc}）：“{b_txt}” "
-                        f"[文献: {p_sid} @ {dom} | {b_loc}]"
+                        f"- {prefix}**{p_title}**：原文段落（{b_loc}）：“{b_txt}”{ref_mark}"
                     )
-        return sections
+        return sections, citations
+
+    def _emit_final_answer(
+        self, agent: Any, answer: str, in_tok: int, cached_tok: int
+    ) -> dict[str, Any]:
+        for i in range(0, len(answer), 24):
+            agent._on_stream("response.output_text.delta", {"delta": answer[i : i + 24]})
+        agent._on_stream("response.output_item.done", {})
+        agent._on_stream("response.completed", {})
+        out_tok = approx_tokens(answer)
+        return {
+            "output": {"role": "assistant", "content": answer},
+            "usage": {
+                "input_tokens": in_tok,
+                "input_tokens_details": {"cached_tokens": cached_tok, "cache_write_tokens": 0},
+                "output_tokens": out_tok,
+                "output_tokens_details": {"reasoning_tokens": 0},
+            },
+            "model": agent.cfg.get("model"),
+            "status": "completed",
+            "refusal": None,
+            "incomplete_details": None,
+        }
 
     def send(self, agent: Any, token: str | None, kind: str) -> dict[str, Any]:
         body = self.body(agent)
         agent.sending(body, "messages")
         in_tok = approx_tokens(json.dumps(body.get("messages") or [], ensure_ascii=False))
         cached_tok = int(in_tok * 0.5) if self._round > 0 else 0
+
+        if self._pending_answer is not None:
+            ans = self._pending_answer
+            self._pending_answer = None
+            return self._emit_final_answer(agent, ans, in_tok, cached_tok)
 
         if self._round == 0:
             self._base_item_count = len(agent.items)
@@ -219,22 +315,12 @@ class ScriptedOfflineChatProvider(fh_providers.Chat):
                 self.data_dir, self.scopes, self.question
             )
             tool_calls = [
-                {
-                    "id": f"call_offline_{idx}",
-                    "type": "function",
-                    "function": {
-                        "name": "bash",
-                        "arguments": json.dumps(
-                            {"command": cmd, "description": desc}, ensure_ascii=False
-                        ),
-                    },
-                }
+                _bash_tool_call(f"call_offline_{idx}", cmd, desc)
                 for idx, (cmd, desc) in enumerate(planned, start=1)
             ]
-            msg: dict[str, Any] = {"role": "assistant", "content": "", "tool_calls": tool_calls}
             out_tok = approx_tokens(json.dumps(tool_calls, ensure_ascii=False))
             return {
-                "output": msg,
+                "output": {"role": "assistant", "content": "", "tool_calls": tool_calls},
                 "usage": {
                     "input_tokens": in_tok,
                     "input_tokens_details": {"cached_tokens": cached_tok, "cache_write_tokens": 0},
@@ -249,28 +335,51 @@ class ScriptedOfflineChatProvider(fh_providers.Chat):
 
         self._round += 1
         outputs = self._collect_turn_tool_outputs(agent.items)
-        sections = self._extract_sections(outputs)
+        sections, citations = self._extract_sections_and_citations(outputs)
+
+        is_absurd = any(kw in self.question for kw in _ABSURD_REFUSAL_KEYWORDS)
+        if not sections and self.web_search_enabled and not self._did_web_search and not is_absurd:
+            self._did_web_search = True
+            q_arg = json.dumps(self.question[:60], ensure_ascii=False)
+            tc = [
+                _bash_tool_call(
+                    "call_offline_web_1",
+                    f"python3 qa_search.py search {q_arg} --limit 4",
+                    "馆藏文献未覆盖该问题，调用受控联网检索补充外部学术与技术资料",
+                )
+            ]
+            out_tok = approx_tokens(json.dumps(tc, ensure_ascii=False))
+            return {
+                "output": {"role": "assistant", "content": "", "tool_calls": tc},
+                "usage": {
+                    "input_tokens": in_tok,
+                    "input_tokens_details": {"cached_tokens": cached_tok, "cache_write_tokens": 0},
+                    "output_tokens": out_tok,
+                    "output_tokens_details": {"reasoning_tokens": 0},
+                },
+                "model": agent.cfg.get("model"),
+                "status": "completed",
+                "refusal": None,
+                "incomplete_details": None,
+            }
 
         if sections:
             answer = "\n\n".join(sections)
         else:
-            locked_desc = "、".join(
-                f"`{s['display_name']} ({s['domain_id']} @ {s['version']})`"
-                for s in self.scopes
-            )
+            locked_names = "、".join(s["display_name"] for s in self.scopes)
+            prefix = "拒答：" if is_absurd else ""
             answer = (
-                f"当前本体版本未收录：在已锁定的图谱范围 {locked_desc} "
-                f"中未检索到与「{self.question}」匹配且带有效文献/来源依据的受控词项。"
+                f"{prefix}当前所选领域的入库文献未涉及该内容：在「{locked_names}」馆藏文献中未检索到与"
+                f"「{self.question}」直接相关的技术记载，无法凭空给出参数或结论。"
             )
 
-        for i in range(0, len(answer), 24):
-            agent._on_stream("response.output_text.delta", {"delta": answer[i : i + 24]})
-        agent._on_stream("response.output_item.done", {})
-        agent._on_stream("response.completed", {})
-
-        out_tok = approx_tokens(answer)
+        self._pending_answer = answer
+        cites_json = json.dumps(citations, ensure_ascii=False, indent=2)
+        write_cmd = f"cat > citations.json <<'EOF'\n{cites_json}\nEOF"
+        tc_write = [_bash_tool_call("call_offline_cites", write_cmd, "写入本轮文献与网页出处 citations.json")]
+        out_tok = approx_tokens(json.dumps(tc_write, ensure_ascii=False))
         return {
-            "output": {"role": "assistant", "content": answer},
+            "output": {"role": "assistant", "content": "", "tool_calls": tc_write},
             "usage": {
                 "input_tokens": in_tok,
                 "input_tokens_details": {"cached_tokens": cached_tok, "cache_write_tokens": 0},

@@ -433,3 +433,94 @@ export const ChatSessionSidebar: React.FC<ChatSessionSidebarProps> = ({
     </aside>
   );
 };
+
+export interface ChatWorkspaceHeaderProps {
+  showSessionCol: boolean;
+  showEvidenceCol: boolean;
+  showSettings: boolean;
+  streaming: boolean;
+  webSearchEnabled: boolean;
+  toolbarScopeSummary: string;
+  agentConfig: AgentConfigStatus | null;
+  onSwitchAgentMode?: (mode: AgentModeId) => void;
+  onToggleSessionCol: () => void;
+  onToggleEvidenceCol: () => void;
+  onToggleSettings: () => void;
+}
+
+export const ChatWorkspaceHeader: React.FC<ChatWorkspaceHeaderProps> = ({
+  showSessionCol,
+  showEvidenceCol,
+  showSettings,
+  streaming,
+  webSearchEnabled,
+  toolbarScopeSummary,
+  agentConfig,
+  onSwitchAgentMode,
+  onToggleSessionCol,
+  onToggleEvidenceCol,
+  onToggleSettings,
+}) => (
+  <div className="surface-toolbar">
+    <div className="row-wrap">
+      {!showSessionCol && onSwitchAgentMode && (
+        <AgentModeSwitcher
+          activeMode="qa"
+          onChangeMode={onSwitchAgentMode}
+          compact
+          disabled={streaming}
+        />
+      )}
+      <h2 style={{ fontSize: '16px', fontWeight: 700 }}>知识问答</h2>
+      <span className="tag" data-testid="qa-toolbar-scope-summary">
+        {toolbarScopeSummary}
+      </span>
+      <span className="tag" data-testid="agent-model-status">
+        {agentConfig?.online ? `模型：${agentConfig.model}` : '离线沙箱引擎'}
+      </span>
+      <span className="tag" data-testid="agent-sandbox-status">
+        {agentConfig?.sandbox?.available
+          ? `沙箱已启用 (${agentConfig.sandbox.backend})`
+          : `沙箱：${agentConfig?.sandbox?.label ?? '检测中…'}`}
+      </span>
+      <details className="qa-runtime-details">
+        <summary className="tag qa-runtime-summary">
+          {webSearchEnabled ? '馆藏优先 · 联网补充' : '只读馆藏 · 离线'}
+        </summary>
+        <div className="qa-runtime-details-body">
+          <strong>运行环境</strong>
+          <span className="meta-text">
+            {webSearchEnabled
+              ? '沙箱只读访问锁定领域文献，馆藏未覆盖处经受控回环桥检索开放学术与技术网页（不自动入库）'
+              : '沙箱严格断网，100% 仅基于当前已锁定领域的入库馆藏文献作答'}
+          </span>
+        </div>
+      </details>
+    </div>
+
+    <div className="row-wrap">
+      <button
+        type="button"
+        data-testid="btn-toggle-session-col"
+        onClick={onToggleSessionCol}
+      >
+        {showSessionCol ? '收起会话栏' : '展开会话栏'}
+      </button>
+      <button
+        type="button"
+        data-testid="btn-toggle-evidence-col"
+        onClick={onToggleEvidenceCol}
+      >
+        {showEvidenceCol ? '收起引用栏' : '展开引用栏'}
+      </button>
+      <button
+        type="button"
+        data-testid="btn-agent-settings"
+        className={showSettings ? 'is-selected' : ''}
+        onClick={onToggleSettings}
+      >
+        模型设置
+      </button>
+    </div>
+  </div>
+);

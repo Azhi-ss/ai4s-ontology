@@ -46,13 +46,17 @@ _TEX_SYMBOLS: dict[str, str] = {
 _TEX_COMMAND_RE = re.compile(r"\\+([A-Za-z]+|[%_{}$#&!,;: ])")
 _TEX_DELIMITER_RE = re.compile(r"\\+([(\[])")
 _TEX_CELSIUS_RE = re.compile(r"(?:\^\s*\{\s*\\+circ\s*\}|\\+circ)\s*(?:\\+mathrm\{C\}|C)")
+_PDF_CELSIUS_RE = re.compile(r"[°◦∘]\s*C(?![A-Za-z0-9_])")
+_PDF_CHEM_SUB_RE = re.compile(r"([A-Z][a-z]?\d+)\s+([A-Z][a-z]?\d*)(?![a-z])")
 _CITATION_SUP_RE = re.compile(
     r"(?<=[\u4e00-\u9fff])\s*"
     r"\$\s*\^\{\[\d{1,4}\](?:\s*\\+sim\s*\[\d{1,4}\])?\}\s*\$"
     r"(?:\s*、\s*\$\s*\^\{\[\d{1,4}\](?:\s*\\+sim\s*\[\d{1,4}\])?\}\s*\$)*"
     r"(?=\s*[，。；：])"
 )
-_FORMULA_HINT_RE = re.compile(r"[\\$°℃−∼～~≤≥±×·μµαβγδΔΩ≈]")
+_FORMULA_HINT_RE = re.compile(
+    r"[\\$°◦∘℃−∼～~≤≥±×·⋅μµαβγδΔΩ≈]|[A-Z][a-z]?\d+\s+[A-Z]"
+)
 
 _HEADING_RE = re.compile(r"^(#{2,6})\s+(.+?)\s*$")
 _PARA_MARKER_RE = re.compile(r"^\[¶(\d+)\]\s*(.*)$")
@@ -345,11 +349,27 @@ def _formula_projection(
                 formatted = True
                 i = ref_m.end()
                 continue
-            if text.startswith("°C", i) or text.startswith("℃", i):
-                size = 2 if text.startswith("°C", i) else 1
-                append_str("℃", i, i + size)
+            pdf_cel = _PDF_CELSIUS_RE.match(text, i, end)
+            if pdf_cel:
+                append_str("℃", i, pdf_cel.end())
                 formatted = True
-                i += size
+                i = pdf_cel.end()
+                continue
+            if text.startswith("℃", i):
+                append_str("℃", i, i + 1)
+                formatted = True
+                i += 1
+                continue
+            if text[i] in ("◦", "∘"):
+                append_str("°", i, i + 1)
+                formatted = True
+                i += 1
+                continue
+            chem_sub = _PDF_CHEM_SUB_RE.match(text, i, end)
+            if chem_sub:
+                append_str(chem_sub.group(1) + chem_sub.group(2), i, chem_sub.end())
+                formatted = True
+                i = chem_sub.end()
                 continue
             if text.startswith("−", i):
                 append_str("-", i, i + 1)

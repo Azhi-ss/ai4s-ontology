@@ -14,22 +14,22 @@ export async function runDualAgentBuilderE2E(page: Page) {
   expect(beforeDraftsResp.status()).toBe(200);
   const beforeDraftCount = ((await beforeDraftsResp.json()).drafts ?? []).length;
 
-  // 2. Enter 智能体 -> verify dual-agent switcher -> ask QA & bridge gap to Builder
+  // 2. Enter 智能体 -> verify dual-agent switcher & pure QA bubble has zero legacy Builder tail buttons -> switch to Builder
   await page.getByTestId('nav-chat').click();
   await expect(page.getByTestId('agent-mode-switcher')).toBeVisible();
   await expect(page.getByTestId('agent-switch-qa')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByTestId('agent-switch-builder')).toHaveAttribute('aria-pressed', 'false');
 
   await page.getByTestId('btn-new-session').click();
-  await page.getByTestId('agent-chat-input').fill('磷酸铁锂有哪些待补缺口？');
+  await page.getByTestId('agent-chat-input').fill('喷雾干燥工艺如何开展制备？');
   await page.getByTestId('btn-agent-send').click();
-  const bridgeBtn = page.getByTestId('btn-bridge-to-builder').last();
-  await expect(bridgeBtn).toBeVisible();
-  await bridgeBtn.click();
+  await expect(page.getByTestId('agent-answer-body').last()).toContainText('喷雾干燥');
+  await expect(page.getByTestId('btn-bridge-to-builder')).toHaveCount(0);
+  await expect(page.getByTestId('btn-import-session-draft')).toHaveCount(0);
 
+  await page.getByTestId('agent-switch-builder').click();
   await expect(page.getByTestId('ontology-builder-workspace')).toBeVisible();
   await expect(page.getByTestId('agent-switch-builder')).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByTestId('builder-chat-input')).toHaveValue(/缺口/);
 
   // 3. Start a clean incremental LFP modeling session & upload local JATS XML into material box
   await page.getByTestId('btn-new-builder-session').click();

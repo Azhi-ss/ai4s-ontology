@@ -22,6 +22,7 @@ from workbench.qa_engine.llm_config import RuntimeLlmConfig
 _REFUSAL_WORDS = (
     "拒答",
     "未收录",
+    "未涉及",
     "未检索到",
     "没有找到",
     "缺乏证据",
@@ -140,9 +141,10 @@ def compute_turn_metrics(
 
 
 def infer_refusal(answer_text: str, citations: list[dict[str, Any]]) -> bool:
-    return any(answer_text.startswith(m) for m in ("拒答", "当前本体版本未收录")) or (
-        any(m in answer_text for m in _REFUSAL_WORDS) and not citations
-    )
+    return any(
+        answer_text.startswith(m)
+        for m in ("拒答", "当前本体版本未收录", "当前所选领域的入库文献未涉及")
+    ) or (any(m in answer_text for m in _REFUSAL_WORDS) and not citations)
 
 
 def plan_offline_queries(

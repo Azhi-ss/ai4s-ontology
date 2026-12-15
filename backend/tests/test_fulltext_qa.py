@@ -539,7 +539,8 @@ def test_quote_honesty_source_summary_no_quotes_and_literature_citation_fusion(
     assert "“A MaterialBatch tracks steel heat lot traceability.”" not in answer_steel
     assert '"A MaterialBatch tracks steel heat lot traceability."' not in answer_steel
     cites_steel = next(p for k, p in events if k == "citations")["citations"]
-    assert cites_steel[0]["code"] == "MaterialBatch"
+    assert cites_steel[0]["source_id"] == "E10"
+    assert cites_steel[0]["source_type"] == "library"
     assert cites_steel[0]["quote_kind"] == "source_summary"
     assert cites_steel[0]["has_pdf"] is True
     assert cites_steel[0]["pdf_page"] == 4

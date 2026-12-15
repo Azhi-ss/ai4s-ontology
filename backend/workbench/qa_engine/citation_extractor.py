@@ -508,17 +508,17 @@ def extract_literature_citations(
                 explicit_tags.append((did, ver, entry, raw_loc))
                 break
 
-    combined_hay = (answer_text or "") + "\n" + "\n".join(trace_outputs or [])
-    combined_low = combined_hay.lower()
+    # Only inspect sources explicitly referenced in answer_text (never scan trace_outputs full corpus!)
+    answer_low = (answer_text or "").lower()
     for did, (ver, mf) in manifests_by_dom.items():
         for entry in mf.entries:
             if entry.inclusion_status != "included":
                 continue
             if (
-                entry.source_id.lower() in combined_low
-                or any(a.lower() in combined_low for a in entry.alias_source_ids if len(a) >= 2)
-                or (entry.doi and entry.doi.lower() in combined_low)
-                or (entry.parsed_rel_path and Path(entry.parsed_rel_path).name.lower() in combined_low)
+                entry.source_id.lower() in answer_low
+                or any(a.lower() in answer_low for a in entry.alias_source_ids if len(a) >= 2)
+                or (entry.doi and entry.doi.lower() in answer_low)
+                or (entry.parsed_rel_path and Path(entry.parsed_rel_path).name.lower() in answer_low)
             ):
                 _add_candidate(did, ver, entry)
 
@@ -610,9 +610,6 @@ def extract_literature_citations(
                 blk_hit = blocks_list[b_idx]
                 resolved_loc = blk_hit["location"]
                 pdf_page = blk_hit["pdf_page"] or pdf_page
-                snippet_quote = _extract_untouched_verbatim_sentence(
-                    str(blk_hit["text"] or "")
-                )
         loc_norm = re.sub(r"\s+", " ", resolved_loc.strip().lower())
         dedup_key = (did, entry.source_id, loc_norm)
         if dedup_key in emitted_keys:
@@ -640,7 +637,7 @@ def extract_literature_citations(
                 "doi": entry.doi,
                 "location": resolved_loc,
                 "quote": snippet_quote,
-                "quote_kind": "verbatim_quote" if snippet_quote else "source_summary",
+                "quote_kind": "source_summary",
                 "has_pdf": has_pdf,
                 "pdf_page": pdf_page,
                 "has_parsed_text": has_parsed,

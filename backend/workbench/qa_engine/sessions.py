@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import re
 import shutil
+import threading
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -13,8 +14,11 @@ from typing import Any
 from workbench.qa_engine.freehand_runtime.calltrace import trace_dir as freehand_trace_dir
 
 _VALID_SESSION_RE = re.compile(r"^[A-Za-z0-9_-]{4,64}$")
-_RESERVED_SESSION_FILES = frozenset({"meta.json", "transcript.json", "config.json"})
+_RESERVED_SESSION_FILES = frozenset(
+    {"meta.json", "transcript.json", "config.json", "citations.json"}
+)
 _UI_MESSAGES_FILE = ".ui_messages.json"
+_SESSION_META_LOCK = threading.RLock()
 
 
 class ScopeLockedError(ValueError):
@@ -134,6 +138,8 @@ def _normalize_meta_dict(session_dir: Path, raw: dict[str, Any]) -> dict[str, An
     if msg_count > 0:
         scope_locked = True
 
+    raw_ws = meta.get("web_search_enabled")
+    meta["web_search_enabled"] = bool(raw_ws) if isinstance(raw_ws, bool) else True
     meta["scopes"] = norm_scopes
     meta["scope_locked"] = scope_locked
     meta["message_count"] = msg_count
@@ -155,6 +161,7 @@ def create_session(
     title: str | None = None,
     session_id: str | None = None,
     is_default_title: bool | None = None,
+    web_search_enabled: bool = True,
 ) -> dict[str, Any]:
     sid = validate_session_id(session_id or f"chat_{uuid.uuid4().hex[:12]}")
     sdir = get_session_dir(data_dir, sid)
@@ -183,6 +190,7 @@ def create_session(
         "version": norm_scopes[0]["version"],
         "scopes": norm_scopes,
         "scope_locked": False,
+        "web_search_enabled": bool(web_search_enabled),
         "created_at": now,
         "updated_at": now,
         "last_context_pct": 0.0,
@@ -270,6 +278,25 @@ def get_session(data_dir: Path, session_id: str) -> dict[str, Any]:
     }
 
 
+def update_session_web_search(
+    data_dir: Path,
+    session_id: str,
+    *,
+    web_search_enabled: bool,
+) -> dict[str, Any]:
+    """Update `web_search_enabled` toggle on an existing session (allowed even after scope lock)."""
+    sdir = get_session_dir(data_dir, session_id)
+    meta_path = sdir / "meta.json"
+    with _SESSION_META_LOCK:
+        if not meta_path.is_file():
+            raise FileNotFoundError(f"Session not found: {session_id}")
+        meta = read_session_meta(sdir)
+        meta["web_search_enabled"] = bool(web_search_enabled)
+        meta["updated_at"] = _utc_iso()
+        meta_path.write_text(json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return get_session(data_dir, session_id)
+
+
 def update_session_scopes(
     data_dir: Path,
     session_id: str,
@@ -277,6 +304,7 @@ def update_session_scopes(
     scopes: list[dict[str, Any]],
     default_title: str | None = None,
     title: str | None = None,
+    web_search_enabled: bool | None = None,
 ) -> dict[str, Any]:
     """Update scopes on an unlocked session; raises ScopeLockedError once locked."""
     sdir = get_session_dir(data_dir, session_id)
@@ -291,6 +319,8 @@ def update_session_scopes(
     meta["scopes"] = norm_scopes
     meta["domain_id"] = norm_scopes[0]["domain_id"]
     meta["version"] = norm_scopes[0]["version"]
+    if web_search_enabled is not None:
+        meta["web_search_enabled"] = bool(web_search_enabled)
     if title is not None and title.strip():
         meta["title"] = title.strip()
         meta["is_default_title"] = False
@@ -354,62 +384,66 @@ def save_session_turn(
     user_text: str,
     assistant_record: dict[str, Any],
     context_used_pct: float,
+    web_search_enabled: bool | None = None,
 ) -> dict[str, Any]:
     sdir = get_session_dir(data_dir, session_id)
-    if not (sdir / "meta.json").is_file():
-        create_session(
-            data_dir,
-            domain_id=domain_id,
-            version=version,
-            scopes=scopes,
-            title=user_text[:28],
-            session_id=session_id,
-            is_default_title=False,
+    with _SESSION_META_LOCK:
+        if not (sdir / "meta.json").is_file():
+            create_session(
+                data_dir,
+                domain_id=domain_id,
+                version=version,
+                scopes=scopes,
+                title=user_text[:28],
+                session_id=session_id,
+                is_default_title=False,
+            )
+        meta = read_session_meta(sdir)
+        ui_messages = read_ui_messages(sdir)
+        now = _utc_iso()
+
+        if not ui_messages or _is_default_title(meta):
+            first_line = user_text.strip().splitlines()[0][:28] if user_text.strip() else ""
+            if first_line:
+                meta["title"] = first_line
+                meta["is_default_title"] = False
+
+        ui_messages.append(
+            {
+                "id": f"u_{int(datetime.now(timezone.utc).timestamp() * 1000)}",
+                "role": "user",
+                "content": user_text,
+                "created_at": now,
+            }
         )
-    meta = read_session_meta(sdir)
-    ui_messages = read_ui_messages(sdir)
-    now = _utc_iso()
+        ui_messages.append({**assistant_record, "role": "assistant", "created_at": now})
 
-    if not ui_messages or _is_default_title(meta):
-        first_line = user_text.strip().splitlines()[0][:28] if user_text.strip() else ""
-        if first_line:
-            meta["title"] = first_line
-            meta["is_default_title"] = False
-
-    ui_messages.append(
-        {
-            "id": f"u_{int(datetime.now(timezone.utc).timestamp() * 1000)}",
-            "role": "user",
-            "content": user_text,
-            "created_at": now,
-        }
-    )
-    ui_messages.append({**assistant_record, "role": "assistant", "created_at": now})
-
-    (sdir / _UI_MESSAGES_FILE).write_text(
-        json.dumps(ui_messages, ensure_ascii=False, indent=2) + "\n",
-        encoding="utf-8",
-    )
-    final_scopes = (
-        normalize_scopes(scopes)
-        if scopes is not None
-        else (
-            meta.get("scopes")
-            or normalize_scopes(domain_id=domain_id, version=version)
+        (sdir / _UI_MESSAGES_FILE).write_text(
+            json.dumps(ui_messages, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
         )
-    )
-    meta["scopes"] = final_scopes
-    meta["scope_locked"] = True
-    meta["domain_id"] = final_scopes[0]["domain_id"]
-    meta["version"] = final_scopes[0]["version"]
-    meta["updated_at"] = now
-    meta["last_context_pct"] = round(context_used_pct, 1)
-    meta["message_count"] = len(ui_messages)
-    (sdir / "meta.json").write_text(
-        json.dumps(meta, ensure_ascii=False, indent=2) + "\n",
-        encoding="utf-8",
-    )
-    return {**meta, "draft_files": list_session_draft_files(sdir)}
+        final_scopes = (
+            normalize_scopes(scopes)
+            if scopes is not None
+            else (
+                meta.get("scopes")
+                or normalize_scopes(domain_id=domain_id, version=version)
+            )
+        )
+        meta["scopes"] = final_scopes
+        meta["scope_locked"] = True
+        if web_search_enabled is not None:
+            meta["web_search_enabled"] = bool(web_search_enabled)
+        meta["domain_id"] = final_scopes[0]["domain_id"]
+        meta["version"] = final_scopes[0]["version"]
+        meta["updated_at"] = now
+        meta["last_context_pct"] = round(context_used_pct, 1)
+        meta["message_count"] = len(ui_messages)
+        (sdir / "meta.json").write_text(
+            json.dumps(meta, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
+        return {**meta, "draft_files": list_session_draft_files(sdir)}
 
 
 def delete_session(data_dir: Path, session_id: str) -> None:

@@ -20,7 +20,7 @@ interface UnalignedFallbackDetail {
   message: string;
 }
 
-const LARGE_DOC_WINDOW_RADIUS = 30;
+const PAGE_STEP_BLOCKS = 60;
 
 export function resolvePdfUnavailableMessage(opts: {
   reason?: string | null;
@@ -35,7 +35,10 @@ export function resolvePdfUnavailableMessage(opts: {
   return '论文库未随包提供原版 PDF，请查看解析原文';
 }
 
-function renderHighlightedParagraph(text: string, highlightQuote?: string | null): React.ReactNode {
+function renderHighlightedParagraph(
+  text: string,
+  highlightQuote?: string | null,
+): React.ReactNode {
   const needle = (highlightQuote ?? '').trim();
   if (!needle || needle.length < 4) {
     return text;
@@ -58,18 +61,38 @@ function renderHighlightedParagraph(text: string, highlightQuote?: string | null
   );
 }
 
+function mergeSortedBlocks(
+  existing: LiteratureBlock[],
+  incoming: LiteratureBlock[],
+): LiteratureBlock[] {
+  const map = new Map<number, LiteratureBlock>();
+  for (const b of existing) {
+    map.set(b.block_index, b);
+  }
+  for (const b of incoming) {
+    const prev = map.get(b.block_index);
+    map.set(b.block_index, prev?.is_target ? { ...b, is_target: true, highlight_quote: prev.highlight_quote ?? b.highlight_quote } : b);
+  }
+  return Array.from(map.values()).sort((a, b) => a.block_index - b.block_index);
+}
+
 export const LiteratureReaderDrawer: React.FC<LiteratureReaderDrawerProps> = ({
   request,
   domainDisplayName,
   onClose,
 }) => {
   const [loading, setLoading] = useState(false);
+  const [pagingDir, setPagingDir] = useState<'prev' | 'next' | 'jump' | null>(null);
   const [detail, setDetail] = useState<LiteratureDetailResponse | null>(null);
+  const [blocks, setBlocks] = useState<LiteratureBlock[]>([]);
+  const [windowRange, setWindowRange] = useState<{ start: number; end: number }>({
+    start: 0,
+    end: 0,
+  });
   const [unalignedInfo, setUnalignedInfo] = useState<UnalignedFallbackDetail | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'text' | 'pdf'>('text');
-  const [selectedSectionIdx, setSelectedSectionIdx] = useState<string>('all');
-  const [showAllLargeDoc, setShowAllLargeDoc] = useState<boolean>(false);
+  const [selectedSectionIdx, setSelectedSectionIdx] = useState<string>('window');
 
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const targetBlockRef = useRef<HTMLDivElement | null>(null);
@@ -88,6 +111,8 @@ export const LiteratureReaderDrawer: React.FC<LiteratureReaderDrawerProps> = ({
   useEffect(() => {
     if (!request) {
       setDetail(null);
+      setBlocks([]);
+      setWindowRange({ start: 0, end: 0 });
       setUnalignedInfo(null);
       setErrorMsg(null);
       return;
@@ -96,10 +121,10 @@ export const LiteratureReaderDrawer: React.FC<LiteratureReaderDrawerProps> = ({
     let cancelled = false;
     setLoading(true);
     setDetail(null);
+    setBlocks([]);
     setUnalignedInfo(null);
     setErrorMsg(null);
-    setSelectedSectionIdx('all');
-    setShowAllLargeDoc(false);
+    setSelectedSectionIdx('window');
     setActiveTab(request.initialTab === 'pdf' ? 'pdf' : 'text');
 
     const queryQuote =
@@ -110,10 +135,23 @@ export const LiteratureReaderDrawer: React.FC<LiteratureReaderDrawerProps> = ({
         location: request.location,
         quote: queryQuote,
         sessionId: request.sessionId,
+        window: 40,
       })
       .then((res) => {
         if (cancelled) return;
         setDetail(res);
+        setBlocks(res.blocks ?? []);
+        const start =
+          typeof res.window_start === 'number'
+            ? res.window_start
+            : (res.blocks?.[0]?.block_index ?? 0);
+        const end =
+          typeof res.window_end === 'number'
+            ? res.window_end
+            : (res.blocks?.length
+                ? res.blocks[res.blocks.length - 1].block_index + 1
+                : 0);
+        setWindowRange({ start, end });
         if (request.initialTab === 'pdf' && res.has_pdf) {
           setActiveTab('pdf');
         } else {
@@ -127,7 +165,7 @@ export const LiteratureReaderDrawer: React.FC<LiteratureReaderDrawerProps> = ({
             'detail' in err.detail &&
             typeof (err.detail as { detail: unknown }).detail === 'object' &&
             (err.detail as { detail: unknown }).detail !== null
-              ? ((err.detail as { detail: Record<string, unknown> }).detail)
+              ? (err.detail as { detail: Record<string, unknown> }).detail
               : (err.detail as Record<string, unknown>);
           if (inner.code === 'unaligned_not_bundled') {
             setUnalignedInfo({
@@ -159,14 +197,13 @@ export const LiteratureReaderDrawer: React.FC<LiteratureReaderDrawerProps> = ({
     };
   }, [request]);
 
-  // Auto-scroll highlighted paragraph into center view once blocks render in text tab
   useEffect(() => {
     if (activeTab !== 'text' || !detail || detail.target_block_index == null) return;
     const timer = window.setTimeout(() => {
       targetBlockRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }, 60);
     return () => window.clearTimeout(timer);
-  }, [activeTab, detail, showAllLargeDoc, selectedSectionIdx]);
+  }, [activeTab, detail]);
 
   const effectivePdfPage = useMemo<number | null>(() => {
     if (detail?.target_pdf_page && detail.target_pdf_page >= 1) {
@@ -186,43 +223,95 @@ export const LiteratureReaderDrawer: React.FC<LiteratureReaderDrawerProps> = ({
     });
   }, [request, detail, effectivePdfPage]);
 
-  const displayedBlocks = useMemo<{
-    blocks: LiteratureBlock[];
-    windowed: boolean;
-    hiddenBefore: number;
-    hiddenAfter: number;
-  }>(() => {
-    const all = detail?.blocks ?? [];
-    if (all.length === 0) {
-      return { blocks: [], windowed: false, hiddenBefore: 0, hiddenAfter: 0 };
+  if (!request) return null;
+
+  const hasPrev = windowRange.start > 0;
+  const hasNext = Boolean(detail && windowRange.end < detail.total_blocks);
+
+  const handleLoadMore = async (dir: 'prev' | 'next') => {
+    if (!detail || pagingDir) return;
+    const nextOffset =
+      dir === 'prev'
+        ? Math.max(0, windowRange.start - PAGE_STEP_BLOCKS)
+        : windowRange.end;
+    const nextLimit =
+      dir === 'prev'
+        ? windowRange.start - nextOffset
+        : Math.min(PAGE_STEP_BLOCKS, detail.total_blocks - windowRange.end);
+    if (nextLimit <= 0) return;
+
+    setPagingDir(dir);
+    try {
+      const res = await apiClient.getLiteratureDetail(request.domainId, detail.source_id, {
+        offset: nextOffset,
+        limit: nextLimit,
+        sessionId: request.sessionId,
+      });
+      setBlocks((prev) => mergeSortedBlocks(prev, res.blocks ?? []));
+      setWindowRange((prev) => ({
+        start: Math.min(prev.start, res.window_start ?? nextOffset),
+        end: Math.max(prev.end, res.window_end ?? nextOffset + nextLimit),
+      }));
+    } catch {
+      // Keep current blocks on pagination error
+    } finally {
+      setPagingDir(null);
     }
-    if (selectedSectionIdx !== 'all') {
-      const secIdx = Number(selectedSectionIdx);
-      const sec = detail?.toc?.[secIdx];
-      if (sec) {
-        return {
-          blocks: all.slice(sec.start_block, sec.end_block + 1),
-          windowed: false,
-          hiddenBefore: sec.start_block,
-          hiddenAfter: Math.max(0, all.length - 1 - sec.end_block),
-        };
+  };
+
+  const handleSelectSection = async (nextVal: string) => {
+    setSelectedSectionIdx(nextVal);
+    if (!detail || nextVal === 'window') return;
+    const sec = detail.toc[Number(nextVal)];
+    if (!sec) return;
+    setPagingDir('jump');
+    try {
+      const res = await apiClient.getLiteratureDetail(request.domainId, detail.source_id, {
+        centerBlock: sec.start_block,
+        window: 40,
+        sessionId: request.sessionId,
+      });
+      setBlocks(res.blocks ?? []);
+      setWindowRange({
+        start: res.window_start ?? sec.start_block,
+        end: res.window_end ?? sec.end_block + 1,
+      });
+      scrollContainerRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch {
+      // Ignore jump error
+    } finally {
+      setPagingDir(null);
+    }
+  };
+
+  const handleJumpToTarget = async () => {
+    if (!detail || detail.target_block_index == null) return;
+    setSelectedSectionIdx('window');
+    const inLoaded = blocks.some((b) => b.block_index === detail.target_block_index);
+    if (!inLoaded) {
+      setPagingDir('jump');
+      try {
+        const queryQuote =
+          request.quoteKind === 'source_summary' ? undefined : request.quote;
+        const res = await apiClient.getLiteratureDetail(request.domainId, detail.source_id, {
+          location: request.location,
+          quote: queryQuote,
+          window: 40,
+          sessionId: request.sessionId,
+        });
+        setBlocks(res.blocks ?? []);
+        setWindowRange({
+          start: res.window_start ?? 0,
+          end: res.window_end ?? (res.blocks?.length ?? 0),
+        });
+      } finally {
+        setPagingDir(null);
       }
     }
-    if (!showAllLargeDoc && all.length > LARGE_DOC_WINDOW_RADIUS * 3) {
-      const center = detail?.target_block_index ?? 0;
-      const start = Math.max(0, center - LARGE_DOC_WINDOW_RADIUS);
-      const end = Math.min(all.length, center + LARGE_DOC_WINDOW_RADIUS + 1);
-      return {
-        blocks: all.slice(start, end),
-        windowed: true,
-        hiddenBefore: start,
-        hiddenAfter: Math.max(0, all.length - end),
-      };
-    }
-    return { blocks: all, windowed: false, hiddenBefore: 0, hiddenAfter: 0 };
-  }, [detail, selectedSectionIdx, showAllLargeDoc]);
-
-  if (!request) return null;
+    window.setTimeout(() => {
+      targetBlockRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 40);
+  };
 
   const titleText =
     detail?.title ||
@@ -239,13 +328,6 @@ export const LiteratureReaderDrawer: React.FC<LiteratureReaderDrawerProps> = ({
         })
       : null;
 
-  const handleJumpToTarget = () => {
-    setSelectedSectionIdx('all');
-    window.setTimeout(() => {
-      targetBlockRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }, 30);
-  };
-
   return (
     <div
       className="drawer-backdrop"
@@ -261,9 +343,11 @@ export const LiteratureReaderDrawer: React.FC<LiteratureReaderDrawerProps> = ({
         aria-label="论文原文与原版 PDF 阅读面板"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Header: Title, Identifiers, and Close */}
         <div className="lit-drawer-header">
-          <div className="row-wrap" style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
+          <div
+            className="row-wrap"
+            style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}
+          >
             <div className="stack-sm" style={{ flex: '1 1 280px', minWidth: 0 }}>
               <h2
                 className="wrap-anywhere"
@@ -304,14 +388,15 @@ export const LiteratureReaderDrawer: React.FC<LiteratureReaderDrawerProps> = ({
           {locationDisplay && (
             <div className="lit-location-bar" data-testid="lit-drawer-location">
               <span className="meta-text wrap-anywhere">
-                引用定位：<strong style={{ color: 'var(--text-primary)' }}>{locationDisplay}</strong>
+                引用定位：
+                <strong style={{ color: 'var(--text-primary)' }}>{locationDisplay}</strong>
                 {effectivePdfPage ? `（物理第 ${effectivePdfPage} 页）` : ''}
               </span>
               {activeTab === 'text' && detail?.target_block_index != null && (
                 <button
                   type="button"
                   data-testid="btn-lit-jump-target"
-                  onClick={handleJumpToTarget}
+                  onClick={() => void handleJumpToTarget()}
                 >
                   跳至命中段落
                 </button>
@@ -319,7 +404,6 @@ export const LiteratureReaderDrawer: React.FC<LiteratureReaderDrawerProps> = ({
             </div>
           )}
 
-          {/* Mode Tabs: Parsed Text vs Embedded Original PDF */}
           {detail && (
             <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
               <div className="row-wrap" role="tablist" aria-label="文献预览视图切换">
@@ -373,7 +457,6 @@ export const LiteratureReaderDrawer: React.FC<LiteratureReaderDrawerProps> = ({
           )}
         </div>
 
-        {/* Body */}
         {loading && (
           <div className="subtle-region" data-testid="lit-loading-state">
             <p className="meta-text">正在加载文献解析段落…</p>
@@ -395,7 +478,7 @@ export const LiteratureReaderDrawer: React.FC<LiteratureReaderDrawerProps> = ({
             <p className="meta-text prose-measure wrap-anywhere">{unalignedInfo.message}</p>
             {request.quote && (
               <div className="evidence-summary wrap-anywhere">
-                当前本体记录摘要：{request.quote}
+                来源摘要：{request.quote}
               </div>
             )}
           </div>
@@ -407,7 +490,7 @@ export const LiteratureReaderDrawer: React.FC<LiteratureReaderDrawerProps> = ({
             className="lit-reader-body"
             data-testid="lit-parsed-reader"
           >
-            {!detail.has_parsed_text || detail.blocks.length === 0 ? (
+            {!detail.has_parsed_text || blocks.length === 0 ? (
               <div
                 className="subtle-region stack-sm"
                 data-testid="lit-empty-parsed-state"
@@ -439,13 +522,13 @@ export const LiteratureReaderDrawer: React.FC<LiteratureReaderDrawerProps> = ({
                       aria-label="按章节或物理页跳转"
                       data-testid="lit-section-select"
                       value={selectedSectionIdx}
-                      onChange={(e) => setSelectedSectionIdx(e.target.value)}
+                      disabled={pagingDir !== null}
+                      onChange={(e) => void handleSelectSection(e.target.value)}
                       style={{ flex: '1 1 240px', maxWidth: '100%' }}
                     >
-                      <option value="all">
-                        {displayedBlocks.windowed
-                          ? `命中位置前后上下文（共 ${detail.total_blocks} 段）`
-                          : `全部章节与段落（共 ${detail.total_blocks} 段）`}
+                      <option value="window">
+                        当前段落窗口 #{windowRange.start + 1}–#{windowRange.end}（共{' '}
+                        {detail.total_blocks} 段）
                       </option>
                       {detail.toc.map((sec, sIdx) => (
                         <option key={`${sec.section_title}-${sIdx}`} value={String(sIdx)}>
@@ -453,28 +536,26 @@ export const LiteratureReaderDrawer: React.FC<LiteratureReaderDrawerProps> = ({
                         </option>
                       ))}
                     </select>
-                    {displayedBlocks.windowed && (
-                      <button
-                        type="button"
-                        data-testid="btn-lit-load-all-blocks"
-                        onClick={() => setShowAllLargeDoc(true)}
-                      >
-                        展开整篇全文 ({detail.total_blocks} 段)
-                      </button>
-                    )}
                   </div>
                 )}
 
-                {displayedBlocks.windowed && displayedBlocks.hiddenBefore > 0 && (
-                  <p className="meta-text">
-                    前略 {displayedBlocks.hiddenBefore} 段（可从上方目录切换章节或点击「展开整篇全文」）
-                  </p>
+                {hasPrev && (
+                  <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
+                    <span className="meta-text">前略 {windowRange.start} 段</span>
+                    <button
+                      type="button"
+                      data-testid="btn-lit-load-prev"
+                      disabled={pagingDir !== null}
+                      onClick={() => void handleLoadMore('prev')}
+                    >
+                      {pagingDir === 'prev' ? '加载中…' : '向上加载前段'}
+                    </button>
+                  </div>
                 )}
 
                 <div className="lit-blocks-list" data-testid="lit-blocks-list">
-                  {displayedBlocks.blocks.map((blk, idx) => {
-                    const prevSec =
-                      idx > 0 ? displayedBlocks.blocks[idx - 1].section_title : null;
+                  {blocks.map((blk, idx) => {
+                    const prevSec = idx > 0 ? blocks[idx - 1].section_title : null;
                     const showSectionHeading = blk.section_title !== prevSec;
                     const isTarget =
                       blk.is_target === true ||
@@ -501,7 +582,10 @@ export const LiteratureReaderDrawer: React.FC<LiteratureReaderDrawerProps> = ({
                               <span className="meta-text">第 {blk.pdf_page} 页</span>
                             )}
                             {isTarget && (
-                              <span className="tag tag-selected" data-testid="lit-target-badge">
+                              <span
+                                className="tag tag-selected"
+                                data-testid="lit-target-badge"
+                              >
                                 命中段落
                               </span>
                             )}
@@ -524,10 +608,20 @@ export const LiteratureReaderDrawer: React.FC<LiteratureReaderDrawerProps> = ({
                   })}
                 </div>
 
-                {displayedBlocks.windowed && displayedBlocks.hiddenAfter > 0 && (
-                  <p className="meta-text">
-                    后略 {displayedBlocks.hiddenAfter} 段
-                  </p>
+                {hasNext && (
+                  <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
+                    <span className="meta-text">
+                      后略 {Math.max(0, detail.total_blocks - windowRange.end)} 段
+                    </span>
+                    <button
+                      type="button"
+                      data-testid="btn-lit-load-next"
+                      disabled={pagingDir !== null}
+                      onClick={() => void handleLoadMore('next')}
+                    >
+                      {pagingDir === 'next' ? '加载中…' : '向下加载更多段落'}
+                    </button>
+                  </div>
                 )}
               </>
             )}

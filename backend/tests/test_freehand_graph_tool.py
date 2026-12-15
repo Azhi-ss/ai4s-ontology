@@ -21,6 +21,7 @@ from workbench.qa_engine.freehand_adapter import (
 from workbench.qa_engine.graph_tool import (
     GRAPH_TOOL_NAME,
     OntologyGraphExecutor,
+    make_freehand_graph_tool_handler,
     ontology_graph_tool_spec,
     synthesize_graph_description,
 )
@@ -350,7 +351,7 @@ def test_freehand_agent_streams_ontology_graph_persists_output_and_truncates(tmp
         output_cost_per_1m=0.60,
     )
 
-    # Verify prepare_freehand_agent registers both bash and ontology_graph
+    # Verify prepare_freehand_agent for QA registers ONLY single bash (no ontology_graph) & max_turns=12
     probe_agent = prepare_freehand_agent(
         data_dir=data_dir,
         repo_root=repo_root,
@@ -358,80 +359,35 @@ def test_freehand_agent_streams_ontology_graph_persists_output_and_truncates(tmp
         runtime_llm=runtime_llm,
         allowed_scopes=scopes,
     )
+    assert [t["name"] for t in probe_agent.tools] == ["bash"]
+    assert probe_agent.cfg["max_turns"] == 12
+    assert (sdir / "CATALOG.md").is_file()
+    assert (sdir / "qa_search.py").is_file()
+
+    # Also verify make_freehand_graph_tool_handler remains intact for Builder Agent attachment
+    probe_agent.extra_tools = [ontology_graph_tool_spec()]
+    probe_agent.tool_handlers[GRAPH_TOOL_NAME] = make_freehand_graph_tool_handler(
+        agent=probe_agent,
+        data_dir=data_dir,
+        allowed_scopes=scopes,
+    )
     assert [t["name"] for t in probe_agent.tools] == ["bash", GRAPH_TOOL_NAME]
-
-    # Script 1 graph batch call -> final grounded answer, and verify SSE + saved output file in log/outputs/
-    provider = _ScriptedChatProvider(
-        [
-            _chat_resp(
-                tool_calls=[
-                    _graph_tool_call(
-                        "call_g1",
-                        {
-                            "description": "批量检查喷雾干燥节点邻域与到水分的路径",
-                            "queries": [
-                                {"action": "inspect", "term": "喷雾干燥"},
-                                {"action": "paths", "start": "喷雾干燥", "target": "水分"},
-                            ],
-                        },
-                    )
-                ],
-                input_tokens=420,
-                output_tokens=55,
-            ),
-            _chat_resp(
-                content="经图谱工具查证，[喷雾干燥 · E28ec1092f3 @ 1.0.0+import.13 | LFPP_1/10.3390/esa3030014]。",
-                input_tokens=1100,
-                cached_tokens=400,
-                output_tokens=65,
-            ),
-        ]
+    graph_out = probe_agent.tool_handlers[GRAPH_TOOL_NAME](
+        {
+            "description": "批量检查喷雾干燥节点邻域与到水分的路径",
+            "queries": [
+                {"action": "inspect", "term": "喷雾干燥"},
+                {"action": "paths", "start": "喷雾干燥", "target": "水分"},
+            ],
+        },
+        1,
     )
-
-    frames = list(
-        stream_freehand_agent_chat(
-            data_dir=data_dir,
-            repo_root=repo_root,
-            scopes=scopes,
-            messages=[{"role": "user", "content": "喷雾干燥的依据与路径是什么？"}],
-            runtime_llm=runtime_llm,
-            session_id=sid,
-            provider_override=provider,
-        )
-    )
-    # Verify OpenAI Chat tool schema included both bash and ontology_graph
-    sent_tool_names = [t["function"]["name"] for t in provider.sent_bodies[0]["tools"]]
-    assert sent_tool_names == ["bash", GRAPH_TOOL_NAME]
-
-    events = _parse_sse("".join(frames))
-    t_start = next(p for k, p in events if k == "tool_start")
-    assert t_start["tool"] == GRAPH_TOOL_NAME
-    assert t_start["description"] == "批量检查喷雾干燥节点邻域与到水分的路径"
-    assert t_start["command"].startswith("ontology_graph batch[2]:")
-
-    t_end = next(p for k, p in events if k == "tool_end")
-    assert t_end["tool"] == GRAPH_TOOL_NAME
-    assert t_end["exit_code"] == 0
-    assert "_saved_output" in t_end["output"]
-
-    # Verify FreeHand full output JSON was persisted to agent.out_path(k) (log/outputs/t001_c1.txt)
     saved_files = list((sdir / "log" / "outputs").glob("t*_c*.txt"))
     assert len(saved_files) == 1
-    assert saved_files[0].name == "t001_c1.txt"
-    inline_payload = json.loads(t_end["output"].splitlines()[0])
-    assert inline_payload["_saved_output"] == "log/outputs/t001_c1.txt"
+    assert "_saved_output" in graph_out
     persisted_json = json.loads(saved_files[0].read_text(encoding="utf-8"))
     assert persisted_json["ok"] is True
     assert persisted_json["batch_count"] == 2
-
-    cites_ev = next(p for k, p in events if k == "citations")
-    assert any(c["code"] == "E28ec1092f3" for c in cites_ev["citations"])
-
-    metrics_ev = next(p for k, p in events if k == "metrics")
-    assert metrics_ev["graph_calls"] == 1
-    assert metrics_ev["bash_calls"] == 0
-    assert metrics_ev["tool_calls"] == 1
-    assert metrics_ev["cached_tokens"] == 400
 
 
 def test_evidence_annotations_overlay_in_graph_tool_citations_and_cli_gaps(

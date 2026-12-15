@@ -405,18 +405,21 @@ def test_scope_lock_409_and_multi_graph_chat_attribution(tmp_path: Path, monkeyp
 
     cites_ev = next(p for k, p in events if k == "citations")
     citations = cites_ev["citations"]
-    by_code = {c["code"]: c for c in citations}
-    assert "MaterialBatch" in by_code
-    assert by_code["MaterialBatch"]["domain_id"] == "steel"
-    assert by_code["MaterialBatch"]["version"] == "0.4"
-    assert "E28ec1092f3" in by_code
-    assert by_code["E28ec1092f3"]["domain_id"] == "lfp"
-    assert by_code["E28ec1092f3"]["version"] == "1.0.0+import.13"
-    # Never leaks S0 placeholder or unselected alu domain
+    by_sid = {c["source_id"]: c for c in citations}
+    assert "E10" in by_sid
+    assert by_sid["E10"]["domain_id"] == "steel"
+    assert by_sid["E10"]["version"] == "0.4"
+    assert by_sid["E10"]["source_type"] == "library"
+    assert "LFPP_1" in by_sid
+    assert by_sid["LFPP_1"]["domain_id"] == "lfp"
+    assert by_sid["LFPP_1"]["version"] == "1.0.0+import.13"
+    # Never leaks ontology concept codes, S0 placeholder, or unselected alu domain
+    assert all(c["code"] == "" for c in citations)
     assert all(c["domain_id"] != "alu" for c in citations)
     assert all(c.get("source_id") != "S0" for c in citations)
     deltas = "".join(p.get("text", "") for k, p in events if k == "delta")
     assert "S0" not in deltas
+    assert "[1]" in deltas and "[2]" in deltas
 
     # 2. Session is now locked: PATCH returns 409; direct update_session_scopes raises ValueError/ScopeLockedError
     assert (
@@ -454,13 +457,14 @@ def test_scope_lock_409_and_multi_graph_chat_attribution(tmp_path: Path, monkeyp
     )
     assert legacy_conflict.status_code == 409
 
-    # 5. Follow-up on same locked session without scopes succeeds and enforces locked scopes
+    # 5. Follow-up on same locked session without scopes succeeds and enforces locked scopes (offline library-only)
     with client.stream(
         "POST",
         "/api/v1/agent/chat",
         json={
             "session_id": sid,
             "messages": [{"role": "user", "content": "时效强化 在当前图谱中是否有收录？"}],
+            "web_search_enabled": False,
             "force_offline": True,
         },
     ) as follow_resp:
@@ -514,17 +518,18 @@ def test_seatbelt_sandbox_and_cli_enforce_locked_scopes(tmp_path: Path) -> None:
         allowed_scopes=locked_scopes,
     )
 
-    # 1. Context block lists scopes accurately and stays <= 180 words
+    # 1. Context block lists scopes accurately and stays within 35 lines
     multi_ctx = build_scopes_context_block(
         [
             {"domain_id": "steel", "display_name": "钢铁冶炼", "version": "0.4"},
             {"domain_id": "lfp", "display_name": "磷酸铁锂（LFP）", "version": "1.0.0+import.13"},
         ]
     )
-    assert len(multi_ctx.split()) <= 180
+    assert len(multi_ctx.splitlines()) <= 35
     assert "domain=steel, version=0.4" in multi_ctx
     assert "domain=lfp, version=1.0.0+import.13" in multi_ctx
-    assert "--domain <id> --version <ver>" in multi_ctx
+    assert "CATALOG.md" in multi_ctx
+    assert "citations.json" in multi_ctx
 
     # 2. Allowed: query domains returns ONLY locked scope (lfp), and allowed CLI queries succeed
     res_doms = agent.tool_bash({"command": "python -m workbench.cli query domains"}, 1)

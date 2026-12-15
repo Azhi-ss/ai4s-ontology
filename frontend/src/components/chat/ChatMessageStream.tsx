@@ -1,16 +1,11 @@
-import React, { useRef, useState } from 'react';
+import React from 'react';
 import type {
   AgentChatMessage,
+  AgentCitation,
   AgentScope,
   DomainInfo,
 } from '../../types/ontology';
 import { MarkdownAnswer } from '../MarkdownAnswer';
-import {
-  getMatchingQaSlashCommands,
-  isIncompleteQaSlashPrefix,
-  parseQaSlashCommand,
-  type QaSlashCommandItem,
-} from './qaSlashCommands';
 
 export interface ChatScopeGroup {
   domains: DomainInfo[];
@@ -31,26 +26,23 @@ export interface ChatScopeGroup {
 export interface ChatComposerGroup {
   starterPrompts: string[];
   streaming: boolean;
-  importingFile: string | null;
   input: string;
+  webSearchEnabled: boolean;
   messagesEndRef: React.RefObject<HTMLDivElement>;
   onChangeInput: (val: string) => void;
+  onToggleWebSearch: () => void;
   onSend: (overrideQuestion?: string) => void;
   onStop: () => void;
 }
 
 export interface ChatMessageActionsGroup {
-  onImportDraft: (filename: string) => void;
   onLocateInAtlas: (code: string, targetDomainId?: string, targetVersion?: string) => void;
+  onOpenCitationRef: (cite: AgentCitation) => void;
+  onHighlightCitationRef: (refNum: number, messageId?: string) => void;
   onOpenInlineLiterature: (req: {
     domainId?: string;
     sourceId: string;
     location?: string;
-  }) => void;
-  onBridgeToBuilder?: (opts: {
-    domainId: string;
-    baselineVersion: string;
-    prefillPrompt: string;
   }) => void;
 }
 
@@ -71,8 +63,6 @@ export const ChatMessageStream: React.FC<ChatMessageStreamProps> = ({
 }) => {
   const {
     domains,
-    domainId,
-    version,
     selectedScopes,
     versionChoiceByDomain,
     isLocked,
@@ -87,42 +77,20 @@ export const ChatMessageStream: React.FC<ChatMessageStreamProps> = ({
   const {
     starterPrompts,
     streaming,
-    importingFile,
     input,
+    webSearchEnabled,
     messagesEndRef,
     onChangeInput,
+    onToggleWebSearch,
     onSend,
     onStop,
   } = composer;
   const {
-    onImportDraft,
     onLocateInAtlas,
+    onOpenCitationRef,
+    onHighlightCitationRef,
     onOpenInlineLiterature,
-    onBridgeToBuilder,
   } = actions;
-  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-  const [slashIndex, setSlashIndex] = useState(0);
-  const slashMatches = getMatchingQaSlashCommands(input);
-  const slashSelection = parseQaSlashCommand(input);
-  const slashNeedsArgument = Boolean(slashSelection && !slashSelection.argument);
-  const showSlashMenu = !streaming && slashMatches.length > 0;
-
-  const handleApplySlashCommand = (cmd: QaSlashCommandItem) => {
-    const argument = input.replace(/^\s*\/[a-zA-Z]*\s*/, '');
-    onChangeInput(argument ? `${cmd.command} ${argument}` : `${cmd.command} `);
-    setSlashIndex(0);
-    requestAnimationFrame(() => textareaRef.current?.focus());
-  };
-
-  const submitInput = () => {
-    if (!slashSelection) {
-      onSend();
-      return;
-    }
-    if (!slashSelection.argument) return;
-    onChangeInput('');
-    onSend(slashSelection.command.buildQuestion(slashSelection.argument));
-  };
 
   return (
     <div
@@ -135,10 +103,10 @@ export const ChatMessageStream: React.FC<ChatMessageStreamProps> = ({
           className="qa-scope-locked-bar"
           data-testid="qa-scope-locked-bar"
           role="region"
-          aria-label="已锁定图谱范围"
+          aria-label="已锁定知识库范围"
         >
           <div className="row-wrap" style={{ minWidth: 0, flex: '1 1 auto' }}>
-            <span className="field-label">已锁定图谱：</span>
+            <span className="field-label">已锁定知识库：</span>
             {selectedScopes.map((sc) => (
               <span
                 key={`${sc.domain_id}@${sc.version}`}
@@ -154,7 +122,7 @@ export const ChatMessageStream: React.FC<ChatMessageStreamProps> = ({
             onClick={onStartNewDraft}
             disabled={streaming}
           >
-            新建对话切换图谱
+            新建对话切换知识库
           </button>
         </div>
       )}
@@ -167,12 +135,14 @@ export const ChatMessageStream: React.FC<ChatMessageStreamProps> = ({
                 className="subtle-region qa-scope-selector"
                 data-testid="qa-scope-selector"
                 role="region"
-                aria-label="本体图谱范围选择器"
+                aria-label="领域知识库范围选择器"
               >
                 <div className="qa-scope-header">
                   <div className="stack-sm qa-scope-heading">
-                    <strong>选择问答图谱</strong>
-                    <span className="meta-text">发送首问后锁定范围，回答附原文依据</span>
+                    <strong>选择领域知识库范围</strong>
+                    <span className="meta-text">
+                      发送首问后锁定领域范围，回答附馆藏文献或联网检索出处
+                    </span>
                   </div>
                   <button
                     type="button"
@@ -182,7 +152,7 @@ export const ChatMessageStream: React.FC<ChatMessageStreamProps> = ({
                     disabled={streaming || domains.length === 0}
                     onClick={onToggleAllScopes}
                   >
-                    全部已发布图谱
+                    全部领域知识库
                   </button>
                 </div>
 
@@ -241,7 +211,7 @@ export const ChatMessageStream: React.FC<ChatMessageStreamProps> = ({
                     data-testid="qa-scope-empty-hint"
                     role="status"
                   >
-                    请至少选择一个本体图谱
+                    请至少选择一个领域知识库
                   </p>
                 )}
 
@@ -254,9 +224,9 @@ export const ChatMessageStream: React.FC<ChatMessageStreamProps> = ({
             )}
 
             <div className="qa-welcome">
-              <strong>从本体与原文中找答案</strong>
+              <strong>领域工艺、机理与标准知识问答</strong>
               <p className="meta-text prose-measure">
-                可以直接提问，或从下面的问题开始。回答可定位到图谱概念，并在右侧核对引用原文。
+                直接询问工艺流程、材料组织机理、设备条件与质量检验指标。优先检索已选领域馆藏文献，开启「联网补充」时可自动检索开放学术论文与专业网页。
               </p>
             </div>
 
@@ -276,7 +246,7 @@ export const ChatMessageStream: React.FC<ChatMessageStreamProps> = ({
             </div>
           </div>
         ) : (
-          messages.map((msg, msgIdx) =>
+          messages.map((msg) =>
             msg.role === 'user' ? (
               <div
                 key={msg.id}
@@ -294,16 +264,7 @@ export const ChatMessageStream: React.FC<ChatMessageStreamProps> = ({
                 {(msg.tools ?? []).length > 0 &&
                   (() => {
                     const toolsList = msg.tools ?? [];
-                    const graphCount = toolsList.filter(
-                      (t) => t.tool === 'ontology_graph',
-                    ).length;
-                    const bashCount = toolsList.length - graphCount;
-                    const countLabel =
-                      graphCount > 0 && bashCount > 0
-                        ? `图谱工具 ${graphCount} 次 · 沙箱 bash ${bashCount} 次`
-                        : graphCount > 0
-                          ? `已执行 ${graphCount} 次图谱工具查询`
-                          : `已执行 ${toolsList.length} 次沙箱 bash 查询`;
+                    const countLabel = `已执行 ${toolsList.length} 次沙箱检索`;
                     const latestDesc = [...toolsList]
                       .reverse()
                       .find((t) => Boolean(t.description))?.description;
@@ -315,8 +276,8 @@ export const ChatMessageStream: React.FC<ChatMessageStreamProps> = ({
                         <summary>
                           <span className="wrap-anywhere">
                             {latestDesc
-                              ? `工具调用轨迹（${countLabel}）：${latestDesc}`
-                              : `工具调用轨迹：${countLabel}`}
+                              ? `检索轨迹（${countLabel}）：${latestDesc}`
+                              : `检索轨迹：${countLabel}`}
                           </span>
                           {toolsList.some((t) => t.status === 'running') && (
                             <span className="tag">执行中</span>
@@ -327,10 +288,7 @@ export const ChatMessageStream: React.FC<ChatMessageStreamProps> = ({
                           data-testid="agent-tool-trace-details"
                         >
                           {toolsList.map((t) => {
-                            const isGraphTool = t.tool === 'ontology_graph';
-                            const cmdDisplay = isGraphTool
-                              ? t.command
-                              : `$ ${t.command}`;
+                            const cmdDisplay = `$ ${t.command}`;
                             return (
                               <div key={t.id} className="agent-tool-step">
                                 <div
@@ -360,9 +318,6 @@ export const ChatMessageStream: React.FC<ChatMessageStreamProps> = ({
                                     )}
                                   </div>
                                   <div className="row-wrap">
-                                    {isGraphTool && (
-                                      <span className="tag">图谱工具</span>
-                                    )}
                                     <span
                                       className={`tag ${
                                         t.status === 'running'
@@ -396,7 +351,7 @@ export const ChatMessageStream: React.FC<ChatMessageStreamProps> = ({
 
                 {msg.refused && (
                   <div>
-                    <span className="tag tag-warning">严格有据拒答</span>
+                    <span className="tag tag-warning">馆藏未覆盖说明</span>
                   </div>
                 )}
 
@@ -407,32 +362,18 @@ export const ChatMessageStream: React.FC<ChatMessageStreamProps> = ({
                       citations={msg.citations ?? []}
                       termNameByCode={termNameByCode}
                       onLocateInAtlas={onLocateInAtlas}
+                      onOpenCitationRef={onOpenCitationRef}
+                      onHighlightCitationRef={(refNum) =>
+                        onHighlightCitationRef(refNum, msg.id)
+                      }
                       onOpenLiterature={onOpenInlineLiterature}
                     />
                   ) : msg.streaming ? (
                     <span className="meta-text">
-                      正在沙箱内检索已选本体图谱并推演有据结论…
+                      正在检索领域馆藏文献并整理专业回答…
                     </span>
                   ) : null}
                 </div>
-
-                {msg.draft_files && msg.draft_files.length > 0 && (
-                  <div className="row-wrap">
-                    {msg.draft_files.map((fname) => (
-                      <button
-                        key={fname}
-                        type="button"
-                        data-testid="btn-import-session-draft"
-                        disabled={importingFile === fname}
-                        onClick={() => onImportDraft(fname)}
-                      >
-                        {importingFile === fname
-                          ? `正在导入 ${fname}…`
-                          : `将 ${fname} 导入为草稿`}
-                      </button>
-                    ))}
-                  </div>
-                )}
 
                 {msg.error && (
                   <div className="banner banner-error">
@@ -440,8 +381,8 @@ export const ChatMessageStream: React.FC<ChatMessageStreamProps> = ({
                   </div>
                 )}
 
-                <div className="agent-answer-footer">
-                  {msg.metrics ? (
+                {msg.metrics && (
+                  <div className="agent-answer-footer">
                     <div
                       className="agent-metrics-bar"
                       data-testid="agent-turn-metrics"
@@ -453,12 +394,6 @@ export const ChatMessageStream: React.FC<ChatMessageStreamProps> = ({
                       <span>上下文占用 {msg.metrics.context_used_pct}%</span>
                       <span>·</span>
                       <span>耗时 {msg.metrics.elapsed_sec}s</span>
-                      {(msg.metrics.graph_calls ?? 0) > 0 && (
-                        <>
-                          <span>·</span>
-                          <span>图谱 {msg.metrics.graph_calls} 次</span>
-                        </>
-                      )}
                       <span>·</span>
                       <span>bash {msg.metrics.bash_calls} 次</span>
                       {msg.metrics.estimated_cost_usd !== null &&
@@ -471,41 +406,8 @@ export const ChatMessageStream: React.FC<ChatMessageStreamProps> = ({
                           </>
                         )}
                     </div>
-                  ) : (
-                    <span />
-                  )}
-
-                  {!msg.streaming && msg.content && onBridgeToBuilder && (
-                    <button
-                      type="button"
-                      className="btn-ghost btn-compact"
-                      data-testid="btn-bridge-to-builder"
-                      onClick={() => {
-                        const primary = selectedScopes[0];
-                        const targetDid = primary?.domain_id || domainId;
-                        const targetVer = primary?.version || version;
-                        let prevUserQuestion = '';
-                        for (let k = msgIdx - 1; k >= 0; k -= 1) {
-                          if (messages[k]?.role === 'user') {
-                            prevUserQuestion = messages[k].content;
-                            break;
-                          }
-                        }
-                        const excerpt = msg.content.replace(/\s+/g, ' ').slice(0, 140);
-                        const prefill = prevUserQuestion
-                          ? `针对知识问答发现的本体缺口进行增量补全：原问题「${prevUserQuestion.slice(0, 80)}」（问答摘要：${excerpt}…），请检索开放获取文献并补充缺失的通用概念与关系约束。`
-                          : `补充该领域当前缺失的通用本体概念与文献证据（参考问答上下文：${excerpt}…）`;
-                        onBridgeToBuilder({
-                          domainId: targetDid,
-                          baselineVersion: targetVer,
-                          prefillPrompt: prefill,
-                        });
-                      }}
-                    >
-                      去建本体智能体补全此缺口
-                    </button>
-                  )}
-                </div>
+                  </div>
+                )}
               </div>
             ),
           )
@@ -517,82 +419,50 @@ export const ChatMessageStream: React.FC<ChatMessageStreamProps> = ({
         className="chat-composer-form"
         onSubmit={(e) => {
           e.preventDefault();
-          submitInput();
+          onSend();
         }}
       >
-        {showSlashMenu && (
-          <div
-            className="builder-slash-menu qa-slash-menu"
-            data-testid="qa-slash-menu"
-            role="listbox"
-            aria-label="问答快捷命令"
-          >
-            {slashMatches.map((item, idx) => (
-              <button
-                key={item.id}
-                type="button"
-                role="option"
-                aria-selected={idx === slashIndex % slashMatches.length}
-                data-testid={`qa-slash-option-${item.id}`}
-                className={`builder-slash-menu-item ${idx === slashIndex % slashMatches.length ? 'is-highlighted' : ''}`}
-                onMouseDown={(e) => {
-                  e.preventDefault();
-                  handleApplySlashCommand(item);
-                }}
-              >
-                <span className="code-id builder-slash-cmd-token">{item.command}</span>
-                <span>{item.shortLabel}</span>
-                <span className="builder-slash-cmd-desc">{item.description}</span>
-              </button>
-            ))}
-          </div>
-        )}
         <div className="chat-composer-box">
           <textarea
-            ref={textareaRef}
             data-testid="agent-chat-input"
             rows={3}
             value={input}
-            onChange={(e) => {
-              onChangeInput(e.target.value);
-              setSlashIndex(0);
-            }}
+            onChange={(e) => onChangeInput(e.target.value)}
             onKeyDown={(e) => {
-              if (showSlashMenu) {
-                if (e.key === 'ArrowDown') {
-                  e.preventDefault();
-                  setSlashIndex((prev) => (prev + 1) % slashMatches.length);
-                  return;
-                }
-                if (e.key === 'ArrowUp') {
-                  e.preventDefault();
-                  setSlashIndex((prev) => (prev - 1 + slashMatches.length) % slashMatches.length);
-                  return;
-                }
-                if (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey && isIncompleteQaSlashPrefix(input))) {
-                  e.preventDefault();
-                  handleApplySlashCommand(slashMatches[slashIndex % slashMatches.length]);
-                  return;
-                }
-              }
               if (e.key === 'Enter' && !e.shiftKey) {
                 e.preventDefault();
-                submitInput();
+                onSend();
               }
             }}
-            placeholder="输入问题，或输入 / 使用快捷命令…"
+            placeholder="输入领域工艺、材料机理、设备条件或技术标准问题…"
             aria-label="输入问答问题"
           />
           <div className="chat-composer-footer">
-            <span className="meta-text chat-composer-note">
-              {selectedScopes.length === 0
-                ? '请至少选择一个本体图谱后再发送提问'
-                : slashNeedsArgument
-                  ? `请输入：${slashSelection!.command.placeholderArg}`
-                  : slashMatches.length > 0
-                    ? '选择快捷命令，或继续输入筛选'
-                    : '/ 快捷命令 · Enter 发送 · Shift+Enter 换行'}
-            </span>
+            <div className="row-wrap chat-composer-controls">
+              <button
+                type="button"
+                className={`qa-web-search-pill ${webSearchEnabled ? 'is-enabled' : ''}`}
+                data-testid="qa-web-search-toggle"
+                aria-pressed={webSearchEnabled}
+                disabled={streaming}
+                onClick={onToggleWebSearch}
+                title={
+                  webSearchEnabled
+                    ? '馆藏优先；馆藏未覆盖处自动检索开放学术文献与技术网页'
+                    : '严格离线仅查馆藏文献，不发起任何外部检索'
+                }
+              >
+                <span className="qa-web-search-dot" aria-hidden="true" />
+                <span>{webSearchEnabled ? '联网补充：开' : '联网补充：关'}</span>
+              </button>
+              <span className="meta-text chat-composer-note">
+                {selectedScopes.length === 0
+                  ? '请至少选择一个领域知识库后再提问'
+                  : webSearchEnabled
+                    ? '馆藏优先 · 未覆盖处联网检索补充 · Enter 发送'
+                    : '仅查当前馆藏文献（100% 离线） · Enter 发送'}
+              </span>
+            </div>
             <div className="chat-composer-actions">
               {streaming && (
                 <button
@@ -608,13 +478,7 @@ export const ChatMessageStream: React.FC<ChatMessageStreamProps> = ({
                 type="submit"
                 className="btn-primary"
                 data-testid="btn-agent-send"
-                disabled={
-                  streaming ||
-                  !input.trim() ||
-                  selectedScopes.length === 0 ||
-                  slashMatches.length > 0 ||
-                  slashNeedsArgument
-                }
+                disabled={streaming || !input.trim() || selectedScopes.length === 0}
               >
                 {streaming ? '回答中…' : '发送'}
               </button>

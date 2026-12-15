@@ -407,7 +407,7 @@ export const apiClient = {
 
   patchAgentSession(
     sessionId: string,
-    payload: { scopes?: AgentScope[]; title?: string },
+    payload: { scopes?: AgentScope[]; title?: string; web_search_enabled?: boolean },
   ) {
     return requestJson<{ session: AgentSessionDetail }>(
       `${API_BASE}/agent/sessions/${encodeURIComponent(sessionId)}`,
@@ -441,7 +441,15 @@ export const apiClient = {
   getLiteratureDetail(
     domainId: string,
     sourceId: string,
-    params?: { location?: string; quote?: string; sessionId?: string | null },
+    params?: {
+      location?: string;
+      quote?: string;
+      sessionId?: string | null;
+      centerBlock?: number | null;
+      offset?: number | null;
+      limit?: number | null;
+      window?: number | null;
+    },
   ) {
     const qs = new URLSearchParams();
     if (params?.location?.trim()) {
@@ -452,6 +460,18 @@ export const apiClient = {
     }
     if (params?.sessionId?.trim()) {
       qs.set('session_id', params.sessionId.trim());
+    }
+    if (typeof params?.centerBlock === 'number' && params.centerBlock >= 0) {
+      qs.set('center_block', String(Math.floor(params.centerBlock)));
+    }
+    if (typeof params?.offset === 'number' && params.offset >= 0) {
+      qs.set('offset', String(Math.floor(params.offset)));
+    }
+    if (typeof params?.limit === 'number' && params.limit >= 1) {
+      qs.set('limit', String(Math.floor(params.limit)));
+    }
+    if (typeof params?.window === 'number' && params.window >= 1) {
+      qs.set('window', String(Math.floor(params.window)));
     }
     const suffix = qs.toString() ? `?${qs.toString()}` : '';
     return requestJson<LiteratureDetailResponse>(
@@ -471,6 +491,7 @@ export interface AgentStreamCallbacks {
     session_id?: string;
     scopes?: AgentScope[];
     scope_locked?: boolean;
+    web_search_enabled?: boolean;
     mode?: string;
     refused?: boolean;
     model?: string;
@@ -482,6 +503,7 @@ export async function streamAgentChat(
     messages: Array<{ role: 'user' | 'assistant'; content: string }>;
     scopes?: AgentScope[];
     session_id?: string;
+    web_search_enabled?: boolean;
     force_offline?: boolean;
   },
   callbacks: AgentStreamCallbacks,
@@ -540,6 +562,10 @@ export async function streamAgentChat(
         scopes: Array.isArray(parsed.scopes) ? (parsed.scopes as AgentScope[]) : undefined,
         scope_locked:
           typeof parsed.scope_locked === 'boolean' ? parsed.scope_locked : undefined,
+        web_search_enabled:
+          typeof parsed.web_search_enabled === 'boolean'
+            ? parsed.web_search_enabled
+            : undefined,
         mode: typeof parsed.mode === 'string' ? parsed.mode : undefined,
         refused: Boolean(parsed.refused),
         model: typeof parsed.model === 'string' ? parsed.model : undefined,

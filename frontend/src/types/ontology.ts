@@ -426,20 +426,25 @@ export interface AgentBashStep {
 }
 
 export interface AgentCitation {
-  citation_type?: 'ontology_term' | 'literature';
-  code: string;
+  ref?: number;
+  source_type?: 'library' | 'web';
+  citation_type?: 'ontology_term' | 'literature' | 'web';
+  code?: string;
   linked_code?: string | null;
   concept_name?: string | null;
   name: string;
   title?: string | null;
   kind?: string;
   domain_id?: string;
-  version: string;
+  version?: string;
   definition?: string;
   source_id?: string;
   canonical_source_id?: string;
   source_title?: string | null;
   doi?: string | null;
+  url?: string | null;
+  snippet?: string | null;
+  source_label?: string | null;
   location?: string;
   quote?: string;
   quote_kind?: QuoteKind;
@@ -497,12 +502,16 @@ export interface LiteratureDetailResponse {
   availability_note?: string | null;
   total_blocks: number;
   returned_blocks?: number;
+  window_start?: number;
+  window_end?: number;
+  has_prev?: boolean;
+  has_next?: boolean;
   target_block_index?: number | null;
   target_pdf_page?: number | null;
   matched_location?: string | null;
   highlight_quote?: string | null;
   toc: LiteratureSectionToc[];
-  sections: LiteratureSectionToc[];
+  sections?: LiteratureSectionToc[];
   blocks: LiteratureBlock[];
 }
 
@@ -527,6 +536,7 @@ export interface AgentTurnMetrics {
   elapsed_sec: number;
   bash_calls: number;
   graph_calls?: number;
+  citation_verify_ms?: number;
   estimated_cost_usd?: number | null;
 }
 
@@ -541,6 +551,7 @@ export interface AgentChatMessage {
   refused?: boolean;
   mode?: string;
   model?: string;
+  web_search_enabled?: boolean;
   streaming?: boolean;
   error?: string;
 }
@@ -557,6 +568,7 @@ export interface AgentSessionSummary {
   version: string;
   scopes?: AgentScope[];
   scope_locked?: boolean;
+  web_search_enabled?: boolean;
   created_at: string;
   updated_at: string;
   last_context_pct?: number;

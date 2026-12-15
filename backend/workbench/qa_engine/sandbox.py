@@ -249,12 +249,19 @@ def _build_clean_env(
     *,
     allowed_scopes: list[dict[str, str]] | None = None,
 ) -> dict[str, str]:
+    import sys
+
     sess_real = session_dir.resolve()
     tmp_dir = sess_real / ".tmp"
     tmp_dir.mkdir(parents=True, exist_ok=True)
     venv_bin = (repo_root.resolve() / "backend" / ".venv" / "bin")
+    sys_bin = Path(sys.executable).resolve().parent
+    path_parts = [str(venv_bin)]
+    if str(sys_bin) != str(venv_bin):
+        path_parts.append(str(sys_bin))
+    path_parts.append("/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin")
     env = {
-        "PATH": f"{venv_bin}:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
+        "PATH": ":".join(path_parts),
         "HOME": str(sess_real),
         "TMPDIR": str(tmp_dir),
         "LANG": "en_US.UTF-8",
@@ -278,8 +285,10 @@ def _build_seatbelt_profile(
     data_real = data_dir.resolve()
     repo_real = repo_root.resolve()
     sess_real = session_dir.resolve()
-    venv_py = repo_real / "backend" / ".venv" / "bin" / "python"
+    venv_dir = repo_real / "backend" / ".venv"
+    venv_py = venv_dir / "bin" / "python"
     py_real_dir = venv_py.resolve().parents[1] if venv_py.exists() else venv_py.parent
+    venv_real_dir = venv_dir.resolve() if venv_dir.exists() else py_real_dir
 
     deny_paths: list[Path] = [
         data_real / ".git",
@@ -310,6 +319,7 @@ def _build_seatbelt_profile(
   (subpath "/private/var/select")
   (subpath "/dev")
   (subpath "{py_real_dir}")
+  (subpath "{venv_real_dir}")
   (subpath "{repo_real}")
   (subpath "{data_real}")
   (subpath "{sess_real}")
@@ -481,16 +491,27 @@ def build_strict_env(
     session_dir: Path,
     *,
     allowed_scopes: list[dict[str, str]] | None = None,
+    bridge_port: int | None = None,
+    bridge_token: str | None = None,
 ) -> dict[str, str]:
     """Return a strictly whitelisted subprocess environment with zero host secrets."""
+    import sys
+
     sess_real = session_dir.resolve()
     tmp_dir = sess_real / ".tmp"
     tmp_dir.mkdir(parents=True, exist_ok=True)
     venv_bin = repo_root.resolve() / "backend" / ".venv" / "bin"
+    sys_bin = Path(sys.executable).resolve().parent
+    path_parts = [str(venv_bin)]
+    if str(sys_bin) != str(venv_bin):
+        path_parts.append(str(sys_bin))
+    path_parts.append("/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin")
     env = {
-        "PATH": f"{venv_bin}:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
+        "PATH": ":".join(path_parts),
         "HOME": str(sess_real),
         "TMPDIR": str(tmp_dir),
+        "TEMP": str(tmp_dir),
+        "TMP": str(tmp_dir),
         "LANG": "en_US.UTF-8",
         "LC_ALL": "en_US.UTF-8",
         "ONTOLOGY_DATA_DIR": str(data_dir.resolve()),
@@ -499,6 +520,9 @@ def build_strict_env(
     }
     if allowed_scopes is not None:
         env["WORKBENCH_ALLOWED_SCOPES"] = format_allowed_scopes_env(allowed_scopes)
+    if bridge_port and bridge_port > 0 and bridge_token:
+        env["QA_SEARCH_BRIDGE_URL"] = f"http://127.0.0.1:{int(bridge_port)}"
+        env["QA_SEARCH_BRIDGE_TOKEN"] = bridge_token
     return env
 
 
@@ -510,26 +534,41 @@ def build_strict_seatbelt_profile(
     trace_dir: Path | None = None,
     allowed_scopes: list[dict[str, str]] | None = None,
     corpus_dir: Path | None = None,
+    bridge_port: int | None = None,
 ) -> str:
-    """Build hardened Seatbelt profile denying .workbench/, trace_dir, and unselected graph scopes."""
+    """Build hardened Seatbelt profile denying .workbench/, trace_dir, public internet, and unselected graph scopes."""
     import sys
 
     data_real = data_dir.resolve()
     repo_real = repo_root.resolve()
     sess_real = session_dir.resolve()
+    (sess_real / ".tmp").mkdir(parents=True, exist_ok=True)
     workbench_real = data_real / ".workbench"
 
     py_dirs: list[Path] = []
-    venv_py = repo_real / "backend" / ".venv" / "bin" / "python"
+    venv_dir = repo_real / "backend" / ".venv"
+    venv_py = venv_dir / "bin" / "python"
     if venv_py.exists():
         py_dirs.append(venv_py.resolve().parents[1])
+        if venv_dir.resolve() not in py_dirs:
+            py_dirs.append(venv_dir.resolve())
     sys_py = Path(sys.executable).resolve().parents[1]
     if sys_py not in py_dirs:
         py_dirs.append(sys_py)
 
-    py_rules = "\n".join(f'  (subpath "{p}")' for p in py_dirs)
+    py_rules = "\n".join(f'  (subpath "{_sbpl_path(p)}")' for p in py_dirs)
 
+    real_home = Path(os.path.expanduser("~"))
     deny_read_paths: list[Path] = [workbench_real, data_real / ".git"]
+    for sensitive in (real_home / ".pi", real_home / ".ssh"):
+        s_real = sensitive.resolve() if sensitive.exists() else sensitive
+        if not (
+            repo_real == s_real
+            or repo_real.is_relative_to(s_real)
+            or data_real == s_real
+            or data_real.is_relative_to(s_real)
+        ):
+            deny_read_paths.append(s_real)
     if trace_dir is not None:
         deny_read_paths.append(trace_dir.resolve())
     deny_read_paths.extend(_collect_denied_scope_paths(data_real, allowed_scopes))
@@ -537,6 +576,14 @@ def build_strict_seatbelt_profile(
         _resolve_corpus_deny_paths(data_real, repo_real, sess_real, corpus_dir=corpus_dir)
     )
     deny_read_rules = _format_sbpl_deny_rules(deny_read_paths)
+
+    net_rules = "(deny network*)\n"
+    if bridge_port and int(bridge_port) > 0:
+        net_rules += (
+            "(allow network-outbound\n"
+            f'  (remote ip "localhost:{int(bridge_port)}")\n'
+            ")\n"
+        )
 
     return f"""(version 1)
 (deny default)
@@ -558,24 +605,26 @@ def build_strict_seatbelt_profile(
   (subpath "/private/var/select")
   (subpath "/dev")
 {py_rules}
-  (subpath "{repo_real}")
-  (subpath "{data_real}")
+  (subpath "{_sbpl_path(repo_real)}")
+  (subpath "{_sbpl_path(data_real)}")
 )
 (deny file-read*
 {deny_read_rules}
 )
 (allow file-read*
-  (subpath "{sess_real}")
+  (subpath "{_sbpl_path(sess_real)}")
 )
 (allow file-write*
   (literal "/dev/null")
-  (subpath "{sess_real}")
+  (subpath "{_sbpl_path(sess_real)}")
 )
 (deny file-write*
-  (subpath "{data_real}/.git")
-  (subpath "{repo_real}")
+  (subpath "{_sbpl_path(data_real / '.git')}")
+  (subpath "{_sbpl_path(repo_real)}")
+  (literal "{_sbpl_path(sess_real / 'CATALOG.md')}")
+  (literal "{_sbpl_path(sess_real / 'qa_search.py')}")
 )
-"""
+{net_rules}"""
 
 
 def build_strict_docker_argv(
@@ -585,6 +634,8 @@ def build_strict_docker_argv(
     repo_real: Path,
     sess_real: Path,
     allowed_scopes: list[dict[str, str]] | None = None,
+    bridge_port: int | None = None,
+    bridge_token: str | None = None,
 ) -> list[str]:
     """Build hardened Docker invocation masking /data/.workbench and unselected graph scopes."""
     if len(argv) >= 3 and argv[1] in ("-lc", "-c"):
@@ -593,13 +644,28 @@ def build_strict_docker_argv(
         inner = list(argv)
 
     extra_mounts, extra_envs = _build_docker_scope_args(data_real, allowed_scopes)
+    ro_session_mounts: list[str] = []
+    for ro_name in ("CATALOG.md", "qa_search.py"):
+        ro_file = sess_real / ro_name
+        if ro_file.is_file() and not ro_file.is_symlink():
+            ro_session_mounts.extend(["-v", f"{ro_file}:/session/{ro_name}:ro"])
+    net_args = ["--network", "none"]
+    if bridge_port and 1024 <= int(bridge_port) <= 65535 and bridge_token:
+        net_args = ["--add-host=host.docker.internal:host-gateway"]
+        extra_envs.extend(
+            [
+                "-e",
+                f"QA_SEARCH_BRIDGE_URL=http://host.docker.internal:{int(bridge_port)}",
+                "-e",
+                f"QA_SEARCH_BRIDGE_TOKEN={bridge_token}",
+            ]
+        )
 
     return [
         "docker",
         "run",
         "--rm",
-        "--network",
-        "none",
+        *net_args,
         "--read-only",
         "--cpus=1",
         "--memory=512m",
@@ -615,6 +681,7 @@ def build_strict_docker_argv(
         f"{repo_real}:/app:ro",
         "-v",
         f"{sess_real}:/session:rw",
+        *ro_session_mounts,
         "--tmpfs",
         "/tmp:rw,noexec,nosuid,size=64m",
         "-e",
@@ -625,6 +692,8 @@ def build_strict_docker_argv(
         "HOME=/session",
         "-e",
         "FREEHAND_SESSION=/session",
+        "-e",
+        "TMPDIR=/session/.tmp",
         "-e",
         "LANG=en_US.UTF-8",
         "-e",
@@ -645,6 +714,8 @@ def make_freehand_bash_wrapper(
     trace_dir: Path | None = None,
     allowed_scopes: list[dict[str, str]] | None = None,
     corpus_dir: Path | None = None,
+    bridge_port: int | None = None,
+    bridge_token: str | None = None,
 ) -> Any:
     """Create a bash_argv_wrapper for FreeHand Agent.tool_bash enforcing mandatory OS sandboxing."""
 
@@ -660,7 +731,12 @@ def make_freehand_bash_wrapper(
         data_real = data_dir.resolve()
         repo_real = repo_root.resolve()
         strict_env = build_strict_env(
-            data_real, repo_real, sess_real, allowed_scopes=allowed_scopes
+            data_real,
+            repo_real,
+            sess_real,
+            allowed_scopes=allowed_scopes,
+            bridge_port=bridge_port,
+            bridge_token=bridge_token,
         )
 
         if status.backend == "seatbelt":
@@ -671,6 +747,7 @@ def make_freehand_bash_wrapper(
                 trace_dir=trace_dir,
                 allowed_scopes=allowed_scopes,
                 corpus_dir=corpus_dir,
+                bridge_port=bridge_port,
             )
             if len(argv) >= 3 and argv[1] == "-lc":
                 inner = [argv[0], "-c", argv[2]]
@@ -688,6 +765,8 @@ def make_freehand_bash_wrapper(
             repo_real=repo_real,
             sess_real=sess_real,
             allowed_scopes=allowed_scopes,
+            bridge_port=bridge_port,
+            bridge_token=bridge_token,
         )
         return (
             docker_argv,

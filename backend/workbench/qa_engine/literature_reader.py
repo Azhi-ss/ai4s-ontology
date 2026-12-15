@@ -13,7 +13,6 @@ from workbench.meta_schema.models import (
     UnalignedSourceEntry,
 )
 from workbench.meta_schema.verbatim_matcher import (
-    ParsedBlock,
     ParsedDocument,
     VerbatimAmbiguityError,
     locate_quote_in_document,
@@ -23,6 +22,17 @@ from workbench.meta_schema.verbatim_matcher import (
 from workbench.qa_engine.graph_loader import (
     safe_domain_dir as _safe_domain_dir,
     validate_path_segment as _validate_path_segment,
+)
+from workbench.qa_engine.literature_locator import (
+    _PAGE_SPEC_RANGE_RE,
+    _PARA_SPEC_RANGE_RE,
+    _build_structured_blocks_and_toc,
+    _compact_toc_for_drawer,
+    _extract_para_meta,
+    _match_location_to_block_index,
+    _normalize_loc_key,
+    _parse_int_range,
+    extract_pdf_page_from_location,
 )
 
 SourceFormat = Literal["XML", "PDF", "HTML", "OTHER"]
@@ -36,18 +46,6 @@ def read_domain_literature_manifest(
     if not path.is_file():
         return None
     return LiteratureAlignmentManifest.model_validate_json(path.read_text(encoding="utf-8"))
-
-
-_PHYSICAL_PAGE_RE = re.compile(
-    r"物理第\s*(\d+)\s*页|\[Page\s*(\d+)\]|(?:^|\b)Page\s*(\d+)\b|第\s*(\d+)\s*页|(?:^|\b)p\.\s*(\d+)\b",
-    re.IGNORECASE,
-)
-_PARA_SUFFIX_RE = re.compile(r"(?:^|\s)¶(\d+)\s*$")
-_PARA_SPEC_RANGE_RE = re.compile(r"^¶?\s*(\d+)\s*(?:[-–~～:..]+\s*¶?\s*(\d+))?$")
-_PAGE_SPEC_RANGE_RE = re.compile(
-    r"^(?:物理第|\[?Page\s*|第)?\s*(\d+)\s*页?\]?(?:\s*[-–~～:..]+\s*(?:物理第|\[?Page\s*|第)?\s*(\d+)\s*页?\]?)?$",
-    re.IGNORECASE,
-)
 
 
 class LiteratureAccessDeniedError(PermissionError):
@@ -71,22 +69,6 @@ class LiteratureNotFoundError(FileNotFoundError):
         super().__init__(message)
         self.code = code
         self.unaligned_entry = unaligned_entry
-
-
-def extract_pdf_page_from_location(location: str | None) -> int | None:
-    """Extract a 1-based physical PDF page number from a location string if present."""
-    raw = (location or "").strip()
-    if not raw:
-        return None
-    m = _PHYSICAL_PAGE_RE.search(raw)
-    if not m:
-        return None
-    for grp in m.groups():
-        if grp and grp.isdigit():
-            page_no = int(grp)
-            if page_no >= 1:
-                return page_no
-    return None
 
 
 def infer_source_format(entry: LiteratureManifestEntry) -> SourceFormat:
@@ -351,158 +333,6 @@ def _load_parsed_doc_for_entry(
     )
 
 
-def _extract_para_meta(blk: ParsedBlock) -> tuple[str, int | None, int | None]:
-    """Return `(para_label, para_no, pdf_page)` for a ParsedBlock."""
-    pdf_page = extract_pdf_page_from_location(blk.section_title) or extract_pdf_page_from_location(
-        blk.location
-    )
-    pm = _PARA_SUFFIX_RE.search(blk.location)
-    if pm:
-        pno = int(pm.group(1))
-        return f"¶{pno}", pno, pdf_page
-    if blk.location.lower().startswith(("table ", "figure ")):
-        return blk.location, None, pdf_page
-    return blk.location, None, pdf_page
-
-
-def _build_structured_blocks_and_toc(
-    doc: ParsedDocument,
-) -> tuple[list[dict[str, Any]], list[dict[str, Any]], int | None]:
-    blocks_out: list[dict[str, Any]] = []
-    toc_out: list[dict[str, Any]] = []
-    sec_index_by_title: dict[str, int] = {}
-    max_pdf_page: int | None = None
-
-    for idx, blk in enumerate(doc.blocks):
-        para_label, para_no, pdf_page = _extract_para_meta(blk)
-        if pdf_page is not None:
-            max_pdf_page = pdf_page if max_pdf_page is None else max(max_pdf_page, pdf_page)
-        sec_title = blk.section_title or "正文"
-        page_marker = f"[Page {pdf_page}]" if pdf_page is not None else None
-        b_dict: dict[str, Any] = {
-            "block_index": idx,
-            "section_title": sec_title,
-            "para_label": para_label,
-            "para_no": para_no,
-            "location": blk.location,
-            "pdf_page": pdf_page,
-            "page_marker": page_marker,
-            "text": blk.text,
-            "quote_kind": "verbatim_quote",
-            "is_target": False,
-        }
-        blocks_out.append(b_dict)
-
-        if (
-            toc_out
-            and toc_out[-1]["section_title"] == sec_title
-        ):
-            sec_rec = toc_out[-1]
-            sec_rec["block_count"] += 1
-            sec_rec["end_block"] = idx
-            if para_no is not None:
-                sec_rec["_max_para"] = max(sec_rec["_max_para"], para_no)
-                sec_rec["_min_para"] = min(sec_rec["_min_para"], para_no)
-        else:
-            sec_index_by_title.setdefault(sec_title, len(toc_out))
-            toc_out.append(
-                {
-                    "section_title": sec_title,
-                    "block_count": 1,
-                    "pdf_page": pdf_page,
-                    "start_block": idx,
-                    "end_block": idx,
-                    "_min_para": para_no if para_no is not None else 1,
-                    "_max_para": para_no if para_no is not None else 1,
-                    "_has_para": para_no is not None,
-                }
-            )
-
-    for sec in toc_out:
-        has_p = bool(sec.pop("_has_para", False))
-        min_p = int(sec.pop("_min_para", 1))
-        max_p = int(sec.pop("_max_para", 1))
-        if has_p:
-            sec["para_range"] = f"¶{min_p}" if min_p == max_p else f"¶{min_p}-¶{max_p}"
-        else:
-            sec["para_range"] = f"{sec['block_count']} 段"
-
-    return blocks_out, toc_out, max_pdf_page
-
-
-def _normalize_loc_key(s: str) -> str:
-    return re.sub(r"[\s.:：·_-]+", " ", (s or "").strip().lower()).strip()
-
-
-def _match_location_to_block_index(
-    blocks: list[dict[str, Any]],
-    location: str,
-) -> int | None:
-    loc_clean = (location or "").strip()
-    if not loc_clean or not blocks:
-        return None
-    norm_target = _normalize_loc_key(loc_clean)
-
-    # 1. Exact location match
-    for blk in blocks:
-        if _normalize_loc_key(blk["location"]) == norm_target:
-            return int(blk["block_index"])
-
-    # 2. Extract optional ¶n and section/page part
-    para_m = re.search(r"¶\s*(\d+)", loc_clean)
-    wanted_para = int(para_m.group(1)) if para_m else None
-    wanted_page = extract_pdf_page_from_location(loc_clean)
-    sec_part = re.sub(r"¶\s*\d+", "", loc_clean).strip()
-    norm_sec = _normalize_loc_key(sec_part)
-
-    if wanted_page is not None:
-        page_blocks = [b for b in blocks if b["pdf_page"] == wanted_page]
-        if page_blocks:
-            if wanted_para is not None:
-                for b in page_blocks:
-                    if b["para_no"] == wanted_para:
-                        return int(b["block_index"])
-            return int(page_blocks[0]["block_index"])
-
-    if norm_sec:
-        sec_blocks = [
-            b
-            for b in blocks
-            if norm_sec in _normalize_loc_key(b["section_title"])
-            or _normalize_loc_key(b["section_title"]) in norm_sec
-            or norm_sec in _normalize_loc_key(b["location"])
-        ]
-        if sec_blocks:
-            if wanted_para is not None:
-                for b in sec_blocks:
-                    if b["para_no"] == wanted_para:
-                        return int(b["block_index"])
-            return int(sec_blocks[0]["block_index"])
-
-    if wanted_para is not None:
-        for b in blocks:
-            if b["para_no"] == wanted_para:
-                return int(b["block_index"])
-        if 1 <= wanted_para <= len(blocks):
-            return wanted_para - 1
-
-    return None
-
-
-def _parse_int_range(spec: str | None, pattern: re.Pattern[str]) -> tuple[int, int] | None:
-    s = (spec or "").strip()
-    if not s:
-        return None
-    m = pattern.match(s)
-    if not m:
-        return None
-    a = int(m.group(1))
-    b = int(m.group(2)) if m.group(2) else a
-    if a > b:
-        a, b = b, a
-    return max(1, a), max(1, b)
-
-
 def read_included_paper(
     *,
     data_dir: Path,
@@ -518,6 +348,10 @@ def read_included_paper(
     page: str | None = None,
     quote: str | None = None,
     window: int = 1,
+    center_block: int | None = None,
+    offset: int | None = None,
+    limit: int | None = None,
+    compact_toc: bool = False,
     full: bool = False,
     return_all_blocks: bool = False,
     max_blocks_default: int = 24,
@@ -583,12 +417,15 @@ def read_included_paper(
             "unreadable_reason": entry.unreadable_reason,
             "availability_note": empty_reason,
             "total_blocks": 0,
+            "window_start": 0,
+            "window_end": 0,
+            "has_prev": False,
+            "has_next": False,
             "target_block_index": None,
             "target_pdf_page": extract_pdf_page_from_location(location),
             "matched_location": None,
             "highlight_quote": None,
             "toc": [],
-            "sections": [],
             "blocks": [],
         }
 
@@ -649,8 +486,23 @@ def read_included_paper(
         else None
     )
 
+    total_count = len(all_blocks)
+    win_start = 0
+    win_end = 0
+
     if toc_only:
         selected_blocks: list[dict[str, Any]] = []
+    elif offset is not None:
+        win_start = max(0, min(int(offset), total_count))
+        eff_lim = max(1, int(limit)) if limit is not None else max(1, int(window) * 2 + 1)
+        win_end = min(total_count, win_start + eff_lim)
+        selected_blocks = all_blocks[win_start:win_end]
+    elif center_block is not None and not (section or paragraphs or page):
+        c_idx = max(0, min(int(center_block), max(0, total_count - 1)))
+        win = max(0, int(window))
+        win_start = max(0, c_idx - win)
+        win_end = min(total_count, c_idx + win + 1)
+        selected_blocks = all_blocks[win_start:win_end]
     else:
         has_explicit_filter = any(
             bool((x or "").strip()) for x in (section, paragraphs, page, location, quote)
@@ -690,7 +542,7 @@ def read_included_paper(
                 ]
                 candidates = by_local if by_local else candidates[max(0, lo - 1) : hi]
             else:
-                if hi <= len(all_blocks):
+                if hi <= total_count:
                     candidates = all_blocks[max(0, lo - 1) : hi]
                 else:
                     candidates = [
@@ -703,22 +555,43 @@ def read_included_paper(
             selected_blocks = candidates if (section or paragraphs or page) else all_blocks
         elif target_idx is not None and not (section or paragraphs or page):
             win = max(0, int(window))
-            lo_idx = max(0, target_idx - win)
-            hi_idx = min(len(all_blocks), target_idx + win + 1)
-            selected_blocks = all_blocks[lo_idx:hi_idx]
+            win_start = max(0, target_idx - win)
+            win_end = min(total_count, target_idx + win + 1)
+            selected_blocks = all_blocks[win_start:win_end]
+        elif (
+            target_pdf_page is not None
+            and not (section or paragraphs or page)
+            and any(b["pdf_page"] is not None for b in all_blocks)
+        ):
+            nearest_blk = min(
+                (b for b in all_blocks if b["pdf_page"] is not None),
+                key=lambda b: abs(int(b["pdf_page"]) - int(target_pdf_page)),
+            )
+            anchor_idx = int(nearest_blk["block_index"])
+            win = max(0, int(window))
+            win_start = max(0, anchor_idx - win)
+            win_end = min(total_count, anchor_idx + win + 1)
+            selected_blocks = all_blocks[win_start:win_end]
         elif full:
             selected_blocks = candidates if has_explicit_filter else all_blocks
         elif has_explicit_filter:
             selected_blocks = candidates[:max_blocks_default]
         else:
-            # Default compact overview: first few blocks (e.g. Abstract / Page 1) + full TOC
-            selected_blocks = all_blocks[: min(6, max_blocks_default)]
+            # Default compact overview: first window around block 0 when window >= 10, else first 6 blocks
+            default_end = max(min(6, max_blocks_default), int(window) * 2 + 1 if compact_toc else 0)
+            selected_blocks = all_blocks[: min(total_count, default_end)]
+
+    if selected_blocks:
+        win_start = int(selected_blocks[0]["block_index"])
+        win_end = int(selected_blocks[-1]["block_index"]) + 1
 
     availability_note: str | None = None
     if pdf_unavail_reason:
         availability_note = pdf_unavail_reason
 
-    return {
+    out_toc = _compact_toc_for_drawer(toc, target_idx=target_idx) if compact_toc else toc
+
+    payload_out: dict[str, Any] = {
         "domain_id": domain_id,
         "version": version or (manifest.baseline_version if manifest else ""),
         "source_id": entry.source_id,
@@ -738,17 +611,23 @@ def read_included_paper(
         "has_parsed_text": True,
         "unreadable_reason": None,
         "availability_note": availability_note,
-        "total_blocks": len(all_blocks),
+        "total_blocks": total_count,
         "returned_blocks": len(selected_blocks),
-        "truncated_blocks": len(selected_blocks) < len(all_blocks),
+        "window_start": win_start,
+        "window_end": win_end,
+        "has_prev": win_start > 0,
+        "has_next": win_end < total_count,
+        "truncated_blocks": len(selected_blocks) < total_count,
         "target_block_index": target_idx,
         "target_pdf_page": target_pdf_page,
         "matched_location": matched_location,
         "highlight_quote": highlight_quote,
-        "toc": toc,
-        "sections": toc,
+        "toc": out_toc,
         "blocks": selected_blocks,
     }
+    if not compact_toc:
+        payload_out["sections"] = out_toc if len(out_toc) <= 60 else []
+    return payload_out
 
 
 def __getattr__(name: str) -> Any:
