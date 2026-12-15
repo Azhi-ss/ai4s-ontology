@@ -52,13 +52,13 @@ export const AgentModeSwitcher: React.FC<AgentModeSwitcherProps> = ({
   return (
     <div
       className={`agent-mode-switcher ${compact ? 'is-compact' : ''}`}
-      data-testid={compact ? 'agent-mode-switcher-compact' : 'agent-mode-switcher'}
+      data-testid="agent-mode-switcher"
       role="group"
       aria-label="智能体切换器"
     >
       <button
         type="button"
-        data-testid={compact ? 'agent-switch-qa-compact' : 'agent-switch-qa'}
+        data-testid="agent-switch-qa"
         className={`agent-mode-option ${activeMode === 'qa' ? 'is-selected' : ''}`}
         aria-pressed={activeMode === 'qa'}
         disabled={disabled}
@@ -70,7 +70,7 @@ export const AgentModeSwitcher: React.FC<AgentModeSwitcherProps> = ({
 
       <button
         type="button"
-        data-testid={compact ? 'agent-switch-builder-compact' : 'agent-switch-builder'}
+        data-testid="agent-switch-builder"
         className={`agent-mode-option ${activeMode === 'builder' ? 'is-selected' : ''}`}
         aria-pressed={activeMode === 'builder'}
         disabled={disabled}

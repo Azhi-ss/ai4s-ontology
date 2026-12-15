@@ -436,7 +436,7 @@ export const ChatSessionSidebar: React.FC<ChatSessionSidebarProps> = ({
 
 export interface ChatWorkspaceHeaderProps {
   showSessionCol: boolean;
-  showEvidenceCol: boolean;
+  sessionCount: number;
   showSettings: boolean;
   streaming: boolean;
   webSearchEnabled: boolean;
@@ -444,13 +444,13 @@ export interface ChatWorkspaceHeaderProps {
   agentConfig: AgentConfigStatus | null;
   onSwitchAgentMode?: (mode: AgentModeId) => void;
   onToggleSessionCol: () => void;
-  onToggleEvidenceCol: () => void;
+  onStartNewDraft: () => void;
   onToggleSettings: () => void;
 }
 
 export const ChatWorkspaceHeader: React.FC<ChatWorkspaceHeaderProps> = ({
   showSessionCol,
-  showEvidenceCol,
+  sessionCount,
   showSettings,
   streaming,
   webSearchEnabled,
@@ -458,10 +458,10 @@ export const ChatWorkspaceHeader: React.FC<ChatWorkspaceHeaderProps> = ({
   agentConfig,
   onSwitchAgentMode,
   onToggleSessionCol,
-  onToggleEvidenceCol,
+  onStartNewDraft,
   onToggleSettings,
 }) => (
-  <div className="surface-toolbar">
+  <div className="surface-toolbar qa-atlas-toolbar">
     <div className="row-wrap">
       {!showSessionCol && onSwitchAgentMode && (
         <AgentModeSwitcher
@@ -471,7 +471,28 @@ export const ChatWorkspaceHeader: React.FC<ChatWorkspaceHeaderProps> = ({
           disabled={streaming}
         />
       )}
-      <h2 style={{ fontSize: '16px', fontWeight: 700 }}>知识问答</h2>
+      <button
+        type="button"
+        className={`qa-sessions-drawer-btn ${showSessionCol ? 'is-open' : ''}`}
+        data-testid="btn-toggle-session-col"
+        aria-expanded={showSessionCol}
+        onClick={onToggleSessionCol}
+      >
+        <span>{showSessionCol ? '收起历史会话' : '历史会话'}</span>
+        <span className="qa-sessions-count-pill">{sessionCount}</span>
+      </button>
+      {!showSessionCol && (
+        <button
+          type="button"
+          className="qa-toolbar-new-btn"
+          data-testid="btn-new-session"
+          disabled={streaming}
+          onClick={onStartNewDraft}
+        >
+          新建对话
+        </button>
+      )}
+      <h2 className="qa-toolbar-title">知识问答</h2>
       <span className="tag" data-testid="qa-toolbar-scope-summary">
         {toolbarScopeSummary}
       </span>
@@ -499,20 +520,6 @@ export const ChatWorkspaceHeader: React.FC<ChatWorkspaceHeaderProps> = ({
     </div>
 
     <div className="row-wrap">
-      <button
-        type="button"
-        data-testid="btn-toggle-session-col"
-        onClick={onToggleSessionCol}
-      >
-        {showSessionCol ? '收起会话栏' : '展开会话栏'}
-      </button>
-      <button
-        type="button"
-        data-testid="btn-toggle-evidence-col"
-        onClick={onToggleEvidenceCol}
-      >
-        {showEvidenceCol ? '收起引用栏' : '展开引用栏'}
-      </button>
       <button
         type="button"
         data-testid="btn-agent-settings"

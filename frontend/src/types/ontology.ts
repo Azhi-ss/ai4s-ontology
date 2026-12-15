@@ -413,6 +413,22 @@ export interface AgentConfigStatus {
   candidate_models: AgentCandidateModel[];
 }
 
+export type AgentTraceStepKind =
+  | '馆藏目录'
+  | '馆藏检索'
+  | '原文精读'
+  | '联网检索'
+  | '数据分析';
+
+export interface AgentTraceStep {
+  step: number;
+  kind: AgentTraceStepKind;
+  command_summary: string;
+  duration_ms: number;
+  library_hits: string[];
+  web_query?: string;
+}
+
 export interface AgentBashStep {
   id: string;
   tool: string;
@@ -423,6 +439,7 @@ export interface AgentBashStep {
   output?: string;
   truncated?: boolean;
   duration_ms?: number;
+  trace_step?: AgentTraceStep;
 }
 
 export interface AgentCitation {
@@ -545,6 +562,7 @@ export interface AgentChatMessage {
   role: 'user' | 'assistant';
   content: string;
   tools?: AgentBashStep[];
+  trace_steps?: AgentTraceStep[];
   citations?: AgentCitation[];
   metrics?: AgentTurnMetrics | null;
   draft_files?: string[];

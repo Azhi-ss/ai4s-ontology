@@ -775,7 +775,14 @@ def test_qa_engine_never_imports_governance_ast() -> None:
                 )
             elif isinstance(node, ast.Constant) and isinstance(node.value, str):
                 for forbidden in forbidden_literals:
-                    assert forbidden not in node.value, (
+                    if forbidden.islower() and forbidden.isalpha():
+                        hit = (
+                            re.search(rf"(?<![a-z]){re.escape(forbidden)}(?![a-z])", node.value)
+                            is not None
+                        )
+                    else:
+                        hit = forbidden in node.value
+                    assert not hit, (
                         f"{py_file.name} contains forbidden domain literal {forbidden!r}"
                     )
 

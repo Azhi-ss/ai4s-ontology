@@ -101,4 +101,62 @@
   --pano-metric: #8a9264;
   --pano-explicit: #a57551;
   --pano-inherited: #a8a197;
+
+  /* Scholarly Atlas v2.3 Tokens for Split Research Canvas Q&A */
+  --sa-canvas: #f4f1ea;
+  --sa-surface: #fffcf6;
+  --sa-raised: #fffdf7;
+  --sa-subtle: #f2f4eb;
+  --sa-table-head: #f5f3ec;
+  --sa-input: #f7f6ef;
+  --sa-selected-bg: #e4eee7;
+  --sa-selected-card-bg: #fdfaf2;
+  --sa-thesis-bg: #f7f4ec;
+  --sa-hover: #edf3ed;
+  --sa-user-bubble: #efece2;
+
+  --sa-ink: #263b3a;
+  --sa-secondary: #5c6b66;
+  --sa-tertiary: #74817c;
+  --sa-disabled: #9aa39d;
+  --sa-on-accent: #fffcf6;
+
+  --sa-accent: #296b68;
+  --sa-accent-hover: #215855;
+  --sa-accent-soft: #e9f0e9;
+  --sa-copper: #b57750;
+  --sa-copper-ink: #965c39;
+  --sa-copper-soft: #fbf4ea;
+  --sa-copper-border: #dfc5aa;
+  --sa-copper-focus: rgba(181, 119, 80, 0.4);
+  --sa-selected-border: #b18a51;
+  --sa-selected-shadow: 0 4px 16px rgba(177, 138, 81, 0.15);
+  --sa-popover-border: #c9c7ba;
+  --sa-popover-shadow: 0 8px 24px rgba(38, 59, 58, 0.14);
+
+  --sa-divider: #dddcd2;
+  --sa-axis-line: #cfcdc2;
+  --sa-subtle-line: #e6e4da;
+  --sa-sage: #b6c9ba;
+  --sa-dot: #dadfd3;
+  --sa-explicit: #a57551;
+
+  --sa-info: #3f5878;
+  --sa-info-soft: #eef2f6;
+  --sa-danger: #a64438;
+  --sa-danger-soft: #fdf3f1;
+
+  --sa-series-celadon: #296b68;
+  --sa-series-celadon-fill: rgba(41, 107, 104, 0.18);
+  --sa-series-copper: #b57750;
+  --sa-series-copper-fill: rgba(181, 119, 80, 0.2);
+  --sa-series-slate: #8588aa;
+  --sa-series-slate-fill: rgba(133, 136, 170, 0.2);
+  --sa-series-moss: #8a9264;
+  --sa-series-moss-fill: rgba(138, 146, 100, 0.2);
+
+  --sa-serif: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", serif;
+  --sa-num: Georgia, "Source Serif 4", "Times New Roman", serif;
+  --sa-sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+  --sa-mono: SFMono-Regular, Cascadia Code, Consolas, monospace;
 }

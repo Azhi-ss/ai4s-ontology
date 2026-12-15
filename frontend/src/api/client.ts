@@ -5,6 +5,7 @@ import type {
   AgentScope,
   AgentSessionDetail,
   AgentSessionSummary,
+  AgentTraceStep,
   AgentTurnMetrics,
   BundleResponse,
   ChangeProposal,
@@ -495,6 +496,7 @@ export interface AgentStreamCallbacks {
     mode?: string;
     refused?: boolean;
     model?: string;
+    trace_steps?: AgentTraceStep[];
   }) => void;
 }
 
@@ -525,14 +527,23 @@ export async function streamAgentChat(
     if (eventType === 'meta') {
       callbacks.onMeta?.(parsed);
     } else if (eventType === 'tool_start') {
+      const traceStep =
+        typeof parsed.trace_step === 'object' && parsed.trace_step !== null
+          ? (parsed.trace_step as AgentTraceStep)
+          : undefined;
       callbacks.onToolStart?.({
         id: String(parsed.id ?? ''),
         tool: String(parsed.tool ?? 'bash'),
         command: String(parsed.command ?? ''),
         description: cleanDescription,
         status: 'running',
+        trace_step: traceStep,
       });
     } else if (eventType === 'tool_end') {
+      const traceStep =
+        typeof parsed.trace_step === 'object' && parsed.trace_step !== null
+          ? (parsed.trace_step as AgentTraceStep)
+          : undefined;
       callbacks.onToolEnd?.({
         id: String(parsed.id ?? ''),
         tool: String(parsed.tool ?? 'bash'),
@@ -546,6 +557,7 @@ export async function streamAgentChat(
         output: String(parsed.output ?? ''),
         truncated: Boolean(parsed.truncated),
         duration_ms: typeof parsed.duration_ms === 'number' ? parsed.duration_ms : undefined,
+        trace_step: traceStep,
       });
     } else if (eventType === 'delta') {
       callbacks.onDelta?.(String(parsed.text ?? ''));
@@ -569,6 +581,9 @@ export async function streamAgentChat(
         mode: typeof parsed.mode === 'string' ? parsed.mode : undefined,
         refused: Boolean(parsed.refused),
         model: typeof parsed.model === 'string' ? parsed.model : undefined,
+        trace_steps: Array.isArray(parsed.trace_steps)
+          ? (parsed.trace_steps as AgentTraceStep[])
+          : undefined,
       });
     }
   });

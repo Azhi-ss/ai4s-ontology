@@ -7,8 +7,14 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
-          if (id.includes('node_modules/echarts') || id.includes('node_modules/zrender')) {
+          if (id.includes('node_modules/zrender')) {
+            return 'zrender';
+          }
+          if (id.includes('node_modules/echarts')) {
             return 'echarts';
+          }
+          if (id.includes('node_modules/katex')) {
+            return 'katex-vendor';
           }
           if (id.includes('node_modules/react')) {
             return 'react-vendor';

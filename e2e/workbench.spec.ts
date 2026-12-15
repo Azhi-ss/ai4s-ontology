@@ -7,6 +7,7 @@ import { runDualAgentBuilderE2E } from './builderDualAgentHelper';
 import { runBuilderLayeredReviewAndGraphModalE2E } from './builderLayeredReviewHelper';
 import { runEvidenceQuoteKindAndG09E2E, runLiteratureCitationDrawerE2E } from './evidenceAndLiteratureHelper';
 import { runPureKnowledgeQaWebSearchAndMultiPageE2E } from './qaPureKnowledgeAndWebSearchHelper';
+import { runSplitResearchCanvasVariantBE2E } from './qaSplitResearchCanvasHelper';
 import { runReleaseAndGateWorkflowE2E } from './releaseWorkflowHelper';
 
 const MATERIALS_DIR =
@@ -341,7 +342,7 @@ test.describe.serial('Ontology Workbench End-to-End Verification (E2E-01 to E2E-
     await steelGapDrawer.getByRole('button', { name: '关闭' }).click();
 
     // LFP 1.0.0+import.13: 14 actionable gaps (8 pending_expert_review + 6 historical),
-    // while 39 in_graph_missing_anchor and 6 missing_source_file are counted separately (never mixed)
+    // while 34 in_graph_missing_anchor and 6 missing_source_file are counted separately (never mixed)
     await page.getByTestId('domain-selector').selectOption('lfp');
     await expect(page.getByTestId('version-selector')).toHaveValue('1.0.0+import.13');
     await expect(page.getByTestId('gap-actionable-badge')).toHaveText('14');
@@ -350,12 +351,12 @@ test.describe.serial('Ontology Workbench End-to-End Verification (E2E-01 to E2E-
     const gapDrawer = page.getByTestId('gap-drawer');
     await expect(gapDrawer).toBeVisible();
     await expect(page.getByTestId('gap-split-summary')).toContainText(
-      '待专家审定 8 条 · 已入图，缺证据锚点 39 条',
+      '待专家审定 8 条 · 已入图，缺证据锚点 34 条',
     );
 
     // Verify split factual gap categories display separate non-overlapping counts
     await expect(page.getByTestId('gap-filter-pending_expert_review')).toContainText('8');
-    await expect(page.getByTestId('gap-filter-in_graph_missing_anchor')).toContainText('39');
+    await expect(page.getByTestId('gap-filter-in_graph_missing_anchor')).toContainText('34');
     await expect(page.getByTestId('gap-filter-historical_unconfirmed')).toContainText('6');
     await expect(page.getByTestId('gap-filter-missing_source_file')).toContainText('6');
 
@@ -423,11 +424,12 @@ test.describe.serial('Ontology Workbench End-to-End Verification (E2E-01 to E2E-
     await expect(page.getByTestId('agent-sandbox-status')).toContainText('沙箱已启用');
     await expect(page.getByTestId('agent-sandbox-status')).toContainText(/seatbelt/i);
     await expect(page.getByTestId('chat-session-sidebar')).toBeVisible();
-    await expect(page.getByTestId('chat-evidence-sidebar')).toBeVisible();
+    await expect(page.getByTestId('qa-home-host')).toBeVisible();
+    await expect(page.getByTestId('qa-research-canvas')).toHaveCount(0);
     await expect(page.getByTestId('agent-chat-input')).toHaveValue(/喷雾干燥/);
     await expect(page.locator('button.btn-primary')).toHaveCount(1);
 
-    // Verify left session sidebar and right citation sidebar are collapsible
+    // Verify left session sidebar is collapsible
     await page.getByTestId('btn-toggle-session-col').click();
     await expect(page.getByTestId('chat-session-sidebar')).toBeHidden();
     await page.getByTestId('btn-toggle-session-col').click();
@@ -719,5 +721,11 @@ test.describe.serial('Ontology Workbench End-to-End Verification (E2E-01 to E2E-
     page,
   }) => {
     await runPureKnowledgeQaWebSearchAndMultiPageE2E(page);
+  });
+
+  test('E2E-13: 方案 B 左文右画板双舞台（首屏->双舞台切换、会话抽屉折叠、查阅轨迹胶囊、图解锚点卡联动、4宫格工序详情+KPI、ECharts+镜像宽表、KaTeX公式、[1]悬浮预览卡、短问默认证据Tab、多轮绑定与三端零溢出）', async ({
+    page,
+  }) => {
+    await runSplitResearchCanvasVariantBE2E(page);
   });
 });

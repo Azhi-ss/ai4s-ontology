@@ -13,6 +13,7 @@ from typing import Any, Callable, Iterator
 
 from workbench.qa_engine.catalog_builder import write_session_catalog
 from workbench.qa_engine.citation_verifier import (
+    prewarm_citation_docs_async,
     reset_session_citations_file,
     verify_turn_citations_json,
 )
@@ -37,6 +38,10 @@ from workbench.qa_engine.sessions import (
     lock_session_scope,
     save_session_turn,
 )
+from workbench.qa_engine.trace_extractor import (
+    build_scopes_context_block,
+    extract_trace_step,
+)
 from workbench.qa_engine.web_search_bridge import (
     QaSearchLoopbackBridge,
     write_qa_search_cli,
@@ -45,67 +50,6 @@ from workbench.qa_engine.web_search_bridge import (
 VENDORED_PROMPT_PATH = Path(__file__).resolve().parent / "freehand_runtime" / "prompt.md"
 DEFAULT_QA_MAX_TURNS = 12
 _SENTINEL = object()
-
-
-def build_scopes_context_block(
-    scopes: list[dict[str, str]],
-    *,
-    web_search_enabled: bool = True,
-) -> str:
-    """First-message `<context>` block (~28 lines) for pure domain-knowledge FreeHand QA."""
-    norm: list[dict[str, str]] = []
-    for s in scopes:
-        did = str(s.get("domain_id") or "").strip()
-        if not did:
-            continue
-        ver = str(s.get("version") or "").strip()
-        dname = str(s.get("display_name") or s.get("domain_name") or did).strip()
-        norm.append({"domain_id": did, "version": ver, "display_name": dname})
-    if not norm:
-        return ""
-
-    scope_lines = "\n".join(
-        f"- {s['display_name']} (domain={s['domain_id']}, version={s['version']})"
-        for s in norm
-    )
-    if web_search_enabled:
-        web_rule = (
-            "2. 联网补充（本轮已开启）：馆藏优先！仅当馆藏 `parsed/*.md` 未覆盖所问内容或缺少关键技术细节时，\n"
-            "   调用 `python3 qa_search.py search \"<关键词>\"`（必要时 `python3 qa_search.py fetch \"<url>\"`）补充检索开放学术论文与专业技术网页。"
-        )
-    else:
-        web_rule = (
-            "2. 联网补充（本轮已关闭）：100% 离线严守馆藏！本轮禁止调用 `qa_search.py`；\n"
-            "   馆藏文献未涉及的部分请如实说明「当前所选领域的入库文献未涉及该内容」，绝不凭记忆编造数值或出处。\n"
-            "   （若后续轮次用户开启联网补充，届时可用 `python3 qa_search.py search \"<关键词>\"` 与 `python3 qa_search.py fetch \"<url>\"`。）"
-        )
-
-    return (
-        "<context>\n"
-        "<workspace_context>\n"
-        "角色定位：\n"
-        "- 你是面向行业工程师与科研人员的【纯领域知识问答助手】，用自然、严谨的专业中文直接解释工艺流程、材料机理、设备条件与技术指标本身。\n"
-        "领域回答红线：\n"
-        "- 严禁谈论“本体如何建模”，严禁提及 TBox/ABox、父类/子类/模块归属、建模规则编号或生成本体草稿文件。\n"
-        "- 严禁输出任何英文驼峰类/关系编码或 `[名称 · Code]`、`[Code @ ver]` 节点标签。\n"
-        "- 严禁凭模型记忆编造无出处的具体数值、标准号或假链接。\n"
-        "已锁定领域知识库范围（未选领域已被系统沙箱隔离阻断）：\n"
-        f"{scope_lines}\n"
-        "工作区只读索引与私有目录（单一 bash 工具）：\n"
-        "- `./CATALOG.md`（只读）：所选领域已入库馆藏文献表（含 `$ONTOLOGY_DATA_DIR/domains/<id>/parsed/*.md` 路径）与业务术语页码线索。\n"
-        "- `./qa_search.py`（只读）：受控联网补充脚本（仅在当轮开启联网补充时可用：`search \"<关键词>\"` / `fetch \"<url>\"`）。\n"
-        "- `$TMPDIR`（可写私有临时目录）：禁止写 `/tmp`；如需写临时脚本或中间文件，请写入 `$TMPDIR`。\n"
-        "检索执行顺序（硬上限 12 轮，目标在 3～5 轮内完成检索、精选 3～6 条最核心出处，回答精炼在 800～1400 字）：\n"
-        "1. 第 1 步先读 `./CATALOG.md` 选定 2～4 篇最核心馆藏文献，第 2～3 步用单条批量命令同时扫描多篇 `parsed/*.md` 并提取章节/物理页码（不要逐篇单步漫游，也不要翻查 `releases/` 下的元模型文件）。\n"
-        f"{web_rule}\n"
-        "引用角标与 `./citations.json` 核验契约（结束本轮回答前必须执行）：\n"
-        "- 调用 bash 期间不要输出英文过渡语；最终回答正文中仅用连续数字角标 `[1]`、`[2]` 标明出处，不要在文末提及 `citations.json` 或内部文件名；仅来自 `parsed/*.md` 的连续逐字原话可加双引号引用。\n"
-        "- 结束本轮前必须将实际引用的出处数组写入当前目录 `./citations.json`（无引用则写 `[]`）：\n"
-        "  - 馆藏项字段：`ref` (int), `source_type` (\"library\"), `domain_id`, `source_id`, `location` (\"物理第N页 ¶n\" 或 \"章节 ¶n\"), `quote` (逐字原句，若仅概括该页内容则留空串 \"\"), `summary` (来源要点概括)。\n"
-        "  - 外部项字段：`ref` (int), `source_type` (\"web\"), `title`, `url` (须为当轮 `qa_search.py` 返回的真实 http/https 链接), `snippet`, `source_label`。\n"
-        "</workspace_context>\n"
-        "</context>\n\n"
-    )
 
 
 def build_domain_context_block(
@@ -456,6 +400,7 @@ def stream_freehand_agent_chat(
             bridge_token=bridge_token,
         )
         reset_session_citations_file(sdir)
+        prewarm_citation_docs_async(data_dir, persisted_scopes, [])
 
         if not agent.items:
             submit_text = (
@@ -477,6 +422,7 @@ def stream_freehand_agent_chat(
         reminded_turns: set[int] = set()
         ev_queue: queue.Queue[str | object] = queue.Queue()
         tool_steps: list[dict[str, Any]] = []
+        trace_steps: list[dict[str, Any]] = []
         emitted_chunks: list[str] = []
         active_tool: dict[str, Any] = {}
         tool_counter = 0
@@ -500,10 +446,20 @@ def stream_freehand_agent_chat(
                 desc = str(args.get("description") or "")
                 last_tool_hook["last"] = None
                 active_tool["id"] = call_id
+                active_tool["step_no"] = tool_counter
                 active_tool["t0"] = time.monotonic()
                 active_tool["tool"] = tool_name
                 active_tool["command"] = cmd
                 active_tool["description"] = desc
+                preview_trace = extract_trace_step(
+                    step=tool_counter,
+                    command=cmd,
+                    description=desc,
+                    duration_ms=0,
+                    data_dir=data_dir,
+                    repo_root=repo_root,
+                    session_dir=sdir,
+                )
                 ev_queue.put(
                     sse_frame(
                         "tool_start",
@@ -512,6 +468,7 @@ def stream_freehand_agent_chat(
                             "tool": tool_name,
                             "command": cmd,
                             "description": desc,
+                            "trace_step": preview_trace,
                         },
                     )
                 )
@@ -523,6 +480,7 @@ def stream_freehand_agent_chat(
                     active_tool.get("id")
                     or f"{tool_name}_{agent.meta.get('turn', 0)}_{tool_counter}"
                 )
+                step_no = int(active_tool.get("step_no") or max(1, tool_counter))
                 fallback_ms = int(
                     round(
                         (time.monotonic() - float(active_tool.get("t0") or time.monotonic()))
@@ -534,13 +492,32 @@ def stream_freehand_agent_chat(
                 )
                 last_tool_hook["last"] = None
                 cmd_summary = str(args.get("command") or active_tool.get("command") or "")
+                desc_text = str(
+                    args.get("description") or active_tool.get("description") or ""
+                )
+                final_trace = extract_trace_step(
+                    step=step_no,
+                    command=cmd_summary,
+                    description=desc_text,
+                    output=result_text,
+                    duration_ms=dur_ms,
+                    data_dir=data_dir,
+                    repo_root=repo_root,
+                    session_dir=sdir,
+                )
+                trace_steps.append(final_trace)
+                if final_trace.get("library_hits") or (sdir / "citations.json").is_file():
+                    prewarm_citation_docs_async(
+                        data_dir,
+                        persisted_scopes,
+                        list(final_trace.get("library_hits") or []),
+                        session_dir=sdir,
+                    )
                 step_rec = {
                     "id": call_id,
                     "tool": tool_name,
                     "command": cmd_summary,
-                    "description": str(
-                        args.get("description") or active_tool.get("description") or ""
-                    ),
+                    "description": desc_text,
                     "status": "done",
                     "exit_code": rc,
                     "output": result_text,
@@ -550,7 +527,13 @@ def stream_freehand_agent_chat(
                 }
                 tool_steps.append(step_rec)
                 ev_queue.put(
-                    sse_frame("tool_end", {k: v for k, v in step_rec.items() if k != "status"})
+                    sse_frame(
+                        "tool_end",
+                        {
+                            **{k: v for k, v in step_rec.items() if k != "status"},
+                            "trace_step": final_trace,
+                        },
+                    )
                 )
                 used_turns = int(agent.meta.get("turn") or 0) - start_turn_num
                 if used_turns >= 7 and used_turns not in reminded_turns:
@@ -734,6 +717,7 @@ def stream_freehand_agent_chat(
                 "id": f"a_{int(time.time() * 1000)}",
                 "content": answer_text,
                 "tools": tool_steps,
+                "trace_steps": trace_steps,
                 "citations": citations,
                 "metrics": metrics,
                 "refused": refused,
@@ -757,6 +741,7 @@ def stream_freehand_agent_chat(
                 "mode": mode_name,
                 "refused": refused,
                 "model": runtime_llm.model,
+                "trace_steps": trace_steps,
             },
         )
     finally:

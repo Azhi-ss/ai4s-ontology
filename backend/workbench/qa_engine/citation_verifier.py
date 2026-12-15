@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from collections import OrderedDict
 import json
 from pathlib import Path
 import re
+import threading
 from typing import Any
 from urllib.parse import urlparse
 
@@ -38,6 +40,84 @@ from workbench.qa_engine.web_search_bridge import (
 
 MAX_CITATIONS_JSON_BYTES = 262_144
 _EXPLICIT_URL_RE = re.compile(r"https?://[^\s)\]\"'<>]+")
+_PARSED_DOC_CACHE_MAX = 48
+_PARSED_DOC_CACHE_LOCK = threading.Lock()
+_PARSED_DOC_CACHE: OrderedDict[tuple[str, int, int], tuple[Any, list[dict[str, Any]]]] = (
+    OrderedDict()
+)
+
+
+def _get_cached_parsed_doc_and_blocks(
+    data_dir: Path,
+    domain_id: str,
+    entry: LiteratureManifestEntry,
+) -> tuple[Any, list[dict[str, Any]]]:
+    """Mtime-validated LRU cache for parsed Markdown docs & structured blocks (<1ms on warm hit)."""
+    stat_key: tuple[str, int, int] | None = None
+    if entry.parsed_rel_path:
+        md_path = (data_dir / entry.parsed_rel_path).resolve()
+        try:
+            st = md_path.stat()
+            stat_key = (str(md_path), st.st_mtime_ns, st.st_size)
+        except OSError:
+            stat_key = None
+
+    if stat_key is not None:
+        with _PARSED_DOC_CACHE_LOCK:
+            cached = _PARSED_DOC_CACHE.get(stat_key)
+            if cached is not None:
+                _PARSED_DOC_CACHE.move_to_end(stat_key)
+                return cached
+
+    pdoc = _load_parsed_doc_for_entry(data_dir, domain_id, entry)
+    pblocks = _build_structured_blocks_and_toc(pdoc)[0] if (pdoc and pdoc.blocks) else []
+    pair = (pdoc, pblocks)
+
+    if stat_key is not None:
+        with _PARSED_DOC_CACHE_LOCK:
+            _PARSED_DOC_CACHE[stat_key] = pair
+            _PARSED_DOC_CACHE.move_to_end(stat_key)
+            while len(_PARSED_DOC_CACHE) > _PARSED_DOC_CACHE_MAX:
+                _PARSED_DOC_CACHE.popitem(last=False)
+    return pair
+
+
+def prewarm_citation_docs_async(
+    data_dir: Path,
+    scopes: list[dict[str, str]],
+    source_ids: list[str],
+    session_dir: Path | None = None,
+) -> None:
+    """Pre-parse accessed library documents & domain bundle in background so verification stays <95ms."""
+    if not scopes:
+        return
+    clean_ids = [s.strip() for s in source_ids if s and s.strip() and s.strip().upper() != "S0"]
+    if session_dir is not None:
+        raw_cites = _read_raw_citations_json(session_dir) or []
+        for item in raw_cites:
+            sid = str(item.get("source_id") or "").strip()
+            if sid and sid.upper() != "S0" and sid not in clean_ids:
+                clean_ids.append(sid)
+
+    def _worker() -> None:
+        try:
+            for sc in scopes:
+                did = str(sc.get("domain_id") or "").strip()
+                ver = str(sc.get("version") or "").strip() or None
+                if not did:
+                    continue
+                load_optional_bundle(data_dir, did, ver)
+                mf = read_domain_literature_manifest(data_dir, did)
+                if mf is None:
+                    continue
+                for sid in clean_ids:
+                    ent = _lookup_included_entry(mf, sid)
+                    if ent is not None:
+                        _get_cached_parsed_doc_and_blocks(data_dir, did, ent)
+        except Exception:
+            pass
+
+    threading.Thread(target=_worker, name="qa-cite-prewarm", daemon=True).start()
 
 
 def reset_session_citations_file(session_dir: Path) -> None:
@@ -289,9 +369,9 @@ def _verify_library_item(
     assert matched_entry is not None
     cache_key = (matched_dom, matched_entry.source_id)
     if cache_key not in doc_cache:
-        pdoc = _load_parsed_doc_for_entry(data_dir, matched_dom, matched_entry)
-        pblocks = _build_structured_blocks_and_toc(pdoc)[0] if (pdoc and pdoc.blocks) else []
-        doc_cache[cache_key] = (pdoc, pblocks)
+        doc_cache[cache_key] = _get_cached_parsed_doc_and_blocks(
+            data_dir, matched_dom, matched_entry
+        )
     doc, blocks = doc_cache[cache_key]
 
     quote_kind = "source_summary"

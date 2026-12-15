@@ -103,3 +103,50 @@ export function getPanoramaPalette(): PanoramaPalette {
     dot: readVar(styles, '--pano-dot'),
   };
 }
+
+export interface ScholarlyAtlasChartPalette {
+  surface: string;
+  divider: string;
+  axisLine: string;
+  subtleLine: string;
+  ink: string;
+  secondary: string;
+  accent: string;
+  copperInk: string;
+  seriesColors: string[];
+  seriesFills: string[];
+  fontSans: string;
+  fontNum: string;
+}
+
+export function getScholarlyAtlasChartPalette(): ScholarlyAtlasChartPalette {
+  const styles =
+    typeof window !== 'undefined' && typeof document !== 'undefined'
+      ? window.getComputedStyle(document.documentElement)
+      : null;
+
+  return {
+    surface: readVar(styles, '--sa-surface'),
+    divider: readVar(styles, '--sa-divider'),
+    axisLine: readVar(styles, '--sa-axis-line'),
+    subtleLine: readVar(styles, '--sa-subtle-line'),
+    ink: readVar(styles, '--sa-ink'),
+    secondary: readVar(styles, '--sa-secondary'),
+    accent: readVar(styles, '--sa-accent'),
+    copperInk: readVar(styles, '--sa-copper-ink'),
+    seriesColors: [
+      readVar(styles, '--sa-series-celadon'),
+      readVar(styles, '--sa-series-copper'),
+      readVar(styles, '--sa-series-slate'),
+      readVar(styles, '--sa-series-moss'),
+    ],
+    seriesFills: [
+      readVar(styles, '--sa-series-celadon-fill'),
+      readVar(styles, '--sa-series-copper-fill'),
+      readVar(styles, '--sa-series-slate-fill'),
+      readVar(styles, '--sa-series-moss-fill'),
+    ],
+    fontSans: readVar(styles, '--sa-sans'),
+    fontNum: readVar(styles, '--sa-num'),
+  };
+}

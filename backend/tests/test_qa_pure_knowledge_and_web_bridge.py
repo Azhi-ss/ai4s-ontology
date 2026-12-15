@@ -494,11 +494,13 @@ def test_review_regressions_cjk_sanitize_multipage_and_stub_ssrf() -> None:
     assert "TBox" not in cleaned
     assert "热轧板形控制" in cleaned
 
-    # 2. First-turn <context> block is within 25-35 non-empty lines and documents qa_search.py in both modes
+    # 2. First-turn <context> block stays concise (~30-45 non-empty lines) and documents qa_search.py & rich media conventions
     ctx_off = build_domain_context_block("steel", "钢铁", "0.4", web_search_enabled=False)
     ctx_lines = [ln for ln in ctx_off.strip().splitlines() if ln.strip()]
-    assert 25 <= len(ctx_lines) <= 35
+    assert 28 <= len(ctx_lines) <= 45
     assert "qa_search.py search" in ctx_off
+    assert "qa-flow" in ctx_off
+    assert "qa-chart" in ctx_off
 
     # 3. Multi-page "4; 5" falls back to page 5 when page 4 is figure-only; "Page 4" never matches "Page 40"
     doc = parse_structured_markdown(

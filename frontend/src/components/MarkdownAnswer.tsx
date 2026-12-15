@@ -1,12 +1,16 @@
 import React from 'react';
 import type { AgentCitation } from '../types/ontology';
+import { QaCitationPopoverBadge, QaMathFormula } from './chat/QaMathAndCitation';
 
 interface MarkdownAnswerProps {
   content: string;
   citations: AgentCitation[];
   termNameByCode: Map<string, string>;
+  highlightedRef?: number | null;
+  getDomainDisplayName?: (domainId: string) => string;
   onLocateInAtlas: (code: string, targetDomainId?: string, targetVersion?: string) => void;
   onOpenCitationRef?: (cite: AgentCitation) => void;
+  onOpenCitationLiterature?: (cite: AgentCitation, initialTab: 'text' | 'pdf') => void;
   onHighlightCitationRef?: (refNum: number) => void;
   onOpenLiterature?: (req: {
     domainId?: string;
@@ -27,9 +31,15 @@ interface LiteratureChipMeta {
 }
 
 const SAFE_URL_RE = /^(?:https?:\/\/|mailto:)/i;
+const CORE_THESIS_PREFIX_RE =
+  /^\s*(?:\*\*\s*(核心论断|核心结论)\s*[:：]?\s*\*\*\s*[:：]?|(核心论断|核心结论)\s*[:：])\s*(.*)$/;
+
 const CHIP_OR_INLINE_RE = new RegExp(
   [
     '`(?<inlineCode>[^`\\n]+)`',
+    '(?<!\\\\)\\$\\$(?<inlineDisplayMath>[^$\\n]+?)\\$\\$',
+    '\\\\\\(\\s*(?<parenMath>[^\\n]+?)\\s*\\\\\\)',
+    '(?<!\\\\)\\$(?!\\s)(?<dollarMath>[^$\\n]+?)(?<!\\s)\\$(?![0-9])',
     '\\[(?<refList>\\d{1,2}(?:\\s*(?:[,，、]|[-–—])\\s*\\d{1,2})*)\\](?!\\()',
     '\\[(?:文献|论文|原文)\\s*[:：]\\s*(?<litId>[A-Za-z0-9_.:-]+)(?:\\s*@\\s*(?<litDom>[^\\]|]+))?(?:\\s*\\|\\s*(?<litLoc>[^\\]]+))?\\]',
     '\\[(?<namedLabel>[^\\]|@]+?)\\s·\\s(?<namedCode>[A-Za-z0-9_:-]+)(?:\\s*(?<namedSuffix>(?:@|\\|)[^\\]]*))?\\]',
@@ -42,12 +52,14 @@ const CHIP_OR_INLINE_RE = new RegExp(
 );
 
 interface InlineRenderContext {
-  citationByRef: Map<number, AgentCitation>;
+  citations: AgentCitation[];
   citationMetaByCode: Map<string, CitationLocateMeta>;
   literatureMetaBySourceId: Map<string, LiteratureChipMeta>;
   termNameByCode: Map<string, string>;
+  highlightedRef?: number | null;
+  getDomainDisplayName?: (domainId: string) => string;
   onLocateInAtlas: (code: string, targetDomainId?: string, targetVersion?: string) => void;
-  onOpenCitationRef?: (cite: AgentCitation) => void;
+  onOpenCitationLiterature?: (cite: AgentCitation, initialTab: 'text' | 'pdf') => void;
   onHighlightCitationRef?: (refNum: number) => void;
   onOpenLiterature?: (req: {
     domainId?: string;
@@ -56,68 +68,11 @@ interface InlineRenderContext {
   }) => void;
 }
 
-function renderRefBadge(
-  refNum: number,
-  ctx: InlineRenderContext,
-  key: string,
-): React.ReactNode {
-  const cite = ctx.citationByRef.get(refNum);
-  if (!cite) {
-    return (
-      <span
-        key={key}
-        className="qa-cite-ref is-pending"
-        data-testid={`qa-inline-ref-${refNum}`}
-      >
-        [{refNum}]
-      </span>
-    );
-  }
-  const isWeb = cite.source_type === 'web' || cite.citation_type === 'web';
-  if (isWeb && cite.url && SAFE_URL_RE.test(cite.url.trim())) {
-    const labelTitle = cite.title || cite.name || cite.url;
-    return (
-      <a
-        key={key}
-        className="qa-cite-ref is-web"
-        data-testid={`qa-inline-ref-${refNum}`}
-        href={cite.url.trim()}
-        target="_blank"
-        rel="noopener noreferrer"
-        title={`[${refNum}] 外部检索：${labelTitle}`}
-        onClick={() => ctx.onHighlightCitationRef?.(refNum)}
-      >
-        [{refNum}]
-      </a>
-    );
-  }
-
-  const srcId = (cite.canonical_source_id || cite.source_id || '').trim();
-  const titleLabel = cite.title || cite.source_title || cite.name || srcId;
-  const locPart = cite.location ? ` · ${cite.location}` : '';
-  return (
-    <button
-      key={key}
-      type="button"
-      className="qa-cite-ref is-library"
-      data-testid={`qa-inline-ref-${refNum}`}
-      title={`[${refNum}] 馆藏文献：${titleLabel}${locPart}`}
-      onClick={() => {
-        ctx.onHighlightCitationRef?.(refNum);
-        if (ctx.onOpenCitationRef) {
-          ctx.onOpenCitationRef(cite);
-        } else if (ctx.onOpenLiterature && srcId) {
-          ctx.onOpenLiterature({
-            domainId: cite.domain_id,
-            sourceId: srcId,
-            location: cite.location,
-          });
-        }
-      }}
-    >
-      [{refNum}]
-    </button>
-  );
+function isPlausibleMathExpr(expr: string): boolean {
+  const clean = expr.trim();
+  if (!clean) return false;
+  if (/^\d+(?:[.,]\d+)?$/.test(clean)) return false;
+  return true;
 }
 
 function renderInlineTokens(
@@ -132,12 +87,16 @@ function renderInlineTokens(
   let tokenIdx = 0;
 
   while ((match = regex.exec(text)) !== null) {
+    const g = (match.groups ?? {}) as Record<string, string | undefined>;
+    if (g.dollarMath !== undefined && !isPlausibleMathExpr(g.dollarMath)) {
+      continue;
+    }
+
     if (match.index > lastIndex) {
       nodes.push(text.slice(lastIndex, match.index));
     }
 
     const key = `${keyPrefix}-${tokenIdx++}`;
-    const g = (match.groups ?? {}) as Record<string, string | undefined>;
 
     if (g.inlineCode !== undefined) {
       const unescapedBracket = g.inlineCode.trim().replace(/\\\|/g, '|');
@@ -154,6 +113,14 @@ function renderInlineTokens(
           {g.inlineCode}
         </code>,
       );
+    } else if (g.inlineDisplayMath !== undefined) {
+      nodes.push(
+        <QaMathFormula key={key} tex={g.inlineDisplayMath} displayMode={false} />,
+      );
+    } else if (g.parenMath !== undefined) {
+      nodes.push(<QaMathFormula key={key} tex={g.parenMath} displayMode={false} />);
+    } else if (g.dollarMath !== undefined) {
+      nodes.push(<QaMathFormula key={key} tex={g.dollarMath} displayMode={false} />);
     } else if (g.refList !== undefined) {
       const nums: number[] = [];
       for (const seg of g.refList.split(/[,，、]/)) {
@@ -172,7 +139,17 @@ function renderInlineTokens(
       }
       if (nums.length > 0) {
         nums.forEach((n, ni) => {
-          nodes.push(renderRefBadge(n, ctx, `${key}-r${ni}`));
+          nodes.push(
+            <QaCitationPopoverBadge
+              key={`${key}-r${ni}`}
+              refNum={n}
+              citations={ctx.citations}
+              isHighlighted={ctx.highlightedRef === n}
+              getDomainDisplayName={ctx.getDomainDisplayName}
+              onHighlightRef={ctx.onHighlightCitationRef}
+              onOpenLiterature={ctx.onOpenCitationLiterature}
+            />,
+          );
         });
       } else {
         nodes.push(match[0]);
@@ -357,29 +334,27 @@ function isTableSeparatorLine(line: string): boolean {
 
 /**
  * Pure-React streaming-safe Markdown renderer (zero dangerouslySetInnerHTML / raw HTML execution).
- * Renders headings, bold/italic, lists, blockquotes, fenced/inline code, safe HTTP links, GFM tables,
- * and clickable `[1]`, `[2]` literature/web citation badges (plus backward compatibility for legacy sessions).
+ * Supports Scholarly Atlas Core Thesis blocks, KaTeX `$...$` / `$$...$$` formulas, Hover Popover `[1]` badges,
+ * GFM tables, lists, safe HTTP links, and legacy session chips.
  */
 export const MarkdownAnswer: React.FC<MarkdownAnswerProps> = ({
   content,
   citations,
   termNameByCode,
+  highlightedRef,
+  getDomainDisplayName,
   onLocateInAtlas,
   onOpenCitationRef,
+  onOpenCitationLiterature,
   onHighlightCitationRef,
   onOpenLiterature,
 }) => {
   if (!content) return null;
 
-  const citationByRef = new Map<number, AgentCitation>();
   const citationMetaByCode = new Map<string, CitationLocateMeta>();
   const literatureMetaBySourceId = new Map<string, LiteratureChipMeta>();
 
-  citations.forEach((c, idx) => {
-    const r = typeof c.ref === 'number' && c.ref >= 1 ? c.ref : idx + 1;
-    if (!citationByRef.has(r)) {
-      citationByRef.set(r, c);
-    }
+  citations.forEach((c) => {
     if (c.code) {
       citationMetaByCode.set(c.code, {
         domainId: c.domain_id,
@@ -405,13 +380,34 @@ export const MarkdownAnswer: React.FC<MarkdownAnswerProps> = ({
     }
   });
 
+  const handleOpenCitationLit = (cite: AgentCitation, initialTab: 'text' | 'pdf') => {
+    if (onOpenCitationLiterature) {
+      onOpenCitationLiterature(cite, initialTab);
+      return;
+    }
+    if (initialTab === 'text' && onOpenCitationRef) {
+      onOpenCitationRef(cite);
+      return;
+    }
+    const srcId = (cite.canonical_source_id || cite.source_id || '').trim();
+    if (onOpenLiterature && srcId) {
+      onOpenLiterature({
+        domainId: cite.domain_id,
+        sourceId: srcId,
+        location: cite.location,
+      });
+    }
+  };
+
   const inlineCtx: InlineRenderContext = {
-    citationByRef,
+    citations,
     citationMetaByCode,
     literatureMetaBySourceId,
     termNameByCode,
+    highlightedRef,
+    getDomainDisplayName,
     onLocateInAtlas,
-    onOpenCitationRef,
+    onOpenCitationLiterature: handleOpenCitationLit,
     onHighlightCitationRef,
     onOpenLiterature,
   };
@@ -452,6 +448,40 @@ export const MarkdownAnswer: React.FC<MarkdownAnswerProps> = ({
           <code data-lang={lang || undefined}>{codeLines.join('\n')}</code>
         </pre>,
       );
+      continue;
+    }
+
+    // Display Math Block: `$$ ... $$` or `\[ ... \]`
+    const singleLineDollarMath = trimmed.match(/^\$\$(.+)\$\$$/);
+    const singleLineBracketMath = trimmed.match(/^\\\[(.+)\\\]$/);
+    if (singleLineDollarMath || singleLineBracketMath) {
+      const expr = (singleLineDollarMath?.[1] ?? singleLineBracketMath?.[1] ?? '').trim();
+      blocks.push(<QaMathFormula key={`b-${blockKey++}`} tex={expr} displayMode />);
+      idx += 1;
+      continue;
+    }
+
+    if (trimmed.startsWith('$$') || trimmed.startsWith('\\[')) {
+      const isBracket = trimmed.startsWith('\\[');
+      const closer = isBracket ? '\\]' : '$$';
+      const firstBody = trimmed.slice(2).trim();
+      const mathLines: string[] = firstBody ? [firstBody] : [];
+      idx += 1;
+      while (idx < lines.length) {
+        const curTrim = lines[idx].trim();
+        if (curTrim === closer || curTrim.endsWith(closer)) {
+          const beforeClose = curTrim.slice(0, curTrim.length - closer.length).trim();
+          if (beforeClose) mathLines.push(beforeClose);
+          idx += 1;
+          break;
+        }
+        mathLines.push(lines[idx]);
+        idx += 1;
+      }
+      const joinedTex = mathLines.join('\n').trim();
+      if (joinedTex) {
+        blocks.push(<QaMathFormula key={`b-${blockKey++}`} tex={joinedTex} displayMode />);
+      }
       continue;
     }
 
@@ -497,15 +527,38 @@ export const MarkdownAnswer: React.FC<MarkdownAnswerProps> = ({
         idx += 1;
       }
       const k = `b-${blockKey++}`;
-      blocks.push(
-        <blockquote key={k} className="evidence-quote md-blockquote">
-          {quoteLines.map((ql, qi) => (
-            <p key={qi} className="md-p">
-              {renderInline(ql, `${k}-q-${qi}`)}
-            </p>
-          ))}
-        </blockquote>,
-      );
+      const firstLine = quoteLines[0] ?? '';
+      const thesisMatch = firstLine.match(CORE_THESIS_PREFIX_RE);
+      if (thesisMatch) {
+        const label = thesisMatch[1] || thesisMatch[2] || '核心论断';
+        const restFirst = thesisMatch[3] ?? '';
+        const bodyLines = [restFirst, ...quoteLines.slice(1)].filter((l) => l.trim().length > 0);
+        blocks.push(
+          <div key={k} className="qa-core-thesis" data-testid="qa-core-thesis">
+            <div className="qa-core-thesis-head">
+              <span className="qa-core-thesis-label">{label}</span>
+              <span className="qa-core-thesis-hint">悬停或点击角标可速览原文出处</span>
+            </div>
+            <div className="qa-core-thesis-body">
+              {bodyLines.map((ql, qi) => (
+                <p key={qi} className="md-p">
+                  {renderInline(ql, `${k}-th-${qi}`)}
+                </p>
+              ))}
+            </div>
+          </div>,
+        );
+      } else {
+        blocks.push(
+          <blockquote key={k} className="evidence-quote md-blockquote">
+            {quoteLines.map((ql, qi) => (
+              <p key={qi} className="md-p">
+                {renderInline(ql, `${k}-q-${qi}`)}
+              </p>
+            ))}
+          </blockquote>,
+        );
+      }
       continue;
     }
 
@@ -557,7 +610,11 @@ export const MarkdownAnswer: React.FC<MarkdownAnswerProps> = ({
         if (m && Boolean(m[3]) === isOrdered) {
           items.push(m[4]);
           idx += 1;
-        } else if (items.length > 0 && /^\s{2,}\S/.test(cur) && !/^\s*(?:```|~~~|#|>)/.test(cur)) {
+        } else if (
+          items.length > 0 &&
+          /^\s{2,}\S/.test(cur) &&
+          !/^\s*(?:```|~~~|#|>|\$\$)/.test(cur)
+        ) {
           items[items.length - 1] += ` ${cur.trim()}`;
           idx += 1;
         } else {
@@ -588,7 +645,7 @@ export const MarkdownAnswer: React.FC<MarkdownAnswerProps> = ({
       const curTrim = cur.trim();
       if (
         !curTrim ||
-        /^\s*(?:```|~~~|#{1,6}\s|>\s?|[-*+]\s|\d+[.)]\s)/.test(cur) ||
+        /^\s*(?:```|~~~|#{1,6}\s|>\s?|[-*+]\s|\d+[.)]\s|\$\$|\\\[)/.test(cur) ||
         /^(?:---+|\*\*\*+|___+)\s*$/.test(curTrim) ||
         (idx + 1 < lines.length && curTrim.includes('|') && isTableSeparatorLine(lines[idx + 1]))
       ) {

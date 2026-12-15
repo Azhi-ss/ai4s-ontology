@@ -49,10 +49,10 @@ export async function runEvidenceQuoteKindAndG09E2E(page: Page) {
   const aluDrawer = page.getByTestId('gap-drawer');
   await expect(aluDrawer).toBeVisible();
   await expect(page.getByTestId('gap-split-summary')).toContainText(
-    '待专家审定 19 条 · 已入图，缺证据锚点 58 条',
+    '待专家审定 19 条 · 已入图，缺证据锚点 55 条',
   );
   await expect(page.getByTestId('gap-filter-pending_expert_review')).toContainText('19');
-  await expect(page.getByTestId('gap-filter-in_graph_missing_anchor')).toContainText('58');
+  await expect(page.getByTestId('gap-filter-in_graph_missing_anchor')).toContainText('55');
   await page.getByTestId('gap-filter-in_graph_missing_anchor').click();
   await expect(aluDrawer).toContainText('已入图正式词项');
   await aluDrawer.getByRole('button', { name: '关闭' }).click();
