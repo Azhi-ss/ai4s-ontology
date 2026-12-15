@@ -243,6 +243,33 @@ export async function runSplitResearchCanvasVariantBE2E(page: Page) {
   await page.getByTestId('btn-canvas-return-latest').click();
   await expect(page.getByTestId('qa-canvas-count-figures')).toHaveText('0');
 
+  // 9b. Draggable split resizer between reading pane and research canvas
+  const resizer = page.getByTestId('qa-split-resizer');
+  await expect(resizer).toBeVisible();
+  const resizerBox = await resizer.boundingBox();
+  expect(resizerBox).not.toBeNull();
+  const readingPane = page.getByTestId('chat-main-stream');
+  const beforeReadingBox = await readingPane.boundingBox();
+  expect(beforeReadingBox).not.toBeNull();
+
+  if (resizerBox && beforeReadingBox) {
+    const startX = resizerBox.x + resizerBox.width / 2;
+    const startY = resizerBox.y + resizerBox.height / 2;
+    await page.mouse.move(startX, startY);
+    await page.mouse.down();
+    await page.mouse.move(startX + 120, startY, { steps: 6 });
+    await page.mouse.up();
+
+    const afterDragBox = await readingPane.boundingBox();
+    expect(afterDragBox).not.toBeNull();
+    expect((afterDragBox?.width ?? 0) - beforeReadingBox.width).toBeGreaterThan(80);
+
+    // Double-click resets back to default 48% / 52%
+    await resizer.dblclick();
+    const afterResetBox = await readingPane.boundingBox();
+    expect(Math.abs((afterResetBox?.width ?? 0) - beforeReadingBox.width)).toBeLessThan(10);
+  }
+
   // 10. Streaming unclosed JSON test: verify zero leaked JSON while `qa-flow` fence is open mid-stream
   await page.getByTestId('btn-new-session').click();
   await page.route('**/api/v1/agent/chat', async (route) => {

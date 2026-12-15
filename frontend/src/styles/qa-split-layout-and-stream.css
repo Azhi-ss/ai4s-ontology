@@ -206,10 +206,13 @@
   border-color: var(--sa-accent);
 }
 
-/* Conversation Dual Stage: Left 48% 65ch Reading Stream + Right 52% Research Canvas */
+/* Conversation Dual Stage: Left 48% 65ch Reading Stream + Resizable Divider + Right 52% Research Canvas */
 .qa-dual-stage {
   display: grid;
-  grid-template-columns: minmax(0, 48fr) minmax(0, 52fr);
+  grid-template-columns:
+    minmax(280px, var(--qa-left-fr, 48fr))
+    8px
+    minmax(300px, var(--qa-right-fr, 52fr));
   height: calc(100vh - 150px);
   min-height: 620px;
   min-width: 0;
@@ -223,7 +226,6 @@
   padding: 0;
   gap: 0;
   background-color: var(--sa-surface);
-  border-right: 1px solid var(--sa-divider);
 }
 
 .qa-atlas-surface .qa-scope-locked-bar {

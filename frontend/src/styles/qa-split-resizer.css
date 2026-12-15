@@ -1,0 +1,62 @@
+/* Draggable Split Pane Divider (Left Reading Stream <-> Right Research Canvas) */
+.qa-split-resizer {
+  position: relative;
+  width: 8px;
+  cursor: col-resize;
+  background-color: var(--sa-canvas);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+  transition: background-color 140ms ease;
+}
+
+.qa-split-resizer::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 50%;
+  width: 1px;
+  transform: translateX(-50%);
+  background-color: var(--sa-divider);
+  transition: width 140ms ease, background-color 140ms ease;
+}
+
+.qa-split-resizer-grip {
+  position: relative;
+  z-index: 1;
+  width: 4px;
+  height: 32px;
+  border-radius: 999px;
+  background-color: var(--sa-divider);
+  transition: background-color 140ms ease, height 140ms ease;
+}
+
+.qa-split-resizer:hover::before,
+.qa-split-resizer.is-dragging::before,
+.qa-split-resizer:focus-visible::before {
+  width: 2px;
+  background-color: var(--sa-accent);
+}
+
+.qa-split-resizer:hover .qa-split-resizer-grip,
+.qa-split-resizer.is-dragging .qa-split-resizer-grip,
+.qa-split-resizer:focus-visible .qa-split-resizer-grip {
+  height: 44px;
+  background-color: var(--sa-accent);
+}
+
+.qa-split-resizer:hover,
+.qa-split-resizer.is-dragging {
+  background-color: var(--sa-hover);
+}
+
+.qa-split-resizer:focus-visible {
+  outline: 2px solid var(--sa-copper-focus);
+  outline-offset: -1px;
+}
+
+@media (max-width: 1150px) {
+  .qa-split-resizer {
+    display: none;
+  }
+}

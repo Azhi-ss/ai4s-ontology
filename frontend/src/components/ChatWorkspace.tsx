@@ -9,6 +9,7 @@ import {
   useAgentConfigState,
 } from './chat/ChatSettingsAndSidebar';
 import { QaResearchCanvas } from './chat/QaResearchCanvas';
+import { QaSplitResizer, useSplitPaneRatio } from './chat/QaSplitResizer';
 import { useQaWorkspaceController } from './chat/useQaWorkspaceController';
 
 interface ChatWorkspaceProps {
@@ -35,6 +36,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
   onSwitchAgentMode,
 }) => {
   const cfg = useAgentConfigState();
+  const split = useSplitPaneRatio();
   const qa = useQaWorkspaceController({
     domains,
     domainId,
@@ -113,8 +115,17 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
         )}
 
         <div
+          ref={qa.inConversation ? split.containerRef : undefined}
           className={qa.inConversation ? 'qa-dual-stage' : 'qa-home-host'}
           data-testid={qa.inConversation ? 'qa-dual-stage' : 'qa-home-host'}
+          style={
+            qa.inConversation
+              ? ({
+                  '--qa-left-fr': `${split.leftPct}fr`,
+                  '--qa-right-fr': `${Math.round((100 - split.leftPct) * 10) / 10}fr`,
+                } as React.CSSProperties)
+              : undefined
+          }
         >
           <ChatMessageStream
             messages={qa.messages}
@@ -159,6 +170,16 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
               onBindTurnToCanvas: qa.handleBindTurnToCanvas,
             }}
           />
+
+          {qa.inConversation && (
+            <QaSplitResizer
+              leftPct={split.leftPct}
+              isDragging={split.isDragging}
+              onPointerDown={split.handlePointerDown}
+              onKeyDown={split.handleKeyDown}
+              onReset={split.resetRatio}
+            />
+          )}
 
           {qa.inConversation && (
             <QaResearchCanvas
