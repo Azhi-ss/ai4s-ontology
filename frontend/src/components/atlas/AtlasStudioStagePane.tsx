@@ -35,6 +35,7 @@ interface AtlasStudioStagePaneProps {
   onSelectCodeWithAutoUnfold: (code: string) => void;
   g6Graph: AtlasG6GraphResult;
   chartHostRef: React.RefObject<HTMLDivElement>;
+  canvasTestId?: string;
 }
 
 export const AtlasStudioStagePane: React.FC<AtlasStudioStagePaneProps> = ({
@@ -64,6 +65,7 @@ export const AtlasStudioStagePane: React.FC<AtlasStudioStagePaneProps> = ({
   onSelectCodeWithAutoUnfold,
   g6Graph,
   chartHostRef,
+  canvasTestId = 'atlas-echarts-canvas',
 }) => {
   const isG6Lens = activeLens === 'connections' || activeLens === 'entity';
 
@@ -264,7 +266,7 @@ export const AtlasStudioStagePane: React.FC<AtlasStudioStagePaneProps> = ({
         <>
           <div
             ref={chartHostRef}
-            data-testid="atlas-echarts-canvas"
+            data-testid={canvasTestId}
             data-engine="antv-g6"
             data-mode={g6Graph.mode}
             data-node-count={String(g6Graph.data.nodes?.length ?? 0)}

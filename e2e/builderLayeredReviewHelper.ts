@@ -32,14 +32,18 @@ export async function runBuilderLayeredReviewAndGraphModalE2E(page: Page) {
   await expect(page.getByTestId('btn-summary-kind-relation')).toHaveText('关系 1');
 
   const previewGraph = page.getByTestId('builder-graph-canvas');
-  await expect(previewGraph).toHaveAttribute('data-highlight-depth', 'all');
-  await page.getByTestId('btn-graph-highlight-2').click();
-  await expect(previewGraph).toHaveAttribute('data-highlight-depth', '2');
-  await expect(previewGraph).toHaveAttribute('data-highlighted-count', '2');
-  await page.getByTestId('btn-graph-highlight-all').click();
-  await expect(previewGraph).toHaveAttribute('data-highlight-depth', 'all');
+  await expect(previewGraph).toHaveAttribute('data-engine', 'antv-g6');
+  await expect(previewGraph).toHaveAttribute('data-mode', 'entity');
+  await expect(previewGraph.locator('canvas').first()).toBeVisible();
+  await page.getByTestId('btn-compact-depth-l1').click();
+  await expect(page.getByTestId('btn-compact-depth-l1')).toHaveAttribute('aria-pressed', 'true');
+  await page.getByTestId('btn-compact-depth-l2').click();
+  await expect(page.getByTestId('btn-compact-depth-l2')).toHaveAttribute('aria-pressed', 'true');
+  await page.getByTestId('btn-compact-depth-all').click();
+  await expect(page.getByTestId('btn-compact-depth-all')).toHaveAttribute('aria-pressed', 'true');
+  await page.getByTestId('btn-compact-fit-view').click();
 
-  // 2. Click "大图展开" -> wide graph modal opens, supports layer highlight, wide table switch, and Esc close
+  // 2. Click "大图展开" -> wide graph modal opens with shared 3-lens Atlas stage + AtlasTermInspector
   await page.getByTestId('btn-expand-builder-graph').click();
   const graphModal = page.getByTestId('builder-graph-modal');
   await expect(graphModal).toBeVisible();
@@ -47,20 +51,31 @@ export async function runBuilderLayeredReviewAndGraphModalE2E(page: Page) {
 
   const modalGraph = page.getByTestId('builder-modal-graph-canvas');
   await expect(modalGraph).toBeVisible();
-  await expect(modalGraph.locator('canvas')).toBeVisible();
+  await expect(modalGraph).toHaveAttribute('data-engine', 'antv-g6');
+  await expect(modalGraph.locator('canvas').first()).toBeVisible();
 
-  await page.getByTestId('btn-modal-depth-2').click();
-  await expect(modalGraph).toHaveAttribute('data-highlight-depth', '2');
-  await expect(modalGraph).toHaveAttribute('data-highlighted-count', '2');
-  await page.getByTestId('btn-modal-depth-all').click();
+  await graphModal.getByTestId('btn-depth-l2').click();
+  await expect(graphModal.getByTestId('btn-depth-l2')).toHaveAttribute('aria-pressed', 'true');
+  await graphModal.getByTestId('btn-depth-all').click();
 
-  const modalAllLabelsChk = page.getByTestId('toggle-modal-show-all-labels');
+  const modalAllLabelsChk = graphModal.getByTestId('toggle-show-all-labels');
   await modalAllLabelsChk.check();
-  await expect(modalGraph).toHaveAttribute('data-show-all-labels', 'true');
+  await expect(modalAllLabelsChk).toBeChecked();
 
-  await expect(page.getByTestId('builder-modal-node-inspector')).toContainText(
-    '制造与工艺活动',
-  );
+  // Switch across all 3 lenses inside modal (tree -> connections -> entity)
+  await graphModal.getByTestId('btn-atlas-lens-tree').click();
+  await expect(graphModal.getByTestId('atlas-orthogonal-tree-view')).toBeVisible();
+  await graphModal.getByTestId('btn-atlas-focus-selected').click();
+  await expect(modalGraph).toHaveAttribute('data-mode', 'connections');
+  await graphModal.getByTestId('btn-atlas-mode-full').click();
+  await expect(modalGraph).toHaveAttribute('data-mode', 'entity');
+
+  // Reused AtlasTermInspector shows term info & draft status without governance buttons
+  const modalInspector = graphModal.getByTestId('atlas-detail-panel');
+  await expect(modalInspector).toContainText('制造与工艺活动');
+  await expect(graphModal.getByTestId('builder-modal-draft-status')).toContainText('本次新增');
+  await expect(graphModal.getByTestId('btn-propose-from-node')).toHaveCount(0);
+  await expect(graphModal.getByTestId('btn-ask-from-node')).toHaveCount(0);
 
   // Switch to wide-screen layered review table inside modal, then back to graph
   await page.getByTestId('btn-modal-view-table').click();

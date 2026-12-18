@@ -41,30 +41,10 @@
   font-weight: 600;
 }
 
-.builder-graph-stage {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.builder-graph-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-1);
-}
-
 .builder-expand-graph-btn {
   border-color: var(--line-strong);
   color: var(--text-primary);
   font-weight: 600;
-}
-
-.diff-graph-box.is-fill-height {
-  height: 100%;
-  min-height: 360px;
-  flex: 1;
 }
 
 .builder-view-segment {
@@ -500,83 +480,11 @@
   background-color: var(--bg-panel);
 }
 
-.builder-wide-modal-toolbar {
-  padding: var(--space-2) var(--space-4);
-  border-bottom: var(--border-1);
-  background-color: var(--bg-subtle);
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-}
-
-.builder-graph-legend {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-}
-
-.legend-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-
-.geom-dot {
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  flex-shrink: 0;
-}
-
-.geom-dot.is-entity {
-  background-color: var(--graph-entity);
-  border-radius: 50%;
-}
-
-.geom-dot.is-relation {
-  background-color: var(--graph-relation);
-  transform: rotate(45deg);
-  border-radius: 1px;
-}
-
-.geom-dot.is-attribute {
-  background-color: var(--graph-attribute);
-  border-radius: 2px;
-}
-
-.geom-dot.is-parameter {
-  background-color: var(--graph-parameter);
-  border-radius: 50%;
-}
-
 .builder-wide-modal-stage {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 330px;
-}
-
-.builder-wide-graph-pane {
-  min-width: 0;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  padding: var(--space-3);
-  background-color: var(--bg-canvas);
-}
-
-.builder-wide-inspector {
-  border-left: var(--border-1);
-  padding: var(--space-3) var(--space-4);
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  background-color: var(--bg-panel);
-  min-width: 0;
+  grid-template-columns: minmax(0, 1fr) 340px;
 }
 
 .builder-wide-modal-table-body {
@@ -596,16 +504,6 @@
   .builder-wide-modal-stage {
     grid-template-columns: 1fr;
     overflow-y: auto;
-  }
-
-  .builder-wide-graph-pane {
-    min-height: 360px;
-  }
-
-  .builder-wide-inspector {
-    border-left: 0;
-    border-top: var(--border-1);
-    overflow-y: visible;
   }
 }
 

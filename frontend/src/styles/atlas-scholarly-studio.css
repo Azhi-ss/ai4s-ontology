@@ -531,3 +531,85 @@
   border-top: 2px dashed #a8a197;
   display: inline-block;
 }
+
+/* Compact G6 stage for Builder narrow pane (360-440px) & Release diff preview */
+.atlas-compact-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--yx-line);
+  border-radius: var(--radius-inner);
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.atlas-compact-empty {
+  padding: 16px;
+  border: 1px solid var(--yx-line);
+  border-radius: var(--radius-inner);
+}
+
+.atlas-compact-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+
+.atlas-compact-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.atlas-scholarly-surface .atlas-compact-canvas {
+  min-height: 220px;
+}
+
+.atlas-compact-legend {
+  padding-top: 0;
+  font-size: 11px;
+}
+
+/* Wide modal 2-column stage reusing AtlasStudioStagePane + AtlasTermInspector */
+.builder-wide-modal.atlas-scholarly-surface {
+  background-color: var(--yx-paper);
+}
+
+.builder-wide-modal-stage .atlas-graph-panel {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.builder-wide-modal-stage .atlas-canvas-container,
+.builder-wide-modal-stage .atlas-ortho-stage {
+  flex: 1;
+  min-height: 360px;
+  height: auto;
+}
+
+.builder-wide-modal-stage .atlas-detail-panel {
+  border-left: 1px solid var(--yx-line);
+  min-height: 0;
+}
+
+.builder-wide-modal-stage .detail-scroll {
+  max-height: none;
+  flex: 1;
+}
+
+@media (max-width: 960px) {
+  .builder-wide-modal-stage .atlas-graph-panel {
+    border-right: 0;
+  }
+
+  .builder-wide-modal-stage .atlas-detail-panel {
+    border-left: 0;
+    border-top: 1px solid var(--yx-line);
+  }
+}

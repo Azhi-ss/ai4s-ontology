@@ -9,7 +9,7 @@ import type {
   RebaseConflict,
   TextToGraphSample,
 } from '../../types/ontology';
-import { DraftDiffGraph } from '../DraftDiffGraph';
+import { AtlasCompactGraphStage } from '../atlas/AtlasCompactGraphStage';
 import {
   DRAFT_STATUS_LABELS,
   OP_LABELS,
@@ -410,11 +410,12 @@ export const DraftGateAndDiffSection: React.FC<DraftGateAndDiffSectionProps> = (
           )}
 
         {detail.patch.entries.length > 0 && (
-          <DraftDiffGraph
+          <AtlasCompactGraphStage
             testId="patch-diff-graph"
             mergedBundle={detail.merged_bundle}
             patchEntries={detail.patch.entries}
             excludedCodes={excludedCodes}
+            height={260}
           />
         )}
 

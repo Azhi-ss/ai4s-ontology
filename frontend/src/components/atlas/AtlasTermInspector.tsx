@@ -11,12 +11,14 @@ import { STAGE_LABELS } from '../termHelpers';
 interface AtlasTermInspectorProps {
   bundle: OntologyBundle;
   domainId: string;
+  sessionId?: string;
+  draftStatusBanner?: React.ReactNode;
   activeTerm: UnifiedTermItem | null;
   activeStages: ProcessStageId[];
   termByCode: Map<string, UnifiedTermItem>;
   sourceMap: Map<string, SourceRecord>;
   onSelectCode: (code: string) => void;
-  onProposeFromNode: (term: UnifiedTermItem, stages: ProcessStageId[]) => void;
+  onProposeFromNode?: (term: UnifiedTermItem, stages: ProcessStageId[]) => void;
   onAskFromNode?: (term: UnifiedTermItem) => void;
   onOpenLiterature: (req: LiteratureOpenRequest) => void;
 }
@@ -24,6 +26,8 @@ interface AtlasTermInspectorProps {
 export const AtlasTermInspector: React.FC<AtlasTermInspectorProps> = ({
   bundle,
   domainId,
+  sessionId,
+  draftStatusBanner,
   activeTerm,
   activeStages,
   termByCode,
@@ -41,6 +45,7 @@ export const AtlasTermInspector: React.FC<AtlasTermInspectorProps> = ({
     >
       {activeTerm ? (
         <div className="detail-scroll">
+          {draftStatusBanner}
           <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
             <div style={{ minWidth: 0 }}>
               <h2 style={{ fontSize: '16px', fontWeight: 700 }}>{activeTerm.name}</h2>
@@ -56,13 +61,15 @@ export const AtlasTermInspector: React.FC<AtlasTermInspectorProps> = ({
                   就该节点提问
                 </button>
               )}
-              <button
-                type="button"
-                data-testid="btn-propose-from-node"
-                onClick={() => onProposeFromNode(activeTerm, activeStages)}
-              >
-                针对节点提改
-              </button>
+              {onProposeFromNode && (
+                <button
+                  type="button"
+                  data-testid="btn-propose-from-node"
+                  onClick={() => onProposeFromNode(activeTerm, activeStages)}
+                >
+                  针对节点提改
+                </button>
+              )}
             </div>
           </div>
 
@@ -239,8 +246,9 @@ export const AtlasTermInspector: React.FC<AtlasTermInspectorProps> = ({
                           data-testid={`atlas-btn-view-text-${ev.source_id}`}
                           onClick={() =>
                             onOpenLiterature({
-                              domainId: bundle.domain_id || domainId,
+                              domainId: bundle.domain_id || domainId || 'pending_cold_start',
                               sourceId: ev.source_id,
+                              sessionId,
                               location: ev.location,
                               quote: ev.quote,
                               quoteKind: ev.quote_kind,
@@ -257,8 +265,9 @@ export const AtlasTermInspector: React.FC<AtlasTermInspectorProps> = ({
                           data-testid={`atlas-btn-view-pdf-${ev.source_id}`}
                           onClick={() =>
                             onOpenLiterature({
-                              domainId: bundle.domain_id || domainId,
+                              domainId: bundle.domain_id || domainId || 'pending_cold_start',
                               sourceId: ev.source_id,
+                              sessionId,
                               location: ev.location,
                               quote: ev.quote,
                               quoteKind: ev.quote_kind,

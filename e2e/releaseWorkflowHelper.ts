@@ -107,7 +107,8 @@ export async function runReleaseAndGateWorkflowE2E(
   await expect(page.getByTestId('structural-gate-report')).toContainText('门禁通过');
   await expect(page.getByTestId('patch-diff-viewer')).toContainText('新增 1');
   await expect(page.getByTestId('patch-diff-viewer')).toContainText('EnanoPrimary01');
-  await expect(page.getByTestId('patch-diff-graph').locator('canvas')).toBeVisible();
+  await expect(page.getByTestId('patch-diff-graph')).toHaveAttribute('data-engine', 'antv-g6');
+  await expect(page.getByTestId('patch-diff-graph').locator('canvas').first()).toBeVisible();
   await expect(page.getByTestId('release-version-input')).toHaveValue('1.0.0+import.14');
 
   // Download draft offline HTML & verify UI-SPEC palette & zero external links

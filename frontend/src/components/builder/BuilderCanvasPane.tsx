@@ -5,7 +5,7 @@ import type {
   LiteratureOpenRequest,
   PatchEntry,
 } from '../../types/ontology';
-import { DraftDiffGraph } from '../DraftDiffGraph';
+import { AtlasCompactGraphStage } from '../atlas/AtlasCompactGraphStage';
 import {
   KIND_LABELS,
   type DependencyConflictState,
@@ -76,14 +76,12 @@ export const BuilderCanvasPane: React.FC<BuilderCanvasPaneProps> = ({
   const [reviewTarget, setReviewTarget] = useState<BuilderReviewTarget>(() =>
     getDefaultReviewTarget(hierarchy),
   );
-  const [graphDepthFilter, setGraphDepthFilter] = useState<number | null>(null);
   const [graphModalOpen, setGraphModalOpen] = useState(false);
 
   // Reset per-session drilldown & modal state when switching sessions
   useEffect(() => {
     setTermsViewMode('layered');
     setReviewTarget(getDefaultReviewTarget(hierarchy));
-    setGraphDepthFilter(null);
     setGraphModalOpen(false);
   }, [activeSession?.session_id]);
 
@@ -105,13 +103,7 @@ export const BuilderCanvasPane: React.FC<BuilderCanvasPaneProps> = ({
         });
       }
     }
-    if (
-      graphDepthFilter !== null &&
-      !hierarchy.levels.some((l) => l.depth === graphDepthFilter)
-    ) {
-      setGraphDepthFilter(null);
-    }
-  }, [hierarchy, reviewTarget, graphDepthFilter]);
+  }, [hierarchy, reviewTarget]);
 
   const jumpToLayeredReview = (target: BuilderReviewTarget) => {
     setTermsViewMode('layered');
@@ -398,48 +390,14 @@ export const BuilderCanvasPane: React.FC<BuilderCanvasPaneProps> = ({
                   </div>
                 </div>
 
-                {/* Graph Preview Layer Highlight Filter Bar + Fullscreen Modal Entry */}
-                <div className="builder-graph-stage stack-xs">
-                  <div
-                    className="builder-graph-toolbar"
-                    data-testid="builder-graph-toolbar"
-                  >
-                    <div
-                      className="row-wrap"
-                      role="group"
-                      aria-label="图谱预览按层高亮筛选"
-                    >
-                      <button
-                        type="button"
-                        className={`btn-compact ${
-                          graphDepthFilter === null ? 'is-selected' : ''
-                        }`}
-                        data-testid="btn-graph-highlight-all"
-                        aria-pressed={graphDepthFilter === null}
-                        onClick={() => setGraphDepthFilter(null)}
-                      >
-                        全部
-                      </button>
-                      {privateDraft.tree_summary.depth_distribution.map((d) => {
-                        const active = graphDepthFilter === d.depth;
-                        return (
-                          <button
-                            key={d.depth}
-                            type="button"
-                            className={`btn-compact ${active ? 'is-selected' : ''}`}
-                            data-testid={`btn-graph-highlight-${d.depth}`}
-                            aria-pressed={active}
-                            title={`在当前图谱中高亮 L${d.depth} 层级节点`}
-                            onClick={() =>
-                              setGraphDepthFilter(active ? null : d.depth)
-                            }
-                          >
-                            L{d.depth}
-                          </button>
-                        );
-                      })}
-                    </div>
-
+                {/* Unified AntV G6 Compact Stage + Fullscreen Modal Entry */}
+                <AtlasCompactGraphStage
+                  testId="builder-graph-canvas"
+                  mergedBundle={privateDraft.merged_bundle}
+                  patchEntries={privateDraft.patch.entries}
+                  excludedCodes={excludedSet}
+                  height={320}
+                  headerRightSlot={
                     <button
                       type="button"
                       className="btn-compact builder-expand-graph-btn"
@@ -449,19 +407,8 @@ export const BuilderCanvasPane: React.FC<BuilderCanvasPaneProps> = ({
                     >
                       大图展开
                     </button>
-                  </div>
-
-                  <DraftDiffGraph
-                    testId="builder-graph-canvas"
-                    mergedBundle={privateDraft.merged_bundle}
-                    patchEntries={privateDraft.patch.entries}
-                    excludedCodes={excludedSet}
-                    height={320}
-                    includeFullHierarchy
-                    entityDepthByCode={hierarchy?.entityDepthByCode}
-                    highlightDepth={graphDepthFilter}
-                  />
-                </div>
+                  }
+                />
               </>
             )}
           </div>
@@ -769,11 +716,9 @@ export const BuilderCanvasPane: React.FC<BuilderCanvasPaneProps> = ({
           addedEntries={addedEntries}
           selectedAddedCount={selectedAddedCount}
           excludedSet={excludedSet}
-          highlightDepth={graphDepthFilter}
           reviewTarget={reviewTarget}
           hasOpenLiteratureDrawer={hasOpenLiteratureDrawer}
           onClose={() => setGraphModalOpen(false)}
-          onChangeHighlightDepth={setGraphDepthFilter}
           onChangeReviewTarget={setReviewTarget}
           onToggleExcludedCode={onToggleExcludedCode}
           onOpenLiterature={onOpenLiterature}
