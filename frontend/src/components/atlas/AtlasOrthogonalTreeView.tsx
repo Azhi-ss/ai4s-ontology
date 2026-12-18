@@ -245,7 +245,7 @@ export const AtlasOrthogonalTreeView: React.FC<AtlasOrthogonalTreeViewProps> = (
                     refY="4"
                     orient="auto"
                   >
-                    <path d="M0,1 L7,4 L0,7 Z" fill="var(--yx-tree-edge)" />
+                    <path d="M0,1 L7,4 L0,7 Z" fill="var(--graph-edge)" />
                   </marker>
                 </defs>
                 {layout.edges.map((edge) => (
@@ -253,7 +253,7 @@ export const AtlasOrthogonalTreeView: React.FC<AtlasOrthogonalTreeViewProps> = (
                     key={edge.key}
                     d={edge.pathD}
                     fill="none"
-                    stroke="var(--yx-tree-edge)"
+                    stroke="var(--graph-edge)"
                     strokeWidth={1.65}
                     markerEnd="url(#atlas-ortho-arrow)"
                   />

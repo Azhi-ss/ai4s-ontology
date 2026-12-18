@@ -61,14 +61,14 @@ test.describe.serial('Ontology Workbench End-to-End Verification (E2E-01 to E2E-
     await domainSelect.selectOption('lfp');
     await expect(page.getByTestId('version-selector')).toHaveValue('1.0.0+import.13');
 
-    // Verify UI-SPEC v1 Neutral Tooling + Ink Blue (#2f5d8a) theme & unified sans-serif typography
-    await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(247, 247, 245)');
-    await expect(page.locator('body')).toHaveCSS('color', 'rgb(31, 35, 40)');
+    // Verify unified Scholarly Atlas theme (#f4f1ea warm paper + #296b68 celadon accent) & unified sans-serif typography
+    await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(244, 241, 234)');
+    await expect(page.locator('body')).toHaveCSS('color', 'rgb(38, 59, 58)');
     await expect(page.getByTestId('nav-atlas')).toHaveCSS(
       'border-bottom-color',
-      'rgb(47, 93, 138)',
+      'rgb(41, 107, 104)',
     );
-    await expect(page.getByTestId('nav-atlas')).toHaveCSS('color', 'rgb(47, 93, 138)');
+    await expect(page.getByTestId('nav-atlas')).toHaveCSS('color', 'rgb(41, 107, 104)');
     const fontCheck = await page.evaluate(() => {
       const h1 = document.querySelector('.brand-title');
       const body = document.body;

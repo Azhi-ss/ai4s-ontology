@@ -1,59 +1,73 @@
-/* UI-SPEC v1 Neutral Tooling & Ink-Blue Design System Tokens */
+/* ============================================================================
+ * Scholarly Atlas Design System — Single Unified Token Set
+ * Warm Paper (#f4f1ea) · Ivory Card (#fffcf6) · Celadon (#296b68) · Copper (#b57750)
+ * ========================================================================== */
 :root {
-  /* Core Neutral & Ink-Blue Palette */
-  --bg-canvas: #f7f7f5;
-  --bg-panel: #ffffff;
-  --bg-subtle: #f3f4f6;
-  --bg-hover: #f3f4f6;
-  --bg-selected: #eaf0f6;
-  --line: #e5e5e0;
-  --line-strong: #d4d4ce;
+  /* Core Surfaces */
+  --bg-canvas: #f4f1ea;
+  --bg-panel: #fffcf6;
+  --bg-raised: #fffdf7;
+  --bg-subtle: #f6f2e8;
+  --bg-hover: #edf3ed;
+  --bg-selected: #e4efec;
+  --bg-bubble: #efece2;
+  --line: #dddcd2;
+  --line-strong: #cfc9bc;
 
-  /* Text */
-  --text-primary: #1f2328;
-  --text-secondary: #5c6370;
-  --text-tertiary: #767e8a;
-  --text-disabled: #9ba3ae;
+  /* Warm Ink Typography Colors */
+  --text-primary: #263b3a;
+  --text-secondary: #5c6b66;
+  --text-tertiary: #7a756b;
+  --text-disabled: #9aa39d;
 
-  /* Single Primary Accent (Ink Blue — strictly for nav underline, primary CTA, selected state & focus ring) */
-  --accent: #2f5d8a;
-  --accent-hover: #264d73;
-  --accent-soft: #eaf0f6;
-  --accent-border: #b8cde0;
+  /* Primary Celadon Accent */
+  --accent: #296b68;
+  --accent-hover: #215855;
+  --accent-soft: #e4efec;
+  --accent-border: #9ec2bd;
+
+  /* Copper / Terracotta Emphasis */
+  --copper: #b57750;
+  --copper-ink: #965c39;
+  --copper-soft: #fbf4ea;
+  --copper-border: #dfc5aa;
+  --copper-focus: rgba(181, 119, 80, 0.4);
 
   /* Semantics */
-  --danger: #b4232c;
-  --danger-soft: #fbeaea;
-  --danger-border: #ecc3c6;
-  --success: #2e7d4f;
-  --success-soft: #eaf5ef;
-  --success-border: #bfe0cd;
-  --warning: #a15c00;
-  --warning-soft: #fdf4e7;
-  --warning-border: #ead2b0;
+  --danger: #a64438;
+  --danger-soft: #fdf3f1;
+  --danger-border: #e4beb8;
+  --success: #25634d;
+  --success-soft: #e4f0ea;
+  --success-border: #b6d6c6;
+  --warning: #965c39;
+  --warning-soft: #fbf4ea;
+  --warning-border: #dfc5aa;
 
-  /* Graph Node & Diff Tokens (Low Saturation) */
-  --graph-entity: #2f5d8a;
-  --graph-relation: #c2742f;
-  --graph-attribute: #7a6fa8;
-  --graph-parameter: #3f8f7f;
-  --graph-deprecated: #8c939e;
-  --graph-edge: #9ca3af;
-  --diff-add: #2e7d4f;
-  --diff-add-bg: #eaf5ef;
-  --diff-modify: #a15c00;
-  --diff-modify-bg: #fdf4e7;
-  --diff-delete: #b4232c;
-  --diff-delete-bg: #fbeaea;
+  /* Graph Node & Diff Tokens */
+  --graph-entity: #4d8d87;
+  --graph-relation: #b57750;
+  --graph-attribute: #8588aa;
+  --graph-parameter: #8a9264;
+  --graph-deprecated: #9aa39d;
+  --graph-edge: #91aa9c;
+  --diff-add: #25634d;
+  --diff-add-bg: #e4f0ea;
+  --diff-modify: #b57750;
+  --diff-modify-bg: #fbf4ea;
+  --diff-delete: #a64438;
+  --diff-delete-bg: #fdf3f1;
 
   /* Maturity Levels */
-  --maturity-0-bg: #f3f4f6;
-  --maturity-1-bg: #fdf4e7;
-  --maturity-2-bg: #eaf0f6;
-  --maturity-3-bg: #eaf5ef;
+  --maturity-0-bg: #efece2;
+  --maturity-1-bg: #fbf4ea;
+  --maturity-2-bg: #e4efec;
+  --maturity-3-bg: #e4f0ea;
 
-  /* Typography — Single Sans-Serif across all headings & body; Mono ONLY for code/IRI & code blocks */
-  --font-sans: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  /* Typography */
+  --font-sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+  --font-serif: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", Georgia, serif;
+  --font-num: Georgia, "Source Serif 4", "Times New Roman", serif;
   --font-mono: SFMono-Regular, Cascadia Code, Consolas, monospace;
 
   /* Spacing (4px baseline) */
@@ -64,100 +78,98 @@
   --space-5: 20px;
   --space-6: 24px;
 
-  /* Decreasing Radii: outer 12px -> inner 8px -> controls 6px */
+  /* Radii */
   --radius-panel: 12px;
   --radius-inner: 8px;
   --radius-control: 6px;
 
-  /* Minimal Border & Elevation */
+  /* Border & Elevation */
   --border-1: 1px solid var(--line);
-  --shadow-subtle: 0 1px 2px rgba(0, 0, 0, 0.04);
+  --shadow-subtle: 0 1px 2px rgba(38, 59, 58, 0.05);
 
   /* Motion */
   --motion-fast: 120ms;
 
-  /* Panorama (Scholarly Atlas v1.0 — isolated strictly to .panorama-view) */
-  --pano-canvas: #f4f1ea;
-  --pano-surface: #fffcf6;
-  --pano-stage: #fffdf7;
-  --pano-zone: #f7f6ef;
-  --pano-hover: #edf3ed;
-  --pano-accent-soft: #e9f0e9;
-  --pano-white: #ffffff;
-  --pano-ink: #263b3a;
-  --pano-secondary: #5c6b66;
-  --pano-copper: #b57750;
-  --pano-copper-ink: #965c39;
-  --pano-copper-focus: #b5775066;
+  /* Panorama Aliases (mapped to unified :root tokens) */
+  --pano-canvas: var(--bg-canvas);
+  --pano-surface: var(--bg-panel);
+  --pano-stage: var(--bg-raised);
+  --pano-zone: var(--bg-subtle);
+  --pano-hover: var(--bg-hover);
+  --pano-accent-soft: var(--accent-soft);
+  --pano-white: var(--bg-panel);
+  --pano-ink: var(--text-primary);
+  --pano-secondary: var(--text-secondary);
+  --pano-copper: var(--copper);
+  --pano-copper-ink: var(--copper-ink);
+  --pano-copper-focus: var(--copper-focus);
   --pano-selected: #b18a51;
-  --pano-accent: #296b68;
-  --pano-firewall: #a64438;
-  --pano-divider: #dddcd2;
-  --pano-sage: #b6c9ba;
+  --pano-accent: var(--accent);
+  --pano-firewall: var(--danger);
+  --pano-divider: var(--line);
+  --pano-sage: var(--accent-border);
   --pano-dot: #dadfd3;
-  --pano-entity: #4d8d87;
+  --pano-entity: var(--graph-entity);
   --pano-relation: #bd865b;
-  --pano-attribute: #8588aa;
-  --pano-metric: #8a9264;
+  --pano-attribute: var(--graph-attribute);
+  --pano-metric: var(--graph-parameter);
   --pano-explicit: #a57551;
   --pano-inherited: #a8a197;
 
-  /* Scholarly Atlas v2.3 Tokens for Split Research Canvas Q&A */
-  --sa-canvas: #f4f1ea;
-  --sa-surface: #fffcf6;
-  --sa-raised: #fffdf7;
+  /* Split Research Canvas Q&A Aliases (mapped to unified :root tokens) */
+  --sa-canvas: var(--bg-canvas);
+  --sa-surface: var(--bg-panel);
+  --sa-raised: var(--bg-raised);
   --sa-subtle: #f2f4eb;
-  --sa-table-head: #f5f3ec;
-  --sa-input: #f7f6ef;
-  --sa-selected-bg: #e4eee7;
+  --sa-table-head: var(--bg-subtle);
+  --sa-input: var(--bg-subtle);
+  --sa-selected-bg: var(--accent-soft);
   --sa-selected-card-bg: #fdfaf2;
-  --sa-thesis-bg: #f7f4ec;
-  --sa-hover: #edf3ed;
-  --sa-user-bubble: #efece2;
+  --sa-thesis-bg: var(--bg-subtle);
+  --sa-hover: var(--bg-hover);
+  --sa-user-bubble: var(--bg-bubble);
 
-  --sa-ink: #263b3a;
-  --sa-secondary: #5c6b66;
-  --sa-tertiary: #74817c;
-  --sa-disabled: #9aa39d;
-  --sa-on-accent: #fffcf6;
+  --sa-ink: var(--text-primary);
+  --sa-secondary: var(--text-secondary);
+  --sa-tertiary: var(--text-tertiary);
+  --sa-disabled: var(--text-disabled);
+  --sa-on-accent: var(--bg-panel);
   --sa-on-accent-pill: rgba(255, 252, 246, 0.22);
 
-  --sa-accent: #296b68;
-  --sa-accent-hover: #215855;
-  --sa-accent-soft: #e9f0e9;
-  --sa-copper: #b57750;
-  --sa-copper-ink: #965c39;
-  --sa-copper-soft: #fbf4ea;
-  --sa-copper-border: #dfc5aa;
-  --sa-copper-focus: rgba(181, 119, 80, 0.4);
+  --sa-accent: var(--accent);
+  --sa-accent-hover: var(--accent-hover);
+  --sa-accent-soft: var(--accent-soft);
+  --sa-copper: var(--copper);
+  --sa-copper-ink: var(--copper-ink);
+  --sa-copper-soft: var(--copper-soft);
+  --sa-copper-border: var(--copper-border);
+  --sa-copper-focus: var(--copper-focus);
   --sa-selected-border: #b18a51;
   --sa-selected-shadow: 0 4px 16px rgba(177, 138, 81, 0.15);
-  --sa-popover-border: #c9c7ba;
+  --sa-popover-border: var(--line-strong);
   --sa-popover-shadow: 0 8px 24px rgba(38, 59, 58, 0.14);
 
-  --sa-divider: #dddcd2;
-  --sa-axis-line: #cfcdc2;
+  --sa-divider: var(--line);
+  --sa-axis-line: var(--line-strong);
   --sa-subtle-line: #e6e4da;
-  --sa-sage: #b6c9ba;
+  --sa-sage: var(--accent-border);
   --sa-dot: #dadfd3;
   --sa-explicit: #a57551;
 
   --sa-info: #3f5878;
   --sa-info-soft: #eef2f6;
-  --sa-danger: #a64438;
-  --sa-danger-soft: #fdf3f1;
+  --sa-danger: var(--danger);
+  --sa-danger-soft: var(--danger-soft);
 
-  --sa-series-celadon: #296b68;
+  --sa-series-celadon: var(--accent);
   --sa-series-celadon-fill: rgba(41, 107, 104, 0.18);
-  --sa-series-copper: #b57750;
+  --sa-series-copper: var(--copper);
   --sa-series-copper-fill: rgba(181, 119, 80, 0.2);
-  --sa-series-slate: #8588aa;
+  --sa-series-slate: var(--graph-attribute);
   --sa-series-slate-fill: rgba(133, 136, 170, 0.2);
-  --sa-series-moss: #8a9264;
+  --sa-series-moss: var(--graph-parameter);
   --sa-series-moss-fill: rgba(138, 146, 100, 0.2);
 
-  --sa-serif: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", serif;
-  --sa-num: Georgia, "Source Serif 4", "Times New Roman", serif;
-  --sa-sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
-  --sa-mono: SFMono-Regular, Cascadia Code, Consolas, monospace;
+  --sa-serif: var(--font-serif);
+  --sa-num: var(--font-num);
 }

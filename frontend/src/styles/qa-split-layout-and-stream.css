@@ -3,10 +3,6 @@
  * Strictly consumes `--sa-*` CSS variables from tokens.css.
  * ============================================================================ */
 
-.app-shell:has(.qa-atlas-surface) {
-  background-color: var(--sa-canvas);
-}
-
 .qa-atlas-surface {
   background-color: var(--sa-surface);
   border: 1px solid var(--sa-divider);

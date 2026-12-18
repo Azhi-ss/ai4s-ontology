@@ -1,6 +1,6 @@
 /**
- * Read computed CSS variables from :root so ECharts configurations consume
- * the exact same UI-SPEC v1 design tokens without hardcoded hex colors in TSX.
+ * Read computed CSS variables from :root so ECharts / G6 configurations consume
+ * the unified Scholarly Atlas design tokens without hardcoded hex colors in TSX.
  */
 export interface AtlasChartPalette {
   bgCanvas: string;

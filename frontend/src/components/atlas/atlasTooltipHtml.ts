@@ -35,7 +35,7 @@ export function renderAtlasTooltipHtml(
         : '双击可收起整个模块分支';
       return `
         <div style="font-weight:700;margin-bottom:2px;">模块簇 · ${escapeHtml(nodeMeta.name)}</div>
-        <div style="font-size:12px;color:var(--yx-accent);">${escapeHtml(hint)}</div>
+        <div style="font-size:12px;color:var(--accent);">${escapeHtml(hint)}</div>
       `;
     }
     const term = termByCode.get(nodeMeta.code);
@@ -48,13 +48,13 @@ export function renderAtlasTooltipHtml(
     const foldHint =
       graphResult.mode === 'entity' && nodeMeta.hasFoldableChildren
         ? nodeMeta.isCollapsed
-          ? `<div style="margin-top:4px;font-size:11.5px;color:var(--yx-accent);font-weight:600;">已收起 ${nodeMeta.hiddenDescendantCount} 个下层实体 · 双击展开下一层</div>`
-          : `<div style="margin-top:4px;font-size:11.5px;color:var(--yx-muted);">双击可收起下属子类</div>`
+          ? `<div style="margin-top:4px;font-size:11.5px;color:var(--accent);font-weight:600;">已收起 ${nodeMeta.hiddenDescendantCount} 个下层实体 · 双击展开下一层</div>`
+          : `<div style="margin-top:4px;font-size:11.5px;color:var(--text-tertiary);">双击可收起下属子类</div>`
         : '';
     return `
-      <div style="font-weight:700;color:var(--yx-ink);margin-bottom:2px;">${escapeHtml(nodeMeta.name)}</div>
-      <div style="font-size:11.5px;color:var(--yx-muted);">${escapeHtml(kindText)} · ${escapeHtml(nodeMeta.code)}${nodeMeta.module ? ` · ${escapeHtml(nodeMeta.module)}` : ''}</div>
-      ${defText ? `<div style="margin-top:4px;font-size:12px;color:var(--yx-ink-soft);line-height:1.45;">${escapeHtml(defText)}</div>` : ''}
+      <div style="font-weight:700;color:var(--text-primary);margin-bottom:2px;">${escapeHtml(nodeMeta.name)}</div>
+      <div style="font-size:11.5px;color:var(--text-tertiary);">${escapeHtml(kindText)} · ${escapeHtml(nodeMeta.code)}${nodeMeta.module ? ` · ${escapeHtml(nodeMeta.module)}` : ''}</div>
+      ${defText ? `<div style="margin-top:4px;font-size:12px;color:var(--text-secondary);line-height:1.45;">${escapeHtml(defText)}</div>` : ''}
       ${foldHint}
     `;
   }
@@ -68,7 +68,7 @@ export function renderAtlasTooltipHtml(
       const sampleHtml = summary.sampleTriples
         .map(
           (sp) =>
-            `<div style="font-size:11.5px;color:var(--yx-ink-soft);">· ${escapeHtml(sp.srcName)} —[${escapeHtml(sp.relName)}]→ ${escapeHtml(sp.tgtName)}</div>`,
+            `<div style="font-size:11.5px;color:var(--text-secondary);">· ${escapeHtml(sp.srcName)} —[${escapeHtml(sp.relName)}]→ ${escapeHtml(sp.tgtName)}</div>`,
         )
         .join('');
       return `
@@ -77,8 +77,8 @@ export function renderAtlasTooltipHtml(
       `;
     }
     return `
-      <div style="font-weight:600;color:var(--yx-ink);">${escapeHtml(sName)} → ${escapeHtml(tName)}</div>
-      <div style="font-size:11.5px;color:var(--yx-muted);margin-top:2px;">${escapeHtml(edgeMeta.label)}${edgeMeta.inherited ? '（继承自上位类）' : ''}</div>
+      <div style="font-weight:600;color:var(--text-primary);">${escapeHtml(sName)} → ${escapeHtml(tName)}</div>
+      <div style="font-size:11.5px;color:var(--text-tertiary);margin-top:2px;">${escapeHtml(edgeMeta.label)}${edgeMeta.inherited ? '（继承自上位类）' : ''}</div>
     `;
   }
 

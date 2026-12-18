@@ -72,15 +72,15 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
 
   if (loading && !bundle) {
     return (
-      <section className="panel" aria-busy="true">
-        <p className="secondary-text">正在加载本体图谱与文献依据…</p>
+      <section className="atlas-workspace-shell atlas-scholarly-surface" style={{ padding: '16px' }} aria-busy="true">
+        <p className="meta-text">正在加载本体图谱与文献依据…</p>
       </section>
     );
   }
 
   if (error && !bundle) {
     return (
-      <section className="panel" role="alert">
+      <section className="atlas-workspace-shell atlas-scholarly-surface" style={{ padding: '16px' }} role="alert">
         <p style={{ color: 'var(--danger)' }}>{error}</p>
       </section>
     );
@@ -92,7 +92,7 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
 
   return (
     <section
-      className="panel panel-flush atlas-scholarly-surface"
+      className="atlas-workspace-shell atlas-scholarly-surface"
       aria-label="本体图谱与证据工作区"
     >
       <AtlasTopToolbar
