@@ -28,13 +28,16 @@ from workbench.qa_engine.llm_config import (
 )
 from workbench.qa_engine.sandbox import detect_sandbox_status
 from workbench.qa_engine.sessions import (
+    QaSessionBusyError,
     ScopeLockedError,
+    acquire_qa_session_turn_lock,
     create_session,
     delete_session,
     get_session,
     get_session_dir,
     list_sessions,
     lock_session_scope,
+    release_qa_session_turn_lock,
     update_session_scopes,
     update_session_web_search,
 )
@@ -420,23 +423,35 @@ def _build_chat_streaming_response(
     web_search_enabled: bool,
     force_offline: bool,
 ) -> StreamingResponse:
+    try:
+        turn_id = acquire_qa_session_turn_lock(settings.data_dir, session_id)
+    except QaSessionBusyError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
     runtime_llm = resolve_runtime_llm(settings.data_dir, force_offline=force_offline)
     msg_dicts = [{"role": m.role, "content": m.content} for m in messages]
     primary = resolved_scopes[0]
+
+    def _guarded_stream():
+        try:
+            yield from stream_freehand_agent_chat(
+                data_dir=settings.data_dir,
+                repo_root=settings.repo_root,
+                corpus_dir=settings.corpus_dir,
+                domain_id=primary["domain_id"],
+                domain_name=primary["display_name"],
+                version=primary["version"],
+                scopes=resolved_scopes,
+                messages=msg_dicts,
+                runtime_llm=runtime_llm,
+                session_id=session_id,
+                web_search_enabled=web_search_enabled,
+            )
+        finally:
+            release_qa_session_turn_lock(settings.data_dir, session_id, turn_id)
+
     return StreamingResponse(
-        stream_freehand_agent_chat(
-            data_dir=settings.data_dir,
-            repo_root=settings.repo_root,
-            corpus_dir=settings.corpus_dir,
-            domain_id=primary["domain_id"],
-            domain_name=primary["display_name"],
-            version=primary["version"],
-            scopes=resolved_scopes,
-            messages=msg_dicts,
-            runtime_llm=runtime_llm,
-            session_id=session_id,
-            web_search_enabled=web_search_enabled,
-        ),
+        _guarded_stream(),
         media_type="text/event-stream",
         headers=SSE_RESPONSE_HEADERS,
     )

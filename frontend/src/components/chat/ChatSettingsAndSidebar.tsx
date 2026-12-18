@@ -340,7 +340,7 @@ export const ChatModelSettingsForm: React.FC<ChatModelSettingsFormProps> = ({
 interface ChatSessionSidebarProps {
   sessions: AgentSessionSummary[];
   activeSessionId: string | null;
-  streaming: boolean;
+  streamingSessionIds?: Set<string>;
   onSwitchAgentMode?: (mode: AgentModeId) => void;
   onStartNewDraft: () => void;
   onSelectSession: (sessionId: string) => void;
@@ -351,7 +351,7 @@ interface ChatSessionSidebarProps {
 export const ChatSessionSidebar: React.FC<ChatSessionSidebarProps> = ({
   sessions,
   activeSessionId,
-  streaming,
+  streamingSessionIds,
   onSwitchAgentMode,
   onStartNewDraft,
   onSelectSession,
@@ -368,14 +368,12 @@ export const ChatSessionSidebar: React.FC<ChatSessionSidebarProps> = ({
         <AgentModeSwitcher
           activeMode="qa"
           onChangeMode={onSwitchAgentMode}
-          disabled={streaming}
         />
       )}
       <button
         type="button"
         data-testid="btn-new-session"
         onClick={onStartNewDraft}
-        disabled={streaming}
       >
         新建对话
       </button>
@@ -388,11 +386,12 @@ export const ChatSessionSidebar: React.FC<ChatSessionSidebarProps> = ({
         ) : (
           sessions.map((s) => {
             const selected = s.session_id === activeSessionId;
+            const isRunning = Boolean(streamingSessionIds?.has(s.session_id));
             const sessionScopes = normalizeSessionScopes(s);
             return (
               <div
                 key={s.session_id}
-                className={`chat-session-item ${selected ? 'is-selected' : ''}`}
+                className={`chat-session-item ${selected ? 'is-selected' : ''} ${isRunning ? 'is-running' : ''}`}
                 data-testid={`chat-session-item-${s.session_id}`}
               >
                 <button
@@ -401,12 +400,23 @@ export const ChatSessionSidebar: React.FC<ChatSessionSidebarProps> = ({
                   onClick={() => onSelectSession(s.session_id)}
                 >
                   <div className="chat-session-btn-body">
-                    <span
-                      className="wrap-anywhere"
-                      style={{ fontWeight: selected ? 600 : 400 }}
-                    >
-                      {s.title || s.session_id}
-                    </span>
+                    <div className="chat-session-title-row">
+                      <span
+                        className="wrap-anywhere"
+                        style={{ fontWeight: selected ? 600 : 400 }}
+                      >
+                        {s.title || s.session_id}
+                      </span>
+                      {isRunning && (
+                        <span
+                          className="session-running-pill"
+                          data-testid={`qa-session-running-${s.session_id}`}
+                        >
+                          <span className="session-running-dot" aria-hidden="true" />
+                          回答中
+                        </span>
+                      )}
+                    </div>
                     <span
                       className="chat-session-scope-badge wrap-anywhere"
                       data-testid={`chat-session-scope-${s.session_id}`}
@@ -438,7 +448,6 @@ export interface ChatWorkspaceHeaderProps {
   showSessionCol: boolean;
   sessionCount: number;
   showSettings: boolean;
-  streaming: boolean;
   webSearchEnabled: boolean;
   toolbarScopeSummary: string;
   agentConfig: AgentConfigStatus | null;
@@ -452,7 +461,6 @@ export const ChatWorkspaceHeader: React.FC<ChatWorkspaceHeaderProps> = ({
   showSessionCol,
   sessionCount,
   showSettings,
-  streaming,
   webSearchEnabled,
   toolbarScopeSummary,
   agentConfig,
@@ -468,7 +476,6 @@ export const ChatWorkspaceHeader: React.FC<ChatWorkspaceHeaderProps> = ({
           activeMode="qa"
           onChangeMode={onSwitchAgentMode}
           compact
-          disabled={streaming}
         />
       )}
       <button
@@ -486,7 +493,6 @@ export const ChatWorkspaceHeader: React.FC<ChatWorkspaceHeaderProps> = ({
           type="button"
           className="qa-toolbar-new-btn"
           data-testid="btn-new-session"
-          disabled={streaming}
           onClick={onStartNewDraft}
         >
           新建对话

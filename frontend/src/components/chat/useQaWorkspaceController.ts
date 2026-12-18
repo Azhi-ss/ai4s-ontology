@@ -1,5 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { apiClient, streamAgentChat } from '../../api/client';
+import { apiClient } from '../../api/client';
+import {
+  clearQaRun,
+  getAgentRunSnapshot,
+  getStreamingQaSessionIds,
+  resolveQaRun,
+  setQaRunWebSearch,
+  setQaViewState,
+  startQaRun,
+  stopQaRun,
+  useAgentRunSnapshot,
+} from '../../state/agentRunManager';
 import type {
   AgentChatMessage,
   AgentCitation,
@@ -46,9 +57,15 @@ export function useQaWorkspaceController({
   initialPrompt = '',
   onClearInitialPrompt,
 }: UseQaWorkspaceControllerArgs) {
-  const [showSessionCol, setShowSessionCol] = useState(true);
+  const runSnap = useAgentRunSnapshot();
+  const [showSessionCol, setShowSessionCol] = useState(() => runSnap.qaView.showSessionCol);
   const [sessions, setSessions] = useState<AgentSessionSummary[]>([]);
-  const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
+  const [activeRunKey, setActiveRunKey] = useState<string | null>(() =>
+    initialPrompt ? null : runSnap.qaView.activeRunKey,
+  );
+  const [activeSessionId, setActiveSessionId] = useState<string | null>(() =>
+    initialPrompt ? null : runSnap.qaView.activeSessionId,
+  );
   const [messages, setMessages] = useState<AgentChatMessage[]>([]);
   const [selectedScopes, setSelectedScopes] = useState<AgentScope[]>(() =>
     domainId && version ? [{ domain_id: domainId, version }] : [],
@@ -62,13 +79,26 @@ export function useQaWorkspaceController({
   const [versionChoiceByDomain, setVersionChoiceByDomain] = useState<Record<string, string>>({});
   const [scopeSyncError, setScopeSyncError] = useState<string | null>(null);
   const [input, setInput] = useState('');
-  const [streaming, setStreaming] = useState(false);
   const [litRequest, setLitRequest] = useState<LiteratureOpenRequest | null>(null);
 
-  const abortRef = useRef<AbortController | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const skipAutoSelectRef = useRef<boolean>(Boolean(initialPrompt));
   const userTouchedDraftScopeRef = useRef<boolean>(false);
+
+  const activeRun = useMemo(
+    () => resolveQaRun(runSnap, activeRunKey ?? activeSessionId),
+    [runSnap, activeRunKey, activeSessionId],
+  );
+  const streamingSessionIds = useMemo(
+    () => getStreamingQaSessionIds(runSnap),
+    [runSnap],
+  );
+  const streaming = Boolean(activeRun?.streaming);
+  const displayMessages = activeRun ? activeRun.messages : messages;
+  const displayScopes = activeRun ? activeRun.scopes : selectedScopes;
+  const displayScopeLocked = activeRun ? activeRun.scopeLocked : scopeLocked;
+  const displayWebSearchEnabled = activeRun ? activeRun.webSearchEnabled : webSearchEnabled;
+  const effectiveSessionId = activeRun?.sessionId ?? activeSessionId;
 
   const domainMap = useMemo(() => {
     const map = new Map<string, DomainInfo>();
@@ -155,13 +185,13 @@ export function useQaWorkspaceController({
     return map;
   }, [bundle]);
 
-  const isLocked = scopeLocked || messages.length > 0;
-  const inConversation = messages.length > 0 || streaming;
-  const selectedDomainSet = useMemo(() => new Set(selectedScopes.map((s) => s.domain_id)), [selectedScopes]);
+  const isLocked = displayScopeLocked || displayMessages.length > 0;
+  const inConversation = displayMessages.length > 0 || streaming;
+  const selectedDomainSet = useMemo(() => new Set(displayScopes.map((s) => s.domain_id)), [displayScopes]);
   const isAllSelected = domains.length > 0 && domains.every((d) => selectedDomainSet.has(d.id));
   const starterPrompts = useMemo(
-    () => buildQaStarterPrompts({ selectedScopes, domains, domainId, fallbackDomainName: domainName }),
-    [selectedScopes, domains, domainId, domainName],
+    () => buildQaStarterPrompts({ selectedScopes: displayScopes, domains, domainId, fallbackDomainName: domainName }),
+    [displayScopes, domains, domainId, domainName],
   );
 
   const applyLoadedSession = useCallback(
@@ -177,7 +207,9 @@ export function useQaWorkspaceController({
       const loadedMsgs = det.messages ?? [];
       const loadedScopes = normalizeSessionScopes(det);
       const locked = Boolean(det.scope_locked || loadedMsgs.length > 0);
+      setActiveRunKey(det.session_id);
       setActiveSessionId(det.session_id);
+      setQaViewState({ activeRunKey: det.session_id, activeSessionId: det.session_id });
       setMessages(loadedMsgs);
       setSelectedScopes(loadedScopes);
       setScopeLocked(locked);
@@ -206,14 +238,22 @@ export function useQaWorkspaceController({
         const res = await apiClient.listAgentSessions();
         const rows = res.sessions ?? [];
         setSessions(rows);
-        const targetId = preferSessionId ?? activeSessionId;
+        const snap = getAgentRunSnapshot();
+        const currentViewKey = snap.qaView.activeRunKey;
+        const currentViewSid = snap.qaView.activeSessionId;
+        const targetId = preferSessionId ?? currentViewSid;
+        const runningTarget = targetId ? resolveQaRun(snap, targetId) : null;
+        if (runningTarget?.streaming) {
+          return;
+        }
         if (targetId && rows.some((r) => r.session_id === targetId)) {
           const det = await apiClient.getAgentSession(targetId);
           applyLoadedSession(det.session);
         } else if (
           !preferSessionId &&
           rows.length > 0 &&
-          !activeSessionId &&
+          !currentViewKey &&
+          !currentViewSid &&
           !skipAutoSelectRef.current
         ) {
           const det = await apiClient.getAgentSession(rows[0].session_id);
@@ -223,7 +263,7 @@ export function useQaWorkspaceController({
         // Ignore session list failure
       }
     },
-    [activeSessionId, applyLoadedSession],
+    [applyLoadedSession],
   );
 
   useEffect(() => {
@@ -235,7 +275,9 @@ export function useQaWorkspaceController({
     if (initialPrompt) {
       skipAutoSelectRef.current = true;
       userTouchedDraftScopeRef.current = false;
+      setActiveRunKey(null);
       setActiveSessionId(null);
+      setQaViewState({ activeRunKey: null, activeSessionId: null, showSessionCol: true });
       setMessages([]);
       setScopeLocked(false);
       setWebSearchEnabled(true);
@@ -252,21 +294,21 @@ export function useQaWorkspaceController({
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-  }, [messages]);
+  }, [displayMessages]);
 
   const parsedByMsgId = useMemo(() => {
     const map = new Map<string, ParsedAssistantRichAnswer>();
-    for (const msg of messages) {
+    for (const msg of displayMessages) {
       if (msg.role === 'assistant') {
         map.set(msg.id, parseAssistantRichBlocks(msg.content, msg.id));
       }
     }
     return map;
-  }, [messages]);
+  }, [displayMessages]);
 
   const assistantTurns = useMemo(
-    () => messages.filter((m) => m.role === 'assistant'),
-    [messages],
+    () => displayMessages.filter((m) => m.role === 'assistant'),
+    [displayMessages],
   );
   const latestAssistantMsg =
     assistantTurns.length > 0 ? assistantTurns[assistantTurns.length - 1] : null;
@@ -332,16 +374,32 @@ export function useQaWorkspaceController({
   }, []);
 
   const handleSelectSession = async (sessionId: string) => {
-    if (streaming) return;
     setScopeSyncError(null);
     setBoundMessageId(null);
     setFocusedFigureId(null);
     skipAutoSelectRef.current = false;
+    const snap = getAgentRunSnapshot();
+    const existingRun = resolveQaRun(snap, sessionId);
+    const nextRunKey = existingRun?.runKey ?? sessionId;
+    setActiveRunKey(nextRunKey);
+    setActiveSessionId(sessionId);
+    setQaViewState({ activeRunKey: nextRunKey, activeSessionId: sessionId });
+    if (existingRun) {
+      setSelectedScopes(existingRun.scopes);
+      setScopeLocked(existingRun.scopeLocked);
+      setWebSearchEnabled(existingRun.webSearchEnabled);
+      if (existingRun.streaming) {
+        return;
+      }
+    }
     try {
       const det = await apiClient.getAgentSession(sessionId);
+      const latestSnap = getAgentRunSnapshot();
+      if (latestSnap.qaView.activeSessionId !== sessionId) return;
       applyLoadedSession(det.session);
       if ((det.session.messages ?? []).length > 0) {
         setShowSessionCol(false);
+        setQaViewState({ showSessionCol: false });
       }
     } catch {
       // Ignore
@@ -349,11 +407,12 @@ export function useQaWorkspaceController({
   };
 
   const handleStartNewDraft = () => {
-    if (streaming) return;
     setScopeSyncError(null);
     skipAutoSelectRef.current = true;
     userTouchedDraftScopeRef.current = false;
+    setActiveRunKey(null);
     setActiveSessionId(null);
+    setQaViewState({ activeRunKey: null, activeSessionId: null, showSessionCol: true });
     setMessages([]);
     setScopeLocked(false);
     setWebSearchEnabled(true);
@@ -369,11 +428,15 @@ export function useQaWorkspaceController({
 
   const handleToggleWebSearch = () => {
     if (streaming) return;
-    const nextVal = !webSearchEnabled;
+    const nextVal = !displayWebSearchEnabled;
     setWebSearchEnabled(nextVal);
-    if (activeSessionId) {
+    const targetKey = activeRun?.runKey ?? effectiveSessionId;
+    if (targetKey) {
+      setQaRunWebSearch(targetKey, nextVal);
+    }
+    if (effectiveSessionId) {
       void apiClient
-        .patchAgentSession(activeSessionId, { web_search_enabled: nextVal })
+        .patchAgentSession(effectiveSessionId, { web_search_enabled: nextVal })
         .catch(() => undefined);
     }
   };
@@ -458,12 +521,15 @@ export function useQaWorkspaceController({
   };
 
   const handleDeleteSession = async (sessionId: string) => {
-    if (streaming) return;
+    if (streamingSessionIds.has(sessionId)) {
+      stopQaRun(sessionId);
+    }
+    clearQaRun(sessionId);
     try {
       await apiClient.deleteAgentSession(sessionId);
       const next = sessions.filter((s) => s.session_id !== sessionId);
       setSessions(next);
-      if (activeSessionId === sessionId) {
+      if (effectiveSessionId === sessionId) {
         if (next.length > 0) {
           const det = await apiClient.getAgentSession(next[0].session_id);
           applyLoadedSession(det.session);
@@ -478,17 +544,21 @@ export function useQaWorkspaceController({
 
   const handleSend = async (overrideQuestion?: string) => {
     const text = (overrideQuestion ?? input).trim();
-    if (!text || streaming || selectedScopes.length === 0) return;
+    if (!text || streaming || displayScopes.length === 0) return;
     if (!overrideQuestion) setInput('');
     setScopeSyncError(null);
     setHighlightedRef(null);
     setBoundMessageId(null);
     setFocusedFigureId(null);
     setShowSessionCol(false);
+    setQaViewState({ showSessionCol: false });
 
-    let sid = activeSessionId;
-    const lockedScopesSnapshot = [...selectedScopes];
-    const webSearchSnapshot = webSearchEnabled;
+    const sid = effectiveSessionId;
+    const runKey =
+      sid ?? `qa_draft_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const lockedScopesSnapshot = [...displayScopes];
+    const webSearchSnapshot = displayWebSearchEnabled;
+    setActiveRunKey(runKey);
     setScopeLocked(true);
 
     const userMsg: AgentChatMessage = {
@@ -511,154 +581,43 @@ export function useQaWorkspaceController({
       streaming: true,
     };
 
+    const nextMessages = [...displayMessages, userMsg, assistantMsg];
     const historyPayload = [
-      ...messages.map((m) => ({ role: m.role, content: m.content })),
+      ...displayMessages.map((m) => ({ role: m.role, content: m.content })),
       { role: 'user' as const, content: text },
     ];
+    setMessages(nextMessages);
 
-    setMessages((prev) => [...prev, userMsg, assistantMsg]);
-    setStreaming(true);
-
-    const controller = new AbortController();
-    abortRef.current = controller;
-
-    try {
-      await streamAgentChat(
-        {
-          messages: historyPayload,
-          scopes: lockedScopesSnapshot,
-          session_id: sid ?? undefined,
-          web_search_enabled: webSearchSnapshot,
-        },
-        {
-          onMeta: (meta) => {
-            if (typeof meta.session_id === 'string') {
-              sid = meta.session_id;
-              setActiveSessionId(meta.session_id);
-            }
-            if (Array.isArray(meta.scopes) && meta.scopes.length > 0) {
-              setSelectedScopes(meta.scopes as AgentScope[]);
-            }
-            if (meta.scope_locked === true) setScopeLocked(true);
-            if (typeof meta.web_search_enabled === 'boolean') {
-              setWebSearchEnabled(meta.web_search_enabled);
-            }
-            const mName = typeof meta.model === 'string' ? meta.model : undefined;
-            if (mName) {
-              setMessages((prev) =>
-                prev.map((m) => (m.id === asstId ? { ...m, model: mName } : m)),
-              );
-            }
-          },
-          onToolStart: (step) => {
-            setMessages((prev) =>
-              prev.map((m) =>
-                m.id === asstId
-                  ? { ...m, content: '', tools: [...(m.tools ?? []), step] }
-                  : m,
-              ),
-            );
-          },
-          onToolEnd: (step) => {
-            setMessages((prev) =>
-              prev.map((m) => {
-                if (m.id !== asstId) return m;
-                const existing = m.tools ?? [];
-                const found = existing.some((t) => t.id === step.id);
-                const nextTools = found
-                  ? existing.map((t) =>
-                      t.id === step.id
-                        ? {
-                            ...step,
-                            description: step.description ?? t.description,
-                            trace_step: step.trace_step ?? t.trace_step,
-                            status: 'done' as const,
-                          }
-                        : t,
-                    )
-                  : [...existing, { ...step, status: 'done' as const }];
-                const nextTraces = nextTools
-                  .map((t) => t.trace_step)
-                  .filter((ts): ts is NonNullable<typeof ts> => Boolean(ts));
-                return {
-                  ...m,
-                  tools: nextTools,
-                  trace_steps: nextTraces.length > 0 ? nextTraces : m.trace_steps,
-                };
-              }),
-            );
-          },
-          onDelta: (deltaText) => {
-            setMessages((prev) =>
-              prev.map((m) =>
-                m.id === asstId ? { ...m, content: m.content + deltaText } : m,
-              ),
-            );
-          },
-          onCitations: (citations) => {
-            setMessages((prev) =>
-              prev.map((m) => (m.id === asstId ? { ...m, citations } : m)),
-            );
-          },
-          onMetrics: (metrics) => {
-            setMessages((prev) =>
-              prev.map((m) => (m.id === asstId ? { ...m, metrics } : m)),
-            );
-          },
-          onDone: (doneInfo) => {
-            if (doneInfo.session_id) sid = doneInfo.session_id;
-            if (doneInfo.scopes && doneInfo.scopes.length > 0) {
-              setSelectedScopes(doneInfo.scopes);
-            }
-            setScopeLocked(true);
-            setMessages((prev) =>
-              prev.map((m) =>
-                m.id === asstId
-                  ? {
-                      ...m,
-                      streaming: false,
-                      mode: doneInfo.mode,
-                      refused: doneInfo.refused,
-                      model: doneInfo.model ?? m.model,
-                      trace_steps: doneInfo.trace_steps ?? m.trace_steps,
-                    }
-                  : m,
-              ),
-            );
-          },
-        },
-        controller.signal,
-      );
-      await loadSessions(sid);
-    } catch (err) {
-      if ((err as { name?: string })?.name !== 'AbortError') {
-        const errMsg = err instanceof Error ? err.message : '对话请求中断';
-        setMessages((prev) =>
-          prev.map((m) =>
-            m.id === asstId ? { ...m, streaming: false, error: errMsg } : m,
-          ),
-        );
-      } else {
-        setMessages((prev) =>
-          prev.map((m) => (m.id === asstId ? { ...m, streaming: false } : m)),
-        );
-      }
-    } finally {
-      setStreaming(false);
-      abortRef.current = null;
-    }
+    await startQaRun({
+      runKey,
+      sessionId: sid,
+      initialMessages: nextMessages,
+      historyPayload,
+      scopes: lockedScopesSnapshot,
+      webSearchEnabled: webSearchSnapshot,
+      assistantMsgId: asstId,
+      title: text.slice(0, 28),
+      onSessionsRefresh: async () => {
+        try {
+          const res = await apiClient.listAgentSessions();
+          setSessions(res.sessions ?? []);
+        } catch {
+          // Ignore
+        }
+      },
+    });
   };
 
   const handleOpenCitationLiterature = useCallback(
     (cite: AgentCitation, initialTab: 'text' | 'pdf') => {
       const targetDomain =
-        cite.domain_id || selectedScopes[0]?.domain_id || domainId;
+        cite.domain_id || displayScopes[0]?.domain_id || domainId;
       const targetSourceId = (cite.canonical_source_id || cite.source_id || '').trim();
       if (!targetDomain || !targetSourceId) return;
       setLitRequest({
         domainId: targetDomain,
         sourceId: targetSourceId,
-        sessionId: activeSessionId,
+        sessionId: effectiveSessionId,
         location: cite.location,
         quote: cite.quote,
         quoteKind: cite.quote_kind,
@@ -668,7 +627,7 @@ export function useQaWorkspaceController({
         fallbackDoi: cite.doi ?? null,
       });
     },
-    [selectedScopes, domainId, activeSessionId],
+    [displayScopes, domainId, effectiveSessionId],
   );
 
   const handleHighlightCitationRef = useCallback(
@@ -691,7 +650,7 @@ export function useQaWorkspaceController({
   const handleOpenInlineLiterature = useCallback(
     (req: { domainId?: string; sourceId: string; location?: string }) => {
       const targetDomain =
-        req.domainId || selectedScopes[0]?.domain_id || domainId;
+        req.domainId || displayScopes[0]?.domain_id || domainId;
       if (!targetDomain || !req.sourceId) return;
       const exactLocCite = req.location
         ? activeCitations.find(
@@ -709,7 +668,7 @@ export function useQaWorkspaceController({
       setLitRequest({
         domainId: targetDomain,
         sourceId: req.sourceId,
-        sessionId: activeSessionId,
+        sessionId: effectiveSessionId,
         location: req.location ?? exactLocCite?.location ?? fallbackMetaCite?.location,
         quote: req.location ? exactLocCite?.quote : fallbackMetaCite?.quote,
         quoteKind: req.location
@@ -727,22 +686,29 @@ export function useQaWorkspaceController({
         fallbackDoi: fallbackMetaCite?.doi ?? null,
       });
     },
-    [selectedScopes, domainId, activeSessionId, activeCitations],
+    [displayScopes, domainId, effectiveSessionId, activeCitations],
   );
 
   return {
     showSessionCol,
-    setShowSessionCol,
+    setShowSessionCol: (next: boolean | ((prev: boolean) => boolean)) => {
+      setShowSessionCol((prev) => {
+        const resolved = typeof next === 'function' ? next(prev) : next;
+        setQaViewState({ showSessionCol: resolved });
+        return resolved;
+      });
+    },
     sessions,
-    activeSessionId,
-    messages,
-    selectedScopes,
+    activeSessionId: effectiveSessionId,
+    streamingSessionIds,
+    messages: displayMessages,
+    selectedScopes: displayScopes,
     versionChoiceByDomain,
     scopeSyncError,
     isLocked,
     inConversation,
     isAllSelected,
-    webSearchEnabled,
+    webSearchEnabled: displayWebSearchEnabled,
     input,
     setInput,
     streaming,
@@ -776,7 +742,10 @@ export function useQaWorkspaceController({
     handleToggleAllScopes,
     handleChangeScopeVersion,
     handleSend,
-    handleStop: () => abortRef.current?.abort(),
+    handleStop: () => {
+      const targetKey = activeRun?.runKey ?? effectiveSessionId;
+      if (targetKey) stopQaRun(targetKey);
+    },
     handleOpenCitationLiterature,
     handleHighlightCitationRef,
     handleOpenInlineLiterature,

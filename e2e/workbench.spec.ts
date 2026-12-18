@@ -9,6 +9,7 @@ import { runEvidenceQuoteKindAndG09E2E, runLiteratureCitationDrawerE2E } from '.
 import { runPureKnowledgeQaWebSearchAndMultiPageE2E } from './qaPureKnowledgeAndWebSearchHelper';
 import { runSplitResearchCanvasVariantBE2E } from './qaSplitResearchCanvasHelper';
 import { runReleaseAndGateWorkflowE2E } from './releaseWorkflowHelper';
+import { runConcurrentIsolatedSessionsE2E } from './concurrentSessionsHelper';
 
 const MATERIALS_DIR =
   process.env.ONTOLOGY_MATERIALS_DIR || '/Users/dp/.orca/bots/ontology-workbench/materials';
@@ -731,5 +732,11 @@ test.describe.serial('Ontology Workbench End-to-End Verification (E2E-01 to E2E-
     page,
   }) => {
     await runSplitResearchCanvasVariantBE2E(page);
+  });
+
+  test('E2E-14: 智能体多会话隔离并发运行（QA 流式期间新建对话/切换知识库/历史会话/建本体互不阻塞、双会话并发流、仅停止当前会话不影响后台）', async ({
+    page,
+  }) => {
+    await runConcurrentIsolatedSessionsE2E(page);
   });
 });

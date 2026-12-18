@@ -20,10 +20,51 @@ _RESERVED_SESSION_FILES = frozenset(
 )
 _UI_MESSAGES_FILE = ".ui_messages.json"
 _SESSION_META_LOCK = threading.RLock()
+_QA_ACTIVE_TURNS_LOCK = threading.Lock()
+_QA_ACTIVE_TURNS: dict[tuple[str, str], str] = {}
 
 
 class ScopeLockedError(ValueError):
     """Raised when attempting to alter graph scopes of a locked session."""
+
+
+class QaSessionBusyError(RuntimeError):
+    """Raised when a QA session already has an active streaming turn in flight."""
+
+
+def _atomic_write_text(path: Path, content: str) -> None:
+    """Write text atomically via a same-directory temp file and replace."""
+    tmp = path.with_name(f".{path.name}.{uuid.uuid4().hex[:8]}.tmp")
+    tmp.write_text(content, encoding="utf-8")
+    tmp.replace(path)
+
+
+def acquire_qa_session_turn_lock(data_dir: Path, session_id: str) -> str:
+    """Acquire an in-process per-session QA turn lock; raise QaSessionBusyError on same-session conflict."""
+    sid = validate_session_id(session_id)
+    key = (str(data_dir.resolve()), sid)
+    turn_id = uuid.uuid4().hex[:12]
+    with _QA_ACTIVE_TURNS_LOCK:
+        if key in _QA_ACTIVE_TURNS:
+            raise QaSessionBusyError("当前会话正在回答中，请等待完成或停止后再发送。")
+        _QA_ACTIVE_TURNS[key] = turn_id
+    return turn_id
+
+
+def release_qa_session_turn_lock(data_dir: Path, session_id: str, turn_id: str) -> None:
+    """Release the per-session QA turn lock if still owned by `turn_id`."""
+    sid = validate_session_id(session_id)
+    key = (str(data_dir.resolve()), sid)
+    with _QA_ACTIVE_TURNS_LOCK:
+        if _QA_ACTIVE_TURNS.get(key) == turn_id:
+            _QA_ACTIVE_TURNS.pop(key, None)
+
+
+def get_active_qa_session_ids(data_dir: Path) -> list[str]:
+    """Return all currently streaming QA session IDs for `data_dir`."""
+    root = str(data_dir.resolve())
+    with _QA_ACTIVE_TURNS_LOCK:
+        return [sid for (d, sid) in _QA_ACTIVE_TURNS if d == root]
 
 
 def _utc_iso() -> str:
@@ -197,11 +238,14 @@ def create_session(
         "last_context_pct": 0.0,
         "message_count": 0,
     }
-    meta_path.write_text(json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    if not ui_messages_path.exists():
-        ui_messages_path.write_text("[]\n", encoding="utf-8")
-    if not notes_path.exists():
-        notes_path.write_text("# Session Notes\n\n", encoding="utf-8")
+    with _SESSION_META_LOCK:
+        _atomic_write_text(
+            meta_path, json.dumps(meta, ensure_ascii=False, indent=2) + "\n"
+        )
+        if not ui_messages_path.exists():
+            _atomic_write_text(ui_messages_path, "[]\n")
+        if not notes_path.exists():
+            _atomic_write_text(notes_path, "# Session Notes\n\n")
     return {**meta, "messages": [], "draft_files": []}
 
 
@@ -320,7 +364,9 @@ def update_session_web_search(
         meta = read_session_meta(sdir)
         meta["web_search_enabled"] = bool(web_search_enabled)
         meta["updated_at"] = _utc_iso()
-        meta_path.write_text(json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        _atomic_write_text(
+            meta_path, json.dumps(meta, ensure_ascii=False, indent=2) + "\n"
+        )
     return get_session(data_dir, session_id)
 
 
@@ -336,26 +382,29 @@ def update_session_scopes(
     """Update scopes on an unlocked session; raises ScopeLockedError once locked."""
     sdir = get_session_dir(data_dir, session_id)
     meta_path = sdir / "meta.json"
-    if not meta_path.is_file():
-        raise FileNotFoundError(f"Session not found: {session_id}")
-    meta = read_session_meta(sdir)
-    if meta.get("scope_locked") or int(meta.get("message_count") or 0) > 0:
-        raise ScopeLockedError("该会话已锁定图谱范围，发送首问后不可修改；请新建对话切换图谱。")
+    with _SESSION_META_LOCK:
+        if not meta_path.is_file():
+            raise FileNotFoundError(f"Session not found: {session_id}")
+        meta = read_session_meta(sdir)
+        if meta.get("scope_locked") or int(meta.get("message_count") or 0) > 0:
+            raise ScopeLockedError("该会话已锁定图谱范围，发送首问后不可修改；请新建对话切换图谱。")
 
-    norm_scopes = normalize_scopes(scopes)
-    meta["scopes"] = norm_scopes
-    meta["domain_id"] = norm_scopes[0]["domain_id"]
-    meta["version"] = norm_scopes[0]["version"]
-    if web_search_enabled is not None:
-        meta["web_search_enabled"] = bool(web_search_enabled)
-    if title is not None and title.strip():
-        meta["title"] = title.strip()
-        meta["is_default_title"] = False
-    elif default_title and _is_default_title(meta):
-        meta["title"] = default_title.strip()
-        meta["is_default_title"] = True
-    meta["updated_at"] = _utc_iso()
-    meta_path.write_text(json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        norm_scopes = normalize_scopes(scopes)
+        meta["scopes"] = norm_scopes
+        meta["domain_id"] = norm_scopes[0]["domain_id"]
+        meta["version"] = norm_scopes[0]["version"]
+        if web_search_enabled is not None:
+            meta["web_search_enabled"] = bool(web_search_enabled)
+        if title is not None and title.strip():
+            meta["title"] = title.strip()
+            meta["is_default_title"] = False
+        elif default_title and _is_default_title(meta):
+            meta["title"] = default_title.strip()
+            meta["is_default_title"] = True
+        meta["updated_at"] = _utc_iso()
+        _atomic_write_text(
+            meta_path, json.dumps(meta, ensure_ascii=False, indent=2) + "\n"
+        )
     return get_session(data_dir, session_id)
 
 
@@ -369,36 +418,39 @@ def lock_session_scope(
     """Lock session scope when the first user prompt starts; reject mismatched scopes if already locked."""
     sdir = get_session_dir(data_dir, session_id)
     meta_path = sdir / "meta.json"
-    if not meta_path.is_file():
-        raise FileNotFoundError(f"Session not found: {session_id}")
-    meta = read_session_meta(sdir)
-    existing_scopes = list(meta.get("scopes") or [])
+    with _SESSION_META_LOCK:
+        if not meta_path.is_file():
+            raise FileNotFoundError(f"Session not found: {session_id}")
+        meta = read_session_meta(sdir)
+        existing_scopes = list(meta.get("scopes") or [])
 
-    if meta.get("scope_locked") or int(meta.get("message_count") or 0) > 0:
-        if scopes is not None:
-            requested = normalize_scopes(scopes)
-            if scopes_signature(requested) != scopes_signature(existing_scopes):
-                raise ScopeLockedError(
-                    "该会话已锁定图谱范围，请求范围与已锁定范围不一致；请新建对话切换图谱。"
+        if meta.get("scope_locked") or int(meta.get("message_count") or 0) > 0:
+            if scopes is not None:
+                requested = normalize_scopes(scopes)
+                if scopes_signature(requested) != scopes_signature(existing_scopes):
+                    raise ScopeLockedError(
+                        "该会话已锁定图谱范围，请求范围与已锁定范围不一致；请新建对话切换图谱。"
+                    )
+            if not meta.get("scope_locked"):
+                meta["scope_locked"] = True
+                _atomic_write_text(
+                    meta_path, json.dumps(meta, ensure_ascii=False, indent=2) + "\n"
                 )
-        if not meta.get("scope_locked"):
-            meta["scope_locked"] = True
-            meta_path.write_text(
-                json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
-            )
-        return meta
+            return meta
 
-    final_scopes = normalize_scopes(scopes) if scopes is not None else normalize_scopes(existing_scopes)
-    meta["scopes"] = final_scopes
-    meta["domain_id"] = final_scopes[0]["domain_id"]
-    meta["version"] = final_scopes[0]["version"]
-    meta["scope_locked"] = True
-    if default_title and _is_default_title(meta):
-        meta["title"] = default_title.strip()
-        meta["is_default_title"] = True
-    meta["updated_at"] = _utc_iso()
-    meta_path.write_text(json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    return meta
+        final_scopes = normalize_scopes(scopes) if scopes is not None else normalize_scopes(existing_scopes)
+        meta["scopes"] = final_scopes
+        meta["domain_id"] = final_scopes[0]["domain_id"]
+        meta["version"] = final_scopes[0]["version"]
+        meta["scope_locked"] = True
+        if default_title and _is_default_title(meta):
+            meta["title"] = default_title.strip()
+            meta["is_default_title"] = True
+        meta["updated_at"] = _utc_iso()
+        _atomic_write_text(
+            meta_path, json.dumps(meta, ensure_ascii=False, indent=2) + "\n"
+        )
+        return meta
 
 
 def save_session_turn(
@@ -445,9 +497,9 @@ def save_session_turn(
         )
         ui_messages.append({**assistant_record, "role": "assistant", "created_at": now})
 
-        (sdir / _UI_MESSAGES_FILE).write_text(
+        _atomic_write_text(
+            sdir / _UI_MESSAGES_FILE,
             json.dumps(ui_messages, ensure_ascii=False, indent=2) + "\n",
-            encoding="utf-8",
         )
         final_scopes = (
             normalize_scopes(scopes)
@@ -466,9 +518,9 @@ def save_session_turn(
         meta["updated_at"] = now
         meta["last_context_pct"] = round(context_used_pct, 1)
         meta["message_count"] = len(ui_messages)
-        (sdir / "meta.json").write_text(
+        _atomic_write_text(
+            sdir / "meta.json",
             json.dumps(meta, ensure_ascii=False, indent=2) + "\n",
-            encoding="utf-8",
         )
         return {**meta, "draft_files": list_session_draft_files(sdir)}
 
@@ -476,7 +528,8 @@ def save_session_turn(
 def delete_session(data_dir: Path, session_id: str) -> None:
     sdir = get_session_dir(data_dir, session_id)
     tdir = freehand_trace_dir(sdir)
-    if sdir.exists():
-        shutil.rmtree(sdir)
-    if tdir.exists():
-        shutil.rmtree(tdir)
+    with _SESSION_META_LOCK:
+        if sdir.exists():
+            shutil.rmtree(sdir)
+        if tdir.exists():
+            shutil.rmtree(tdir)

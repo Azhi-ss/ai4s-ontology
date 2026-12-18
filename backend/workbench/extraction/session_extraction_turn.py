@@ -41,6 +41,7 @@ from workbench.extraction.review_bridge import (
 from workbench.extraction.session_refinement_helpers import (
     _compile_private_draft_snapshot,
     _stage_workspace_environment,
+    finalize_cancelled_session_turn,
 )
 from workbench.extraction.session_store import (
     DEFAULT_METRICS,
@@ -62,6 +63,7 @@ from workbench.extraction.literature_service import validate_domain_slug
 from workbench.governance.store import read_literature_manifest, utc_now_iso
 from workbench.meta_schema.verbatim_matcher import parse_structured_markdown
 from workbench.plugin_host.bundle_importer import build_empty_baseline_bundle
+from workbench.qa_engine.freehand_runtime import agent as fh_agent
 from workbench.qa_engine.llm_config import RuntimeLlmConfig
 
 
@@ -197,7 +199,7 @@ def _run_single_freehand_session_turn(
 
     t0 = time.monotonic()
     progress_logs: list[str] = [
-        f"[{now_iso}] 已获取全局单实例建本体互斥锁（{lock_id}），进入 FreeHand 会话循环。"
+        f"[{now_iso}] 已获取会话级建本体锁（{lock_id}），进入 FreeHand 会话循环。"
     ]
     dirs = get_extraction_session_dirs(data_dir, sid)
     session_dir = dirs["session_dir"]
@@ -415,6 +417,9 @@ def _run_single_freehand_session_turn(
                 extra_deny_paths=[host_vault_dir, audit_dir],
                 provider_override=effective_provider,
             )
+            extraction_job_manager.register_session_turn_handles(
+                data_dir, sid, lock_id, agent=agent, bridge=bridge
+            )
             pre_turn = int(agent.meta.get("turn") or 0)
             pre_bash = int(agent.meta.get("bash_calls") or 0)
             pre_in = int(agent.meta.get("input_tokens") or 0)
@@ -482,7 +487,21 @@ def _run_single_freehand_session_turn(
             else:
                 prompt_to_send = turn_body
 
-            fh_status, final_reply = agent.submit(prompt_to_send)
+            try:
+                fh_status, final_reply = agent.submit(prompt_to_send)
+            except fh_agent.Cancelled:
+                fh_status, final_reply = "cancelled", ""
+            if fh_status == "cancelled":
+                return finalize_cancelled_session_turn(
+                    data_dir=data_dir,
+                    sid=sid,
+                    session=session,
+                    user_msg=user_msg,
+                    prev_stable_status=prev_stable_status,
+                    prev_stable_stage=prev_stable_stage,
+                    prev_stable_stage_label=prev_stable_stage_label,
+                    progress_logs=progress_logs,
+                )
             if fh_status in ("error", "context_full", "stopped_usage_limit"):
                 raise RuntimeError(f"FreeHand 执行中断（{fh_status}）：{final_reply}")
 

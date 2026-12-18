@@ -54,6 +54,7 @@ class ExtractionJobManager:
         self._active_bridge: ExtractionLoopbackBridge | None = None
         self._active_snapshot: dict[str, Any] | None = None
         self._worker_thread: threading.Thread | None = None
+        self._session_turns: dict[tuple[str, str], dict[str, Any]] = {}
 
     @staticmethod
     def _jobs_root(data_dir: Path) -> Path:
@@ -166,9 +167,62 @@ class ExtractionJobManager:
                 except OSError:
                     pass
 
+    @staticmethod
+    def _session_turn_lock_path(data_dir: Path, session_id: str) -> Path:
+        return data_dir.resolve() / ".workbench" / "extraction_sessions" / session_id / ".turn.lock"
+
     def acquire_external_turn_lock(self, data_dir: Path, lock_meta: dict[str, Any]) -> None:
-        """Acquire the global single-instance extraction lock for a multi-turn session execution turn (or raise 409)."""
-        self._acquire_global_lock(data_dir, lock_meta)
+        """Acquire a per-session extraction turn lock (allowing concurrent distinct sessions; 409 on same-session conflict)."""
+        sid = str(lock_meta.get("session_id") or lock_meta.get("job_id") or "").strip()
+        if not sid:
+            raise ValueError("session_id is required for session turn lock")
+        key = (str(data_dir.resolve()), sid)
+        lpath = self._session_turn_lock_path(data_dir, sid)
+        with self._mutex:
+            existing = self._session_turns.get(key)
+            if existing is not None:
+                raise ExtractionLockConflictError(json.loads(json.dumps(existing["snapshot"])))
+
+            lpath.parent.mkdir(parents=True, exist_ok=True)
+            fd = os.open(str(lpath), os.O_CREAT | os.O_RDWR, 0o600)
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError as exc:
+                os.close(fd)
+                running: dict[str, Any] = {}
+                try:
+                    raw = lpath.read_text(encoding="utf-8").strip()
+                    if raw:
+                        parsed = json.loads(raw)
+                        if isinstance(parsed, dict):
+                            running = parsed
+                except Exception:  # noqa: BLE001
+                    pass
+                if not running:
+                    running = {
+                        "job_id": f"{sid}-locked",
+                        "session_id": sid,
+                        "domain_id": lock_meta.get("domain_id", "unknown"),
+                        "topic": "当前会话正在执行建本体轮次",
+                        "stage": "running",
+                    }
+                raise ExtractionLockConflictError(running) from exc
+
+            snap = json.loads(json.dumps(lock_meta))
+            os.ftruncate(fd, 0)
+            os.lseek(fd, 0, os.SEEK_SET)
+            os.write(fd, (json.dumps(snap, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
+            os.fsync(fd)
+
+            self._session_turns[key] = {
+                "lock_id": str(lock_meta["job_id"]),
+                "fd": fd,
+                "lock_path": lpath,
+                "snapshot": snap,
+                "agent": None,
+                "bridge": None,
+                "cancel_event": threading.Event(),
+            }
 
     def update_external_turn_lock(
         self,
@@ -178,16 +232,97 @@ class ExtractionJobManager:
         stage: str,
         stage_label: str,
     ) -> None:
-        """Update active stage metadata on the held global extraction lock."""
-        def _upd(snap: dict[str, Any]) -> None:
-            snap["stage"] = stage
-            snap["stage_label"] = stage_label
+        """Update active stage metadata on the held per-session extraction lock."""
+        with self._mutex:
+            for entry in self._session_turns.values():
+                if entry.get("lock_id") == lock_id:
+                    entry["snapshot"]["stage"] = stage
+                    entry["snapshot"]["stage_label"] = stage_label
+                    return
 
-        self._mutate_active_job(data_dir, lock_id, _upd, persist=False)
+    def register_session_turn_handles(
+        self,
+        data_dir: Path,
+        session_id: str,
+        lock_id: str,
+        *,
+        agent: fh_agent.Agent | None = None,
+        bridge: ExtractionLoopbackBridge | None = None,
+    ) -> None:
+        """Attach live FreeHand agent and loopback bridge handles for per-session cancellation."""
+        key = (str(data_dir.resolve()), session_id)
+        with self._mutex:
+            entry = self._session_turns.get(key)
+            if entry is not None and entry.get("lock_id") == lock_id:
+                if agent is not None:
+                    entry["agent"] = agent
+                if bridge is not None:
+                    entry["bridge"] = bridge
+
+    def get_active_session_turn(self, data_dir: Path, session_id: str) -> dict[str, Any] | None:
+        """Return active turn metadata for a specific Builder session, or None."""
+        key = (str(data_dir.resolve()), session_id)
+        with self._mutex:
+            entry = self._session_turns.get(key)
+            if entry is not None:
+                return json.loads(json.dumps(entry["snapshot"]))
+        return None
+
+    def cancel_session_turn(self, data_dir: Path, session_id: str) -> bool:
+        """Cancel only the specified Builder session's active turn without affecting other sessions."""
+        key = (str(data_dir.resolve()), session_id)
+        with self._mutex:
+            entry = self._session_turns.get(key)
+            if entry is None:
+                return False
+            cancel_ev = entry.get("cancel_event")
+            agent = entry.get("agent")
+            bridge = entry.get("bridge")
+        if cancel_ev is not None:
+            cancel_ev.set()
+        if agent is not None:
+            try:
+                agent.cancel()
+            except Exception:  # noqa: BLE001
+                pass
+        if bridge is not None:
+            try:
+                bridge.stop()
+            except Exception:  # noqa: BLE001
+                pass
+        return True
 
     def release_external_turn_lock(self, lock_id: str) -> None:
-        """Release the global single-instance extraction lock held by a multi-turn session execution turn."""
-        self._release_global_lock(lock_id)
+        """Release the per-session extraction turn lock held by `lock_id`."""
+        entry: dict[str, Any] | None = None
+        with self._mutex:
+            target_key = None
+            for k, v in self._session_turns.items():
+                if v.get("lock_id") == lock_id:
+                    target_key = k
+                    break
+            if target_key is not None:
+                entry = self._session_turns.pop(target_key, None)
+        if entry is None:
+            return
+        fd = entry.get("fd")
+        lpath = entry.get("lock_path")
+        if fd is not None:
+            try:
+                os.ftruncate(fd, 0)
+                fcntl.flock(fd, fcntl.LOCK_UN)
+            except OSError:
+                pass
+            finally:
+                try:
+                    os.close(fd)
+                except OSError:
+                    pass
+        if isinstance(lpath, Path):
+            try:
+                lpath.unlink(missing_ok=True)
+            except OSError:
+                pass
 
     def get_active_job_summary(self, data_dir: Path) -> dict[str, Any] | None:
         with self._mutex:

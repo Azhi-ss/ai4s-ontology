@@ -398,3 +398,64 @@ def _stage_workspace_environment(
 
     _save_vault_and_session_manifest(host_vault_dir, session_dir, v_manifest)
     return list(materials_by_sid.values())
+
+
+def finalize_cancelled_session_turn(
+    *,
+    data_dir: Path,
+    sid: str,
+    session: dict[str, Any],
+    user_msg: dict[str, Any],
+    prev_stable_status: str,
+    prev_stable_stage: str,
+    prev_stable_stage_label: str,
+    progress_logs: list[str],
+) -> dict[str, Any]:
+    """Restore stable session state and append a system notice when a turn is cancelled."""
+    from workbench.extraction.session_store import (
+        append_extraction_session_message,
+        get_extraction_session_record,
+        update_extraction_session_record,
+    )
+    from workbench.extraction.session_target_and_vault import SESSION_STAGE_LABELS
+    from workbench.governance.store import utc_now_iso
+
+    restored_status = (
+        "draft_ready"
+        if session.get("has_private_draft")
+        else (
+            "awaiting_selection"
+            if prev_stable_status == "awaiting_selection"
+            else "idle"
+        )
+    )
+    restored_stage = (
+        prev_stable_stage
+        if prev_stable_stage not in ("running_freehand", "refining_freehand", "initializing")
+        else restored_status
+    )
+    restored_label = SESSION_STAGE_LABELS.get(restored_stage, prev_stable_stage_label)
+    update_extraction_session_record(
+        data_dir,
+        sid,
+        {
+            "status": restored_status,
+            "stage": restored_stage,
+            "stage_label": restored_label,
+            "last_error": None,
+        },
+    )
+    append_extraction_session_message(
+        data_dir,
+        sid,
+        role="assistant",
+        turn_kind="system_notice",
+        content="本轮建本体已停止生成。",
+        progress_logs=[*progress_logs, f"[{utc_now_iso()}] 用户已停止本轮生成。"],
+    )
+    return {
+        "user_message": user_msg,
+        "turn_kind": "discussion",
+        "assistant_message": None,
+        "session": get_extraction_session_record(data_dir, sid),
+    }

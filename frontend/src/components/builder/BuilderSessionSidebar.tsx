@@ -18,7 +18,7 @@ export const SESSION_STATUS_LABELS: Record<string, string> = {
 interface BuilderSessionSidebarProps {
   sessions: ExtractionSessionSummary[];
   activeSessionId: string | null;
-  runningTurn: boolean;
+  runningSessionIds?: Set<string>;
   onSwitchAgentMode: (mode: AgentModeId) => void;
   onStartNewSessionDraft: () => void;
   onSelectSession: (sessionId: string) => void;
@@ -28,7 +28,7 @@ interface BuilderSessionSidebarProps {
 export const BuilderSessionSidebar: React.FC<BuilderSessionSidebarProps> = ({
   sessions,
   activeSessionId,
-  runningTurn,
+  runningSessionIds,
   onSwitchAgentMode,
   onStartNewSessionDraft,
   onSelectSession,
@@ -43,14 +43,12 @@ export const BuilderSessionSidebar: React.FC<BuilderSessionSidebarProps> = ({
       <AgentModeSwitcher
         activeMode="builder"
         onChangeMode={onSwitchAgentMode}
-        disabled={runningTurn}
       />
 
       <button
         type="button"
         data-testid="btn-new-builder-session"
         onClick={onStartNewSessionDraft}
-        disabled={runningTurn}
       >
         新建建模会话
       </button>
@@ -63,6 +61,7 @@ export const BuilderSessionSidebar: React.FC<BuilderSessionSidebarProps> = ({
         ) : (
           sessions.map((s) => {
             const selected = s.session_id === activeSessionId;
+            const isRunning = Boolean(runningSessionIds?.has(s.session_id));
             const modeBadge =
               s.mode === 'cold_start'
                 ? `冷启动 · ${s.domain_name || s.domain_id || '新领域'}`
@@ -70,7 +69,7 @@ export const BuilderSessionSidebar: React.FC<BuilderSessionSidebarProps> = ({
             return (
               <div
                 key={s.session_id}
-                className={`chat-session-item ${selected ? 'is-selected' : ''}`}
+                className={`chat-session-item ${selected ? 'is-selected' : ''} ${isRunning ? 'is-running' : ''}`}
                 data-testid={`builder-session-item-${s.session_id}`}
               >
                 <button
@@ -79,12 +78,23 @@ export const BuilderSessionSidebar: React.FC<BuilderSessionSidebarProps> = ({
                   onClick={() => onSelectSession(s.session_id)}
                 >
                   <div className="chat-session-btn-body">
-                    <span
-                      className="wrap-anywhere"
-                      style={{ fontWeight: selected ? 600 : 400 }}
-                    >
-                      {s.title || s.session_id}
-                    </span>
+                    <div className="chat-session-title-row">
+                      <span
+                        className="wrap-anywhere"
+                        style={{ fontWeight: selected ? 600 : 400 }}
+                      >
+                        {s.title || s.session_id}
+                      </span>
+                      {isRunning && (
+                        <span
+                          className="session-running-pill"
+                          data-testid={`builder-session-running-${s.session_id}`}
+                        >
+                          <span className="session-running-dot" aria-hidden="true" />
+                          生成中
+                        </span>
+                      )}
+                    </div>
                     <span className="chat-session-scope-badge wrap-anywhere">
                       {modeBadge}
                     </span>

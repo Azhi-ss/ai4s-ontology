@@ -510,9 +510,9 @@ def stream_extraction_session_message(
             detail={"code": "session_busy", "message": "当前会话正在处理上一轮请求，请等待完成后再发送。"},
         )
 
-    active = extraction_job_manager.get_active_job_summary(settings.data_dir)
-    if active is not None:
-        raise _raise_lock_conflict_http(ExtractionLockConflictError(active))
+    active_turn = extraction_job_manager.get_active_session_turn(settings.data_dir, session_id)
+    if active_turn is not None:
+        raise _raise_lock_conflict_http(ExtractionLockConflictError(active_turn))
 
     event_queue: queue.Queue[tuple[str, dict[str, Any]] | None] = queue.Queue()
 
@@ -574,16 +574,22 @@ def stream_extraction_session_message(
     ).start()
 
     def _sse_iter() -> Iterator[str]:
-        while True:
-            try:
-                item = event_queue.get(timeout=15.0)
-            except queue.Empty:
-                yield ": heartbeat\n\n"
-                continue
-            if item is None:
-                break
-            ev_type, payload = item
-            yield f"event: {ev_type}\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n"
+        completed = False
+        try:
+            while True:
+                try:
+                    item = event_queue.get(timeout=15.0)
+                except queue.Empty:
+                    yield ": heartbeat\n\n"
+                    continue
+                if item is None:
+                    completed = True
+                    break
+                ev_type, payload = item
+                yield f"event: {ev_type}\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n"
+        finally:
+            if not completed:
+                extraction_job_manager.cancel_session_turn(settings.data_dir, session_id)
 
     return StreamingResponse(
         _sse_iter(),

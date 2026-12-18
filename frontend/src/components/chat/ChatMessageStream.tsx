@@ -138,7 +138,6 @@ export const ChatMessageStream: React.FC<ChatMessageStreamProps> = ({
         type="button"
         data-testid="btn-new-chat-switch-scope"
         onClick={onStartNewDraft}
-        disabled={streaming}
       >
         新建对话切换知识库
       </button>

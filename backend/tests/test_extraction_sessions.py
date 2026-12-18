@@ -616,9 +616,11 @@ def test_cold_start_builder_executes_graph_tool_against_empty_baseline(tmp_path:
     assert all(value == 0 for value in saved["graphs"][0]["counts"].values())
 
 
-def test_session_extraction_turn_shares_global_409_mutex_lock(tmp_path: Path) -> None:
-    """Verify two concurrent session turns return HTTP 409 with zero orphan user messages."""
-    client, _data_dir, _corpus_dir = _make_client(tmp_path)
+def test_session_extraction_turn_per_session_409_and_cross_session_concurrency(
+    tmp_path: Path,
+) -> None:
+    """Verify same-session concurrent turn returns HTTP 409 while distinct sessions run concurrently (200)."""
+    client, data_dir, _corpus_dir = _make_client(tmp_path)
 
     s1 = client.post(
         "/api/v1/extraction/sessions",
@@ -646,30 +648,39 @@ def test_session_extraction_turn_shares_global_409_mutex_lock(tmp_path: Path) ->
     t = threading.Thread(target=_run_slow_turn)
     t.start()
     try:
+        from workbench.extraction.job_manager import extraction_job_manager
+
         deadline = time.monotonic() + 3.0
         while time.monotonic() < deadline:
-            jobs_state = client.get("/api/v1/extraction/jobs").json()
-            if jobs_state.get("active_job") is not None:
+            if extraction_job_manager.get_active_session_turn(data_dir, s1) is not None:
                 break
             time.sleep(0.03)
 
-        r2 = client.post(
+        # Same-session concurrent request must return 409 Conflict
+        r_same = client.post(
+            f"/api/v1/extraction/sessions/{s1}/messages",
+            json={
+                "content": "同会话并发冲突请求",
+                "stub_mode": True,
+            },
+        )
+        assert r_same.status_code == 409
+
+        # Distinct session s2 must run concurrently and succeed (200 OK)
+        r_other = client.post(
             f"/api/v1/extraction/sessions/{s2}/messages",
             json={
                 "content": "检索铝合金挤压文献",
                 "stub_mode": True,
             },
         )
-        assert r2.status_code == 409
-        detail = r2.json()["detail"]
-        assert detail["code"] == "extraction_lock_busy"
-        assert detail["running_job"]["session_id"] == s1
+        assert r_other.status_code == 200
     finally:
         t.join(timeout=5.0)
 
     assert results.get("s1") == 200
     s2_detail = client.get(f"/api/v1/extraction/sessions/{s2}").json()["session"]
-    assert s2_detail["message_count"] == 0
+    assert s2_detail["message_count"] >= 2
 
 
 def test_locked_cold_start_post_release_continuation_and_failed_gate_recovery(

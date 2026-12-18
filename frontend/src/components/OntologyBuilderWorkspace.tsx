@@ -1,14 +1,22 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ApiError, apiClient, streamExtractionSessionMessage } from '../api/client';
+import { apiClient } from '../api/client';
+import {
+  clearBuilderRun,
+  getAgentRunSnapshot,
+  getRunningBuilderSessionIds,
+  setBuilderViewState,
+  startBuilderRun,
+  stopBuilderRun,
+  syncBuilderSessionSnapshot,
+  useAgentRunSnapshot,
+} from '../state/agentRunManager';
 import type {
   AgentModeId,
   DomainInfo,
-  ExtractionJobMetrics,
   ExtractionMode,
   ExtractionSessionDetail,
   ExtractionSessionSummary,
   LiteratureOpenRequest,
-  RunningJobConflictSummary,
 } from '../types/ontology';
 import { AgentModeSwitcher } from './AgentModeSwitcher';
 import { LiteratureReaderDrawer } from './LiteratureReaderDrawer';
@@ -54,7 +62,8 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
   onLocateInAtlas,
   onOpenSubmittedDraft,
 }) => {
-  const [showSessionCol, setShowSessionCol] = useState(true);
+  const runSnap = useAgentRunSnapshot();
+  const [showSessionCol, setShowSessionCol] = useState(() => runSnap.builderView.showSessionCol);
   const [showCanvas, setShowCanvas] = useState(false);
   const [userCollapsedCanvas, setUserCollapsedCanvas] = useState(false);
   const [canvasTab, setCanvasTab] = useState<'graph' | 'terms' | 'materials'>('graph');
@@ -73,17 +82,10 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
   const [draftColdDomainName, setDraftColdDomainName] = useState<string>('');
 
   const [input, setInput] = useState('');
-  const [runningTurn, setRunningTurn] = useState(false);
-  const [liveStageLabel, setLiveStageLabel] = useState<string>('');
-  const [liveLogs, setLiveLogs] = useState<string[]>([]);
-  const [liveMetrics, setLiveMetrics] = useState<ExtractionJobMetrics | null>(null);
+  const [isStartingTurn, setIsStartingTurn] = useState(false);
 
   const [dragActive, setDragActive] = useState(false);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
-  const [lockConflict, setLockConflict] = useState<{
-    message: string;
-    runningJob: RunningJobConflictSummary | null;
-  } | null>(null);
 
   const [litRequest, setLitRequest] = useState<LiteratureOpenRequest | null>(null);
 
@@ -91,9 +93,24 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const skipInitialAutoSelectRef = useRef<boolean>(Boolean(prefillRequest));
 
+  const runningSessionIds = useMemo(
+    () => getRunningBuilderSessionIds(runSnap),
+    [runSnap],
+  );
+  const activeRun = activeSession
+    ? runSnap.builderRuns[activeSession.session_id] ?? null
+    : null;
+  const effectiveSession = activeRun?.sessionSnapshot ?? activeSession;
+  const runningTurn = isStartingTurn || Boolean(activeRun?.runningTurn);
+  const liveStageLabel = activeRun?.liveStageLabel ?? '';
+  const liveLogs = activeRun?.liveLogs ?? [];
+  const liveMetrics = activeRun?.liveMetrics ?? null;
+  const lockConflict = activeRun?.lockConflict ?? null;
+  const effectiveErrorBanner = errorBanner ?? activeRun?.errorBanner ?? null;
+
   const isTargetLocked = Boolean(
-    activeSession &&
-      (activeSession.target_locked || (activeSession.messages?.length ?? 0) > 0),
+    effectiveSession &&
+      (effectiveSession.target_locked || (effectiveSession.messages?.length ?? 0) > 0),
   );
 
   const ensureSessionOnServer = async (): Promise<ExtractionSessionDetail> => {
@@ -146,6 +163,28 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
     return created.session;
   };
 
+  const setActiveSessionAndSync = useCallback(
+    (
+      updater:
+        | ExtractionSessionDetail
+        | null
+        | ((prev: ExtractionSessionDetail | null) => ExtractionSessionDetail | null),
+    ) => {
+      setActiveSession((prev) => {
+        const base =
+          prev && runSnap.builderRuns[prev.session_id]?.sessionSnapshot
+            ? runSnap.builderRuns[prev.session_id]!.sessionSnapshot
+            : prev;
+        const next = typeof updater === 'function' ? updater(base) : updater;
+        if (next) {
+          syncBuilderSessionSnapshot(next);
+        }
+        return next;
+      });
+    },
+    [runSnap.builderRuns],
+  );
+
   const {
     uploadingFile,
     uploadNotice,
@@ -160,11 +199,11 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
     handleResetExcludedCodes,
     handleSubmitForAudit,
   } = useBuilderDraftActions({
-    activeSession,
+    activeSession: effectiveSession,
     runningTurn,
     fileInputRef,
     ensureSessionOnServer,
-    setActiveSession,
+    setActiveSession: setActiveSessionAndSync,
     setSessions,
     setShowCanvas,
     setCanvasTab,
@@ -206,16 +245,27 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
         const res = await apiClient.listExtractionSessions();
         const list = res.sessions ?? [];
         setSessions(list);
-        if (preferSessionId) {
-          const detailRes = await apiClient.getExtractionSession(preferSessionId);
-          setActiveSession(detailRes.session);
-          syncFormWithSession(detailRes.session);
-          return;
+        const snap = getAgentRunSnapshot();
+        const targetSid = preferSessionId ?? snap.builderView.activeSessionId;
+        if (targetSid) {
+          const run = snap.builderRuns[targetSid];
+          if (run?.sessionSnapshot) {
+            setActiveSession(run.sessionSnapshot);
+            syncFormWithSession(run.sessionSnapshot);
+            if (run.runningTurn) return;
+          }
+          if (list.some((s) => s.session_id === targetSid)) {
+            const detailRes = await apiClient.getExtractionSession(targetSid);
+            setActiveSession(detailRes.session);
+            syncFormWithSession(detailRes.session);
+            return;
+          }
         }
         if (!activeSession && !skipInitialAutoSelectRef.current && list.length > 0) {
           const detailRes = await apiClient.getExtractionSession(list[0].session_id);
           if (skipInitialAutoSelectRef.current) return;
           setActiveSession(detailRes.session);
+          setBuilderViewState({ activeSessionId: detailRes.session.session_id });
           syncFormWithSession(detailRes.session);
         }
       } catch {
@@ -254,7 +304,6 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
     // Start a fresh unsaved draft session prefilled with QA gap context
     setActiveSession(null);
     setErrorBanner(null);
-    setLockConflict(null);
     setSubmitConflict(null);
     setUploadNotice(null);
     const nextMode = prefillRequest.mode ?? 'incremental';
@@ -290,27 +339,26 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
 
   // Auto-expand right Canvas when materials or private draft arrive (unless user manually collapsed it)
   useEffect(() => {
-    if (!activeSession) return;
+    if (!effectiveSession) return;
     const hasArtifacts =
-      (activeSession.materials?.length ?? 0) > 0 ||
-      Boolean(activeSession.private_draft?.draft);
+      (effectiveSession.materials?.length ?? 0) > 0 ||
+      Boolean(effectiveSession.private_draft?.draft);
     if (hasArtifacts && !userCollapsedCanvas) {
       setShowCanvas(true);
     }
-  }, [activeSession, userCollapsedCanvas]);
+  }, [effectiveSession, userCollapsedCanvas]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-  }, [activeSession?.messages?.length, runningTurn, liveStageLabel]);
+  }, [effectiveSession?.messages?.length, runningTurn, liveStageLabel]);
 
   const handleStartNewSessionDraft = () => {
-    if (runningTurn) return;
     skipInitialAutoSelectRef.current = true;
     setActiveSession(null);
+    setBuilderViewState({ activeSessionId: null });
     setShowCanvas(false);
     setUserCollapsedCanvas(false);
     setErrorBanner(null);
-    setLockConflict(null);
     setSubmitConflict(null);
     setUploadNotice(null);
     setInput('');
@@ -324,13 +372,22 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
   };
 
   const handleSelectSession = async (sessionId: string) => {
-    if (runningTurn) return;
     setErrorBanner(null);
-    setLockConflict(null);
     setSubmitConflict(null);
     setUploadNotice(null);
+    setBuilderViewState({ activeSessionId: sessionId });
+    const snap = getAgentRunSnapshot();
+    const existingRun = snap.builderRuns[sessionId];
+    if (existingRun?.sessionSnapshot) {
+      setActiveSession(existingRun.sessionSnapshot);
+      syncFormWithSession(existingRun.sessionSnapshot);
+      if (existingRun.runningTurn) {
+        return;
+      }
+    }
     try {
       const res = await apiClient.getExtractionSession(sessionId);
+      if (getAgentRunSnapshot().builderView.activeSessionId !== sessionId) return;
       setActiveSession(res.session);
       syncFormWithSession(res.session);
     } catch (err) {
@@ -339,7 +396,10 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
   };
 
   const handleDeleteSession = async (sessionId: string) => {
-    if (runningTurn) return;
+    if (runningSessionIds.has(sessionId)) {
+      stopBuilderRun(sessionId);
+    }
+    clearBuilderRun(sessionId);
     try {
       await apiClient.deleteExtractionSession(sessionId);
       const nextList = sessions.filter((s) => s.session_id !== sessionId);
@@ -362,16 +422,13 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
   }) => {
     const cleanText = opts.text.trim();
     if ((!cleanText && opts.action !== 'start_extraction') || runningTurn) return;
-    setRunningTurn(true);
+    setIsStartingTurn(true);
     setErrorBanner(null);
-    setLockConflict(null);
     setSubmitConflict(null);
-    setLiveStageLabel('正在连接建本体会话…');
-    setLiveLogs([]);
-    setLiveMetrics(null);
 
     try {
       const sess = await ensureSessionOnServer();
+      setBuilderViewState({ activeSessionId: sess.session_id });
       const isConfirmSelectionAction = opts.action === 'start_extraction';
       const selectedIds = isConfirmSelectionAction
         ? (sess.candidate_papers ?? []).filter((c) => c.selected).map((c) => c.candidate_id)
@@ -379,107 +436,61 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
       if (opts.text === input) {
         setInput('');
       }
+      setIsStartingTurn(false);
 
-      await streamExtractionSessionMessage(
-        sess.session_id,
-        {
+      await startBuilderRun({
+        sessionId: sess.session_id,
+        initialSession: sess,
+        payload: {
           content: cleanText || '确认选文并开始建本体',
           action: opts.action ?? 'auto',
           selected_candidate_ids: selectedIds,
         },
-        {
-          onUserMessage: (uMsg) => {
-            setActiveSession((prev) =>
-              prev
-                ? {
-                    ...prev,
-                    target_locked: true,
-                    messages: [...(prev.messages ?? []), uMsg],
-                  }
-                : prev,
-            );
-          },
-          onStage: (st) => {
-            setLiveStageLabel(st.stage_label || st.stage);
-            if (st.log) {
-              setLiveLogs((prev) => [...prev.slice(-14), st.log!]);
-            }
-          },
-          onLog: (lg) => {
-            if (lg.log) {
-              setLiveLogs((prev) => [...prev.slice(-14), lg.log]);
-            }
-          },
-          onMetrics: (m) => {
-            setLiveMetrics(m);
-          },
-          onDone: (doneRes) => {
-            setActiveSession(doneRes.session);
-            syncFormWithSession(doneRes.session);
-            if (doneRes.session.private_draft?.draft) {
+        onSessionDone: (doneSession, turnKind) => {
+          if (getAgentRunSnapshot().builderView.activeSessionId === doneSession.session_id) {
+            setActiveSession(doneSession);
+            syncFormWithSession(doneSession);
+            if (doneSession.private_draft?.draft) {
               setShowCanvas(true);
-              if (doneRes.turn_kind === 'draft_build') {
+              if (turnKind === 'draft_build') {
                 setCanvasTab('graph');
               }
             }
-          },
-          onError: (errEvt) => {
-            if (errEvt.status === 409 || errEvt.code === 'extraction_lock_busy') {
-              setLockConflict({
-                message: errEvt.message,
-                runningJob: (errEvt.running_job as RunningJobConflictSummary | undefined) ?? null,
-              });
-            } else {
-              setErrorBanner(errEvt.message);
-            }
-            if (errEvt.session) {
-              setActiveSession(errEvt.session);
-            }
-          },
-        },
-      );
-
-      const listRes = await apiClient.listExtractionSessions();
-      setSessions(listRes.sessions ?? []);
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 409) {
-        let runningJob: RunningJobConflictSummary | null = null;
-        if (typeof err.detail === 'object' && err.detail !== null && 'detail' in err.detail) {
-          const inner = (err.detail as { detail: Record<string, unknown> }).detail;
-          if (inner && typeof inner.running_job === 'object' && inner.running_job !== null) {
-            runningJob = inner.running_job as RunningJobConflictSummary;
           }
-        }
-        setLockConflict({
-          message: err.message,
-          runningJob,
-        });
-      } else {
-        setErrorBanner(err instanceof Error ? err.message : '建本体对话轮次执行失败');
-      }
+        },
+        onSessionsRefresh: async () => {
+          try {
+            const listRes = await apiClient.listExtractionSessions();
+            setSessions(listRes.sessions ?? []);
+          } catch {
+            // Ignore
+          }
+        },
+      });
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : '建本体对话轮次启动失败');
     } finally {
-      setRunningTurn(false);
-      setLiveStageLabel('');
+      setIsStartingTurn(false);
     }
   };
 
-  const privateDraft = activeSession?.private_draft ?? null;
+  const privateDraft = effectiveSession?.private_draft ?? null;
   const addedEntries = useMemo(
     () => (privateDraft?.patch.entries ?? []).filter((e) => e.op === 'add'),
     [privateDraft],
   );
   const selectedAddedCount = Math.max(0, addedEntries.length - excludedSet.size);
   const selectedCandidateCount = useMemo(
-    () => (activeSession?.candidate_papers ?? []).filter((c) => c.selected).length,
-    [activeSession?.candidate_papers],
+    () => (effectiveSession?.candidate_papers ?? []).filter((c) => c.selected).length,
+    [effectiveSession?.candidate_papers],
   );
 
   // Enforce UI-SPEC v1 single `.btn-primary` per view!
   const isAwaitingConfirmCta =
-    activeSession?.status === 'awaiting_selection' && !privateDraft;
+    effectiveSession?.status === 'awaiting_selection' && !privateDraft;
   const isSubmitDraftPrimary =
     Boolean(privateDraft) &&
-    activeSession?.status !== 'submitted' &&
+    effectiveSession?.status !== 'submitted' &&
     showCanvas;
   const primarySlot: 'confirm_papers' | 'submit_draft' | 'send' = isAwaitingConfirmCta
     ? 'confirm_papers'
@@ -514,7 +525,7 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
     .join(' ');
 
   const latestSelectionMsgId = useMemo(() => {
-    const msgs = activeSession?.messages ?? [];
+    const msgs = effectiveSession?.messages ?? [];
     for (let i = msgs.length - 1; i >= 0; i -= 1) {
       if (msgs[i].turn_kind === 'draft_build' || msgs[i].turn_kind === 'draft_refine') {
         return null;
@@ -524,7 +535,7 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
       }
     }
     return null;
-  }, [activeSession?.messages]);
+  }, [effectiveSession?.messages]);
 
   return (
     <section
@@ -540,15 +551,14 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
               activeMode="builder"
               onChangeMode={onSwitchAgentMode}
               compact
-              disabled={runningTurn}
             />
           )}
           <h2 style={{ fontSize: '16px', fontWeight: 700 }}>建本体</h2>
           <span className="tag">搜文 · 上传 · 边聊边建</span>
           <span className="tag">Seatbelt 受控白名单沙箱</span>
-          {activeSession && (
+          {effectiveSession && (
             <span className="tag" data-testid="builder-toolbar-status">
-              {SESSION_STATUS_LABELS[activeSession.status] ?? activeSession.status}
+              {SESSION_STATUS_LABELS[effectiveSession.status] ?? effectiveSession.status}
             </span>
           )}
         </div>
@@ -557,7 +567,13 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
           <button
             type="button"
             data-testid="btn-toggle-builder-sessions"
-            onClick={() => setShowSessionCol((prev) => !prev)}
+            onClick={() =>
+              setShowSessionCol((prev) => {
+                const next = !prev;
+                setBuilderViewState({ showSessionCol: next });
+                return next;
+              })
+            }
           >
             {showSessionCol ? '收起会话栏' : '展开会话栏'}
           </button>
@@ -584,7 +600,7 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
           role="alert"
         >
           <div className="stack-sm">
-            <strong>409 Conflict · 全局单实例建本体互斥锁占用中</strong>
+            <strong>409 Conflict · 当前建本体会话正在执行中</strong>
             <span>{lockConflict.message}</span>
             {lockConflict.runningJob && (
               <span className="meta-text">
@@ -594,15 +610,12 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
               </span>
             )}
           </div>
-          <button type="button" onClick={() => setLockConflict(null)}>
-            关闭
-          </button>
         </div>
       )}
 
-      {errorBanner && (
+      {effectiveErrorBanner && (
         <div className="surface-toolbar banner-error" role="alert">
-          <span>{errorBanner}</span>
+          <span>{effectiveErrorBanner}</span>
           <button type="button" onClick={() => setErrorBanner(null)}>
             关闭
           </button>
@@ -627,8 +640,8 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
         {showSessionCol && (
           <BuilderSessionSidebar
             sessions={sessions}
-            activeSessionId={activeSession?.session_id ?? null}
-            runningTurn={runningTurn}
+            activeSessionId={effectiveSession?.session_id ?? null}
+            runningSessionIds={runningSessionIds}
             onSwitchAgentMode={onSwitchAgentMode}
             onStartNewSessionDraft={handleStartNewSessionDraft}
             onSelectSession={(sid) => void handleSelectSession(sid)}
@@ -656,7 +669,7 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
             onChangeDraftColdDomainName: setDraftColdDomainName,
           }}
           turn={{
-            activeSession,
+            activeSession: effectiveSession,
             privateDraft,
             latestSelectionMsgId,
             selectedCandidateCount,
@@ -681,6 +694,11 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
             onToggleCandidatePaper: (candId, checked) =>
               void handleToggleCandidatePaper(candId, checked),
             onExecuteTurn: (opts) => void executeTurn(opts),
+            onStopTurn: () => {
+              if (effectiveSession?.session_id) {
+                stopBuilderRun(effectiveSession.session_id);
+              }
+            },
             onOpenMaterialsTab: () => {
               setShowCanvas(true);
               setCanvasTab('materials');
@@ -691,7 +709,7 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
 
         {showCanvas && (
           <BuilderCanvasPane
-            activeSession={activeSession}
+            activeSession={effectiveSession}
             privateDraft={privateDraft}
             canvasTab={canvasTab}
             addedEntries={addedEntries}

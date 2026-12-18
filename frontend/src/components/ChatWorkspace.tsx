@@ -70,7 +70,6 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
         showSessionCol={qa.showSessionCol}
         sessionCount={qa.sessions.length}
         showSettings={cfg.showSettings}
-        streaming={qa.streaming}
         webSearchEnabled={qa.webSearchEnabled}
         toolbarScopeSummary={toolbarScopeSummary}
         agentConfig={cfg.agentConfig}
@@ -105,7 +104,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
           <ChatSessionSidebar
             sessions={qa.sessions}
             activeSessionId={qa.activeSessionId}
-            streaming={qa.streaming}
+            streamingSessionIds={qa.streamingSessionIds}
             onSwitchAgentMode={onSwitchAgentMode}
             onStartNewDraft={qa.handleStartNewDraft}
             onSelectSession={(sid) => void qa.handleSelectSession(sid)}

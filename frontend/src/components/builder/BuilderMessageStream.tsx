@@ -60,6 +60,7 @@ export interface BuilderStreamActionsGroup {
     text: string;
     action?: 'auto' | 'search_only' | 'start_extraction' | 'refine';
   }) => void;
+  onStopTurn?: () => void;
   onOpenMaterialsTab: () => void;
   onLocateInAtlas: (code: string, targetDomainId?: string, targetVersion?: string) => void;
 }
@@ -116,6 +117,7 @@ export const BuilderMessageStream: React.FC<BuilderMessageStreamProps> = ({
   const {
     onToggleCandidatePaper,
     onExecuteTurn,
+    onStopTurn,
     onOpenMaterialsTab,
     onLocateInAtlas,
   } = actions;
@@ -158,7 +160,6 @@ export const BuilderMessageStream: React.FC<BuilderMessageStreamProps> = ({
             type="button"
             data-testid="btn-builder-switch-target-new"
             onClick={onStartNewSessionDraft}
-            disabled={runningTurn}
           >
             新建会话切换目标
           </button>
@@ -610,14 +611,26 @@ export const BuilderMessageStream: React.FC<BuilderMessageStreamProps> = ({
             </span>
           </div>
 
-          <button
-            type="submit"
-            className={primarySlot === 'send' ? 'btn-primary' : ''}
-            data-testid="btn-builder-send"
-            disabled={runningTurn || !input.trim()}
-          >
-            {runningTurn ? '执行中…' : '发送'}
-          </button>
+          <div className="row-wrap">
+            {runningTurn && onStopTurn && (
+              <button
+                type="button"
+                className="btn-danger-ghost"
+                data-testid="btn-builder-stop"
+                onClick={onStopTurn}
+              >
+                停止生成
+              </button>
+            )}
+            <button
+              type="submit"
+              className={primarySlot === 'send' ? 'btn-primary' : ''}
+              data-testid="btn-builder-send"
+              disabled={runningTurn || !input.trim()}
+            >
+              {runningTurn ? '执行中…' : '发送'}
+            </button>
+          </div>
         </div>
       </form>
     </div>
