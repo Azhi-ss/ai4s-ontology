@@ -37,8 +37,8 @@ from workbench.qa_engine.graph_tool import (
 )
 from workbench.qa_engine.llm_config import (
     RuntimeLlmConfig,
-    _discover_pi_providers,
     _make_online_config,
+    discover_available_providers,
     resolve_runtime_llm,
 )
 
@@ -115,22 +115,23 @@ def resolve_extraction_llm(data_dir: Path) -> tuple[RuntimeLlmConfig, dict[str, 
     if _probe(primary.base_url, primary.api_key, primary.model, extra):
         return primary, extra
 
-    # Fallback probe across local `~/.pi/agent/models.json` DeepSeek Flash channels
-    _dp, _dm, pi_provs, candidates = _discover_pi_providers()
+    # Fallback probe across active provider registry DeepSeek Flash channels
+    src_name, _dp, _dm, provs, candidates = discover_available_providers()
     cand_tuple = tuple(candidates)
     for pid, mid in (
         ("bohrium-dp", "dp-deepseek-v4.1-flash"),
+        ("gpugeek", "DeepSeek-V4.1-Flash"),
         ("gpugeek", "DeepSeek-V4.1-Flash-1017"),
         ("bohrium-dp", "dp-deepseek-v4-pro"),
     ):
-        prov = pi_provs.get(pid)
+        prov = provs.get(pid)
         if not prov:
             continue
         cand_extra = build_extraction_request_extra(mid)
         if _probe(str(prov["base_url"]), str(prov["api_key"]), mid, cand_extra):
             cfg = _make_online_config(
                 mode="auto_fallback",
-                source=f"pi_models:{pid}",
+                source=f"{src_name}:{pid}",
                 provider_id=pid,
                 base_url=str(prov["base_url"]),
                 model=mid,

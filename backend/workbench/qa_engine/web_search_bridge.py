@@ -6,7 +6,6 @@ from concurrent.futures import ThreadPoolExecutor
 import html
 import http.client
 from http.server import BaseHTTPRequestHandler, HTTPServer
-import ipaddress
 import json
 import os
 from pathlib import Path
@@ -24,6 +23,11 @@ import zlib
 import httpx
 
 from workbench.extraction.academic_search import parallel_academic_search
+from workbench.qa_engine.search_config import (
+    SSRFBlockedError,
+    resolve_tavily_api_key,
+    validate_public_http_url_and_dns,
+)
 
 FORBIDDEN_PORTS = frozenset({5173, 5174, 8765, 8766})
 MAX_FETCH_BYTES = 1_048_576  # 1 MB hard cap
@@ -36,9 +40,6 @@ _BROWSER_UA = (
     "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
 )
 _WIKI_UA = "OntologyWorkbenchQA/1.0 (https://ontology.ai-modeling.top; domain-qa)"
-_CGNAT_NET = ipaddress.ip_network("100.64.0.0/10")
-_TUN_FAKEIP_NET = ipaddress.ip_network("198.18.0.0/15")
-_FORBIDDEN_HOST_SUFFIXES = (".local", ".localhost", ".internal", ".lan", ".corp", ".ts.net", ".localdomain")
 
 QA_SEARCH_CLI_SOURCE = '''#!/usr/bin/env python3
 """Controlled sandbox CLI for external academic & technical web search via loopback bridge."""
@@ -109,10 +110,6 @@ if __name__ == "__main__":
 '''
 
 
-class SSRFBlockedError(PermissionError):
-    """Raised when a target URL resolves to loopback, private, link-local, or non-HTTP(S) address."""
-
-
 def normalize_external_url(raw_url: str) -> str:
     clean = (raw_url or "").strip()
     if not clean:
@@ -123,86 +120,6 @@ def normalize_external_url(raw_url: str) -> str:
     # Strip trailing fragment for canonical matching
     no_frag = parsed._replace(fragment="").geturl()
     return no_frag.rstrip("/") if parsed.path in {"", "/"} and not parsed.query else no_frag
-
-
-def _is_forbidden_ip(ip_str: str, *, allow_tun_fakeip: bool = False) -> bool:
-    addr = ipaddress.ip_address(ip_str)
-    targets = [addr]
-    if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped is not None:
-        targets.append(addr.ipv4_mapped)
-    for item in targets:
-        if allow_tun_fakeip and isinstance(item, ipaddress.IPv4Address) and item in _TUN_FAKEIP_NET:
-            continue
-        if (
-            not item.is_global
-            or item.is_loopback
-            or item.is_private
-            or item.is_link_local
-            or item.is_multicast
-            or item.is_reserved
-            or item.is_unspecified
-        ):
-            return True
-        if isinstance(item, ipaddress.IPv4Address) and item in _CGNAT_NET:
-            return True
-    return False
-
-
-def validate_public_http_url_and_dns(
-    raw_url: str, *, resolve_dns: bool = True
-) -> tuple[str, list[str]]:
-    """Validate URL scheme/port and ensure EVERY DNS-resolved IP is safe (anti-SSRF + TUN Fake-IP aware)."""
-    clean = (raw_url or "").strip()
-    parsed = urlparse(clean)
-    scheme = parsed.scheme.lower()
-    if scheme not in {"http", "https"}:
-        raise SSRFBlockedError(f"仅允许 http/https 公开链接，已拒绝协议：{scheme or 'empty'}")
-    if parsed.username or parsed.password:
-        raise SSRFBlockedError("禁止携带认证凭据的 URL。")
-    host = (parsed.hostname or "").strip().lower()
-    if (
-        not host
-        or host in {"localhost", "metadata.google.internal"}
-        or host.endswith(_FORBIDDEN_HOST_SUFFIXES)
-    ):
-        raise SSRFBlockedError(f"禁止访问本地或内网主机名：{host!r}")
-    try:
-        port = parsed.port
-    except ValueError as exc:
-        raise SSRFBlockedError(f"非法端口：{exc}") from exc
-    if port is not None and port not in {80, 443}:
-        raise SSRFBlockedError(f"仅允许标准 80/443 端口，已拒绝端口：{port}")
-
-    # Direct IP literal check before DNS (never allow 198.18.0.0/15 as a raw IP literal)
-    try:
-        ipaddress.ip_address(host)
-        if _is_forbidden_ip(host, allow_tun_fakeip=False):
-            raise SSRFBlockedError(f"SSRF 拦截：禁止访问非公网 IP 地址 {host}")
-        return clean, [host]
-    except ValueError:
-        pass
-
-    if not resolve_dns:
-        return clean, []
-
-    if "." not in host:
-        raise SSRFBlockedError(f"禁止访问无公网顶级域的主机名：{host!r}")
-    eff_port = port or (443 if scheme == "https" else 80)
-    try:
-        infos = socket.getaddrinfo(host, eff_port, proto=socket.IPPROTO_TCP)
-    except socket.gaierror as exc:
-        raise ValueError(f"域名解析失败 ({host}): {exc}") from exc
-    if not infos:
-        raise ValueError(f"域名无可用解析记录：{host}")
-
-    resolved_ips: list[str] = []
-    for info in infos:
-        ip_str = str(info[4][0])
-        if _is_forbidden_ip(ip_str, allow_tun_fakeip=True):
-            raise SSRFBlockedError(f"SSRF 拦截：域名 {host} 解析到受限地址 {ip_str}，已拒绝连接。")
-        if ip_str not in resolved_ips:
-            resolved_ips.append(ip_str)
-    return clean, resolved_ips
 
 
 def _html_to_clean_text(raw_html: str) -> tuple[str, str]:
@@ -369,7 +286,7 @@ def fetch_public_url_text(
 
 
 def _search_tavily_if_configured(query: str, limit: int) -> list[dict[str, Any]]:
-    api_key = (os.environ.get("TAVILY_API_KEY") or "").strip()
+    api_key = resolve_tavily_api_key()
     if not api_key:
         return []
     with httpx.Client(timeout=SEARCH_TIMEOUT_SEC) as client:

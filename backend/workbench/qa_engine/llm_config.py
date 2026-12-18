@@ -81,6 +81,14 @@ def _truthy(val: str | None) -> bool:
     return (val or "").strip().lower() in {"1", "true", "yes", "on"}
 
 
+def resolve_workbench_config_dir() -> Path:
+    """Resolve dedicated workbench config dir (`ONTOLOGY_CONFIG_DIR` or `~/.ontology-workbench`)."""
+    raw = (os.environ.get("ONTOLOGY_CONFIG_DIR") or "").strip()
+    if raw:
+        return Path(raw).expanduser()
+    return Path.home() / ".ontology-workbench"
+
+
 def _workbench_config_path(data_dir: Path) -> Path:
     return data_dir / ".workbench" / "llm_config.json"
 
@@ -114,19 +122,25 @@ def _env_price_override(model_id: str) -> tuple[float | None, float | None]:
     return None, None
 
 
-def _discover_pi_providers() -> tuple[
+_WORKBENCH_ALLOWED_APIS = frozenset({"openai-completions", "openai-responses"})
+_PI_ALLOWED_APIS = frozenset({"openai-completions"})
+
+
+def _parse_providers_payload(
+    models_data: dict[str, Any],
+    *,
+    settings_data: dict[str, Any] | None = None,
+    allowed_apis: frozenset[str] = _WORKBENCH_ALLOWED_APIS,
+) -> tuple[
     str | None,
     str | None,
     dict[str, dict[str, Any]],
     list[CandidateModel],
 ]:
-    """Read local ~/.pi/agent/{settings,models}.json for openai-completions providers."""
-    pi_dir = Path.home() / ".pi" / "agent"
-    settings_data = _read_json_if_exists(pi_dir / "settings.json")
-    models_data = _read_json_if_exists(pi_dir / "models.json")
-
-    default_provider = str(settings_data.get("defaultProvider") or "").strip() or None
-    default_model = str(settings_data.get("defaultModel") or "").strip() or None
+    """Parse OpenAI-compatible providers and default selection from models/settings JSON."""
+    meta_src = settings_data if settings_data is not None else models_data
+    default_provider = str(meta_src.get("defaultProvider") or "").strip() or None
+    default_model = str(meta_src.get("defaultModel") or "").strip() or None
 
     raw_providers = models_data.get("providers")
     providers: dict[str, dict[str, Any]] = {}
@@ -138,7 +152,7 @@ def _discover_pi_providers() -> tuple[
     for pid, prov in raw_providers.items():
         if not isinstance(prov, dict):
             continue
-        if str(prov.get("api") or "").strip() != "openai-completions":
+        if str(prov.get("api") or "").strip() not in allowed_apis:
             continue
         base_url = str(prov.get("baseUrl") or "").strip()
         api_key = str(prov.get("apiKey") or "").strip()
@@ -198,6 +212,58 @@ def _discover_pi_providers() -> tuple[
     return default_provider, default_model, providers, candidates
 
 
+def _discover_workbench_providers(
+    config_dir: Path | None = None,
+) -> tuple[
+    str | None,
+    str | None,
+    dict[str, dict[str, Any]],
+    list[CandidateModel],
+]:
+    """Read dedicated `<config_dir>/models.json` for workbench providers."""
+    target_dir = config_dir if config_dir is not None else resolve_workbench_config_dir()
+    models_data = _read_json_if_exists(target_dir / "models.json")
+    if not models_data:
+        return None, None, {}, []
+    return _parse_providers_payload(
+        models_data,
+        settings_data=None,
+        allowed_apis=_WORKBENCH_ALLOWED_APIS,
+    )
+
+
+def _discover_pi_providers() -> tuple[
+    str | None,
+    str | None,
+    dict[str, dict[str, Any]],
+    list[CandidateModel],
+]:
+    """Read local ~/.pi/agent/{settings,models}.json for openai-completions providers."""
+    pi_dir = Path.home() / ".pi" / "agent"
+    settings_data = _read_json_if_exists(pi_dir / "settings.json")
+    models_data = _read_json_if_exists(pi_dir / "models.json")
+    return _parse_providers_payload(
+        models_data,
+        settings_data=settings_data,
+        allowed_apis=_PI_ALLOWED_APIS,
+    )
+
+
+def discover_available_providers() -> tuple[
+    str,
+    str | None,
+    str | None,
+    dict[str, dict[str, Any]],
+    list[CandidateModel],
+]:
+    """Return `(source, default_pid, default_model, providers, candidates)`, isolating `~/.pi/agent/` when workbench config is active."""
+    wb_pid, wb_model, wb_provs, wb_cands = _discover_workbench_providers()
+    if wb_provs:
+        return "workbench_config", wb_pid, wb_model, wb_provs, wb_cands
+    pi_pid, pi_model, pi_provs, pi_cands = _discover_pi_providers()
+    return "pi_agent_settings", pi_pid, pi_model, pi_provs, pi_cands
+
+
 def _make_online_config(
     *,
     mode: str,
@@ -234,7 +300,9 @@ def resolve_runtime_llm(
     force_offline: bool = False,
 ) -> RuntimeLlmConfig:
     """Resolve OpenAI-compatible runtime settings without leaking credentials."""
-    default_pid, default_model, pi_providers, candidates = _discover_pi_providers()
+    auto_source, default_pid, default_model, providers, candidates = (
+        discover_available_providers()
+    )
     cand_tuple = tuple(candidates)
 
     if force_offline or _truthy(os.environ.get("ONTOLOGY_LLM_OFFLINE")):
@@ -306,7 +374,7 @@ def resolve_runtime_llm(
     if saved_mode == "pi_candidate":
         sel_pid = str(saved.get("provider_id") or "").strip()
         sel_model = str(saved.get("model") or "").strip()
-        prov = pi_providers.get(sel_pid)
+        prov = providers.get(sel_pid)
         if prov:
             chosen_model = sel_model or (
                 prov["models"][0] if prov["models"] else default_model or ""
@@ -323,12 +391,12 @@ def resolve_runtime_llm(
                     meta=prov["model_meta"].get(chosen_model),
                 )
 
-    # Priority 3: Auto-detect ~/.pi/agent/settings.json + models.json
-    if pi_providers:
+    # Priority 3: Dedicated workbench config (~/.ontology-workbench/models.json) or ~/.pi/agent/ fallback
+    if providers:
         chosen_pid = (
-            default_pid if default_pid in pi_providers else next(iter(pi_providers.keys()))
+            default_pid if default_pid in providers else next(iter(providers.keys()))
         )
-        prov = pi_providers[chosen_pid]
+        prov = providers[chosen_pid]
         prov_models: list[str] = list(prov.get("models") or [])
         chosen_model = (
             default_model
@@ -337,7 +405,7 @@ def resolve_runtime_llm(
         )
         return _make_online_config(
             mode="auto",
-            source="pi_agent_settings",
+            source=auto_source,
             provider_id=chosen_pid,
             base_url=str(prov["base_url"]),
             model=chosen_model,
