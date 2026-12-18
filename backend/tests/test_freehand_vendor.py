@@ -497,3 +497,228 @@ def test_sse_order_compat_truncation_and_zero_secret_in_session_files(tmp_path: 
     delete_session(data_dir, sid)
     assert not sdir.exists()
     assert not tdir.exists()
+
+
+def test_qa_max_cost_usd_unlimited_for_new_and_resumed_sessions(
+    tmp_path: Path, monkeypatch
+) -> None:
+    data_dir, _ = _setup_temp_data_repo(tmp_path)
+    repo_root = Path(__file__).resolve().parents[2]
+    sess = create_session(data_dir, domain_id="lfp", version="1.0.0+import.13")
+    sid = sess["session_id"]
+    sdir = get_session_dir(data_dir, sid)
+
+    runtime_llm = RuntimeLlmConfig(
+        online=True,
+        mode="custom",
+        source="test",
+        provider_id="test",
+        base_url="http://127.0.0.1:9/v1",
+        model="Claude-5.1-fable",
+        api_key="sk-test-unlimited",
+        context_window=200000,
+        input_cost_per_1m=100.0,
+        output_cost_per_1m=500.0,
+    )
+
+    # 1. New session: prepare_freehand_agent sets max_cost_usd=None in both cfg and config.json
+    agent = prepare_freehand_agent(
+        data_dir=data_dir,
+        repo_root=repo_root,
+        session_dir=sdir,
+        runtime_llm=runtime_llm,
+        allowed_scopes=[{"domain_id": "lfp", "version": "1.0.0+import.13"}],
+    )
+    assert agent.cfg.get("max_cost_usd") is None
+    assert json.loads((sdir / "config.json").read_text(encoding="utf-8"))["max_cost_usd"] is None
+
+    # 2. Legacy session resume: even if config.json had max_cost_usd=1.0 and cost > $1.0,
+    #    stream_freehand_agent_chat clears agent.cfg["max_cost_usd"] = None before submit.
+    legacy_cfg = json.loads((sdir / "config.json").read_text(encoding="utf-8"))
+    legacy_cfg["max_cost_usd"] = 1.0
+    (sdir / "config.json").write_text(json.dumps(legacy_cfg, indent=2) + "\n", encoding="utf-8")
+
+    orig_prepare = prepare_freehand_agent
+
+    def _prepare_with_legacy_cost(*args, **kwargs):
+        ag = orig_prepare(*args, **kwargs)
+        ag.cfg["max_cost_usd"] = 1.0
+        return ag
+
+    monkeypatch.setattr(
+        "workbench.qa_engine.freehand_adapter.prepare_freehand_agent",
+        _prepare_with_legacy_cost,
+    )
+
+    provider = _ScriptedChatProvider(
+        [
+            _chat_resp(
+                tool_calls=[_bash_call("call_cost_1", "echo ok", "高单价不截断测试")],
+                input_tokens=15000,
+                cached_tokens=0,
+                output_tokens=2000,
+            ),
+            _chat_resp(
+                content="高单价多轮仍正常完成。",
+                input_tokens=15000,
+                cached_tokens=0,
+                output_tokens=500,
+            ),
+        ]
+    )
+    frames = list(
+        stream_freehand_agent_chat(
+            data_dir=data_dir,
+            repo_root=repo_root,
+            domain_id="lfp",
+            domain_name="磷酸铁锂",
+            version="1.0.0+import.13",
+            messages=[{"role": "user", "content": "继续"}],
+            runtime_llm=runtime_llm,
+            session_id=sid,
+            provider_override=provider,
+        )
+    )
+    events = _parse_sse("".join(frames))
+    kinds = [k for k, _ in events]
+    assert "error" not in kinds, events
+    assert kinds[-1] == "done"
+    done_payload = next(p for k, p in events if k == "done")
+    assert "stopped_max_cost" not in json.dumps(done_payload, ensure_ascii=False)
+    metrics_payload = next(p for k, p in events if k == "metrics")
+    assert float(metrics_payload.get("cost_usd") or 0.0) > 1.0
+    assert json.loads((sdir / "config.json").read_text(encoding="utf-8"))["max_cost_usd"] is None
+
+
+def test_extraction_builder_max_cost_usd_unlimited(tmp_path: Path, monkeypatch) -> None:
+    from fastapi.testclient import TestClient
+    from workbench.actor import ActorContext
+    from workbench.config import WorkbenchSettings
+    from workbench.extraction.job_prompts_and_stub import _prepare_freehand_extraction_agent
+    from workbench.extraction.session_extraction_turn import _run_single_freehand_session_turn
+    from workbench.extraction.session_store import (
+        get_extraction_session_dirs,
+        get_extraction_session_record,
+    )
+    from workbench.main import create_app
+    from workbench.meta_schema.models import OntologyBundle
+
+    data_dir, _ = _setup_temp_data_repo(tmp_path)
+    corpus_dir = tmp_path / "corpus"
+    corpus_dir.mkdir(parents=True, exist_ok=True)
+    repo_root = Path(__file__).resolve().parents[2]
+
+    # 1. prepare_freehand_builder_agent defaults max_cost_usd=None
+    b_dir = tmp_path / "builder_direct"
+    t_dir = tmp_path / "builder_trace"
+    runtime_llm = RuntimeLlmConfig(
+        online=True,
+        mode="custom",
+        source="test",
+        provider_id="test",
+        base_url="http://127.0.0.1:9/v1",
+        model="Claude-5.1-fable",
+        api_key="sk-builder-unlimited",
+        context_window=200000,
+        input_cost_per_1m=100.0,
+        output_cost_per_1m=500.0,
+    )
+    builder_agent = _prepare_freehand_extraction_agent(
+        session_dir=b_dir,
+        trace_dir=t_dir,
+        data_dir=data_dir,
+        repo_root=repo_root,
+        baseline_bundle=OntologyBundle(
+            domain_id="lfp",
+            domain_name="磷酸铁锂",
+            version="0.0.0",
+            sha256="0" * 64,
+        ),
+        allowed_scopes=[{"domain_id": "lfp", "version": "0.0.0"}],
+        corpus_dir=corpus_dir,
+        bridge_port=0,
+        bridge_token="tok",
+        runtime_llm=runtime_llm,
+        request_extra={},
+    )
+    assert builder_agent.cfg.get("max_cost_usd") is None
+    assert json.loads((b_dir / "config.json").read_text(encoding="utf-8"))["max_cost_usd"] is None
+
+    # High-cost turns on builder_agent do not trigger stopped_max_cost
+    builder_agent.provider = _ScriptedChatProvider(
+        [
+            _chat_resp(
+                tool_calls=[_bash_call("builder_cost_0", "echo builder-ok", "高单价不截断")],
+                input_tokens=30000,
+                cached_tokens=0,
+                output_tokens=2000,
+            ),
+            _chat_resp(
+                content="高单价建本体直接运行完成。",
+                input_tokens=30000,
+                cached_tokens=0,
+                output_tokens=500,
+            ),
+        ]
+    )
+    st, _summary = builder_agent.submit("高单价测试")
+    assert st == "replied"
+    assert float(builder_agent.meta.get("cost_usd") or 0.0) > 2.5
+
+    # 2. _run_single_freehand_session_turn clears max_cost_usd=None and completes high-cost turns
+    app = create_app(
+        WorkbenchSettings(
+            data_dir=data_dir,
+            corpus_dir=corpus_dir,
+            auth_mode="open",
+            llm_provider="stub",
+        )
+    )
+    client = TestClient(app)
+    created = client.post(
+        "/api/v1/extraction/sessions",
+        json={"mode": "cold_start", "domain_id": "new_alloy", "domain_name": "新合金"},
+    )
+    assert created.status_code == 201
+    sid = created.json()["session"]["session_id"]
+    monkeypatch.setattr(
+        "workbench.extraction.session_extraction_turn.resolve_extraction_llm",
+        lambda _data_dir: (runtime_llm, {}),
+    )
+
+    provider = _ScriptedChatProvider(
+        [
+            _chat_resp(
+                tool_calls=[_bash_call("builder_cost_1", "echo builder-ok", "高单价建本体不截断")],
+                input_tokens=30000,
+                cached_tokens=0,
+                output_tokens=2000,
+            ),
+            _chat_resp(
+                content="高单价建本体轮次正常完成。",
+                input_tokens=30000,
+                cached_tokens=0,
+                output_tokens=500,
+            ),
+        ]
+    )
+    events: list[tuple[str, dict[str, Any]]] = []
+    res = _run_single_freehand_session_turn(
+        data_dir=data_dir,
+        corpus_dir=corpus_dir,
+        repo_root=repo_root,
+        actor=ActorContext(name="咏欣", email="yongxin@example.com"),
+        session=get_extraction_session_record(data_dir, sid),
+        user_text="请检查基线。",
+        action="auto",
+        selected_candidate_ids=None,
+        direct_bypass=False,
+        use_stub=False,
+        stub_delay_ms=0,
+        emit=lambda kind, payload: events.append((kind, payload)),
+        provider_override=provider,
+    )
+    assert res["turn_kind"] == "discussion"
+    sdir = get_extraction_session_dirs(data_dir, sid)["session_dir"]
+    assert json.loads((sdir / "config.json").read_text(encoding="utf-8"))["max_cost_usd"] is None
+    assert res["session"].get("status") != "stopped_max_cost"

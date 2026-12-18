@@ -110,7 +110,7 @@ def build_freehand_config(
     bridge_port: int | None = None,
     bridge_token: str | None = None,
     max_turns: int = DEFAULT_QA_MAX_TURNS,
-    max_cost_usd: float = 1.0,
+    max_cost_usd: float | None = None,
 ) -> dict[str, Any]:
     """Build FreeHand config.json payload (NEVER contains any API key or secret)."""
     strict_env = build_strict_env(
@@ -177,7 +177,7 @@ def prepare_freehand_agent(
     bridge_port: int | None = None,
     bridge_token: str | None = None,
     max_turns: int = DEFAULT_QA_MAX_TURNS,
-    max_cost_usd: float = 1.0,
+    max_cost_usd: float | None = None,
 ) -> fh_agent.Agent:
     """Initialize a pure single-`bash` vendored FreeHand Agent with read-only `CATALOG.md` and `qa_search.py`."""
     del on_graph_complete
@@ -558,6 +558,7 @@ def stream_freehand_agent_chat(
 
         def _run_agent() -> None:
             try:
+                agent.cfg["max_cost_usd"] = None
                 st, summary = agent.submit(submit_text)
                 result_box["status"] = st
                 result_box["summary"] = summary

@@ -403,7 +403,7 @@ def _prepare_freehand_extraction_agent(
     runtime_llm: RuntimeLlmConfig,
     request_extra: dict[str, Any],
     max_turns: int = 38,
-    max_cost_usd: float = 1.5,
+    max_cost_usd: float | None = None,
     bash_timeout_s: int = 90,
     extra_deny_paths: list[Path] | None = None,
     provider_override: Any | None = None,

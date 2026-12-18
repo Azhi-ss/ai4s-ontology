@@ -421,7 +421,7 @@ def _run_single_freehand_session_turn(
             pre_cached = int(agent.meta.get("cached_tokens") or 0)
             pre_out = int(agent.meta.get("output_tokens") or 0)
             pre_cost = float(agent.meta.get("cost_usd") or 0.0)
-            agent.cfg["max_cost_usd"] = round(pre_cost + 2.5, 4)
+            agent.cfg["max_cost_usd"] = None
             prev_metrics = {**DEFAULT_METRICS, **(session.get("metrics") or {})}
             base_elapsed = float(prev_metrics.get("elapsed_sec") or 0.0)
 
