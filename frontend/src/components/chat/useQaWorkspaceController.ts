@@ -362,7 +362,9 @@ export function useQaWorkspaceController({
   }, [qaPrefill, domains]);
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    if (displayMessages.length > 0) {
+      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    }
   }, [displayMessages]);
 
   const parsedByMsgId = useMemo(() => {

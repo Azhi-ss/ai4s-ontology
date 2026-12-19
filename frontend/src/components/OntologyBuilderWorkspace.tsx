@@ -21,7 +21,6 @@ import type {
   LiteratureOpenRequest,
   PanoramaCoverageResponse,
 } from '../types/ontology';
-import { AgentModeSwitcher } from './AgentModeSwitcher';
 import { LiteratureReaderDrawer } from './LiteratureReaderDrawer';
 import { BuilderCanvasPane } from './builder/BuilderCanvasPane';
 import { BuilderMessageStream } from './builder/BuilderMessageStream';
@@ -29,6 +28,7 @@ import {
   BuilderSessionSidebar,
   SESSION_STATUS_LABELS,
 } from './builder/BuilderSessionSidebar';
+import { BuilderWorkspaceToolbar } from './builder/BuilderWorkspaceToolbar';
 import {
   buildBuilderStarterPrompts,
   type LegacyBuilderBridgeRequest,
@@ -389,13 +389,16 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
   }, [effectiveSession, userCollapsedCanvas]);
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    if ((effectiveSession?.messages?.length ?? 0) > 0 || runningTurn) {
+      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    }
   }, [effectiveSession?.messages?.length, runningTurn, liveStageLabel]);
 
   const handleStartNewSessionDraft = () => {
     skipInitialAutoSelectRef.current = true;
     setActiveSession(null);
-    setBuilderViewState({ activeSessionId: null });
+    setShowSessionCol(true);
+    setBuilderViewState({ activeSessionId: null, showSessionCol: true });
     setShowCanvas(false);
     setUserCollapsedCanvas(false);
     setErrorBanner(null);
@@ -552,13 +555,10 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
   );
 
   const gridClassName = [
-    'chat-workspace-grid',
-    'builder-workspace-grid',
-    showSessionCol ? '' : 'no-sessions',
-    showCanvas ? '' : 'no-evidence',
-  ]
-    .filter(Boolean)
-    .join(' ');
+    'agent-hub-body',
+    'builder-hub-body',
+    showSessionCol ? 'with-sessions' : 'no-sessions',
+  ].join(' ');
 
   const latestSelectionMsgId = useMemo(() => {
     const msgs = effectiveSession?.messages ?? [];
@@ -575,59 +575,35 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
 
   return (
     <section
-      className="page-surface"
+      className="page-surface agent-hub-shell"
       data-testid="ontology-builder-workspace"
       aria-label="建本体智能体工作区"
     >
-      {/* Top Single-Line Status Toolbar */}
-      <div className="surface-toolbar">
-        <div className="row-wrap">
-          {!showSessionCol && (
-            <AgentModeSwitcher
-              activeMode="builder"
-              onChangeMode={onSwitchAgentMode}
-              compact
-            />
-          )}
-          <h2 style={{ fontSize: '16px', fontWeight: 700 }}>建本体</h2>
-          <span className="tag">搜文 · 上传 · 边聊边建</span>
-          <span className="tag">Seatbelt 受控白名单沙箱</span>
-          {effectiveSession && (
-            <span className="tag" data-testid="builder-toolbar-status">
-              {SESSION_STATUS_LABELS[effectiveSession.status] ?? effectiveSession.status}
-            </span>
-          )}
-        </div>
-
-        <div className="row-wrap">
-          <button
-            type="button"
-            data-testid="btn-toggle-builder-sessions"
-            onClick={() =>
-              setShowSessionCol((prev) => {
-                const next = !prev;
-                setBuilderViewState({ showSessionCol: next });
-                return next;
-              })
-            }
-          >
-            {showSessionCol ? '收起会话栏' : '展开会话栏'}
-          </button>
-          <button
-            type="button"
-            data-testid="btn-toggle-builder-canvas"
-            onClick={() => {
-              setShowCanvas((prev) => {
-                const next = !prev;
-                setUserCollapsedCanvas(!next);
-                return next;
-              });
-            }}
-          >
-            {showCanvas ? '收起成果工作台' : '展开成果工作台'}
-          </button>
-        </div>
-      </div>
+      <BuilderWorkspaceToolbar
+        showSessionCol={showSessionCol}
+        showCanvas={showCanvas}
+        statusLabel={
+          effectiveSession
+            ? (SESSION_STATUS_LABELS[effectiveSession.status] ?? effectiveSession.status)
+            : null
+        }
+        onSwitchAgentMode={onSwitchAgentMode}
+        onStartNewSessionDraft={handleStartNewSessionDraft}
+        onToggleSessionCol={() =>
+          setShowSessionCol((prev) => {
+            const next = !prev;
+            setBuilderViewState({ showSessionCol: next });
+            return next;
+          })
+        }
+        onToggleCanvas={() => {
+          setShowCanvas((prev) => {
+            const next = !prev;
+            setUserCollapsedCanvas(!next);
+            return next;
+          });
+        }}
+      />
 
       {lockConflict && (
         <div
@@ -685,7 +661,11 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
           />
         )}
 
-        <BuilderMessageStream
+        <div
+          data-agent-main-stage="true"
+          className={`agent-hub-main-stage builder-main-stage ${showCanvas ? 'with-canvas' : 'no-canvas'}`}
+        >
+          <BuilderMessageStream
           target={{
             domains,
             selectedDomainInfo,
@@ -773,6 +753,7 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
             onOpenLiterature={setLitRequest}
           />
         )}
+        </div>
       </div>
 
       <LiteratureReaderDrawer

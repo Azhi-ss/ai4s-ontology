@@ -1,4 +1,9 @@
-import React from 'react';
+import React, { useCallback } from 'react';
+import {
+  getAgentRunSnapshot,
+  setBuilderViewState,
+  setQaViewState,
+} from '../state/agentRunManager';
 import type {
   AgentModeId,
   AtlasModuleId,
@@ -70,6 +75,20 @@ export const AgentHubWorkspace: React.FC<AgentHubWorkspaceProps> = ({
   onViewModuleInPanorama,
   onOpenSubmittedDraft,
 }) => {
+  const handleSwitchAgentMode = useCallback(
+    (nextMode: AgentModeId) => {
+      if (nextMode === agentMode) return;
+      const snap = getAgentRunSnapshot();
+      if (nextMode === 'builder') {
+        setBuilderViewState({ showSessionCol: snap.qaView.showSessionCol });
+      } else {
+        setQaViewState({ showSessionCol: snap.builderView.showSessionCol });
+      }
+      onChangeAgentMode(nextMode);
+    },
+    [agentMode, onChangeAgentMode],
+  );
+
   if (agentMode === 'builder') {
     return (
       <OntologyBuilderWorkspace
@@ -80,7 +99,7 @@ export const AgentHubWorkspace: React.FC<AgentHubWorkspaceProps> = ({
         onConsumePrefillRequest={onConsumeBuilderPrefill}
         legacyPrefillRequest={legacyBuilderPrefill}
         onConsumeLegacyPrefillRequest={onConsumeLegacyBuilderPrefill}
-        onSwitchAgentMode={onChangeAgentMode}
+        onSwitchAgentMode={handleSwitchAgentMode}
         onLocateInAtlas={onLocateInAtlas}
         onOpenSubmittedDraft={onOpenSubmittedDraft}
       />
@@ -99,7 +118,7 @@ export const AgentHubWorkspace: React.FC<AgentHubWorkspaceProps> = ({
       qaPrefill={qaPrefill}
       onConsumeQaPrefill={onConsumeQaPrefill}
       onLocateInAtlas={onLocateInAtlas}
-      onSwitchAgentMode={onChangeAgentMode}
+      onSwitchAgentMode={handleSwitchAgentMode}
       onRedirectToQa={onRedirectToQa}
       onRedirectToBuilder={onRedirectToBuilder}
       onViewModuleInPanorama={onViewModuleInPanorama}

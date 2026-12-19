@@ -68,6 +68,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
   });
 
   const layoutClassName = [
+    'agent-hub-body',
     'qa-split-layout',
     qa.inConversation ? 'is-dual-stage' : 'is-empty-home',
     qa.showSessionCol ? 'with-sessions' : 'no-sessions',
@@ -89,7 +90,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
 
   return (
     <section
-      className="page-surface qa-atlas-surface"
+      className="page-surface qa-atlas-surface agent-hub-shell"
       data-testid="qa-drawer"
       aria-label="智能问答工作区"
     >
@@ -142,7 +143,8 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
 
         <div
           ref={qa.inConversation ? split.containerRef : undefined}
-          className={qa.inConversation ? 'qa-dual-stage' : 'qa-home-host'}
+          data-agent-main-stage="true"
+          className={`agent-hub-main-stage ${qa.inConversation ? 'qa-dual-stage' : 'qa-home-host'}`}
           data-testid={qa.inConversation ? 'qa-dual-stage' : 'qa-home-host'}
           style={
             qa.inConversation

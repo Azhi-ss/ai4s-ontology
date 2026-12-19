@@ -40,6 +40,7 @@ export const BuilderSessionSidebar: React.FC<BuilderSessionSidebarProps> = ({
     <aside
       className="chat-session-sidebar"
       data-testid="builder-session-sidebar"
+      data-agent-sidebar="true"
       aria-label="建本体会话列表"
     >
       <AgentModeSwitcher

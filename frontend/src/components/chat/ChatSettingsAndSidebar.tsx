@@ -404,6 +404,7 @@ export const ChatSessionSidebar: React.FC<ChatSessionSidebarProps> = ({
     <aside
       className="chat-session-sidebar"
       data-testid="chat-session-sidebar"
+      data-agent-sidebar="true"
       aria-label="会话列表"
     >
       {onSwitchAgentMode && (
@@ -511,8 +512,11 @@ export const ChatWorkspaceHeader: React.FC<ChatWorkspaceHeaderProps> = ({
   onStartNewDraft,
   onToggleSettings,
 }) => (
-  <div className="surface-toolbar qa-atlas-toolbar">
-    <div className="row-wrap">
+  <div
+    className="surface-toolbar qa-atlas-toolbar agent-hub-toolbar"
+    data-testid="agent-hub-toolbar"
+  >
+    <div className="agent-hub-toolbar-left">
       {!showSessionCol && onSwitchAgentMode && (
         <AgentModeSwitcher
           activeMode="qa"
@@ -520,16 +524,6 @@ export const ChatWorkspaceHeader: React.FC<ChatWorkspaceHeaderProps> = ({
           compact
         />
       )}
-      <button
-        type="button"
-        className={`qa-sessions-drawer-btn ${showSessionCol ? 'is-open' : ''}`}
-        data-testid="btn-toggle-session-col"
-        aria-expanded={showSessionCol}
-        onClick={onToggleSessionCol}
-      >
-        <span>{showSessionCol ? '收起历史会话' : '历史会话'}</span>
-        <span className="qa-sessions-count-pill">{sessionCount}</span>
-      </button>
       {!showSessionCol && (
         <button
           type="button"
@@ -540,19 +534,19 @@ export const ChatWorkspaceHeader: React.FC<ChatWorkspaceHeaderProps> = ({
           新建对话
         </button>
       )}
-      <h2 className="qa-toolbar-title">知识问答</h2>
-      <span className="tag" data-testid="qa-toolbar-scope-summary">
+      <h2 className="qa-toolbar-title agent-hub-toolbar-title">知识问答</h2>
+      <span className="tag agent-hub-tag-primary" data-testid="qa-toolbar-scope-summary">
         {toolbarScopeSummary}
       </span>
-      <span className="tag" data-testid="agent-model-status">
-        {agentConfig?.online ? `模型：${agentConfig.model}` : '离线沙箱引擎'}
-      </span>
-      <span className="tag" data-testid="agent-sandbox-status">
+      <span className="tag agent-hub-tag-sandbox" data-testid="agent-sandbox-status">
         {agentConfig?.sandbox?.available
           ? `沙箱已启用 (${agentConfig.sandbox.backend})`
           : `沙箱：${agentConfig?.sandbox?.label ?? '检测中…'}`}
       </span>
-      <details className="qa-runtime-details">
+      <span className="tag agent-hub-tag-secondary" data-testid="agent-model-status">
+        {agentConfig?.online ? `模型：${agentConfig.model}` : '离线沙箱引擎'}
+      </span>
+      <details className="qa-runtime-details agent-hub-tag-secondary">
         <summary className="tag qa-runtime-summary">
           {webSearchEnabled ? '馆藏优先 · 联网补充' : '只读馆藏 · 离线'}
         </summary>
@@ -567,11 +561,21 @@ export const ChatWorkspaceHeader: React.FC<ChatWorkspaceHeaderProps> = ({
       </details>
     </div>
 
-    <div className="row-wrap">
+    <div className="agent-hub-toolbar-right">
+      <button
+        type="button"
+        className={`qa-sessions-drawer-btn agent-hub-toolbar-btn ${showSessionCol ? 'is-open' : ''}`}
+        data-testid="btn-toggle-session-col"
+        aria-expanded={showSessionCol}
+        onClick={onToggleSessionCol}
+      >
+        <span>{showSessionCol ? '收起会话栏' : '历史会话'}</span>
+        <span className="qa-sessions-count-pill">{sessionCount}</span>
+      </button>
       <button
         type="button"
         data-testid="btn-agent-settings"
-        className={showSettings ? 'is-selected' : ''}
+        className={`agent-hub-toolbar-btn ${showSettings ? 'is-selected' : ''}`}
         onClick={onToggleSettings}
       >
         模型设置

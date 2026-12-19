@@ -67,7 +67,7 @@ export const PanoramaStandardDrawer: React.FC<PanoramaStandardDrawerProps> = ({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="pano-drawer-head">
-          <div style={{ minWidth: 0 }}>
+          <div className="pano-drawer-head-main">
             {isEntity && stdMeta ? (
               <span
                 className="pano-drawer-tag"
@@ -93,6 +93,7 @@ export const PanoramaStandardDrawer: React.FC<PanoramaStandardDrawerProps> = ({
           </div>
           <button
             type="button"
+            className="pano-drawer-close-btn"
             data-testid="panorama-std-drawer-close"
             onClick={onClose}
             aria-label="关闭详情"

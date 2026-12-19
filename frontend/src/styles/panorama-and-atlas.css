@@ -479,6 +479,19 @@
   gap: 12px;
 }
 
+.pano-drawer-head-main {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.pano-drawer-close-btn {
+  flex: 0 0 auto;
+  flex-shrink: 0;
+  white-space: nowrap;
+  word-break: keep-all;
+  align-self: flex-start;
+}
+
 .pano-drawer-tag {
   display: inline-flex;
   align-items: center;
@@ -503,6 +516,7 @@
   line-height: 25px;
   font-weight: 700;
   color: var(--text-primary);
+  overflow-wrap: break-word;
 }
 
 .pano-drawer-curie {

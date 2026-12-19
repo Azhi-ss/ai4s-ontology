@@ -1,0 +1,305 @@
+/* ============================================================================
+ * Unified Agent Hub Frame (QA <-> Builder Zero-Jump Shell & Single-Line Switcher)
+ * Strictly consumes unified Scholarly Atlas tokens from tokens.css.
+ * Loaded last so QA and Builder share 100% identical shell/toolbar/sidebar/main geometry.
+ * ========================================================================== */
+
+.agent-hub-shell {
+  background-color: var(--bg-panel);
+  border: var(--border-1);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-subtle);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* Identical Single-Line Top Status Toolbar (>640px: exact 54px height in both modes) */
+.agent-hub-toolbar {
+  height: 54px;
+  min-height: 54px;
+  padding: 0 16px;
+  background-color: var(--bg-canvas);
+  border-bottom: var(--border-1);
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+
+.agent-hub-toolbar-left,
+.agent-hub-toolbar-right {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.agent-hub-toolbar-left {
+  flex: 1 1 auto;
+  overflow: visible;
+}
+
+.agent-hub-toolbar-right {
+  flex: 0 0 auto;
+}
+
+.agent-hub-toolbar-title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.agent-hub-toolbar-btn {
+  min-height: 32px;
+  padding: 4px 10px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  font-size: 12.5px;
+}
+
+.agent-hub-toolbar .qa-toolbar-new-btn {
+  min-height: 32px;
+  padding: 4px 10px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* Unified 2-Column Body: 256px Session Sidebar | Fluid Right Main Stage */
+.agent-hub-body,
+.qa-split-layout.agent-hub-body {
+  display: grid;
+  min-height: calc(100vh - 150px);
+  min-width: 0;
+}
+
+.agent-hub-body.with-sessions,
+.qa-split-layout.agent-hub-body.with-sessions {
+  grid-template-columns: 256px minmax(0, 1fr);
+}
+
+.agent-hub-body.no-sessions,
+.qa-split-layout.agent-hub-body.no-sessions {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.agent-hub-shell .chat-session-sidebar {
+  width: 100%;
+  min-width: 0;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background-color: var(--bg-panel);
+  border-right: var(--border-1);
+  border-left: 0;
+  order: 0;
+}
+
+.agent-hub-shell .chat-session-sidebar > button {
+  width: 100%;
+  min-height: 34px;
+  white-space: nowrap;
+}
+
+/* Single-Line High-Readability Mode Switcher (QA <-> Builder) */
+.agent-hub-shell .agent-mode-switcher {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  background-color: var(--bg-subtle);
+  border: var(--border-1);
+  border-radius: var(--radius-inner);
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.agent-hub-shell .agent-mode-switcher.is-compact {
+  display: inline-grid;
+  grid-template-columns: repeat(2, auto);
+  width: auto;
+  flex: 0 0 auto;
+  gap: 3px;
+  padding: 2px;
+}
+
+.agent-hub-shell .agent-mode-option {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 5px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+.agent-hub-shell .agent-mode-switcher.is-compact .agent-mode-option {
+  min-height: 28px;
+  padding: 3px 9px;
+}
+
+.agent-hub-shell .agent-mode-option.is-selected {
+  background-color: var(--bg-panel);
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
+
+.agent-hub-shell .agent-mode-icon {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+}
+
+.agent-hub-shell .agent-mode-title {
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  white-space: nowrap;
+  word-break: keep-all;
+  flex-shrink: 0;
+}
+
+/* Unified Right Main Stage */
+.agent-hub-main-stage {
+  min-width: 0;
+  min-height: 0;
+  background-color: var(--bg-panel);
+  order: 1;
+}
+
+.builder-main-stage {
+  display: grid;
+  min-height: 620px;
+  min-width: 0;
+}
+
+.builder-main-stage.no-canvas {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.builder-main-stage.with-canvas {
+  grid-template-columns: minmax(0, 1fr) minmax(360px, 440px);
+}
+
+/* Progressive toolbar tag trimming so 1-row 54px holds cleanly down to 641px */
+@media (max-width: 1220px) {
+  .agent-hub-tag-secondary {
+    display: none;
+  }
+}
+
+/* 961px-1180px: keep 256px sidebar side-by-side, stack only internal right canvas panes */
+@media (max-width: 1180px) {
+  .agent-hub-body.with-sessions,
+  .qa-split-layout.agent-hub-body.with-sessions {
+    grid-template-columns: 256px minmax(0, 1fr);
+  }
+
+  .builder-main-stage.with-canvas {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .builder-main-stage.with-canvas .builder-canvas-pane {
+    border-left: 0;
+    border-top: var(--border-1);
+  }
+}
+
+@media (max-width: 1020px) {
+  .agent-hub-tag-sandbox {
+    display: none;
+  }
+}
+
+/* <=960px (800px / 500px / 390px): single-column stack with sidebar ALWAYS on top (order: 0) */
+@media (max-width: 960px) {
+  .agent-hub-body.with-sessions,
+  .qa-split-layout.agent-hub-body.with-sessions,
+  .agent-hub-body.no-sessions,
+  .qa-split-layout.agent-hub-body.no-sessions {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 0;
+  }
+
+  .agent-hub-shell .chat-session-sidebar {
+    order: 0;
+    border-right: 0;
+    border-top: 0;
+    border-bottom: var(--border-1);
+    max-height: none;
+  }
+
+  .agent-hub-shell .agent-hub-main-stage {
+    order: 1;
+  }
+
+  .agent-hub-shell .chat-session-list {
+    max-height: 180px;
+  }
+
+  .agent-hub-shell .agent-mode-option {
+    min-height: 36px;
+  }
+}
+
+@media (max-width: 780px) {
+  .agent-hub-tag-primary {
+    display: none;
+  }
+
+  .agent-hub-toolbar-btn,
+  .agent-hub-toolbar .qa-toolbar-new-btn {
+    min-height: 34px;
+  }
+}
+
+/* <=640px (500px / 390px): identical 2-row toolbar height in BOTH QA and Builder */
+@media (max-width: 640px) {
+  .agent-hub-toolbar {
+    height: auto;
+    min-height: 82px;
+    padding: 8px 12px;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    gap: 6px;
+  }
+
+  .agent-hub-toolbar-left {
+    width: 100%;
+    min-height: 28px;
+    justify-content: flex-start;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+
+  .agent-hub-toolbar-right {
+    width: 100%;
+    min-height: 34px;
+    justify-content: flex-start;
+    gap: 6px;
+  }
+
+  .agent-hub-toolbar-right > button {
+    flex: 1 1 0;
+    min-height: 34px;
+    padding: 4px 8px;
+    font-size: 12px;
+  }
+}
