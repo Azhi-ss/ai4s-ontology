@@ -1,11 +1,13 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { apiClient } from '../../api/client';
-import type {
-  AgentConfigStatus,
-  AgentModeId,
-  AgentScope,
-  AgentSessionSummary,
-  DomainInfo,
+import {
+  ATLAS_V1_MODULE_MAP,
+  type AgentConfigStatus,
+  type AgentModeId,
+  type AgentScope,
+  type AgentSessionSummary,
+  type AtlasModuleId,
+  type DomainInfo,
 } from '../../types/ontology';
 import { AgentModeSwitcher } from '../AgentModeSwitcher';
 
@@ -41,6 +43,17 @@ export function buildQaStarterPrompts(opts: {
   const primaryScope = selectedScopes[0];
   const primaryDid = primaryScope?.domain_id ?? domainId;
   const targetName = resolveDisplayName(primaryDid).trim() || '当前材料';
+  const primaryMod =
+    primaryScope?.module_id && primaryScope.module_id in ATLAS_V1_MODULE_MAP
+      ? ATLAS_V1_MODULE_MAP[primaryScope.module_id as AtlasModuleId]
+      : null;
+  if (primaryMod) {
+    return [
+      `围绕${targetName}「${primaryMod.id} ${primaryMod.name}」模块的核心概念、边界与关键指标有哪些馆藏依据？`,
+      `${targetName}${primaryMod.name}的关键约束、典型参数窗口与上下游接口如何界定？`,
+      `对比${targetName}${primaryMod.name}中常见异常现象与馆藏文献给出的控制依据`,
+    ];
+  }
   const fallbackPrompts = [
     `${targetName}生产制备的核心工序如何前后衔接并配置关键设备与工艺控制参数？`,
     `${targetName}的关键热加工或合成工艺条件如何调控微观组织结构与核心性能指标？`,
@@ -182,23 +195,43 @@ export function normalizeSessionScopes(session: {
   scopes?: AgentScope[];
   domain_id?: string;
   version?: string;
+  module_id?: AtlasModuleId | '';
 }): AgentScope[] {
+  const sessionFallbackMod =
+    typeof session.module_id === 'string' && session.module_id.trim()
+      ? (session.module_id.trim() as AtlasModuleId)
+      : '';
   if (Array.isArray(session.scopes) && session.scopes.length > 0) {
     const out: AgentScope[] = [];
     const seen = new Set<string>();
     for (const s of session.scopes) {
       const did = (s.domain_id || '').trim();
       const ver = (s.version || '').trim();
+      const mod =
+        ((s.module_id || '').trim() as AtlasModuleId | '') ||
+        (session.scopes.length === 1 ? sessionFallbackMod : '');
       if (!did) continue;
-      const key = `${did}@${ver}`;
+      const key = `${did}@${ver}#${mod}`;
       if (seen.has(key)) continue;
       seen.add(key);
-      out.push({ domain_id: did, version: ver });
+      out.push(
+        mod
+          ? { domain_id: did, version: ver, module_id: mod }
+          : { domain_id: did, version: ver },
+      );
     }
     if (out.length > 0) return out;
   }
   if (session.domain_id) {
-    return [{ domain_id: session.domain_id, version: session.version ?? '' }];
+    return [
+      sessionFallbackMod
+        ? {
+            domain_id: session.domain_id,
+            version: session.version ?? '',
+            module_id: sessionFallbackMod,
+          }
+        : { domain_id: session.domain_id, version: session.version ?? '' },
+    ];
   }
   return [];
 }

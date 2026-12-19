@@ -1,3 +1,7 @@
+import type { AtlasModuleId } from './atlasV1';
+
+export * from './atlasV1';
+
 export type ProcessStageId = 'recipe' | 'process' | 'characterize' | 'quality';
 export type StageFilterId = 'all' | ProcessStageId;
 export type TermKind = 'entity' | 'relation' | 'attribute' | 'parameter';
@@ -107,6 +111,9 @@ export interface BundleResponse {
   bundle: OntologyBundle;
   stage_assignments: Record<string, string[]>;
   stage_counts: Record<string, number>;
+  atlas_module_assignments?: Record<string, AtlasModuleId[]>;
+  atlas_primary_module?: Record<string, AtlasModuleId>;
+  atlas_module_counts?: Record<AtlasModuleId, number>;
 }
 
 export interface DomainRulesResponse {
@@ -577,6 +584,7 @@ export interface AgentChatMessage {
 export interface AgentScope {
   domain_id: string;
   version: string;
+  module_id?: AtlasModuleId | '';
 }
 
 export interface AgentSessionSummary {
@@ -702,6 +710,7 @@ export interface ExtractionSessionSummary {
   is_default_title: boolean;
   mode: ExtractionMode;
   target_locked: boolean;
+  target_module_id?: AtlasModuleId | '';
   domain_id: string;
   domain_name: string;
   baseline_version: string;

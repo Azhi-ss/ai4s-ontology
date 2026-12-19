@@ -24,6 +24,7 @@ import type {
   GapConfirmationState,
   LiteratureDetailResponse,
   LiteratureUploadResponse,
+  PanoramaCoverageResponse,
   ProcessStageId,
   RebaseResponse,
   ReleaseResponse,
@@ -159,6 +160,10 @@ export function getLiteraturePdfUrl(
 export const apiClient = {
   getContext() {
     return requestJson<WorkbenchContextResponse>(`${API_BASE}/context`);
+  },
+
+  getPanoramaCoverage() {
+    return requestJson<PanoramaCoverageResponse>(`${API_BASE}/panorama/coverage`);
   },
 
   getDomainBundle(domainId: string, version: string) {
@@ -313,6 +318,7 @@ export const apiClient = {
     domain_id?: string | null;
     domain_name?: string | null;
     baseline_version?: string | null;
+    target_module_id?: string | null;
     title?: string | null;
   }) {
     return requestJson<{ session: ExtractionSessionDetail }>(
@@ -334,6 +340,7 @@ export const apiClient = {
       domain_id?: string;
       domain_name?: string;
       baseline_version?: string;
+      target_module_id?: string;
       title?: string;
       selected_candidate_ids?: string[];
       excluded_codes?: string[];

@@ -18,6 +18,7 @@ from workbench.governance.store import (
     read_release_bundle,
     read_stage_mapping,
 )
+from workbench.meta_schema.atlas_v1 import module_label, validate_module_id
 from workbench.plugin_host.bundle_importer import import_draft_from_path
 from workbench.qa_engine.freehand_adapter import stream_freehand_agent_chat
 from workbench.qa_engine.graph_explorer import find_relation_paths, search_tbox
@@ -67,6 +68,7 @@ class AgentMessageInput(BaseModel):
 class ScopeInput(BaseModel):
     domain_id: str
     version: str | None = None
+    module_id: str = ""
 
 
 class AgentChatRequest(BaseModel):
@@ -91,12 +93,14 @@ class SessionCreateRequest(BaseModel):
     scopes: list[ScopeInput] | None = None
     title: str | None = None
     web_search_enabled: bool = True
+    module_id: str | None = None
 
 
 class SessionPatchRequest(BaseModel):
     scopes: list[ScopeInput] | None = None
     title: str | None = None
     web_search_enabled: bool | None = None
+    module_id: str | None = None
 
 
 class SessionImportDraftRequest(BaseModel):
@@ -110,15 +114,19 @@ class SessionImportDraftRequest(BaseModel):
 def _resolve_and_validate_scopes(
     data_dir: Path, raw_scopes: list[ScopeInput]
 ) -> list[dict[str, str]]:
-    """Validate every requested (domain_id, version) against registered releases."""
+    """Validate every requested (domain_id, version, module_id) against registered releases and M1–M8."""
     if not raw_scopes:
         raise HTTPException(status_code=400, detail="请至少选择一个本体图谱")
     resolved: list[dict[str, str]] = []
-    seen: set[tuple[str, str]] = set()
+    seen: set[tuple[str, str, str]] = set()
     for item in raw_scopes:
         did = (item.domain_id or "").strip()
         if not did:
             raise HTTPException(status_code=400, detail="domain_id 不能为空")
+        try:
+            mid = validate_module_id(item.module_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
         ensure_domain_exists(data_dir, did)
         ver_arg = (item.version or "").strip() or None
         try:
@@ -127,27 +135,39 @@ def _resolve_and_validate_scopes(
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
-        key = (bundle.domain_id, bundle.version)
+        key = (bundle.domain_id, bundle.version, mid)
         if key in seen:
             continue
         seen.add(key)
-        resolved.append(
-            {
-                "domain_id": bundle.domain_id,
-                "version": bundle.version,
-                "display_name": bundle.domain_name or bundle.domain_id,
-            }
-        )
+        entry: dict[str, str] = {
+            "domain_id": bundle.domain_id,
+            "version": bundle.version,
+            "display_name": bundle.domain_name or bundle.domain_id,
+        }
+        if mid:
+            entry["module_id"] = mid
+        resolved.append(entry)
     if not resolved:
         raise HTTPException(status_code=400, detail="请至少选择一个本体图谱")
     return resolved
 
 
 def _strip_scope_display_names(resolved: list[dict[str, str]]) -> list[dict[str, str]]:
-    return [{"domain_id": s["domain_id"], "version": s["version"]} for s in resolved]
+    out: list[dict[str, str]] = []
+    for s in resolved:
+        item: dict[str, str] = {"domain_id": s["domain_id"], "version": s["version"]}
+        if s.get("module_id"):
+            item["module_id"] = s["module_id"]
+        out.append(item)
+    return out
 
 
 def _build_default_session_title(resolved: list[dict[str, str]]) -> str:
+    if len(resolved) == 1 and resolved[0].get("module_id"):
+        s0 = resolved[0]
+        dname = s0.get("display_name") or s0["domain_id"]
+        mid = s0["module_id"]
+        return f"{dname} · {mid} {module_label(mid)}"
     names = [s.get("display_name") or s["domain_id"] for s in resolved]
     if not names:
         return "新对话"
@@ -206,11 +226,24 @@ def post_agent_session(
     if body.scopes is not None:
         raw_scopes = body.scopes
     elif body.domain_id:
-        raw_scopes = [ScopeInput(domain_id=body.domain_id, version=body.version)]
+        raw_scopes = [
+            ScopeInput(
+                domain_id=body.domain_id,
+                version=body.version,
+                module_id=body.module_id or "",
+            )
+        ]
     else:
         raise HTTPException(status_code=400, detail="请至少提供一个图谱范围（scopes 或 domain_id）")
 
     resolved = _resolve_and_validate_scopes(settings.data_dir, raw_scopes)
+    if body.module_id and len(resolved) == 1 and not resolved[0].get("module_id"):
+        try:
+            top_mid = validate_module_id(body.module_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        if top_mid:
+            resolved[0]["module_id"] = top_mid
     persisted_scopes = _strip_scope_display_names(resolved)
     custom_title = (body.title or "").strip()
     created = create_session(
@@ -219,6 +252,7 @@ def post_agent_session(
         title=custom_title or _build_default_session_title(resolved),
         is_default_title=not bool(custom_title),
         web_search_enabled=body.web_search_enabled,
+        module_id=persisted_scopes[0].get("module_id") or body.module_id,
     )
     return {"session": created}
 
@@ -250,6 +284,21 @@ def patch_agent_session(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
     if body.scopes is None:
+        if body.module_id is not None:
+            if existing.get("scope_locked") or int(existing.get("message_count") or 0) > 0:
+                raise HTTPException(
+                    status_code=409,
+                    detail="该会话已锁定图谱范围与模块，发送首问后不可修改；请新建对话切换模块。",
+                )
+            return {
+                "session": update_session_scopes(
+                    settings.data_dir,
+                    session_id,
+                    scopes=existing.get("scopes") or [],
+                    module_id=body.module_id,
+                    web_search_enabled=body.web_search_enabled,
+                )
+            }
         if body.web_search_enabled is not None:
             existing = update_session_web_search(
                 settings.data_dir, session_id, web_search_enabled=body.web_search_enabled
@@ -272,6 +321,7 @@ def patch_agent_session(
             default_title=_build_default_session_title(resolved),
             title=body.title,
             web_search_enabled=body.web_search_enabled,
+            module_id=body.module_id,
         )
     except ScopeLockedError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
@@ -366,7 +416,11 @@ def _prepare_chat_session_and_scopes(
                 except ScopeLockedError as exc:
                     raise HTTPException(status_code=409, detail=str(exc)) from exc
             locked_inputs = [
-                ScopeInput(domain_id=s["domain_id"], version=s.get("version") or None)
+                ScopeInput(
+                    domain_id=s["domain_id"],
+                    version=s.get("version") or None,
+                    module_id=str(s.get("module_id") or existing.get("module_id") or ""),
+                )
                 for s in (existing.get("scopes") or [])
             ]
             resolved = _resolve_and_validate_scopes(data_dir, locked_inputs)
@@ -377,7 +431,11 @@ def _prepare_chat_session_and_scopes(
             resolved = _resolve_and_validate_scopes(data_dir, requested_scopes)
         else:
             existing_inputs = [
-                ScopeInput(domain_id=s["domain_id"], version=s.get("version") or None)
+                ScopeInput(
+                    domain_id=s["domain_id"],
+                    version=s.get("version") or None,
+                    module_id=str(s.get("module_id") or existing.get("module_id") or ""),
+                )
                 for s in (existing.get("scopes") or [])
             ]
             resolved = _resolve_and_validate_scopes(data_dir, existing_inputs)

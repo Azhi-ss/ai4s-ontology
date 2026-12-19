@@ -1,13 +1,17 @@
 import React from 'react';
 import type {
   AgentModeId,
+  AtlasModuleId,
+  BuilderPrefillRequest,
   DomainInfo,
   OntologyBundle,
+  QaModuleRedirectSpec,
+  QaPrefillRequest,
 } from '../types/ontology';
 import { ChatWorkspace } from './ChatWorkspace';
 import {
   OntologyBuilderWorkspace,
-  type BuilderPrefillRequest,
+  type LegacyBuilderBridgeRequest,
 } from './OntologyBuilderWorkspace';
 
 interface AgentHubWorkspaceProps {
@@ -20,14 +24,21 @@ interface AgentHubWorkspaceProps {
   bundle: OntologyBundle | null;
   chatInitialPrompt?: string;
   onClearChatInitialPrompt?: () => void;
+  qaPrefill?: QaPrefillRequest | null;
+  onConsumeQaPrefill?: () => void;
   builderPrefill?: BuilderPrefillRequest | null;
   onConsumeBuilderPrefill?: () => void;
+  legacyBuilderPrefill?: LegacyBuilderBridgeRequest | null;
+  onConsumeLegacyBuilderPrefill?: () => void;
   onBridgeQaToBuilder: (opts: {
     domainId: string;
     baselineVersion: string;
     prefillPrompt: string;
   }) => void;
   onLocateInAtlas: (code: string, targetDomainId?: string, targetVersion?: string) => void;
+  onRedirectToQa?: (spec: QaModuleRedirectSpec) => void;
+  onRedirectToBuilder?: (spec: QaModuleRedirectSpec) => void;
+  onViewModuleInPanorama?: (moduleId: AtlasModuleId) => void;
   onDraftImported?: (draftId: string) => void;
   onOpenSubmittedDraft: (opts: {
     domainId: string;
@@ -47,9 +58,16 @@ export const AgentHubWorkspace: React.FC<AgentHubWorkspaceProps> = ({
   bundle,
   chatInitialPrompt = '',
   onClearChatInitialPrompt,
+  qaPrefill,
+  onConsumeQaPrefill,
   builderPrefill,
   onConsumeBuilderPrefill,
+  legacyBuilderPrefill,
+  onConsumeLegacyBuilderPrefill,
   onLocateInAtlas,
+  onRedirectToQa,
+  onRedirectToBuilder,
+  onViewModuleInPanorama,
   onOpenSubmittedDraft,
 }) => {
   if (agentMode === 'builder') {
@@ -60,6 +78,8 @@ export const AgentHubWorkspace: React.FC<AgentHubWorkspaceProps> = ({
         currentVersion={version}
         prefillRequest={builderPrefill}
         onConsumePrefillRequest={onConsumeBuilderPrefill}
+        legacyPrefillRequest={legacyBuilderPrefill}
+        onConsumeLegacyPrefillRequest={onConsumeLegacyBuilderPrefill}
         onSwitchAgentMode={onChangeAgentMode}
         onLocateInAtlas={onLocateInAtlas}
         onOpenSubmittedDraft={onOpenSubmittedDraft}
@@ -76,8 +96,13 @@ export const AgentHubWorkspace: React.FC<AgentHubWorkspaceProps> = ({
       bundle={bundle}
       initialPrompt={chatInitialPrompt}
       onClearInitialPrompt={onClearChatInitialPrompt}
+      qaPrefill={qaPrefill}
+      onConsumeQaPrefill={onConsumeQaPrefill}
       onLocateInAtlas={onLocateInAtlas}
       onSwitchAgentMode={onChangeAgentMode}
+      onRedirectToQa={onRedirectToQa}
+      onRedirectToBuilder={onRedirectToBuilder}
+      onViewModuleInPanorama={onViewModuleInPanorama}
     />
   );
 };

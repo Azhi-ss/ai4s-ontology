@@ -1,0 +1,722 @@
+/* ============================================================================
+ * Ontology Atlas V1.0 (M1–M8) Dual-View Panorama & Atlas Toolbar Upgrade
+ * Scholarly Atlas tokens only — Warm Linen / Ivory / Celadon / Copper.
+ * ========================================================================== */
+
+.pano-v1-view {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  width: 100%;
+  min-width: 0;
+  color: var(--text-primary);
+}
+
+/* Warm Linen / Ivory Editorial Header (No dark-navy hero banner) */
+.pano-v1-header {
+  background-color: var(--bg-panel);
+  border: var(--border-1);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-subtle);
+  padding: 16px 20px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-5);
+  min-width: 0;
+}
+
+.pano-v1-header-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1 1 320px;
+}
+
+.pano-v1-eyebrow {
+  font-family: var(--font-num);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--copper-ink);
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+.pano-v1-title {
+  font-family: var(--font-serif);
+  font-size: 24px;
+  line-height: 32px;
+  font-weight: 700;
+  color: var(--text-primary);
+  letter-spacing: 0.01em;
+}
+
+.pano-v1-subtitle {
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--text-secondary);
+}
+
+.pano-v1-ortho-chip {
+  font-family: var(--font-mono);
+  font-weight: 600;
+  color: var(--text-primary);
+  padding: 0 4px;
+}
+
+.pano-v1-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* Segmented Mode Switch */
+.pano-segmented {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  background-color: var(--bg-subtle);
+  border: var(--border-1);
+  border-radius: 10px;
+}
+
+.pano-seg-btn {
+  min-height: 32px;
+  padding: 5px 14px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background-color: transparent;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background-color var(--motion-fast) ease,
+    border-color var(--motion-fast) ease,
+    color var(--motion-fast) ease;
+}
+
+.pano-seg-btn:hover:not(:disabled):not(.is-active) {
+  background-color: var(--bg-raised);
+  color: var(--text-primary);
+  border-color: var(--line);
+}
+
+.pano-seg-btn.is-active,
+.pano-seg-btn.is-active:hover:not(:disabled) {
+  background-color: var(--accent);
+  border-color: var(--accent);
+  color: var(--bg-panel);
+  font-weight: 600;
+}
+
+/* Shared Highlight Banner when deep-linked from QA */
+.pano-highlight-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 10px 16px;
+  background-color: var(--copper-soft);
+  border: 1px solid var(--copper-border);
+  border-radius: var(--radius-inner);
+  font-size: 13px;
+  color: var(--text-primary);
+}
+
+/* Main Ivory Archival Canvas */
+.pano-canvas-shell {
+  position: relative;
+  background-color: var(--bg-raised);
+  border: var(--border-1);
+  border-radius: 14px;
+  box-shadow: var(--shadow-subtle);
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  min-width: 0;
+}
+
+/* Subtle Domain Band Labels */
+.pano-band-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: 10px;
+}
+
+.pano-band-title {
+  font-family: var(--font-serif);
+  font-size: 14px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pano-band-title.is-ontic {
+  color: var(--copper-ink);
+}
+
+.pano-band-title.is-epistemic {
+  color: var(--accent);
+}
+
+.pano-band-meta {
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+
+/* Responsive 2-Row Orthogonal Atlas Grids */
+.pano-row-ontic,
+.pano-row-epistemic {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+}
+
+@media (min-width: 781px) {
+  .pano-row-ontic {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .pano-row-epistemic {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1180px) {
+  .pano-row-ontic {
+    grid-template-columns: 1fr 1fr 1.5fr 1fr 0.9fr;
+  }
+  .pano-row-epistemic {
+    grid-template-columns: 1.1fr 1.4fr 1.2fr;
+  }
+}
+
+/* Orthogonal Divider */
+.pano-ortho-divider {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 20px 0 16px;
+}
+
+.pano-ortho-line {
+  width: 100%;
+  border-top: 1px dashed var(--line-strong);
+}
+
+.pano-ortho-pill {
+  position: absolute;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 4px 14px;
+  max-width: calc(100% - 16px);
+  border-radius: 999px;
+  background-color: var(--bg-panel);
+  border: 1px solid var(--line-strong);
+  font-size: 11.5px;
+  line-height: 17px;
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+.pano-ortho-pill-ontic {
+  font-weight: 600;
+  color: var(--copper-ink);
+}
+
+.pano-ortho-pill-epistemic {
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.pano-ortho-symbol {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+/* Module Frame (Shared between View 1 & View 2) */
+.pano-module-box {
+  position: relative;
+  background-color: var(--bg-subtle);
+  border: var(--border-1);
+  border-radius: 12px;
+  padding: 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  transition: border-color 180ms ease, box-shadow 180ms ease, background-color 180ms ease;
+}
+
+.pano-module-box.is-ontic {
+  border-top: 2px solid var(--copper-border);
+}
+
+.pano-module-box.is-epistemic {
+  border-top: 2px solid var(--accent-border);
+}
+
+.pano-module-box.is-highlighted {
+  border-color: var(--copper);
+  background-color: var(--copper-soft);
+  box-shadow: 0 0 0 3px var(--copper-focus);
+  animation: pano-highlight-pulse 1.8s ease-out 2;
+}
+
+@keyframes pano-highlight-pulse {
+  0% {
+    box-shadow: 0 0 0 0 var(--copper-focus);
+  }
+  50% {
+    box-shadow: 0 0 0 6px var(--copper-focus);
+  }
+  100% {
+    box-shadow: 0 0 0 3px var(--copper-focus);
+  }
+}
+
+.pano-module-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.pano-module-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+
+.pano-module-name-group {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+.pano-module-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 16px;
+  flex-shrink: 0;
+}
+
+.pano-module-badge.is-ontic {
+  background-color: var(--copper-soft);
+  color: var(--copper-ink);
+  border: 1px solid var(--copper-border);
+}
+
+.pano-module-badge.is-epistemic {
+  background-color: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--accent-border);
+}
+
+.pano-module-title {
+  font-family: var(--font-sans);
+  font-size: 13.5px;
+  line-height: 19px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.pano-module-en {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-tertiary);
+}
+
+.pano-module-desc {
+  font-size: 11.5px;
+  line-height: 17px;
+  color: var(--text-secondary);
+}
+
+.pano-count-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  line-height: 17px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.pano-count-badge.is-mounted {
+  background-color: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--accent-border);
+}
+
+.pano-count-badge.is-unbuilt {
+  background-color: var(--copper-soft);
+  color: var(--copper-ink);
+  border: 1px dashed var(--copper-border);
+}
+
+/* View 1: Mounted Domain Cards */
+.pano-mounted-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.pano-domain-card {
+  background-color: var(--bg-panel);
+  border: var(--border-1);
+  border-radius: 9px;
+  padding: 10px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  transition: border-color var(--motion-fast) ease, box-shadow var(--motion-fast) ease;
+}
+
+.pano-domain-card:hover {
+  border-color: var(--accent-border);
+  box-shadow: 0 3px 10px rgba(38, 59, 58, 0.06);
+}
+
+.pano-card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+
+.pano-card-title {
+  font-family: var(--font-serif);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 700;
+  color: var(--text-primary);
+  min-width: 0;
+}
+
+.pano-card-version {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-tertiary);
+  padding: 1px 6px;
+  border-radius: 4px;
+  background-color: var(--bg-subtle);
+  border: var(--border-1);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.pano-card-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  padding: 6px;
+  border-radius: 6px;
+  background-color: var(--bg-canvas);
+  border: var(--border-1);
+}
+
+.pano-metric-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+}
+
+.pano-metric-val {
+  font-family: var(--font-num);
+  font-variant-numeric: lining-nums tabular-nums;
+  font-size: 14px;
+  line-height: 18px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.pano-metric-label {
+  font-size: 10px;
+  line-height: 14px;
+  color: var(--text-tertiary);
+}
+
+.pano-card-terms {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.pano-term-chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--text-secondary);
+  background-color: var(--bg-subtle);
+  border: var(--border-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pano-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.pano-card-btn {
+  flex: 1 1 72px;
+  min-height: 30px;
+  padding: 3px 8px;
+  font-size: 12px;
+  border-radius: 6px;
+  border: var(--border-1);
+  background-color: var(--bg-raised);
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.pano-card-btn:hover:not(:disabled) {
+  background-color: var(--bg-hover);
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
+
+.pano-card-btn.is-primary-subtle {
+  background-color: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.pano-unbuilt-box {
+  flex: 1 1 auto;
+  min-height: 108px;
+  border: 1.25px dashed var(--atlas-std-blank-border);
+  border-radius: 9px;
+  background-color: var(--atlas-std-blank-bg);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  gap: 4px;
+}
+
+.pano-unbuilt-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--copper-ink);
+}
+
+.pano-unbuilt-desc {
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--text-secondary);
+}
+
+.pano-create-module-btn {
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 500;
+  border-radius: 7px;
+  border: 1px dashed var(--line-strong);
+  background-color: transparent;
+  color: var(--text-secondary);
+  margin-top: auto;
+}
+
+.pano-create-module-btn:hover:not(:disabled) {
+  border-style: solid;
+  border-color: var(--accent);
+  background-color: var(--accent-soft);
+  color: var(--accent);
+}
+
+/* Pure L0 View Sizing */
+.pano-canvas-shell.is-pure-l0 .pano-module-box {
+  min-height: 175px;
+  justify-content: flex-start;
+}
+
+.pano-pure-slot-note {
+  margin-top: auto;
+  padding: 10px;
+  border-radius: 8px;
+  border: 1px dashed var(--line-strong);
+  background-color: var(--bg-panel);
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--text-tertiary);
+}
+
+/* Standards Module Body & Entity Grid */
+.pano-std-module-body {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.pano-entity-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+
+.pano-entity-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  row-gap: 20px;
+  column-gap: 14px;
+  margin-top: 6px;
+  min-width: 0;
+}
+
+@media (max-width: 640px) {
+  .pano-entity-grid-2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.pano-entity-card {
+  position: relative;
+  z-index: 10;
+  width: 100%;
+  text-align: left;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 7px;
+  min-height: auto;
+  padding: 8px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  border-left-width: 3px;
+  background-color: var(--bg-panel);
+  color: var(--text-primary);
+  cursor: pointer;
+  transition: transform 140ms ease, box-shadow 140ms ease, border-color 140ms ease, opacity 180ms ease;
+}
+
+.pano-entity-card:hover:not(:disabled) {
+  background-color: var(--bg-panel);
+  border-color: var(--line-strong);
+  box-shadow: 0 4px 12px rgba(38, 59, 58, 0.08);
+  transform: translateY(-1px);
+  z-index: 25;
+}
+
+.pano-entity-card.is-highlighted {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-border), 0 4px 12px rgba(41, 107, 104, 0.14);
+  z-index: 25;
+}
+
+.pano-entity-card.is-dimmed {
+  opacity: 0.22;
+}
+
+.pano-entity-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  margin-top: 5px;
+  flex-shrink: 0;
+}
+
+.pano-entity-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.pano-entity-title {
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pano-entity-curie {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 14px;
+  color: var(--text-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 780px) {
+  .pano-v1-header {
+    padding: 14px;
+  }
+  .pano-canvas-shell {
+    padding: 12px;
+  }
+  .pano-segmented {
+    width: 100%;
+  }
+  .pano-seg-btn {
+    flex: 1 1 auto;
+    min-height: 40px;
+  }
+  .pano-mode-pill {
+    min-height: 40px;
+  }
+  .pano-card-btn,
+  .pano-create-module-btn {
+    min-height: 38px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pano-module-box.is-highlighted,
+  .pano-std-drawer {
+    animation: none;
+  }
+}

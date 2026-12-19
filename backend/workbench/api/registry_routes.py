@@ -25,6 +25,10 @@ from workbench.governance.store import (
     read_release_rules,
     read_stage_mapping,
 )
+from workbench.meta_schema.atlas_v1 import (
+    build_panorama_coverage,
+    classify_bundle_atlas_modules,
+)
 from workbench.meta_schema.diff_engine import compute_patch
 from workbench.meta_schema.html_compiler import compile_offline_atlas_html
 from workbench.plugin_host.prompt_assembler import assemble_extraction_prompt
@@ -82,6 +86,14 @@ def get_domains(settings: WorkbenchSettings = Depends(get_settings)) -> dict[str
     return {"domains": list_domains(settings.data_dir)}
 
 
+@router.get("/panorama/coverage")
+def get_panorama_coverage(
+    settings: WorkbenchSettings = Depends(get_settings),
+) -> dict[str, Any]:
+    """Return canonical Ontology Atlas V1.0 (M1–M8) mounted/unbuilt coverage across domains."""
+    return build_panorama_coverage(settings.data_dir)
+
+
 @router.get("/domains/{domain_id}/bundle")
 def get_domain_bundle(
     domain_id: str,
@@ -98,6 +110,7 @@ def get_domain_bundle(
     stage_counts = {
         st: len(codes) for st, codes in stage_mapping.get("by_stage", {}).items()
     }
+    atlas_assignments, atlas_primary, atlas_counts = classify_bundle_atlas_modules(bundle)
     manifest = read_release_manifest(settings.data_dir, domain_id, bundle.version)
     rules = read_release_rules(settings.data_dir, domain_id, bundle.version)
     if rules and not bundle.domain_rules:
@@ -113,6 +126,9 @@ def get_domain_bundle(
         "stage_mapping": stage_mapping,
         "stage_assignments": stage_mapping.get("term_stages", {}),
         "stage_counts": stage_counts,
+        "atlas_module_assignments": atlas_assignments,
+        "atlas_primary_module": atlas_primary,
+        "atlas_module_counts": atlas_counts,
         "manifest": manifest,
     }
 

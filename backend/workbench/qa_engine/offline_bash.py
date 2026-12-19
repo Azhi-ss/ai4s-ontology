@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 from typing import Any
 
+from workbench.meta_schema.atlas_v1 import filter_bundle_term_codes_by_module, normalize_module_id
 from workbench.meta_schema.models import OntologyBundle
 from workbench.qa_engine.citation_extractor import (
     extract_cited_codes_with_hints,
@@ -148,19 +149,23 @@ def infer_refusal(answer_text: str, citations: list[dict[str, Any]]) -> bool:
 
 
 def plan_offline_queries(
-    data_dir: Path, domain_id: str, version: str, question: str
+    data_dir: Path, domain_id: str, version: str, question: str, *, module_id: str = ""
 ) -> list[tuple[str, str]]:
     """Plan deterministic (command, description) bash calls for one locked graph scope."""
     effective_ver = enforce_scope_allowed(domain_id, version) or version
     q_clean = (question or "").strip()
     bpath = data_dir / "domains" / domain_id / "releases" / effective_ver / "bundle.json"
     bundle = OntologyBundle.model_validate_json(bpath.read_text(encoding="utf-8"))
+    norm_mid = normalize_module_id(module_id) or ""
+    allowed_codes = filter_bundle_term_codes_by_module(bundle, norm_mid) if norm_mid else None
     matched_codes: list[str] = []
     for _k, term in sorted(
         _iter_terms(bundle, include_deprecated=False),
         key=lambda x: len(x[1].name),
         reverse=True,
     ):
+        if allowed_codes is not None and term.code not in allowed_codes:
+            continue
         if len(term.code) >= 3 and term.code.lower() in q_clean.lower():
             if term.code not in matched_codes:
                 matched_codes.append(term.code)
@@ -227,9 +232,10 @@ def plan_offline_queries_for_scopes(
     for sc in scopes:
         did = str(sc.get("domain_id") or "").strip()
         ver = str(sc.get("version") or "").strip()
+        mid = str(sc.get("module_id") or "").strip()
         if not did:
             continue
-        planned.extend(plan_offline_queries(data_dir, did, ver, question))
+        planned.extend(plan_offline_queries(data_dir, did, ver, question, module_id=mid))
     return planned
 
 

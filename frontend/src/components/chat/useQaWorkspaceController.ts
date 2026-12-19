@@ -16,15 +16,28 @@ import type {
   AgentCitation,
   AgentScope,
   AgentSessionSummary,
+  AtlasModuleId,
   DomainInfo,
   LiteratureOpenRequest,
   OntologyBundle,
+  PanoramaCoverageResponse,
+  QaPrefillRequest,
 } from '../../types/ontology';
 import {
   buildQaStarterPrompts,
   normalizeSessionScopes,
 } from './ChatSettingsAndSidebar';
 import { resolveDefaultCanvasTab } from './QaResearchCanvas';
+import {
+  attachModuleToScopes,
+  buildCitationLiteratureRequest,
+  buildInlineLiteratureRequest,
+  buildPrefilledScopes,
+  createQaTurnMessages,
+  findMatchingQaSession,
+  formatCompactScopeLabels,
+  isAtlasModuleId,
+} from './qaScopeHelpers';
 import {
   parseAssistantRichBlocks,
   type ParsedAssistantRichAnswer,
@@ -46,6 +59,8 @@ export interface UseQaWorkspaceControllerArgs {
   bundle: OntologyBundle | null;
   initialPrompt?: string;
   onClearInitialPrompt?: () => void;
+  qaPrefill?: QaPrefillRequest | null;
+  onConsumeQaPrefill?: () => void;
 }
 
 export function useQaWorkspaceController({
@@ -56,17 +71,21 @@ export function useQaWorkspaceController({
   bundle,
   initialPrompt = '',
   onClearInitialPrompt,
+  qaPrefill,
+  onConsumeQaPrefill,
 }: UseQaWorkspaceControllerArgs) {
   const runSnap = useAgentRunSnapshot();
   const [showSessionCol, setShowSessionCol] = useState(() => runSnap.qaView.showSessionCol);
   const [sessions, setSessions] = useState<AgentSessionSummary[]>([]);
+  const [panoramaCoverage, setPanoramaCoverage] = useState<PanoramaCoverageResponse | null>(null);
   const [activeRunKey, setActiveRunKey] = useState<string | null>(() =>
-    initialPrompt ? null : runSnap.qaView.activeRunKey,
+    initialPrompt || qaPrefill ? null : runSnap.qaView.activeRunKey,
   );
   const [activeSessionId, setActiveSessionId] = useState<string | null>(() =>
-    initialPrompt ? null : runSnap.qaView.activeSessionId,
+    initialPrompt || qaPrefill ? null : runSnap.qaView.activeSessionId,
   );
   const [messages, setMessages] = useState<AgentChatMessage[]>([]);
+  const [draftModuleId, setDraftModuleId] = useState<AtlasModuleId | ''>('');
   const [selectedScopes, setSelectedScopes] = useState<AgentScope[]>(() =>
     domainId && version ? [{ domain_id: domainId, version }] : [],
   );
@@ -82,7 +101,7 @@ export function useQaWorkspaceController({
   const [litRequest, setLitRequest] = useState<LiteratureOpenRequest | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
-  const skipAutoSelectRef = useRef<boolean>(Boolean(initialPrompt));
+  const skipAutoSelectRef = useRef<boolean>(Boolean(initialPrompt || qaPrefill));
   const userTouchedDraftScopeRef = useRef<boolean>(false);
 
   const activeRun = useMemo(
@@ -161,13 +180,8 @@ export function useQaWorkspaceController({
   );
 
   const formatCompactScopes = useCallback(
-    (scopesList: AgentScope[]): string => {
-      if (scopesList.length === 0) return '未选知识库';
-      const names = scopesList.map((s) => getDomainDisplayName(s.domain_id));
-      if (names.length === 1) return names[0];
-      if (names.length <= 2) return `${names[0]} + ${names[1]}`;
-      return `${names[0]} + ${names[1]} 等${names.length}个`;
-    },
+    (scopesList: AgentScope[]): string =>
+      formatCompactScopeLabels(scopesList, getDomainDisplayName),
     [getDomainDisplayName],
   );
 
@@ -186,6 +200,11 @@ export function useQaWorkspaceController({
   }, [bundle]);
 
   const isLocked = displayScopeLocked || displayMessages.length > 0;
+  const selectedModuleId: AtlasModuleId | '' = useMemo(() => {
+    const firstMod = displayScopes[0]?.module_id;
+    if (firstMod && isAtlasModuleId(firstMod)) return firstMod;
+    return isLocked ? '' : draftModuleId;
+  }, [displayScopes, isLocked, draftModuleId]);
   const inConversation = displayMessages.length > 0 || streaming;
   const selectedDomainSet = useMemo(() => new Set(displayScopes.map((s) => s.domain_id)), [displayScopes]);
   const isAllSelected = domains.length > 0 && domains.every((d) => selectedDomainSet.has(d.id));
@@ -212,6 +231,8 @@ export function useQaWorkspaceController({
       setQaViewState({ activeRunKey: det.session_id, activeSessionId: det.session_id });
       setMessages(loadedMsgs);
       setSelectedScopes(loadedScopes);
+      const loadedMod = loadedScopes[0]?.module_id;
+      setDraftModuleId(loadedMod && isAtlasModuleId(loadedMod) ? loadedMod : '');
       setScopeLocked(locked);
       setWebSearchEnabled(
         typeof det.web_search_enabled === 'boolean' ? det.web_search_enabled : true,
@@ -268,6 +289,7 @@ export function useQaWorkspaceController({
 
   useEffect(() => {
     void loadSessions();
+    apiClient.getPanoramaCoverage().then(setPanoramaCoverage).catch(() => undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -280,6 +302,7 @@ export function useQaWorkspaceController({
       setQaViewState({ activeRunKey: null, activeSessionId: null, showSessionCol: true });
       setMessages([]);
       setScopeLocked(false);
+      setDraftModuleId('');
       setWebSearchEnabled(true);
       setBoundMessageId(null);
       setFocusedFigureId(null);
@@ -291,6 +314,54 @@ export function useQaWorkspaceController({
       onClearInitialPrompt?.();
     }
   }, [initialPrompt, onClearInitialPrompt, buildDefaultDraftScopes]);
+
+  useEffect(() => {
+    if (!qaPrefill || domains.length === 0) return;
+    skipAutoSelectRef.current = true;
+    const req = qaPrefill;
+    onConsumeQaPrefill?.();
+    const targetMod: AtlasModuleId | '' = req.module_id && isAtlasModuleId(req.module_id) ? req.module_id : '';
+    const applyFresh = () => {
+      userTouchedDraftScopeRef.current = true;
+      setActiveRunKey(null);
+      setActiveSessionId(null);
+      setQaViewState({ activeRunKey: null, activeSessionId: null, showSessionCol: true });
+      setMessages([]);
+      setScopeLocked(false);
+      setDraftModuleId(targetMod);
+      setSelectedScopes(buildPrefilledScopes(req.domain_id, targetMod, domains, version));
+      setBoundMessageId(null);
+      setFocusedFigureId(null);
+      setHighlightedRef(null);
+      setScopeSyncError(null);
+      setShowSessionCol(true);
+      if (req.question) setInput(req.question);
+    };
+    if (!req.prefer_existing_session) {
+      applyFresh();
+      return;
+    }
+    void (async () => {
+      let list = sessions;
+      if (list.length === 0) {
+        try {
+          const res = await apiClient.listAgentSessions();
+          list = res.sessions ?? [];
+          setSessions(list);
+        } catch {
+          list = [];
+        }
+      }
+      const match = findMatchingQaSession(list, req.domain_id, targetMod);
+      if (match) {
+        await handleSelectSession(match.session_id);
+        if (req.question) setInput(req.question);
+      } else {
+        applyFresh();
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [qaPrefill, domains]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
@@ -420,6 +491,7 @@ export function useQaWorkspaceController({
     setBoundMessageId(null);
     setFocusedFigureId(null);
     setShowSessionCol(true);
+    setDraftModuleId('');
     setSelectedScopes(buildDefaultDraftScopes());
     if (domainId && version) {
       setVersionChoiceByDomain((prev) => ({ ...prev, [domainId]: version }));
@@ -480,8 +552,13 @@ export function useQaWorkspaceController({
       const chosenVer = versionChoiceByDomain[dom.id] || dom.head_version;
       const ordered: AgentScope[] = [];
       for (const d of domains) {
-        if (d.id === dom.id) ordered.push({ domain_id: d.id, version: chosenVer });
-        else {
+        if (d.id === dom.id) {
+          ordered.push(
+            draftModuleId
+              ? { domain_id: d.id, version: chosenVer, module_id: draftModuleId }
+              : { domain_id: d.id, version: chosenVer },
+          );
+        } else {
           const prevSc = selectedScopes.find((s) => s.domain_id === d.id);
           if (prevSc) ordered.push(prevSc);
         }
@@ -498,12 +575,27 @@ export function useQaWorkspaceController({
     setScopeSyncError(null);
     const nextScopes: AgentScope[] = isAllSelected
       ? []
-      : domains.map((d) => ({
-          domain_id: d.id,
-          version: versionChoiceByDomain[d.id] || d.head_version,
-        }));
+      : attachModuleToScopes(
+          domains.map((d) => ({
+            domain_id: d.id,
+            version: versionChoiceByDomain[d.id] || d.head_version,
+          })),
+          draftModuleId,
+        );
     setSelectedScopes(nextScopes);
     void syncUnlockedSessionScopes(nextScopes);
+  };
+
+  const handleSelectModule = (nextMod: AtlasModuleId | '') => {
+    if (isLocked || streaming) return;
+    userTouchedDraftScopeRef.current = true;
+    setScopeSyncError(null);
+    setDraftModuleId(nextMod);
+    if (selectedScopes.length > 0) {
+      const nextScopes = attachModuleToScopes(selectedScopes, nextMod);
+      setSelectedScopes(nextScopes);
+      void syncUnlockedSessionScopes(nextScopes);
+    }
   };
 
   const handleChangeScopeVersion = (dom: DomainInfo, nextVer: string) => {
@@ -561,25 +653,10 @@ export function useQaWorkspaceController({
     setActiveRunKey(runKey);
     setScopeLocked(true);
 
-    const userMsg: AgentChatMessage = {
-      id: `u_${Date.now()}`,
-      role: 'user',
-      content: text,
-      tools: [],
-      citations: [],
-    };
-    const asstId = `a_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-    const assistantMsg: AgentChatMessage = {
-      id: asstId,
-      role: 'assistant',
-      content: '',
-      tools: [],
-      trace_steps: [],
-      citations: [],
-      metrics: null,
-      web_search_enabled: webSearchSnapshot,
-      streaming: true,
-    };
+    const { userMsg, assistantMsg, assistantId: asstId } = createQaTurnMessages(
+      text,
+      webSearchSnapshot,
+    );
 
     const nextMessages = [...displayMessages, userMsg, assistantMsg];
     const historyPayload = [
@@ -610,22 +687,13 @@ export function useQaWorkspaceController({
 
   const handleOpenCitationLiterature = useCallback(
     (cite: AgentCitation, initialTab: 'text' | 'pdf') => {
-      const targetDomain =
-        cite.domain_id || displayScopes[0]?.domain_id || domainId;
-      const targetSourceId = (cite.canonical_source_id || cite.source_id || '').trim();
-      if (!targetDomain || !targetSourceId) return;
-      setLitRequest({
-        domainId: targetDomain,
-        sourceId: targetSourceId,
+      const built = buildCitationLiteratureRequest({
+        cite,
+        fallbackDomainId: displayScopes[0]?.domain_id || domainId,
         sessionId: effectiveSessionId,
-        location: cite.location,
-        quote: cite.quote,
-        quoteKind: cite.quote_kind,
-        pdfPage: cite.pdf_page ?? null,
         initialTab,
-        fallbackTitle: cite.title ?? cite.source_title ?? cite.name,
-        fallbackDoi: cite.doi ?? null,
       });
+      if (built) setLitRequest(built);
     },
     [displayScopes, domainId, effectiveSessionId],
   );
@@ -649,42 +717,13 @@ export function useQaWorkspaceController({
 
   const handleOpenInlineLiterature = useCallback(
     (req: { domainId?: string; sourceId: string; location?: string }) => {
-      const targetDomain =
-        req.domainId || displayScopes[0]?.domain_id || domainId;
-      if (!targetDomain || !req.sourceId) return;
-      const exactLocCite = req.location
-        ? activeCitations.find(
-            (c) =>
-              (c.canonical_source_id === req.sourceId || c.source_id === req.sourceId) &&
-              (!req.domainId || c.domain_id === req.domainId) &&
-              c.location === req.location,
-          )
-        : undefined;
-      const fallbackMetaCite = activeCitations.find(
-        (c) =>
-          (c.canonical_source_id === req.sourceId || c.source_id === req.sourceId) &&
-          (!req.domainId || c.domain_id === req.domainId),
-      );
-      setLitRequest({
-        domainId: targetDomain,
-        sourceId: req.sourceId,
+      const built = buildInlineLiteratureRequest({
+        req,
+        fallbackDomainId: displayScopes[0]?.domain_id || domainId,
         sessionId: effectiveSessionId,
-        location: req.location ?? exactLocCite?.location ?? fallbackMetaCite?.location,
-        quote: req.location ? exactLocCite?.quote : fallbackMetaCite?.quote,
-        quoteKind: req.location
-          ? exactLocCite?.quote_kind
-          : fallbackMetaCite?.quote_kind,
-        pdfPage: req.location
-          ? (exactLocCite?.pdf_page ?? null)
-          : (fallbackMetaCite?.pdf_page ?? null),
-        initialTab: 'text',
-        fallbackTitle:
-          fallbackMetaCite?.title ??
-          fallbackMetaCite?.source_title ??
-          fallbackMetaCite?.name ??
-          null,
-        fallbackDoi: fallbackMetaCite?.doi ?? null,
+        activeCitations,
       });
+      if (built) setLitRequest(built);
     },
     [displayScopes, domainId, effectiveSessionId, activeCitations],
   );
@@ -703,6 +742,8 @@ export function useQaWorkspaceController({
     streamingSessionIds,
     messages: displayMessages,
     selectedScopes: displayScopes,
+    selectedModuleId,
+    panoramaCoverage,
     versionChoiceByDomain,
     scopeSyncError,
     isLocked,
@@ -740,6 +781,7 @@ export function useQaWorkspaceController({
     handleToggleWebSearch,
     handleToggleScopeDomain,
     handleToggleAllScopes,
+    handleSelectModule,
     handleChangeScopeVersion,
     handleSend,
     handleStop: () => {

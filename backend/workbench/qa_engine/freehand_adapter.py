@@ -11,6 +11,7 @@ import threading
 import time
 from typing import Any, Callable, Iterator
 
+from workbench.meta_schema.atlas_v1 import module_label, normalize_module_id
 from workbench.qa_engine.catalog_builder import write_session_catalog
 from workbench.qa_engine.citation_verifier import (
     prewarm_citation_docs_async,
@@ -255,15 +256,15 @@ def stream_freehand_agent_chat(
             did = str(sc.get("domain_id") or "").strip()
             if not did:
                 continue
-            effective_scopes.append(
-                {
-                    "domain_id": did,
-                    "version": str(sc.get("version") or "").strip(),
-                    "display_name": str(
-                        sc.get("display_name") or sc.get("domain_name") or did
-                    ).strip(),
-                }
-            )
+            item: dict[str, str] = {
+                "domain_id": did,
+                "version": str(sc.get("version") or "").strip(),
+                "display_name": str(sc.get("display_name") or sc.get("domain_name") or did).strip(),
+            }
+            mid = normalize_module_id(sc.get("module_id")) or ""
+            if mid:
+                item["module_id"] = mid
+            effective_scopes.append(item)
     if not effective_scopes and domain_id:
         effective_scopes = [
             {
@@ -292,8 +293,10 @@ def stream_freehand_agent_chat(
         return
 
     persisted_scopes = [
-        {"domain_id": s["domain_id"], "version": s["version"]} for s in effective_scopes
+        {"domain_id": s["domain_id"], "version": s["version"], **({"module_id": s["module_id"]} if s.get("module_id") else {})}
+        for s in effective_scopes
     ]
+    primary_mod = persisted_scopes[0].get("module_id") or ""
     primary = effective_scopes[0]
     primary_domain_id = primary["domain_id"]
     primary_domain_name = primary["display_name"]
@@ -325,6 +328,7 @@ def stream_freehand_agent_chat(
             "domain_id": primary_domain_id,
             "domain_name": primary_domain_name,
             "version": primary_version,
+            "module_id": primary_mod,
             "scopes": persisted_scopes,
             "scope_locked": bool(sandbox_status.available or session_info.get("scope_locked")),
             "web_search_enabled": bool(web_search_enabled),
@@ -411,10 +415,12 @@ def stream_freehand_agent_chat(
             )
         else:
             toggle_note = (
-                "[本轮联网补充开关：已开启 — 馆藏优先；馆藏未覆盖时可运行 `python3 qa_search.py search \"<关键词>\"` 或 `python3 qa_search.py fetch \"<url>\"`，并将外部引用写入 `./citations.json`]\n"
+                "[本轮联网补充开关：已开启 — 馆藏优先；仅限当前锁定模块范围内馆藏未覆盖时可运行 `python3 qa_search.py search \"<关键词>\"` 或 `python3 qa_search.py fetch \"<url>\"`，并将外部引用写入 `./citations.json`；若问题跨模块，严禁调用 `qa_search.py` 并直接输出 `qa-module-redirect` 分流块]\n"
                 if web_search_enabled
                 else "[本轮联网补充开关：已关闭 — 100% 离线严守馆藏，禁止运行 `qa_search.py`；馆藏未涉及处请如实说明「当前所选领域的入库文献未涉及该内容」]\n"
             )
+            if primary_mod:
+                toggle_note = f"[单模块锁定：{primary_domain_name} · {primary_mod} {module_label(primary_mod)}]\n" + toggle_note
             submit_text = toggle_note + user_text
 
         before_meta = dict(agent.meta)

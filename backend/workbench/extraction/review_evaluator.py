@@ -10,6 +10,10 @@ import sys
 from typing import Any, Callable
 
 
+from workbench.extraction.module_boundary import (
+    check_g12_module_boundary,
+    inject_target_module_in_studio_dirs,
+)
 from workbench.extraction.path_safety import (
     UnsafeWorkspacePathError,
     resolve_contained_no_symlink,
@@ -87,6 +91,7 @@ def evaluate_draft_with_reviewer(
     max_llm_review_rounds: int = 3,
     vault_dir: Path | None = None,
     domain_manifest: LiteratureAlignmentManifest | None = None,
+    target_module_id: str = "",
 ) -> dict[str, Any]:
     """Run deterministic StructuralGate (G01–G10 + G09 verbatim) + vendored `build_bundle.py` (+ optional G11)."""
     try:
@@ -289,6 +294,18 @@ def evaluate_draft_with_reviewer(
             "stage": "pre_check",
             "added_count": total_added,
             "deterministic_gate": {"passed": False, "errors": pre_errors, "warnings": []},
+            "studio_bundle": {"passed": False},
+            "auto_review": None,
+        }
+
+    g12_errors, g12_warnings = check_g12_module_boundary(additions, target_module_id)
+    if g12_errors:
+        return {
+            "ok": True,
+            "overall_approved": False,
+            "stage": "module_boundary_gate",
+            "added_count": total_added,
+            "deterministic_gate": {"passed": False, "errors": g12_errors, "warnings": g12_warnings},
             "studio_bundle": {"passed": False},
             "auto_review": None,
         }
@@ -633,6 +650,7 @@ def evaluate_draft_with_reviewer(
                     )
             except UnsafeWorkspacePathError as exc:
                 return False, {}, f"镜像导出 studio_bundle 时检测到工作区符号链接篡改：{exc}"
+        inject_target_module_in_studio_dirs(auth_vault, ws_real, out_rel, target_module_id)
         return True, summary_local, ""
 
     studio_ok, studio_summary, studio_err = _export_studio_bundle(modeling_notes_obj)
@@ -740,7 +758,8 @@ def evaluate_draft_with_reviewer(
             "warnings": [
                 f"[{w.rule_id}] ({w.code or 'package'}) {w.message}"
                 for w in gate_report.warnings
-            ],
+            ]
+            + g12_warnings,
         },
         "studio_bundle": {
             "passed": True,

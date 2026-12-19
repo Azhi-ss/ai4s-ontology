@@ -10,6 +10,7 @@ from typing import Any
 
 from workbench.actor import ActorContext
 from workbench.extraction.job_manager import SANDBOX_CLI_SRC
+from workbench.extraction.module_boundary import write_builder_target_file
 from workbench.extraction.path_safety import (
     UnsafeWorkspacePathError,
     read_parsed_paper_markdown_bytes,
@@ -298,8 +299,10 @@ def _stage_workspace_environment(
     domain_manifest: LiteratureAlignmentManifest | None,
     candidate_papers: list[dict[str, Any]],
     existing_materials: list[dict[str, Any]],
+    target_module_id: str = "",
+    mode: str = "incremental",
 ) -> list[dict[str, Any]]:
-    """Stage `baseline/ontology.json`, `domain-rules.txt`, `extraction_cli.py`, `skills/`, and mounted local/domain papers."""
+    """Stage `baseline/ontology.json`, `TARGET.md`, `domain-rules.txt`, `extraction_cli.py`, `skills/`, and mounted local/domain papers."""
     baseline_bytes = (
         json.dumps(export_kg_ontology_1(baseline_bundle), ensure_ascii=False, indent=2) + "\n"
     ).encode("utf-8")
@@ -312,6 +315,15 @@ def _stage_workspace_environment(
             session_dir,
             "domain-rules.txt",
             ((baseline_bundle.domain_rules or "") + "\n").encode("utf-8"),
+        )
+    if target_module_id:
+        write_builder_target_file(
+            session_dir,
+            mode=mode,
+            domain_id=baseline_bundle.domain_id,
+            domain_name=baseline_bundle.domain_name,
+            baseline_version=baseline_bundle.version,
+            target_module_id=target_module_id,
         )
     safe_write_bytes_no_symlink(session_dir, "extraction_cli.py", SANDBOX_CLI_SRC.read_bytes())
     mount_readonly_skills_into_workspace(session_dir)

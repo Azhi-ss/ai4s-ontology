@@ -1,11 +1,14 @@
 import React, { useRef, useState } from 'react';
-import type {
-  DomainInfo,
-  ExtractionJobMetrics,
-  ExtractionMode,
-  ExtractionSessionCandidatePaper,
-  ExtractionSessionDetail,
-  ExtractionSessionPrivateDraft,
+import {
+  ATLAS_V1_MODULE_MAP,
+  type AtlasModuleId,
+  type DomainInfo,
+  type ExtractionJobMetrics,
+  type ExtractionMode,
+  type ExtractionSessionCandidatePaper,
+  type ExtractionSessionDetail,
+  type ExtractionSessionPrivateDraft,
+  type PanoramaCoverageResponse,
 } from '../../types/ontology';
 import { MarkdownAnswer } from '../MarkdownAnswer';
 import {
@@ -14,6 +17,8 @@ import {
   getMatchingSlashCommands,
   isIncompleteSlashPrefix,
 } from './BuilderSlashCommandBar';
+import { BuilderTargetPicker } from './BuilderTargetPicker';
+import { formatBuilderModuleBadge, isValidAtlasModule } from './builderTargetHelpers';
 
 export interface BuilderTargetConfigGroup {
   domains: DomainInfo[];
@@ -22,12 +27,19 @@ export interface BuilderTargetConfigGroup {
   draftMode: ExtractionMode;
   draftDomainId: string;
   draftBaselineVersion: string;
+  draftColdDomainId: string;
   draftColdDomainName: string;
+  draftTargetModuleId: AtlasModuleId | '';
+  panoramaCoverage: PanoramaCoverageResponse | null;
+  creatingSession?: boolean;
   onStartNewSessionDraft: () => void;
   onChangeDraftMode: (mode: ExtractionMode) => void;
   onChangeDraftDomain: (domainId: string) => void;
   onChangeDraftBaselineVersion: (ver: string) => void;
+  onChangeDraftColdDomainId: (id: string) => void;
   onChangeDraftColdDomainName: (name: string) => void;
+  onChangeTargetModuleId: (moduleId: AtlasModuleId | '') => void;
+  onConfirmCreateSession?: () => void;
 }
 
 export interface BuilderTurnStatusGroup {
@@ -85,12 +97,19 @@ export const BuilderMessageStream: React.FC<BuilderMessageStreamProps> = ({
     draftMode,
     draftDomainId,
     draftBaselineVersion,
+    draftColdDomainId,
     draftColdDomainName,
+    draftTargetModuleId,
+    panoramaCoverage,
+    creatingSession = false,
     onStartNewSessionDraft,
     onChangeDraftMode,
     onChangeDraftDomain,
     onChangeDraftBaselineVersion,
+    onChangeDraftColdDomainId,
     onChangeDraftColdDomainName,
+    onChangeTargetModuleId,
+    onConfirmCreateSession,
   } = target;
   const {
     activeSession,
@@ -135,6 +154,20 @@ export const BuilderMessageStream: React.FC<BuilderMessageStreamProps> = ({
     });
   };
 
+  const lockedModId = activeSession?.target_module_id;
+  const lockedModMeta =
+    lockedModId && isValidAtlasModule(lockedModId)
+      ? ATLAS_V1_MODULE_MAP[lockedModId]
+      : null;
+
+  const g12Errors = (privateDraft?.gate_report?.errors ?? []).filter((iss) =>
+    (iss.rule_id || '').toUpperCase().includes('G12'),
+  );
+  const g12Warnings = (privateDraft?.gate_report?.warnings ?? []).filter((iss) =>
+    (iss.rule_id || '').toUpperCase().includes('G12'),
+  );
+  const hasG12Issues = g12Errors.length > 0 || g12Warnings.length > 0;
+
   return (
     <div
       className="chat-main-stream"
@@ -142,110 +175,109 @@ export const BuilderMessageStream: React.FC<BuilderMessageStreamProps> = ({
       aria-label="建本体对话主区"
     >
       {isTargetLocked && activeSession ? (
-        <div
-          className="qa-scope-locked-bar"
-          data-testid="builder-target-locked-bar"
-          role="region"
-          aria-label="已锁定建模目标"
-        >
-          <div className="row-wrap" style={{ minWidth: 0, flex: '1 1 auto' }}>
-            <span className="field-label">已锁定目标：</span>
-            <span className="tag tag-selected">
-              {activeSession.mode === 'cold_start'
-                ? `从零建新领域 · ${activeSession.domain_name || activeSession.domain_id} (V0.1 冷启动)`
-                : `已有领域增量 · ${activeSession.domain_name || activeSession.domain_id} @ ${activeSession.baseline_version}`}
-            </span>
-          </div>
-          <button
-            type="button"
-            data-testid="btn-builder-switch-target-new"
-            onClick={onStartNewSessionDraft}
+        <div className="stack-sm">
+          <div
+            className="qa-scope-locked-bar"
+            data-testid="builder-target-locked-bar"
+            role="region"
+            aria-label="已锁定建模目标"
           >
-            新建会话切换目标
-          </button>
+            <div className="row-wrap" style={{ minWidth: 0, flex: '1 1 auto' }}>
+              <span className="field-label">已锁定目标：</span>
+              <span
+                className={`builder-module-badge ${
+                  lockedModMeta?.domain === 'epistemic'
+                    ? 'is-epistemic'
+                    : lockedModMeta
+                      ? ''
+                      : 'is-legacy'
+                }`}
+                data-testid="builder-locked-module-badge"
+              >
+                {formatBuilderModuleBadge(lockedModId)}
+              </span>
+              <span className="tag tag-selected">
+                {activeSession.mode === 'cold_start'
+                  ? `从零建新领域 · ${activeSession.domain_name || activeSession.domain_id} (V0.1 冷启动)`
+                  : `已有领域增量 · ${activeSession.domain_name || activeSession.domain_id} @ ${activeSession.baseline_version}`}
+              </span>
+            </div>
+            <button
+              type="button"
+              data-testid="btn-builder-switch-target-new"
+              onClick={onStartNewSessionDraft}
+            >
+              新建会话切换目标
+            </button>
+          </div>
+          {lockedModMeta && (
+            <div
+              className={`builder-locked-boundary-banner ${
+                lockedModMeta.domain === 'epistemic' ? 'is-epistemic' : ''
+              }`}
+              data-testid="builder-locked-module-boundary"
+            >
+              <span>
+                <strong>单模块边界锁定（{lockedModMeta.id} {lockedModMeta.name}）：</strong>
+                {lockedModMeta.boundarySummary}
+              </span>
+              <span className="atlas-mod-boundary-neg">
+                禁入内容：{lockedModMeta.negativeBoundary}
+              </span>
+            </div>
+          )}
         </div>
       ) : (
-        <div
-          className="builder-target-picker"
-          data-testid="builder-target-picker"
-          role="region"
-          aria-label="选择建模目标"
-        >
-          <div className="row-wrap" style={{ flex: '1 1 auto' }}>
-            <span className="field-label">建模目标：</span>
-            <button
-              type="button"
-              data-testid="builder-mode-incremental"
-              className={`builder-target-pill ${
-                draftMode === 'incremental' ? 'is-selected' : ''
-              }`}
-              aria-pressed={draftMode === 'incremental'}
-              disabled={runningTurn || domains.length === 0}
-              onClick={() => onChangeDraftMode('incremental')}
-            >
-              已有领域增量
-            </button>
-            <button
-              type="button"
-              data-testid="builder-mode-cold-start"
-              className={`builder-target-pill ${
-                draftMode === 'cold_start' ? 'is-selected' : ''
-              }`}
-              aria-pressed={draftMode === 'cold_start'}
-              disabled={runningTurn}
-              onClick={() => onChangeDraftMode('cold_start')}
-            >
-              从零建新领域
-            </button>
+        <BuilderTargetPicker
+          domains={domains}
+          selectedDomainInfo={selectedDomainInfo}
+          draftMode={draftMode}
+          draftDomainId={draftDomainId}
+          draftBaselineVersion={draftBaselineVersion}
+          draftColdDomainId={draftColdDomainId}
+          draftColdDomainName={draftColdDomainName}
+          draftTargetModuleId={draftTargetModuleId}
+          panoramaCoverage={panoramaCoverage}
+          disabled={runningTurn}
+          creatingSession={creatingSession}
+          onChangeDraftMode={onChangeDraftMode}
+          onChangeDraftDomain={onChangeDraftDomain}
+          onChangeDraftBaselineVersion={onChangeDraftBaselineVersion}
+          onChangeDraftColdDomainId={onChangeDraftColdDomainId}
+          onChangeDraftColdDomainName={onChangeDraftColdDomainName}
+          onChangeTargetModuleId={onChangeTargetModuleId}
+          onConfirmCreateSession={onConfirmCreateSession}
+        />
+      )}
 
-            {draftMode === 'incremental' ? (
-              <>
-                <select
-                  aria-label="增量目标领域"
-                  data-testid="builder-target-domain-select"
-                  className="header-select"
-                  value={draftDomainId}
-                  disabled={runningTurn}
-                  onChange={(e) => onChangeDraftDomain(e.target.value)}
-                >
-                  {domains.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.display_name}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  aria-label="锁定基线版本"
-                  data-testid="builder-target-version-select"
-                  className="header-select"
-                  value={draftBaselineVersion}
-                  disabled={runningTurn}
-                  onChange={(e) => onChangeDraftBaselineVersion(e.target.value)}
-                >
-                  {(selectedDomainInfo?.release_versions?.length
-                    ? selectedDomainInfo.release_versions
-                    : [draftBaselineVersion]
-                  ).map((ver) => (
-                    <option key={ver} value={ver}>
-                      基线 {ver}
-                    </option>
-                  ))}
-                </select>
-              </>
-            ) : (
-              <input
-                type="text"
-                aria-label="目标新领域名称"
-                data-testid="builder-cold-domain-name-input"
-                className="builder-cold-input"
-                value={draftColdDomainName}
-                disabled={runningTurn}
-                onChange={(e) => onChangeDraftColdDomainName(e.target.value)}
-                placeholder="可选填新领域名（如：镁合金），留空由首句自动归纳"
-              />
-            )}
+      {hasG12Issues && (
+        <div
+          className={`builder-g12-diagnostics ${
+            g12Errors.length === 0 ? 'is-warning-only' : ''
+          }`}
+          data-testid="builder-g12-diagnostics"
+          role="alert"
+        >
+          <div className="builder-g12-head">
+            <strong>G12_MODULE_BOUNDARY · 单模块边界门禁诊断</strong>
+            <span className={`tag ${g12Errors.length > 0 ? 'tag-error' : 'tag-warning'}`}>
+              {g12Errors.length > 0
+                ? `${g12Errors.length} 项越界拦截`
+                : `${g12Warnings.length} 项越界提示`}
+            </span>
           </div>
-          <span className="meta-text">发送首句后锁定</span>
+          {g12Errors.map((errItem, idx) => (
+            <span key={`g12e-${idx}`} className="wrap-anywhere">
+              拦截 [{errItem.rule_id}]{errItem.code ? ` ${errItem.code}: ` : ' '}
+              {errItem.message}
+            </span>
+          ))}
+          {g12Warnings.map((warnItem, idx) => (
+            <span key={`g12w-${idx}`} className="wrap-anywhere">
+              提示 [{warnItem.rule_id}]{warnItem.code ? ` ${warnItem.code}: ` : ' '}
+              {warnItem.message}
+            </span>
+          ))}
         </div>
       )}
 

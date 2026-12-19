@@ -1,0 +1,304 @@
+import React from 'react';
+import {
+  ATLAS_V1_MODULES,
+  ATLAS_V1_MODULE_MAP,
+  type AtlasModuleId,
+  type DomainInfo,
+  type ExtractionMode,
+  type PanoramaCoverageResponse,
+} from '../../types/ontology';
+import { getMountedTermCount, isValidAtlasModule } from './builderTargetHelpers';
+
+const ONTIC_MODULES = ATLAS_V1_MODULES.filter((m) => m.domain === 'ontic');
+const EPISTEMIC_MODULES = ATLAS_V1_MODULES.filter((m) => m.domain === 'epistemic');
+
+export interface BuilderTargetPickerProps {
+  domains: DomainInfo[];
+  selectedDomainInfo: DomainInfo | null;
+  draftMode: ExtractionMode;
+  draftDomainId: string;
+  draftBaselineVersion: string;
+  draftColdDomainId: string;
+  draftColdDomainName: string;
+  draftTargetModuleId: AtlasModuleId | '';
+  panoramaCoverage: PanoramaCoverageResponse | null;
+  disabled?: boolean;
+  creatingSession?: boolean;
+  onChangeDraftMode: (mode: ExtractionMode) => void;
+  onChangeDraftDomain: (domainId: string) => void;
+  onChangeDraftBaselineVersion: (ver: string) => void;
+  onChangeDraftColdDomainId: (id: string) => void;
+  onChangeDraftColdDomainName: (name: string) => void;
+  onChangeTargetModuleId: (moduleId: AtlasModuleId | '') => void;
+  onConfirmCreateSession?: () => void;
+}
+
+export const BuilderTargetPicker: React.FC<BuilderTargetPickerProps> = ({
+  domains,
+  selectedDomainInfo,
+  draftMode,
+  draftDomainId,
+  draftBaselineVersion,
+  draftColdDomainId,
+  draftColdDomainName,
+  draftTargetModuleId,
+  panoramaCoverage,
+  disabled = false,
+  creatingSession = false,
+  onChangeDraftMode,
+  onChangeDraftDomain,
+  onChangeDraftBaselineVersion,
+  onChangeDraftColdDomainId,
+  onChangeDraftColdDomainName,
+  onChangeTargetModuleId,
+  onConfirmCreateSession,
+}) => {
+  const selectedMeta =
+    draftTargetModuleId && isValidAtlasModule(draftTargetModuleId)
+      ? ATLAS_V1_MODULE_MAP[draftTargetModuleId]
+      : null;
+
+  const mountedCountForSelection =
+    draftMode === 'incremental' && draftDomainId && draftTargetModuleId
+      ? getMountedTermCount(panoramaCoverage, draftDomainId, draftTargetModuleId)
+      : null;
+
+  const isIncrementalModule =
+    draftMode === 'incremental' &&
+    Boolean(draftTargetModuleId) &&
+    typeof mountedCountForSelection === 'number' &&
+    mountedCountForSelection > 0;
+
+  const isColdStartModule =
+    Boolean(draftTargetModuleId) &&
+    (draftMode === 'cold_start' || mountedCountForSelection === 0);
+
+  const actionKindLabel = isIncrementalModule
+    ? `增量扩充既有单模块图谱（当前 ${mountedCountForSelection} 个术语）`
+    : isColdStartModule
+      ? '冷启动新建单模块图谱（从 V0.1 启动）'
+      : '未限定单模块（兼容全领域）；建议点击下方 M1–M8 锁定单一模块边界';
+
+  const actionToneClass = isIncrementalModule
+    ? 'is-incremental'
+    : isColdStartModule
+      ? 'is-cold-start'
+      : 'is-neutral';
+
+  const renderModulePill = (m: (typeof ATLAS_V1_MODULES)[number]) => {
+    const isSelected = draftTargetModuleId === m.id;
+    const isEpistemic = m.domain === 'epistemic';
+    const modCount =
+      draftMode === 'incremental' && draftDomainId
+        ? getMountedTermCount(panoramaCoverage, draftDomainId, m.id)
+        : null;
+    return (
+      <button
+        key={m.id}
+        type="button"
+        data-testid={`builder-module-pill-${m.id}`}
+        className={`atlas-mod-pill ${isEpistemic ? 'is-epistemic' : ''} ${
+          isSelected ? 'is-selected' : ''
+        }`}
+        aria-pressed={isSelected}
+        disabled={disabled}
+        title={m.shortDesc}
+        onClick={() => onChangeTargetModuleId(isSelected ? '' : m.id)}
+      >
+        <span className="atlas-mod-pill-id">{m.id}</span>
+        <span>{m.name}</span>
+        {modCount !== null && (
+          <span
+            className={`atlas-mod-pill-count ${
+              modCount > 0 ? 'is-mounted' : 'is-unbuilt'
+            }`}
+          >
+            {modCount > 0 ? modCount : '未建'}
+          </span>
+        )}
+      </button>
+    );
+  };
+
+  return (
+    <div
+      className="builder-target-picker-v1"
+      data-testid="builder-target-picker"
+      data-selected-module={draftTargetModuleId || 'none'}
+      data-target-action={
+        isIncrementalModule ? 'incremental' : isColdStartModule ? 'cold_start' : 'all'
+      }
+      role="region"
+      aria-label="选择建模目标与所属模块"
+    >
+      <div className="builder-target-top-row">
+        <div className="builder-target-material-controls">
+          <span className="field-label">材料/领域：</span>
+          <button
+            type="button"
+            data-testid="builder-mode-incremental"
+            className={`builder-target-pill ${
+              draftMode === 'incremental' ? 'is-selected' : ''
+            }`}
+            aria-pressed={draftMode === 'incremental'}
+            disabled={disabled || domains.length === 0}
+            onClick={() => onChangeDraftMode('incremental')}
+          >
+            已有材料
+          </button>
+          <button
+            type="button"
+            data-testid="builder-mode-cold-start"
+            className={`builder-target-pill ${
+              draftMode === 'cold_start' ? 'is-selected' : ''
+            }`}
+            aria-pressed={draftMode === 'cold_start'}
+            disabled={disabled}
+            onClick={() => onChangeDraftMode('cold_start')}
+          >
+            新建材料/领域
+          </button>
+
+          {draftMode === 'incremental' ? (
+            <>
+              <select
+                id="builder-domain-select"
+                aria-label="增量目标领域"
+                data-testid="builder-target-domain-select"
+                className="header-select"
+                value={draftDomainId}
+                disabled={disabled}
+                onChange={(e) => onChangeDraftDomain(e.target.value)}
+              >
+                {domains.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.display_name}
+                  </option>
+                ))}
+              </select>
+              <select
+                aria-label="锁定基线版本"
+                data-testid="builder-target-version-select"
+                className="header-select"
+                value={draftBaselineVersion}
+                disabled={disabled}
+                onChange={(e) => onChangeDraftBaselineVersion(e.target.value)}
+              >
+                {(selectedDomainInfo?.release_versions?.length
+                  ? selectedDomainInfo.release_versions
+                  : [draftBaselineVersion]
+                ).map((ver) => (
+                  <option key={ver} value={ver}>
+                    基线 {ver}
+                  </option>
+                ))}
+              </select>
+            </>
+          ) : (
+            <>
+              <input
+                id="builder-new-domain-id"
+                type="text"
+                aria-label="新材料领域 ID（可选）"
+                data-testid="builder-new-domain-id"
+                className="builder-cold-id-input"
+                value={draftColdDomainId}
+                disabled={disabled}
+                onChange={(e) => onChangeDraftColdDomainId(e.target.value)}
+                placeholder="领域 ID（可选，如 si-carbide）"
+              />
+              <input
+                id="builder-new-domain-name"
+                type="text"
+                aria-label="目标新领域名称"
+                data-testid="builder-cold-domain-name-input"
+                className="builder-cold-input"
+                value={draftColdDomainName}
+                disabled={disabled}
+                onChange={(e) => onChangeDraftColdDomainName(e.target.value)}
+                placeholder="新材料/领域名（如：镁合金，留空由首句归纳）"
+              />
+            </>
+          )}
+        </div>
+        <span className="meta-text">发送首句后锁定</span>
+      </div>
+
+      <div className="atlas-mod-picker-rows" aria-label="所属模块 M1–M8 单选">
+        <div className="atlas-mod-row">
+          <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
+            <span className="atlas-mod-row-label">
+              客观本体域 OnticDomain (C-PSPP) · M1–M5
+            </span>
+            <button
+              type="button"
+              data-testid="builder-module-pill-all"
+              className={`atlas-mod-pill ${draftTargetModuleId === '' ? 'is-selected' : ''}`}
+              aria-pressed={draftTargetModuleId === ''}
+              disabled={disabled}
+              onClick={() => onChangeTargetModuleId('')}
+            >
+              通用 / 不限模块
+            </button>
+          </div>
+          <div className="atlas-mod-pills">{ONTIC_MODULES.map(renderModulePill)}</div>
+        </div>
+
+        <div className="atlas-mod-row">
+          <span className="atlas-mod-row-label is-epistemic">
+            认知观测域 EpistemicDomain · M6–M8
+          </span>
+          <div className="atlas-mod-pills">{EPISTEMIC_MODULES.map(renderModulePill)}</div>
+        </div>
+      </div>
+
+      {selectedMeta && (
+        <div
+          className={`atlas-mod-boundary-box ${
+            selectedMeta.domain === 'epistemic' ? 'is-epistemic' : ''
+          }`}
+          data-testid="builder-module-boundary-preview"
+        >
+          <div className="atlas-mod-boundary-title">
+            <span>
+              已选模块：{selectedMeta.id} {selectedMeta.name}（{selectedMeta.en}）
+            </span>
+            <span className="meta-text">{selectedMeta.domain === 'ontic' ? 'OnticDomain' : 'EpistemicDomain'}</span>
+          </div>
+          <span>范围边界：{selectedMeta.boundarySummary}</span>
+          <span className="atlas-mod-boundary-neg">禁入内容：{selectedMeta.negativeBoundary}</span>
+          {selectedMeta.standardAnchors.length > 0 && (
+            <div className="atlas-mod-anchors">
+              {selectedMeta.standardAnchors.map((anc) => (
+                <span key={anc} className="atlas-mod-anchor-tag">
+                  {anc}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      <div className="builder-target-status-strip">
+        <span
+          className={`builder-mode-status-badge ${actionToneClass}`}
+          data-testid="builder-module-mode-indicator"
+        >
+          {actionKindLabel}
+        </span>
+
+        {onConfirmCreateSession && (
+          <button
+            type="button"
+            className="builder-target-confirm-btn"
+            data-testid="builder-create-session-confirm"
+            disabled={disabled || creatingSession}
+            onClick={onConfirmCreateSession}
+          >
+            {creatingSession ? '正在保存目标…' : '确认锁定目标并创建会话'}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+};

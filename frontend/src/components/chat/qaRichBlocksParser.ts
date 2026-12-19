@@ -1,3 +1,10 @@
+import {
+  ATLAS_V1_MODULE_MAP,
+  type AtlasModuleId,
+  type QaModuleRedirectSpec,
+  type QaRedirectActionStatus,
+} from '../../types/ontology';
+
 export type ResearchCanvasTabId = 'figures' | 'charts' | 'citations';
 
 export interface QaFlowStepItem {
@@ -80,6 +87,16 @@ export type QaProseBlock =
       key: string;
       figureKind: 'flow' | 'chart';
       label: string;
+    }
+  | {
+      kind: 'pending_redirect';
+      key: string;
+      label: string;
+    }
+  | {
+      kind: 'module_redirect';
+      key: string;
+      spec: QaModuleRedirectSpec;
     }
   | {
       kind: 'figure_anchor';
@@ -341,9 +358,80 @@ function extractMirroredTables(markdownChunks: string[], msgPrefix: string): QaM
   return tables;
 }
 
+function normalizeModuleIdValue(raw: unknown): AtlasModuleId | null {
+  if (typeof raw !== 'string') return null;
+  const cleaned = raw.trim().toUpperCase();
+  return cleaned in ATLAS_V1_MODULE_MAP ? (cleaned as AtlasModuleId) : null;
+}
+
+export function parseQaModuleRedirectBlock(
+  rawJson: string,
+): QaModuleRedirectSpec | null {
+  const obj = tryParseRelaxedJson(rawJson);
+  if (!obj) return null;
+  const targetMod = normalizeModuleIdValue(
+    obj.target_module_id ?? obj.target_module,
+  );
+  if (!targetMod) return null;
+
+  const domainId =
+    typeof obj.domain_id === 'string' ? obj.domain_id.trim() : '';
+  if (!domainId) return null;
+
+  const currentMod =
+    normalizeModuleIdValue(obj.current_module_id ?? obj.current_module) ?? '';
+  const targetMeta = ATLAS_V1_MODULE_MAP[targetMod];
+  const currentMeta = currentMod ? ATLAS_V1_MODULE_MAP[currentMod] : undefined;
+
+  const rawStatus =
+    typeof obj.target_status === 'string'
+      ? obj.target_status.trim().toLowerCase()
+      : '';
+  const targetStatus: QaRedirectActionStatus =
+    rawStatus === 'mounted' || rawStatus === 'built' ? 'mounted' : 'unbuilt';
+
+  return {
+    domain_id: domainId,
+    domain_name:
+      typeof obj.domain_name === 'string' && obj.domain_name.trim()
+        ? obj.domain_name.trim()
+        : domainId,
+    current_module_id: currentMod,
+    current_module_name:
+      typeof obj.current_module_name === 'string' && obj.current_module_name.trim()
+        ? obj.current_module_name.trim()
+        : currentMeta?.name ?? '全部模块',
+    target_module_id: targetMod,
+    target_module_name:
+      typeof obj.target_module_name === 'string' && obj.target_module_name.trim()
+        ? obj.target_module_name.trim()
+        : targetMeta.name,
+    target_status: targetStatus,
+    target_version:
+      typeof obj.target_version === 'string' && obj.target_version.trim()
+        ? obj.target_version.trim()
+        : undefined,
+    target_term_count:
+      typeof obj.target_term_count === 'number' &&
+      Number.isFinite(obj.target_term_count)
+        ? obj.target_term_count
+        : undefined,
+    target_session_id:
+      typeof obj.target_session_id === 'string' && obj.target_session_id.trim()
+        ? obj.target_session_id.trim()
+        : null,
+    reason:
+      typeof obj.reason === 'string' && obj.reason.trim()
+        ? obj.reason.trim()
+        : `当前问题超出所锁模块边界，应归属于 ${targetMod} ${targetMeta.name} 模块处理。`,
+    question:
+      typeof obj.question === 'string' ? obj.question.trim() : '',
+  };
+}
+
 /**
  * Streaming-safe rich block parser for Variant B Split Research Canvas.
- * Never leaks unclosed `qa-flow`, `qa-chart`, or `mermaid` code fences into left-column prose.
+ * Never leaks unclosed `qa-flow`, `qa-chart`, `mermaid`, or `qa-module-redirect` fences into left-column prose.
  */
 export function parseAssistantRichBlocks(
   content: string,
@@ -387,8 +475,10 @@ export function parseAssistantRichBlocks(
       const isRichFlow = lang === 'qa-flow' || lang === 'qa_flow';
       const isRichChart = lang === 'qa-chart' || lang === 'qa_chart';
       const isMermaid = lang === 'mermaid';
+      const isRedirect =
+        lang === 'qa-module-redirect' || lang === 'qa_module_redirect';
 
-      if (isRichFlow || isRichChart || isMermaid) {
+      if (isRichFlow || isRichChart || isMermaid || isRedirect) {
         flushMarkdown();
         const bodyLines: string[] = [];
         let closed = false;
@@ -404,6 +494,14 @@ export function parseAssistantRichBlocks(
         }
 
         if (!closed) {
+          if (isRedirect) {
+            proseBlocks.push({
+              kind: 'pending_redirect',
+              key: `${msgId}-pending-redir-${segCounter++}`,
+              label: '正在生成全景模块边界分流指引…',
+            });
+            continue;
+          }
           proseBlocks.push({
             kind: 'pending_figure',
             key: `${msgId}-pending-${segCounter++}`,
@@ -416,7 +514,16 @@ export function parseAssistantRichBlocks(
         }
 
         const rawBody = bodyLines.join('\n');
-        if (isRichFlow) {
+        if (isRedirect) {
+          const parsedRedirect = parseQaModuleRedirectBlock(rawBody);
+          if (parsedRedirect) {
+            proseBlocks.push({
+              kind: 'module_redirect',
+              key: `${msgId}-redirect-${segCounter++}`,
+              spec: parsedRedirect,
+            });
+          }
+        } else if (isRichFlow) {
           const nextNum = figCounter + 1;
           const figId = `${msgId}-flow-${nextNum}`;
           const parsedFlow = parseQaFlowBlock(rawBody, figId, nextNum);

@@ -7,6 +7,9 @@ import re
 from typing import Any, Literal
 from urllib.parse import urlparse
 
+from workbench.meta_schema.atlas_v1 import module_label, normalize_module_id
+from workbench.qa_engine.module_guard import build_module_lock_prompt_rules
+
 TraceStepKind = Literal["馆藏目录", "馆藏检索", "原文精读", "联网检索", "数据分析"]
 
 _HEREDOC_BLOCK_RE = re.compile(
@@ -210,15 +213,25 @@ def build_scopes_context_block(
         if not did:
             continue
         ver = str(s.get("version") or "").strip()
+        mid = normalize_module_id(s.get("module_id")) or ""
         dname = str(s.get("display_name") or s.get("domain_name") or did).strip()
-        norm.append({"domain_id": did, "version": ver, "display_name": dname})
+        item: dict[str, str] = {"domain_id": did, "version": ver, "display_name": dname}
+        if mid:
+            item["module_id"] = mid
+        norm.append(item)
     if not norm:
         return ""
 
     scope_lines = "\n".join(
-        f"- {s['display_name']} (domain={s['domain_id']}, version={s['version']})"
+        (
+            f"- {s['display_name']} · {s['module_id']} {module_label(s['module_id'])} "
+            f"(domain={s['domain_id']}, version={s['version']}, module={s['module_id']})"
+            if s.get("module_id")
+            else f"- {s['display_name']} (domain={s['domain_id']}, version={s['version']})"
+        )
         for s in norm
     )
+    module_rules = build_module_lock_prompt_rules(norm, web_search_enabled=web_search_enabled)
     if web_search_enabled:
         web_rule = (
             "2. 联网补充（本轮已开启）：馆藏优先！仅当馆藏 `parsed/*.md` 未覆盖所问内容或缺少关键技术细节时，\n"
@@ -242,6 +255,7 @@ def build_scopes_context_block(
         "- 严禁凭模型记忆编造无出处的具体数值、标准号或假链接。\n"
         "已锁定领域知识库范围（未选领域已被系统沙箱隔离阻断）：\n"
         f"{scope_lines}\n"
+        f"{module_rules}"
         "工作区只读索引与私有目录（单一 bash 工具）：\n"
         "- `./CATALOG.md`（只读）：所选领域已入库馆藏文献表（含 `$ONTOLOGY_DATA_DIR/domains/<id>/parsed/*.md` 路径）与业务术语页码线索。\n"
         "- `./qa_search.py`（只读）：受控联网补充脚本（仅在当轮开启联网补充时可用：`search \"<关键词>\"` / `fetch \"<url>\"`）。\n"

@@ -1,5 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import type {
+  AtlasModuleFilterId,
+  AtlasModuleId,
   LiteratureOpenRequest,
   OntologyBundle,
   PatchEntry,
@@ -23,6 +25,11 @@ interface AtlasCanvasProps {
   stageCounts: Record<string, number>;
   stageFilter: StageFilterId;
   onStageFilterChange: (stage: StageFilterId) => void;
+  atlasModuleAssignments?: Record<string, AtlasModuleId[]>;
+  atlasPrimaryModule?: Record<string, AtlasModuleId>;
+  atlasModuleCounts?: Record<string, number>;
+  atlasModuleFilter?: AtlasModuleFilterId;
+  onAtlasModuleFilterChange?: (mod: AtlasModuleFilterId) => void;
   selectedCode: string | null;
   onSelectCode: (code: string) => void;
   onProposeFromNode: (term: UnifiedTermItem, stages: ProcessStageId[]) => void;
@@ -42,9 +49,12 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
   selectedVersion,
   gapCount,
   stageAssignments,
-  stageCounts,
   stageFilter,
-  onStageFilterChange,
+  atlasModuleAssignments,
+  atlasPrimaryModule,
+  atlasModuleCounts,
+  atlasModuleFilter,
+  onAtlasModuleFilterChange,
   selectedCode,
   onSelectCode,
   onProposeFromNode,
@@ -58,6 +68,23 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
   error,
 }) => {
   const [litRequest, setLitRequest] = useState<LiteratureOpenRequest | null>(null);
+  const [internalModuleFilter, setInternalModuleFilter] =
+    useState<AtlasModuleFilterId>('all');
+
+  useEffect(() => {
+    setInternalModuleFilter('all');
+  }, [domainId]);
+
+  const effectiveModuleFilter: AtlasModuleFilterId =
+    atlasModuleFilter ?? internalModuleFilter;
+
+  const handleModuleFilterChange = (mod: AtlasModuleFilterId) => {
+    if (onAtlasModuleFilterChange) {
+      onAtlasModuleFilterChange(mod);
+    } else {
+      setInternalModuleFilter(mod);
+    }
+  };
 
   const stage = useAtlasStageModel({
     bundle,
@@ -65,6 +92,10 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
     selectedVersion,
     stageAssignments,
     stageFilter,
+    atlasModuleAssignments,
+    atlasPrimaryModule,
+    atlasModuleCounts,
+    atlasModuleFilter: effectiveModuleFilter,
     selectedCode,
     onSelectCode,
     diffEntries,
@@ -72,7 +103,11 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
 
   if (loading && !bundle) {
     return (
-      <section className="atlas-workspace-shell atlas-scholarly-surface" style={{ padding: '16px' }} aria-busy="true">
+      <section
+        className="atlas-workspace-shell atlas-scholarly-surface"
+        style={{ padding: '16px' }}
+        aria-busy="true"
+      >
         <p className="meta-text">正在加载本体图谱与文献依据…</p>
       </section>
     );
@@ -80,7 +115,11 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
 
   if (error && !bundle) {
     return (
-      <section className="atlas-workspace-shell atlas-scholarly-surface" style={{ padding: '16px' }} role="alert">
+      <section
+        className="atlas-workspace-shell atlas-scholarly-surface"
+        style={{ padding: '16px' }}
+        role="alert"
+      >
         <p style={{ color: 'var(--danger)' }}>{error}</p>
       </section>
     );
@@ -100,10 +139,10 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
         selectedVersion={selectedVersion}
         searchQuery={stage.searchQuery}
         onSearchQueryChange={stage.setSearchQuery}
-        stageFilter={stageFilter}
-        onStageFilterChange={onStageFilterChange}
+        atlasModuleFilter={effectiveModuleFilter}
+        onAtlasModuleFilterChange={handleModuleFilterChange}
         allTermsCount={stage.allTerms.length}
-        stageCounts={stageCounts}
+        atlasModuleCounts={stage.effectiveAtlasModuleCounts}
         modules={stage.modules}
         moduleFilter={stage.moduleFilter}
         onModuleFilterChange={stage.setModuleFilter}
@@ -133,6 +172,7 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
           collapsedCodes={stage.effectiveCollapsedIds}
           searchQuery={stage.searchQuery}
           stageFilter={stageFilter}
+          atlasModuleFilter={effectiveModuleFilter}
           onSelectCode={stage.handleSelectCodeWithAutoUnfold}
           onToggleCollapse={stage.toggleCollapse}
         />
@@ -171,6 +211,8 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
           domainId={domainId}
           activeTerm={stage.activeTerm}
           activeStages={stage.activeStages}
+          primaryAtlasModule={stage.activePrimaryAtlasModule}
+          assignedAtlasModules={stage.activeAtlasModules}
           termByCode={stage.termByCode}
           sourceMap={stage.sourceMap}
           onSelectCode={stage.handleSelectCodeWithAutoUnfold}

@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from workbench.meta_schema.atlas_v1 import normalize_module_id
 from workbench.qa_engine.freehand_runtime.calltrace import trace_dir as freehand_trace_dir
 from workbench.qa_engine.trace_extractor import build_trace_steps_from_tools
 
@@ -109,38 +110,56 @@ def normalize_scopes(
     *,
     domain_id: str | None = None,
     version: str | None = None,
+    module_id: str | None = None,
 ) -> list[dict[str, str]]:
-    """Deduplicate and normalize non-empty [{domain_id, version}] scope entries."""
+    """Deduplicate and normalize [{domain_id, version, (optional) module_id}] scope entries."""
+    fallback_mid = normalize_module_id(module_id) or ""
     raw_items: list[dict[str, Any]] = []
     if scopes is not None:
         raw_items = list(scopes)
     elif domain_id and str(domain_id).strip():
-        raw_items = [{"domain_id": str(domain_id).strip(), "version": str(version or "").strip()}]
+        entry: dict[str, Any] = {
+            "domain_id": str(domain_id).strip(),
+            "version": str(version or "").strip(),
+        }
+        if fallback_mid:
+            entry["module_id"] = fallback_mid
+        raw_items = [entry]
 
     out: list[dict[str, str]] = []
-    seen: set[tuple[str, str]] = set()
+    seen: set[tuple[str, str, str]] = set()
     for item in raw_items:
         if not isinstance(item, dict):
             continue
         did = str(item.get("domain_id") or "").strip()
         ver = str(item.get("version") or "").strip()
+        mid = normalize_module_id(item.get("module_id")) or (
+            fallback_mid if len(raw_items) == 1 else ""
+        )
         if not did:
             continue
-        key = (did, ver)
+        key = (did, ver, mid)
         if key in seen:
             continue
         seen.add(key)
-        out.append({"domain_id": did, "version": ver})
+        norm_entry: dict[str, str] = {"domain_id": did, "version": ver}
+        if mid:
+            norm_entry["module_id"] = mid
+        out.append(norm_entry)
 
     if not out:
         raise ValueError("At least one ontology graph scope is required")
     return out
 
 
-def scopes_signature(scopes: list[dict[str, Any]]) -> frozenset[tuple[str, str]]:
-    """Return canonical unordered signature of scopes for lock comparison."""
+def scopes_signature(scopes: list[dict[str, Any]]) -> frozenset[tuple[str, str, str]]:
+    """Return canonical unordered signature of scopes (including module_id) for lock comparison."""
     return frozenset(
-        (str(s.get("domain_id") or "").strip(), str(s.get("version") or "").strip())
+        (
+            str(s.get("domain_id") or "").strip(),
+            str(s.get("version") or "").strip(),
+            normalize_module_id(s.get("module_id")) or "",
+        )
         for s in scopes
         if isinstance(s, dict) and str(s.get("domain_id") or "").strip()
     )
@@ -182,6 +201,10 @@ def _normalize_meta_dict(session_dir: Path, raw: dict[str, Any]) -> dict[str, An
 
     raw_ws = meta.get("web_search_enabled")
     meta["web_search_enabled"] = bool(raw_ws) if isinstance(raw_ws, bool) else True
+    derived_mid = normalize_module_id(meta.get("module_id")) or (
+        normalize_module_id(norm_scopes[0].get("module_id")) if norm_scopes else ""
+    ) or ""
+    meta["module_id"] = derived_mid
     meta["scopes"] = norm_scopes
     meta["scope_locked"] = scope_locked
     meta["message_count"] = msg_count
@@ -204,6 +227,7 @@ def create_session(
     session_id: str | None = None,
     is_default_title: bool | None = None,
     web_search_enabled: bool = True,
+    module_id: str | None = None,
 ) -> dict[str, Any]:
     sid = validate_session_id(session_id or f"chat_{uuid.uuid4().hex[:12]}")
     sdir = get_session_dir(data_dir, sid)
@@ -216,7 +240,9 @@ def create_session(
     if meta_path.exists():
         return get_session(data_dir, sid)
 
-    norm_scopes = normalize_scopes(scopes, domain_id=domain_id, version=version)
+    norm_scopes = normalize_scopes(
+        scopes, domain_id=domain_id, version=version, module_id=module_id
+    )
     clean_title = (title or "").strip() or "新对话"
     default_flag = (
         bool(is_default_title)
@@ -232,6 +258,7 @@ def create_session(
         "version": norm_scopes[0]["version"],
         "scopes": norm_scopes,
         "scope_locked": False,
+        "module_id": norm_scopes[0].get("module_id") or normalize_module_id(module_id) or "",
         "web_search_enabled": bool(web_search_enabled),
         "created_at": now,
         "updated_at": now,
@@ -309,14 +336,19 @@ def read_session_meta(session_dir: Path) -> dict[str, Any]:
         return {}
 
 
-def list_sessions(data_dir: Path, domain_id: str | None = None) -> list[dict[str, Any]]:
+def list_sessions(
+    data_dir: Path, domain_id: str | None = None, module_id: str | None = None
+) -> list[dict[str, Any]]:
     root = sessions_root(data_dir)
     rows: list[dict[str, Any]] = []
+    lock_module = normalize_module_id(module_id)
     for entry in sorted(root.iterdir()):
         if not entry.is_dir():
             continue
         meta = read_session_meta(entry)
         if not meta:
+            continue
+        if lock_module and normalize_module_id(meta.get("module_id")) != lock_module:
             continue
         if domain_id:
             scope_doms = {s["domain_id"] for s in meta.get("scopes") or []}
@@ -378,6 +410,7 @@ def update_session_scopes(
     default_title: str | None = None,
     title: str | None = None,
     web_search_enabled: bool | None = None,
+    module_id: str | None = None,
 ) -> dict[str, Any]:
     """Update scopes on an unlocked session; raises ScopeLockedError once locked."""
     sdir = get_session_dir(data_dir, session_id)
@@ -389,12 +422,16 @@ def update_session_scopes(
         if meta.get("scope_locked") or int(meta.get("message_count") or 0) > 0:
             raise ScopeLockedError("该会话已锁定图谱范围，发送首问后不可修改；请新建对话切换图谱。")
 
-        norm_scopes = normalize_scopes(scopes)
+        norm_scopes = normalize_scopes(scopes, module_id=module_id)
         meta["scopes"] = norm_scopes
         meta["domain_id"] = norm_scopes[0]["domain_id"]
         meta["version"] = norm_scopes[0]["version"]
         if web_search_enabled is not None:
             meta["web_search_enabled"] = bool(web_search_enabled)
+        if module_id is not None:
+            meta["module_id"] = normalize_module_id(module_id) or ""
+        else:
+            meta["module_id"] = norm_scopes[0].get("module_id") or ""
         if title is not None and title.strip():
             meta["title"] = title.strip()
             meta["is_default_title"] = False
@@ -442,6 +479,7 @@ def lock_session_scope(
         meta["scopes"] = final_scopes
         meta["domain_id"] = final_scopes[0]["domain_id"]
         meta["version"] = final_scopes[0]["version"]
+        meta["module_id"] = final_scopes[0].get("module_id") or meta.get("module_id") or ""
         meta["scope_locked"] = True
         if default_title and _is_default_title(meta):
             meta["title"] = default_title.strip()

@@ -1,7 +1,16 @@
 import React from 'react';
-import type { AgentCitation } from '../types/ontology';
+import type {
+  AgentCitation,
+  AtlasModuleId,
+  QaModuleRedirectSpec,
+} from '../types/ontology';
 import { QaCitationPopoverBadge, QaMathFormula } from './chat/QaMathAndCitation';
-import { isGfmSeparator, splitGfmRow } from './chat/qaRichBlocksParser';
+import { QaModuleRedirectCard } from './chat/QaModuleRedirectCard';
+import {
+  isGfmSeparator,
+  parseQaModuleRedirectBlock,
+  splitGfmRow,
+} from './chat/qaRichBlocksParser';
 
 interface MarkdownAnswerProps {
   content: string;
@@ -18,6 +27,9 @@ interface MarkdownAnswerProps {
     sourceId: string;
     location?: string;
   }) => void;
+  onRedirectToQa?: (spec: QaModuleRedirectSpec) => void;
+  onRedirectToBuilder?: (spec: QaModuleRedirectSpec) => void;
+  onViewModuleInPanorama?: (moduleId: AtlasModuleId) => void;
 }
 
 interface CitationLocateMeta {
@@ -320,6 +332,9 @@ export const MarkdownAnswer: React.FC<MarkdownAnswerProps> = ({
   onOpenCitationLiterature,
   onHighlightCitationRef,
   onOpenLiterature,
+  onRedirectToQa,
+  onRedirectToBuilder,
+  onViewModuleInPanorama,
 }) => {
   if (!content) return null;
 
@@ -405,15 +420,47 @@ export const MarkdownAnswer: React.FC<MarkdownAnswerProps> = ({
     if (fenceMatch) {
       const marker = fenceMatch[1];
       const lang = fenceMatch[2] || '';
+      const langLower = lang.toLowerCase();
       const codeLines: string[] = [];
+      let closed = false;
       idx += 1;
       while (idx < lines.length) {
         if (lines[idx].trim().startsWith(marker)) {
+          closed = true;
           idx += 1;
           break;
         }
         codeLines.push(lines[idx]);
         idx += 1;
+      }
+      if (langLower === 'qa-module-redirect' || langLower === 'qa_module_redirect') {
+        if (!closed) {
+          blocks.push(
+            <div
+              key={`b-${blockKey++}`}
+              className="qa-redirect-skeleton"
+              role="status"
+              aria-live="polite"
+            >
+              <span className="qa-skeleton-dot" aria-hidden="true" />
+              <span>正在生成全景模块边界分流指引…</span>
+            </div>,
+          );
+        } else {
+          const spec = parseQaModuleRedirectBlock(codeLines.join('\n'));
+          if (spec) {
+            blocks.push(
+              <QaModuleRedirectCard
+                key={`b-${blockKey++}`}
+                spec={spec}
+                onRedirectToQa={onRedirectToQa}
+                onRedirectToBuilder={onRedirectToBuilder}
+                onViewModuleInPanorama={onViewModuleInPanorama}
+              />,
+            );
+          }
+        }
+        continue;
       }
       blocks.push(
         <pre key={`b-${blockKey++}`} className="md-code-block">

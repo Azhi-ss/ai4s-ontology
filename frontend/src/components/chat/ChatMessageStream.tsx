@@ -1,12 +1,19 @@
 import React from 'react';
-import type {
-  AgentChatMessage,
-  AgentCitation,
-  AgentScope,
-  DomainInfo,
+import {
+  ATLAS_V1_MODULE_MAP,
+  type AgentChatMessage,
+  type AgentCitation,
+  type AgentScope,
+  type AtlasModuleId,
+  type DomainInfo,
+  type PanoramaCoverageResponse,
+  type QaModuleRedirectSpec,
 } from '../../types/ontology';
 import { MarkdownAnswer } from '../MarkdownAnswer';
 import { QaArchivalTraceBar } from './QaArchivalTraceBar';
+import { QaModuleRedirectCard } from './QaModuleRedirectCard';
+import { QaScopeSelectorPanel } from './QaScopeSelectorPanel';
+import { formatLockedScopeBadge, isAtlasModuleId } from './qaScopeHelpers';
 import type {
   ParsedAssistantRichAnswer,
   ResearchCanvasTabId,
@@ -17,6 +24,8 @@ export interface ChatScopeGroup {
   domainId: string;
   version: string;
   selectedScopes: AgentScope[];
+  selectedModuleId: AtlasModuleId | '';
+  panoramaCoverage: PanoramaCoverageResponse | null;
   versionChoiceByDomain: Record<string, string>;
   isLocked: boolean;
   isAllSelected: boolean;
@@ -26,6 +35,7 @@ export interface ChatScopeGroup {
   onToggleAllScopes: () => void;
   onToggleScopeDomain: (dom: DomainInfo) => void;
   onChangeScopeVersion: (dom: DomainInfo, nextVer: string) => void;
+  onSelectModule: (moduleId: AtlasModuleId | '') => void;
 }
 
 export interface ChatComposerGroup {
@@ -55,6 +65,9 @@ export interface ChatMessageActionsGroup {
     figureId: string,
   ) => void;
   onBindTurnToCanvas: (messageId: string) => void;
+  onRedirectToQa?: (spec: QaModuleRedirectSpec) => void;
+  onRedirectToBuilder?: (spec: QaModuleRedirectSpec) => void;
+  onViewModuleInPanorama?: (moduleId: AtlasModuleId) => void;
 }
 
 interface ChatMessageStreamProps {
@@ -85,6 +98,8 @@ export const ChatMessageStream: React.FC<ChatMessageStreamProps> = ({
   const {
     domains,
     selectedScopes,
+    selectedModuleId,
+    panoramaCoverage,
     versionChoiceByDomain,
     isLocked,
     isAllSelected,
@@ -94,6 +109,7 @@ export const ChatMessageStream: React.FC<ChatMessageStreamProps> = ({
     onToggleAllScopes,
     onToggleScopeDomain,
     onChangeScopeVersion,
+    onSelectModule,
   } = scope;
   const {
     starterPrompts,
@@ -113,6 +129,9 @@ export const ChatMessageStream: React.FC<ChatMessageStreamProps> = ({
     onOpenInlineLiterature,
     onSelectFigureAnchor,
     onBindTurnToCanvas,
+    onRedirectToQa,
+    onRedirectToBuilder,
+    onViewModuleInPanorama,
   } = actions;
 
   const isEmptyWelcome = messages.length === 0 && !streaming;
@@ -128,11 +147,22 @@ export const ChatMessageStream: React.FC<ChatMessageStreamProps> = ({
     >
       <div className="row-wrap" style={{ minWidth: 0, flex: '1 1 auto' }}>
         <span className="field-label">已锁定知识库：</span>
-        {selectedScopes.map((sc) => (
-          <span key={`${sc.domain_id}@${sc.version}`} className="tag tag-selected">
-            {getDomainDisplayName(sc.domain_id)} · {sc.version}
-          </span>
-        ))}
+        {selectedScopes.map((sc) => {
+          const scMod = sc.module_id && isAtlasModuleId(sc.module_id) ? sc.module_id : '';
+          const modMeta = scMod ? ATLAS_V1_MODULE_MAP[scMod] : null;
+          return (
+            <span
+              key={`${sc.domain_id}@${sc.version}#${scMod}`}
+              className={`qa-locked-scope-badge ${
+                modMeta?.domain === 'epistemic' ? 'is-epistemic' : ''
+              }`}
+              data-testid="qa-locked-scope-badge"
+            >
+              {formatLockedScopeBadge(getDomainDisplayName(sc.domain_id), scMod)}
+              {sc.version ? ` · ${sc.version}` : ''}
+            </span>
+          );
+        })}
       </div>
       <button
         type="button"
@@ -240,96 +270,20 @@ export const ChatMessageStream: React.FC<ChatMessageStreamProps> = ({
             </div>
 
             {!isLocked && (
-              <div
-                className="subtle-region qa-scope-selector"
-                data-testid="qa-scope-selector"
-                role="region"
-                aria-label="领域知识库范围选择器"
-              >
-                <div className="qa-scope-header">
-                  <div className="stack-sm qa-scope-heading">
-                    <strong>选择领域知识库范围</strong>
-                    <span className="meta-text">
-                      发送首问后锁定领域范围，回答附馆藏文献或联网检索出处
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    data-testid="qa-scope-select-all"
-                    className={isAllSelected ? 'is-selected' : ''}
-                    aria-pressed={isAllSelected}
-                    disabled={streaming || domains.length === 0}
-                    onClick={onToggleAllScopes}
-                  >
-                    全部领域知识库
-                  </button>
-                </div>
-
-                <div className="qa-scope-options">
-                  {domains.map((dom) => {
-                    const activeSc = selectedScopes.find((s) => s.domain_id === dom.id);
-                    const checked = Boolean(activeSc);
-                    const versions =
-                      dom.release_versions.length > 0
-                        ? dom.release_versions
-                        : [dom.head_version];
-                    const chosenVersion =
-                      activeSc?.version ||
-                      versionChoiceByDomain[dom.id] ||
-                      dom.head_version;
-                    return (
-                      <div
-                        key={dom.id}
-                        className={`qa-scope-option-row ${checked ? 'is-selected' : ''}`}
-                      >
-                        <button
-                          type="button"
-                          className={`qa-scope-pill ${checked ? 'is-selected' : ''}`}
-                          data-testid={`qa-scope-option-${dom.id}`}
-                          aria-pressed={checked}
-                          disabled={streaming}
-                          onClick={() => onToggleScopeDomain(dom)}
-                        >
-                          <span className="qa-scope-check" aria-hidden="true">
-                            {checked ? '✓' : ''}
-                          </span>
-                          <span className="wrap-anywhere">{dom.display_name}</span>
-                        </button>
-                        <select
-                          className="qa-scope-version-select"
-                          data-testid={`qa-scope-version-${dom.id}`}
-                          aria-label={`${dom.display_name} 版本`}
-                          value={chosenVersion}
-                          disabled={streaming}
-                          onChange={(e) => onChangeScopeVersion(dom, e.target.value)}
-                        >
-                          {versions.map((ver) => (
-                            <option key={ver} value={ver}>
-                              {ver}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {selectedScopes.length === 0 && (
-                  <p
-                    className="qa-scope-empty-hint"
-                    data-testid="qa-scope-empty-hint"
-                    role="status"
-                  >
-                    请至少选择一个领域知识库
-                  </p>
-                )}
-
-                {scopeSyncError && (
-                  <p className="meta-text" role="alert">
-                    {scopeSyncError}
-                  </p>
-                )}
-              </div>
+              <QaScopeSelectorPanel
+                domains={domains}
+                selectedScopes={selectedScopes}
+                selectedModuleId={selectedModuleId}
+                versionChoiceByDomain={versionChoiceByDomain}
+                panoramaCoverage={panoramaCoverage}
+                isAllSelected={isAllSelected}
+                streaming={streaming}
+                scopeSyncError={scopeSyncError}
+                onToggleAllScopes={onToggleAllScopes}
+                onToggleScopeDomain={onToggleScopeDomain}
+                onChangeScopeVersion={onChangeScopeVersion}
+                onSelectModule={onSelectModule}
+              />
             )}
 
             {lockedScopeBar}
@@ -448,6 +402,36 @@ export const ChatMessageStream: React.FC<ChatMessageStreamProps> = ({
                               onHighlightCitationRef(refNum, msg.id)
                             }
                             onOpenLiterature={onOpenInlineLiterature}
+                            onRedirectToQa={onRedirectToQa}
+                            onRedirectToBuilder={onRedirectToBuilder}
+                            onViewModuleInPanorama={onViewModuleInPanorama}
+                          />
+                        );
+                      }
+
+                      if (blk.kind === 'pending_redirect') {
+                        return (
+                          <div
+                            key={blk.key}
+                            className="qa-redirect-skeleton"
+                            data-testid="qa-redirect-skeleton"
+                            role="status"
+                            aria-live="polite"
+                          >
+                            <span className="qa-skeleton-dot" aria-hidden="true" />
+                            <span>{blk.label}</span>
+                          </div>
+                        );
+                      }
+
+                      if (blk.kind === 'module_redirect') {
+                        return (
+                          <QaModuleRedirectCard
+                            key={blk.key}
+                            spec={blk.spec}
+                            onRedirectToQa={onRedirectToQa}
+                            onRedirectToBuilder={onRedirectToBuilder}
+                            onViewModuleInPanorama={onViewModuleInPanorama}
                           />
                         );
                       }

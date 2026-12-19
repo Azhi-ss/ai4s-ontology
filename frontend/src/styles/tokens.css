@@ -172,4 +172,34 @@
 
   --sa-serif: var(--font-serif);
   --sa-num: var(--font-num);
+
+  /* Ontology Atlas V1.0 Standard Reference Palette */
+  --atlas-std-chameo: #296b68;
+  --atlas-std-chameo-bg: #e4efec;
+  --atlas-std-chameo-border: #8bb8b3;
+  --atlas-std-sosa: #3b7667;
+  --atlas-std-sosa-bg: #e7f1ec;
+  --atlas-std-sosa-border: #94bdb2;
+  --atlas-std-qudt: #b57750;
+  --atlas-std-qudt-bg: #fbf4ea;
+  --atlas-std-qudt-border: #d9b194;
+  --atlas-std-prov: #4e6d8c;
+  --atlas-std-prov-bg: #eef3f7;
+  --atlas-std-prov-border: #a6bdcf;
+  --atlas-std-dcat: #5a6d80;
+  --atlas-std-dcat-bg: #eff2f6;
+  --atlas-std-dcat-border: #aebccb;
+  --atlas-std-cif: #7a5b82;
+  --atlas-std-cif-bg: #f4eff6;
+  --atlas-std-cif-border: #c3b0ca;
+  --atlas-std-chebi: #697a3e;
+  --atlas-std-chebi-bg: #f1f4e8;
+  --atlas-std-chebi-border: #b8c399;
+  --atlas-std-iof: #8a6d3b;
+  --atlas-std-iof-bg: #f8f3e8;
+  --atlas-std-iof-border: #ccb68f;
+  --atlas-std-blank-border: #b57750;
+  --atlas-std-blank-bg: #fdf8f0;
+  --atlas-edge-domain: #7a756b;
+  --atlas-edge-domain-bg: #f4efe6;
 }

@@ -6,6 +6,11 @@ import re
 from pathlib import Path
 from typing import Any
 
+from workbench.meta_schema.atlas_v1 import (
+    classify_bundle_atlas_modules,
+    module_label,
+    normalize_module_id,
+)
 from workbench.meta_schema.models import LiteratureManifestEntry, OntologyBundle
 from workbench.qa_engine.graph_explorer import (
     _resolve_evidence_list,
@@ -18,6 +23,7 @@ from workbench.qa_engine.graph_loader import (
     safe_domain_dir,
 )
 from workbench.qa_engine.literature_reader import read_domain_literature_manifest
+from workbench.qa_engine.module_guard import render_panorama_overview_catalog_layer
 
 _META_MODULES = frozenset(
     {
@@ -175,19 +181,50 @@ def _render_domain_section(
     domain_id: str,
     version: str,
     display_name: str,
+    module_id: str = "",
 ) -> str:
     manifest = read_domain_literature_manifest(data_dir, domain_id)
     bundle: OntologyBundle | None = load_optional_bundle(data_dir, domain_id, version)
-    lines: list[str] = [f"## 领域：{display_name}（domain_id: `{domain_id}`）", ""]
+    norm_mid = normalize_module_id(module_id) or ""
+    allowed_codes: set[str] | None = None
+    allowed_source_ids: set[str] | None = None
+    if norm_mid and bundle is not None:
+        assignments, _primary, _counts = classify_bundle_atlas_modules(bundle)
+        allowed_codes = {c for c, mids in assignments.items() if norm_mid in mids}
+        ph_ids = {s.id for s in bundle.sources if is_placeholder_source(s)}
+        cited: set[str] = set()
+        for grp in (bundle.entity_types, bundle.relation_types, bundle.properties, bundle.parameter_catalog):
+            for term in grp:
+                if term.lifecycle_status == "deprecated" or term.code not in allowed_codes:
+                    continue
+                for ev in term.evidence:
+                    if ev.source_id and ev.source_id not in ph_ids:
+                        cited.add(ev.source_id)
+        allowed_source_ids = cited
+        heading = f"## 二、当前锁定范围：{display_name} · {norm_mid} {module_label(norm_mid)}（domain_id: `{domain_id}`）"
+    else:
+        heading = f"## 领域：{display_name}（domain_id: `{domain_id}`）"
+
+    lines: list[str] = [heading, ""]
 
     readable_ids: set[str] = set()
     included_entries: list[LiteratureManifestEntry] = []
     if manifest is not None:
-        included_entries = [
+        all_included = [
             e for e in manifest.entries if e.inclusion_status == "included"
         ]
+        if allowed_source_ids is not None:
+            filtered = [
+                e
+                for e in all_included
+                if e.source_id in allowed_source_ids
+                or any(al in allowed_source_ids for al in e.alias_source_ids)
+            ]
+            included_entries = filtered
+        else:
+            included_entries = all_included
 
-    lines.append(f"### 1. 馆藏文献索引（共 {len(included_entries)} 篇已入库文献）")
+    lines.append(f"### 1. 馆藏文献索引（共 {len(included_entries)} 篇相关入库文献）")
     lines.append("")
     year_by_src: dict[str, str] = {}
     if bundle is not None:
@@ -267,6 +304,8 @@ def _render_domain_section(
     for ent in bundle.entity_types:
         if ent.lifecycle_status == "deprecated":
             continue
+        if allowed_codes is not None and ent.code not in allowed_codes:
+            continue
         if _is_meta_or_skeleton_term(ent, placeholder_ids, doi_by_src):
             continue
         mod_label = _clean_business_definition(ent.module or "核心概念", 40) or "核心概念"
@@ -291,6 +330,8 @@ def _render_domain_section(
     param_rows: list[str] = []
     for param in bundle.parameter_catalog:
         if param.lifecycle_status == "deprecated":
+            continue
+        if allowed_codes is not None and param.code not in allowed_codes:
             continue
         if _is_meta_or_skeleton_term(param, placeholder_ids, doi_by_src):
             continue
@@ -326,29 +367,32 @@ def build_session_catalog_markdown(
     data_dir: Path,
     scopes: list[dict[str, str]],
 ) -> str:
-    """Generate pure domain-knowledge `CATALOG.md` text for 1..N locked scopes."""
+    """Generate two-layer pure domain-knowledge `CATALOG.md` text for 1..N locked scopes."""
     header = [
         "# 领域知识库馆藏导航目录（只读 CATALOG.md）",
         "",
         "使用说明：",
-        "1. 先在本目录定位相关文献的 `source_id` 与 `parsed/*.md` 路径，再用 `rg -n` / `sed -n` 精读原文段落与具体技术数值；",
-        "2. 标记 `[仅题录/标准号]` 的来源未随包附带解析全文，优先在具备 `parsed/*.md` 路径的馆藏手册/论文中核查原文；",
-        "3. 下方术语表仅作行业概念与文献页码导航，作答时直接阐述行业知识本身，切勿提及知识库结构或内部字段。",
+        "1. 第一层为全平台全景八模块职责边界与已建/未建覆盖总览，用于判定跨模块问题是否归属当前会话范围；",
+        "2. 第二层为当前锁定范围内的馆藏文献与业务术语线索，先定位 `source_id` 与 `parsed/*.md` 路径，再用 `rg -n` / `sed -n` 精读原文段落与具体技术数值；",
+        "3. 标记 `[仅题录/标准号]` 的来源未随包附带解析全文，优先在具备 `parsed/*.md` 路径的馆藏手册/论文中核查原文；",
+        "4. 下方术语表仅作行业概念与文献页码导航，作答时直接阐述行业知识本身，切勿提及知识库结构或内部字段。",
         "",
     ]
+    overview_layer = render_panorama_overview_catalog_layer(data_dir, scopes)
     sections: list[str] = []
     for sc in scopes:
         did = str(sc.get("domain_id") or "").strip()
         if not did:
             continue
         ver = str(sc.get("version") or "").strip()
+        mid = str(sc.get("module_id") or "").strip()
         dname = str(
             sc.get("display_name")
             or sc.get("domain_name")
             or read_domain_display_name(data_dir, did, did)
         ).strip()
-        sections.append(_render_domain_section(data_dir, did, ver, dname))
-    return "\n".join(header + sections).rstrip() + "\n"
+        sections.append(_render_domain_section(data_dir, did, ver, dname, module_id=mid))
+    return "\n".join(header + overview_layer + sections).rstrip() + "\n"
 
 
 def write_session_catalog(

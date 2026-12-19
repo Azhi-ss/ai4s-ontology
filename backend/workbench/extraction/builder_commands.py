@@ -15,6 +15,7 @@ from workbench.extraction.path_safety import (
     safe_read_bytes_no_symlink,
     safe_write_bytes_no_symlink,
 )
+from workbench.meta_schema.atlas_v1 import ATLAS_MODULE_BY_ID, module_tag, normalize_module_id
 
 BuilderSlashCommand = Literal["search", "build", "refine"]
 BUILDER_SLASH_COMMANDS: tuple[str, ...] = ("/search", "/build", "/refine")
@@ -104,16 +105,29 @@ def build_builder_workspace_context(
     domain_id: str,
     domain_name: str,
     baseline_version: str,
+    target_module_id: str = "",
 ) -> str:
-    """Build the 34-line first-turn workspace guide injected once at the start of a FreeHand Builder session."""
+    """Build the first-turn workspace guide injected once at the start of a FreeHand Builder session."""
     mode_desc = (
         f"从零冷启动建新领域（`cold_start`，目标 `{domain_name}` / `{domain_id}`，空基线 `0.0.0` -> `V0.1`）"
         if mode == "cold_start"
         else f"已有领域增量建模（`incremental`，目标 `{domain_name}` / `{domain_id}`，锁定基线 `{baseline_version}`）"
     )
+    mid = normalize_module_id(target_module_id) or ""
+    target_lines: list[str] = []
+    if mid:
+        mod = ATLAS_MODULE_BY_ID[mid]
+        anchors = " / ".join(mod["standard_anchors"])
+        target_lines = [
+            f"- **单模块锁定**：`{module_tag(mid)}`（已挂载 `TARGET.md`；新增词项 `module` 统一写 `{mid} {mod['name']}`）",
+            f"  - 顶层标准锚点：{anchors}",
+            f"  - 留白自建：{mod['blank_summary']}",
+            f"  - 负边界红线（`G12_MODULE_BOUNDARY` 拦截）：{mod['negative_boundary']}",
+        ]
     lines = [
         "<workspace_context>",
         f"当前任务：{mode_desc}",
+        *target_lines,
         "运行环境：当前工作区位于受控 Seatbelt 沙箱，公网直连已阻断。",
         "平台命令：统一通过 `python3 extraction_cli.py` 访问本地白名单检索、拉文与确定性校验桥；严禁自动发布。",
         "",

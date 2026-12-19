@@ -4,13 +4,16 @@ import { AgentHubWorkspace } from './components/AgentHubWorkspace';
 import { AtlasCanvas } from './components/AtlasCanvas';
 import { DomainShell, type NavTabId } from './components/DomainShell';
 import { GapDrawer, isActionableGap } from './components/GapDrawer';
-import type { BuilderPrefillRequest } from './components/OntologyBuilderWorkspace';
+import type { LegacyBuilderBridgeRequest } from './components/OntologyBuilderWorkspace';
 import { ReviewReleaseCenter } from './components/ReviewReleaseCenter';
 import { TopLayerPanorama } from './components/TopLayerPanorama';
 import { buildQaStarterPrompts } from './components/chat/ChatSettingsAndSidebar';
 import type {
   ActorInfo,
   AgentModeId,
+  AtlasModuleFilterId,
+  AtlasModuleId,
+  BuilderPrefillRequest,
   BundleResponse,
   ChangeProposal,
   DomainInfo,
@@ -21,10 +24,15 @@ import type {
   OntologyBundle,
   PatchEntry,
   ProcessStageId,
+  QaModuleRedirectSpec,
+  QaPrefillRequest,
   ReleasesResponse,
   StageFilterId,
   UnifiedTermItem,
 } from './types/ontology';
+
+const makeReqId = (prefix: string) =>
+  `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 
 interface ProposalDraftState {
   target_code: string | null;
@@ -52,9 +60,11 @@ export const App: React.FC = () => {
     return params.get('tab') === 'atlas' ? 'atlas' : 'panorama';
   });
   const [agentMode, setAgentMode] = useState<AgentModeId>('qa');
-  const [builderPrefill, setBuilderPrefill] = useState<BuilderPrefillRequest | null>(
-    null,
-  );
+  const [builderPrefill, setBuilderPrefill] = useState<BuilderPrefillRequest | null>(null);
+  const [legacyBuilderPrefill, setLegacyBuilderPrefill] = useState<LegacyBuilderBridgeRequest | null>(null);
+  const [qaPrefill, setQaPrefill] = useState<QaPrefillRequest | null>(null);
+  const [panoramaHighlightModule, setPanoramaHighlightModule] = useState<AtlasModuleId | null>(null);
+  const [atlasModuleFilter, setAtlasModuleFilter] = useState<AtlasModuleFilterId>('all');
   const [externalDraftTarget, setExternalDraftTarget] = useState<{
     domainId: string;
     domainName: string;
@@ -196,6 +206,7 @@ export const App: React.FC = () => {
     const dom = domains.find((d) => d.id === domainId);
     setSelectedDomainId(domainId);
     setStageFilter('all');
+    setAtlasModuleFilter('all');
     if (dom) {
       setSelectedVersion(dom.head_version);
     }
@@ -206,6 +217,63 @@ export const App: React.FC = () => {
         window.history.replaceState({}, '', url.toString());
       }
     }
+  };
+
+  const handleOpenAtlasFromPanorama = (domainId: string, moduleId: AtlasModuleId) => {
+    const dom = domains.find((d) => d.id === domainId);
+    setStageFilter('all');
+    setSelectedDomainId(domainId);
+    if (dom) setSelectedVersion(dom.head_version);
+    setAtlasModuleFilter(moduleId);
+    setActiveNav('atlas');
+  };
+
+  const handleOpenQaFromPanorama = (domainId: string, moduleId: AtlasModuleId) => {
+    const dom = domains.find((d) => d.id === domainId);
+    setSelectedDomainId(domainId);
+    if (dom) setSelectedVersion(dom.head_version);
+    setQaPrefill({ request_id: makeReqId('qa-pano'), domain_id: domainId, module_id: moduleId, prefer_existing_session: true, source: 'panorama' });
+    setAgentMode('qa');
+    setActiveNav('chat');
+  };
+
+  const handleOpenBuilderFromPanorama = (moduleId: AtlasModuleId, domainId?: string) => {
+    if (domainId) {
+      const dom = domains.find((d) => d.id === domainId);
+      if (dom) {
+        setSelectedDomainId(domainId);
+        setSelectedVersion(dom.head_version);
+      }
+    }
+    setBuilderPrefill({ request_id: makeReqId('bld-pano'), target_module_id: moduleId, domain_id: domainId || undefined, source: 'panorama' });
+    setAgentMode('builder');
+    setActiveNav('chat');
+  };
+
+  const handleRedirectToQa = (spec: QaModuleRedirectSpec) => {
+    const dom = domains.find((d) => d.id === spec.domain_id);
+    if (dom) {
+      setSelectedDomainId(dom.id);
+      setSelectedVersion(
+        spec.target_version && dom.release_versions.includes(spec.target_version)
+          ? spec.target_version
+          : dom.head_version,
+      );
+    }
+    setQaPrefill({ request_id: makeReqId('qa-redir'), domain_id: spec.domain_id, module_id: spec.target_module_id, question: spec.question, prefer_existing_session: true, source: 'qa-redirect' });
+    setAgentMode('qa');
+    setActiveNav('chat');
+  };
+
+  const handleRedirectToBuilder = (spec: QaModuleRedirectSpec) => {
+    setBuilderPrefill({ request_id: makeReqId('bld-redir'), domain_id: spec.domain_id, domain_name: spec.domain_name, target_module_id: spec.target_module_id, topic: spec.question, source: 'qa-redirect' });
+    setAgentMode('builder');
+    setActiveNav('chat');
+  };
+
+  const handleViewModuleInPanorama = (moduleId: AtlasModuleId) => {
+    setPanoramaHighlightModule(moduleId);
+    setActiveNav('panorama');
   };
 
   const handleOpenDomainRules = async () => {
@@ -359,7 +427,16 @@ export const App: React.FC = () => {
           </div>
         )}
 
-        {activeNav === 'panorama' && <TopLayerPanorama />}
+        {activeNav === 'panorama' && (
+          <TopLayerPanorama
+            activeDomainId={selectedDomainId}
+            highlightModuleId={panoramaHighlightModule}
+            onSelectDomainAndAtlasModule={handleOpenAtlasFromPanorama}
+            onOpenQaForModule={handleOpenQaFromPanorama}
+            onOpenBuilderForModule={handleOpenBuilderFromPanorama}
+            onClearHighlight={() => setPanoramaHighlightModule(null)}
+          />
+        )}
 
         {activeNav === 'atlas' && (
           <AtlasCanvas
@@ -375,6 +452,11 @@ export const App: React.FC = () => {
             stageCounts={bundleData?.stage_counts ?? {}}
             stageFilter={stageFilter}
             onStageFilterChange={setStageFilter}
+            atlasModuleAssignments={bundleData?.atlas_module_assignments}
+            atlasPrimaryModule={bundleData?.atlas_primary_module}
+            atlasModuleCounts={bundleData?.atlas_module_counts}
+            atlasModuleFilter={atlasModuleFilter}
+            onAtlasModuleFilterChange={setAtlasModuleFilter}
             selectedCode={selectedCode}
             onSelectCode={(code) => setSelectedCode(code)}
             onProposeFromNode={handleProposeFromNode}
@@ -414,10 +496,14 @@ export const App: React.FC = () => {
             bundle={bundleData?.bundle ?? null}
             chatInitialPrompt={chatInitialPrompt}
             onClearChatInitialPrompt={() => setChatInitialPrompt('')}
+            qaPrefill={qaPrefill}
+            onConsumeQaPrefill={() => setQaPrefill(null)}
             builderPrefill={builderPrefill}
             onConsumeBuilderPrefill={() => setBuilderPrefill(null)}
+            legacyBuilderPrefill={legacyBuilderPrefill}
+            onConsumeLegacyBuilderPrefill={() => setLegacyBuilderPrefill(null)}
             onBridgeQaToBuilder={(opts) => {
-              setBuilderPrefill({
+              setLegacyBuilderPrefill({
                 mode: 'incremental',
                 domainId: opts.domainId,
                 baselineVersion: opts.baselineVersion,
@@ -425,6 +511,9 @@ export const App: React.FC = () => {
               });
               setAgentMode('builder');
             }}
+            onRedirectToQa={handleRedirectToQa}
+            onRedirectToBuilder={handleRedirectToBuilder}
+            onViewModuleInPanorama={handleViewModuleInPanorama}
             onLocateInAtlas={(code, targetDomainId, targetVersion) => {
               setStageFilter('all');
               const nextDomainId = targetDomainId || selectedDomainId;
@@ -511,7 +600,7 @@ export const App: React.FC = () => {
             externalDraftTarget={externalDraftTarget}
             onConsumeExternalDraftTarget={() => setExternalDraftTarget(null)}
             onBackToBuilderSession={(sessionId) => {
-              setBuilderPrefill({ openSessionId: sessionId });
+              setLegacyBuilderPrefill({ openSessionId: sessionId });
               setAgentMode('builder');
               setActiveNav('chat');
             }}

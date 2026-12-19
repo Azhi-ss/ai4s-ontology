@@ -1,9 +1,11 @@
 import React from 'react';
-import type {
-  AgentModeId,
-  ExtractionSessionSummary,
+import {
+  ATLAS_V1_MODULE_MAP,
+  type AgentModeId,
+  type ExtractionSessionSummary,
 } from '../../types/ontology';
 import { AgentModeSwitcher } from '../AgentModeSwitcher';
+import { formatBuilderModuleBadge, isValidAtlasModule } from './builderTargetHelpers';
 
 export const SESSION_STATUS_LABELS: Record<string, string> = {
   idle: '待输入议题',
@@ -62,6 +64,11 @@ export const BuilderSessionSidebar: React.FC<BuilderSessionSidebarProps> = ({
           sessions.map((s) => {
             const selected = s.session_id === activeSessionId;
             const isRunning = Boolean(runningSessionIds?.has(s.session_id));
+            const modId = s.target_module_id;
+            const hasValidMod = Boolean(modId && isValidAtlasModule(modId));
+            const modDomain = hasValidMod
+              ? ATLAS_V1_MODULE_MAP[modId as keyof typeof ATLAS_V1_MODULE_MAP].domain
+              : null;
             const modeBadge =
               s.mode === 'cold_start'
                 ? `冷启动 · ${s.domain_name || s.domain_id || '新领域'}`
@@ -95,6 +102,18 @@ export const BuilderSessionSidebar: React.FC<BuilderSessionSidebarProps> = ({
                         </span>
                       )}
                     </div>
+                    <span
+                      className={`builder-module-badge ${
+                        modDomain === 'epistemic'
+                          ? 'is-epistemic'
+                          : hasValidMod
+                            ? ''
+                            : 'is-legacy'
+                      }`}
+                      data-testid={`builder-session-module-${s.session_id}`}
+                    >
+                      {formatBuilderModuleBadge(modId)}
+                    </span>
                     <span className="chat-session-scope-badge wrap-anywhere">
                       {modeBadge}
                     </span>

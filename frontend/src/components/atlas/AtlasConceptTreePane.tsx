@@ -1,5 +1,10 @@
 import React from 'react';
-import type { EntityType, StageFilterId, UnifiedTermItem } from '../../types/ontology';
+import type {
+  AtlasModuleFilterId,
+  EntityType,
+  StageFilterId,
+  UnifiedTermItem,
+} from '../../types/ontology';
 
 export interface TreeRowItem {
   entity: EntityType;
@@ -19,6 +24,7 @@ interface AtlasConceptTreePaneProps {
   collapsedCodes: Set<string>;
   searchQuery: string;
   stageFilter: StageFilterId;
+  atlasModuleFilter?: AtlasModuleFilterId;
   onSelectCode: (code: string) => void;
   onToggleCollapse: (code: string, e: React.MouseEvent) => void;
 }
@@ -36,6 +42,7 @@ export const AtlasConceptTreePane: React.FC<AtlasConceptTreePaneProps> = ({
   collapsedCodes,
   searchQuery,
   stageFilter,
+  atlasModuleFilter = 'all',
   onSelectCode,
   onToggleCollapse,
 }) => {
@@ -75,7 +82,10 @@ export const AtlasConceptTreePane: React.FC<AtlasConceptTreePaneProps> = ({
                   minWidth: 0,
                 }}
               >
-                {hasChildren && searchQuery.trim() === '' && stageFilter === 'all' && (
+                {hasChildren &&
+                  searchQuery.trim() === '' &&
+                  stageFilter === 'all' &&
+                  atlasModuleFilter === 'all' && (
                   <span
                     role="button"
                     tabIndex={0}

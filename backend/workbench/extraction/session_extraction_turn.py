@@ -60,6 +60,7 @@ from workbench.extraction.session_target_and_vault import (
     _validate_explicit_cold_start_slug,
 )
 from workbench.extraction.literature_service import validate_domain_slug
+from workbench.extraction.module_boundary import format_locked_topic_title
 from workbench.governance.store import read_literature_manifest, utc_now_iso
 from workbench.meta_schema.verbatim_matcher import parse_structured_markdown
 from workbench.plugin_host.bundle_importer import build_empty_baseline_bundle
@@ -125,9 +126,8 @@ def _run_single_freehand_session_turn(
     """Run every conversational turn on the SAME persistent FreeHand Agent and sync state strictly by file SHA-256."""
     sid = str(session["session_id"])
     mode: ExtractionMode = str(session["mode"])  # type: ignore[assignment]
-    did = str(session["domain_id"] or "").strip()
-    dname = str(session["domain_name"] or "").strip()
-    bver = str(session["baseline_version"] or "").strip()
+    did, dname, bver = str(session["domain_id"] or "").strip(), str(session["domain_name"] or "").strip(), str(session["baseline_version"] or "").strip()
+    t_mod = str(session.get("target_module_id") or "").strip()
 
     slash_cmd, slash_arg = parse_builder_slash_command(user_text)
     effective_cmd: BuilderSlashCommand | None = slash_cmd
@@ -231,7 +231,7 @@ def _run_single_freehand_session_turn(
         next_title = str(session["title"])
         next_is_default = bool(session["is_default_title"])
         if next_is_default:
-            next_title = f"{dname}：{topic_summary[:24]}"
+            next_title = format_locked_topic_title(dname, topic_summary, t_mod)
             next_is_default = False
 
         update_extraction_session_record(
@@ -259,13 +259,9 @@ def _run_single_freehand_session_turn(
 
         domain_manifest = read_literature_manifest(data_dir, did)
         materials = _stage_workspace_environment(
-            data_dir=data_dir,
-            session_dir=session_dir,
-            host_vault_dir=host_vault_dir,
-            baseline_bundle=baseline_bundle,
-            domain_manifest=domain_manifest,
-            candidate_papers=candidates,
-            existing_materials=list(session.get("materials") or []),
+            data_dir=data_dir, session_dir=session_dir, host_vault_dir=host_vault_dir,
+            baseline_bundle=baseline_bundle, domain_manifest=domain_manifest, candidate_papers=candidates,
+            existing_materials=list(session.get("materials") or []), target_module_id=t_mod, mode=mode,
         )
         materials_by_sid = {str(m["source_id"]): m for m in materials if m.get("source_id")}
         sync_candidates_to_workspace(session_dir, candidates)
@@ -314,16 +310,10 @@ def _run_single_freehand_session_turn(
                 for m in materials_by_sid.values()
             )
             effective_provider: Any | None = ScriptedOfflineBuilderProvider(
-                session_dir=session_dir,
-                host_vault_dir=host_vault_dir,
-                session_id=sid,
-                mode=mode,
-                domain_name=dname,
-                baseline_bundle=baseline_bundle,
-                user_text=user_text,
-                slash_cmd=effective_cmd,
-                has_uploaded_materials=has_uploaded,
-                was_awaiting_selection=was_awaiting_selection,
+                session_dir=session_dir, host_vault_dir=host_vault_dir, session_id=sid, mode=mode,
+                domain_name=dname, baseline_bundle=baseline_bundle, user_text=user_text,
+                slash_cmd=effective_cmd, has_uploaded_materials=has_uploaded,
+                was_awaiting_selection=was_awaiting_selection, target_module_id=t_mod,
             )
             model_tag = "stub-deterministic"
         elif provider_override is not None:
@@ -387,17 +377,10 @@ def _run_single_freehand_session_turn(
                 )
 
         bridge = ExtractionLoopbackBridge(
-            workspace_dir=session_dir,
-            vault_dir=host_vault_dir,
-            audit_dir=audit_dir,
-            baseline_bundle=baseline_bundle,
-            topic_prompt=topic_summary,
-            runtime_llm=runtime_llm,
-            request_extra=request_extra,
-            domain_manifest=domain_manifest,
-            allow_auto_search=True,
-            stub_mode=use_stub,
-            on_event=_on_bridge_event,
+            workspace_dir=session_dir, vault_dir=host_vault_dir, audit_dir=audit_dir,
+            baseline_bundle=baseline_bundle, topic_prompt=topic_summary, runtime_llm=runtime_llm,
+            request_extra=request_extra, domain_manifest=domain_manifest, allow_auto_search=True,
+            stub_mode=use_stub, on_event=_on_bridge_event, target_module_id=t_mod,
         )
         port = bridge.start()
         try:
@@ -473,10 +456,7 @@ def _run_single_freehand_session_turn(
             has_harness_marker = file_sha256_no_symlink(session_dir, harness_marker_rel) is not None
             if len(agent.items) == 0:
                 ctx_block = build_builder_workspace_context(
-                    mode=mode,
-                    domain_id=did,
-                    domain_name=dname,
-                    baseline_version=bver,
+                    mode=mode, domain_id=did, domain_name=dname, baseline_version=bver, target_module_id=t_mod,
                 )
                 prompt_to_send = f"{ctx_block}\n\n{turn_body}"
                 safe_write_bytes_no_symlink(session_dir, harness_marker_rel, b"v2\n")
@@ -572,16 +552,10 @@ def _run_single_freehand_session_turn(
             )
             offline_gate_llm = RuntimeLlmConfig(online=False, mode="offline", source="fast_gate")
             eval_res = evaluate_and_review_draft(
-                workspace_dir=session_dir,
-                vault_dir=host_vault_dir,
-                domain_manifest=domain_manifest,
-                draft_rel_path="draft.json",
-                baseline_bundle=baseline_bundle,
-                topic_prompt=topic_summary,
-                runtime_llm=offline_gate_llm,
-                run_llm_review=False,
-                allow_auto_downgrade=True,
-                include_offline_auto_review=False,
+                workspace_dir=session_dir, vault_dir=host_vault_dir, domain_manifest=domain_manifest,
+                draft_rel_path="draft.json", baseline_bundle=baseline_bundle, topic_prompt=topic_summary,
+                runtime_llm=offline_gate_llm, run_llm_review=False, allow_auto_downgrade=True,
+                include_offline_auto_review=False, target_module_id=t_mod,
             )
             if not eval_res.get("overall_approved"):
                 err_hint = json.dumps(

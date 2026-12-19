@@ -12,11 +12,14 @@ import {
 } from '../state/agentRunManager';
 import type {
   AgentModeId,
+  AtlasModuleId,
+  BuilderPrefillRequest,
   DomainInfo,
   ExtractionMode,
   ExtractionSessionDetail,
   ExtractionSessionSummary,
   LiteratureOpenRequest,
+  PanoramaCoverageResponse,
 } from '../types/ontology';
 import { AgentModeSwitcher } from './AgentModeSwitcher';
 import { LiteratureReaderDrawer } from './LiteratureReaderDrawer';
@@ -26,15 +29,13 @@ import {
   BuilderSessionSidebar,
   SESSION_STATUS_LABELS,
 } from './builder/BuilderSessionSidebar';
+import {
+  buildBuilderStarterPrompts,
+  type LegacyBuilderBridgeRequest,
+} from './builder/builderTargetHelpers';
 import { useBuilderDraftActions } from './builder/useBuilderDraftActions';
 
-export interface BuilderPrefillRequest {
-  mode?: ExtractionMode;
-  domainId?: string;
-  baselineVersion?: string;
-  prompt?: string;
-  openSessionId?: string;
-}
+export type { BuilderPrefillRequest, LegacyBuilderBridgeRequest };
 
 interface OntologyBuilderWorkspaceProps {
   domains: DomainInfo[];
@@ -42,6 +43,8 @@ interface OntologyBuilderWorkspaceProps {
   currentVersion: string;
   prefillRequest?: BuilderPrefillRequest | null;
   onConsumePrefillRequest?: () => void;
+  legacyPrefillRequest?: LegacyBuilderBridgeRequest | null;
+  onConsumeLegacyPrefillRequest?: () => void;
   onSwitchAgentMode: (mode: AgentModeId) => void;
   onLocateInAtlas: (code: string, targetDomainId?: string, targetVersion?: string) => void;
   onOpenSubmittedDraft: (opts: {
@@ -58,6 +61,8 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
   currentVersion,
   prefillRequest,
   onConsumePrefillRequest,
+  legacyPrefillRequest,
+  onConsumeLegacyPrefillRequest,
   onSwitchAgentMode,
   onLocateInAtlas,
   onOpenSubmittedDraft,
@@ -79,7 +84,11 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
   const [draftBaselineVersion, setDraftBaselineVersion] = useState<string>(
     currentVersion || domains[0]?.head_version || '',
   );
+  const [draftColdDomainId, setDraftColdDomainId] = useState<string>('');
   const [draftColdDomainName, setDraftColdDomainName] = useState<string>('');
+  const [draftTargetModuleId, setDraftTargetModuleId] = useState<AtlasModuleId | ''>('');
+  const [panoramaCoverage, setPanoramaCoverage] = useState<PanoramaCoverageResponse | null>(null);
+  const [creatingSession, setCreatingSession] = useState(false);
 
   const [input, setInput] = useState('');
   const [isStartingTurn, setIsStartingTurn] = useState(false);
@@ -91,7 +100,9 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
-  const skipInitialAutoSelectRef = useRef<boolean>(Boolean(prefillRequest));
+  const skipInitialAutoSelectRef = useRef<boolean>(
+    Boolean(prefillRequest || legacyPrefillRequest),
+  );
 
   const runningSessionIds = useMemo(
     () => getRunningBuilderSessionIds(runSnap),
@@ -116,27 +127,22 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
   const ensureSessionOnServer = async (): Promise<ExtractionSessionDetail> => {
     if (activeSession) {
       if (!isTargetLocked) {
+        const curMod = activeSession.target_module_id || '';
         const needsPatch =
           activeSession.mode !== draftMode ||
+          curMod !== draftTargetModuleId ||
           (draftMode === 'incremental' &&
             (activeSession.domain_id !== draftDomainId ||
               activeSession.baseline_version !== draftBaselineVersion)) ||
           (draftMode === 'cold_start' &&
-            activeSession.domain_name !== draftColdDomainName.trim());
+            (activeSession.domain_name !== draftColdDomainName.trim() ||
+              (draftColdDomainId.trim() && activeSession.domain_id !== draftColdDomainId.trim())));
         if (needsPatch) {
           const patched = await apiClient.patchExtractionSession(
             activeSession.session_id,
             draftMode === 'incremental'
-              ? {
-                  mode: 'incremental',
-                  domain_id: draftDomainId,
-                  baseline_version: draftBaselineVersion,
-                }
-              : {
-                  mode: 'cold_start',
-                  domain_id: '',
-                  domain_name: draftColdDomainName.trim(),
-                },
+              ? { mode: 'incremental', domain_id: draftDomainId, baseline_version: draftBaselineVersion, target_module_id: draftTargetModuleId }
+              : { mode: 'cold_start', domain_id: draftColdDomainId.trim(), domain_name: draftColdDomainName.trim(), target_module_id: draftTargetModuleId },
           );
           setActiveSession(patched.session);
           return patched.session;
@@ -147,20 +153,29 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
 
     const created = await apiClient.createExtractionSession(
       draftMode === 'incremental'
-        ? {
-            mode: 'incremental',
-            domain_id: draftDomainId,
-            baseline_version: draftBaselineVersion,
-          }
-        : {
-            mode: 'cold_start',
-            domain_name: draftColdDomainName.trim(),
-          },
+        ? { mode: 'incremental', domain_id: draftDomainId, baseline_version: draftBaselineVersion, target_module_id: draftTargetModuleId }
+        : { mode: 'cold_start', domain_id: draftColdDomainId.trim() || undefined, domain_name: draftColdDomainName.trim(), target_module_id: draftTargetModuleId },
     );
     setActiveSession(created.session);
     const listRes = await apiClient.listExtractionSessions();
     setSessions(listRes.sessions ?? []);
     return created.session;
+  };
+
+  const handleConfirmCreateSession = async () => {
+    if (runningTurn || creatingSession) return;
+    setCreatingSession(true);
+    setErrorBanner(null);
+    try {
+      const sess = await ensureSessionOnServer();
+      setBuilderViewState({ activeSessionId: sess.session_id });
+      const listRes = await apiClient.listExtractionSessions();
+      setSessions(listRes.sessions ?? []);
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : '创建单模块建模会话失败');
+    } finally {
+      setCreatingSession(false);
+    }
   };
 
   const setActiveSessionAndSync = useCallback(
@@ -225,10 +240,13 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
 
   const syncFormWithSession = useCallback((sess: ExtractionSessionDetail) => {
     setDraftMode(sess.mode);
+    setDraftTargetModuleId((sess.target_module_id as AtlasModuleId | '') || '');
     if (sess.mode === 'incremental') {
       setDraftDomainId(sess.domain_id);
       setDraftBaselineVersion(sess.baseline_version);
+      setDraftColdDomainId('');
     } else {
+      setDraftColdDomainId(sess.domain_id || '');
       setDraftColdDomainName(sess.domain_name || '');
     }
     const hasContent =
@@ -277,16 +295,45 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
 
   useEffect(() => {
     void loadSessions();
+    apiClient.getPanoramaCoverage().then(setPanoramaCoverage).catch(() => undefined);
   }, []);
 
-  // Handle cross-view prefill requests (from QA "去建本体智能体补全此缺口" or Releases "回到原建本体对话")
+  // V1 Panorama / QA Redirect prefill (BuilderPrefillRequest)
   useEffect(() => {
     if (!prefillRequest) return;
+    if (prefillRequest.domain_id && domains.length === 0) return;
     skipInitialAutoSelectRef.current = true;
+    setActiveSession(null);
+    setBuilderViewState({ activeSessionId: null });
+    setErrorBanner(null);
+    setSubmitConflict(null);
+    setUploadNotice(null);
+    setDraftTargetModuleId(prefillRequest.target_module_id);
+    const matchedDom = prefillRequest.domain_id
+      ? domains.find((d) => d.id === prefillRequest.domain_id)
+      : undefined;
+    if (matchedDom) {
+      setDraftMode('incremental');
+      setDraftDomainId(matchedDom.id);
+      setDraftBaselineVersion(matchedDom.head_version);
+      setDraftColdDomainId('');
+      setDraftColdDomainName('');
+    } else if (prefillRequest.domain_id || prefillRequest.domain_name) {
+      setDraftMode('cold_start');
+      setDraftColdDomainId(prefillRequest.domain_id || '');
+      setDraftColdDomainName(prefillRequest.domain_name || '');
+    }
+    if (prefillRequest.topic) setInput(prefillRequest.topic);
+    onConsumePrefillRequest?.();
+  }, [prefillRequest, domains, onConsumePrefillRequest, setSubmitConflict, setUploadNotice]);
 
-    if (prefillRequest.openSessionId) {
-      const targetSid = prefillRequest.openSessionId;
-      onConsumePrefillRequest?.();
+  // Legacy bridge & Releases "回到原建本体对话"
+  useEffect(() => {
+    if (!legacyPrefillRequest) return;
+    skipInitialAutoSelectRef.current = true;
+    if (legacyPrefillRequest.openSessionId) {
+      const targetSid = legacyPrefillRequest.openSessionId;
+      onConsumeLegacyPrefillRequest?.();
       apiClient
         .getExtractionSession(targetSid)
         .then((res) => {
@@ -300,42 +347,33 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
         });
       return;
     }
-
-    // Start a fresh unsaved draft session prefilled with QA gap context
     setActiveSession(null);
     setErrorBanner(null);
     setSubmitConflict(null);
     setUploadNotice(null);
-    const nextMode = prefillRequest.mode ?? 'incremental';
+    const nextMode = legacyPrefillRequest.mode ?? 'incremental';
     setDraftMode(nextMode);
     if (nextMode === 'incremental') {
       const dom =
-        domains.find((d) => d.id === prefillRequest.domainId) ??
+        domains.find((d) => d.id === legacyPrefillRequest.domainId) ??
         domains.find((d) => d.id === currentDomainId) ??
         domains[0];
       if (dom) {
         setDraftDomainId(dom.id);
         setDraftBaselineVersion(
-          prefillRequest.baselineVersion &&
-            dom.release_versions.includes(prefillRequest.baselineVersion)
-            ? prefillRequest.baselineVersion
+          legacyPrefillRequest.baselineVersion &&
+            dom.release_versions.includes(legacyPrefillRequest.baselineVersion)
+            ? legacyPrefillRequest.baselineVersion
             : dom.head_version,
         );
       }
     } else {
+      setDraftColdDomainId('');
       setDraftColdDomainName('');
     }
-    if (prefillRequest.prompt) {
-      setInput(prefillRequest.prompt);
-    }
-    onConsumePrefillRequest?.();
-  }, [
-    prefillRequest,
-    domains,
-    currentDomainId,
-    onConsumePrefillRequest,
-    syncFormWithSession,
-  ]);
+    if (legacyPrefillRequest.prompt) setInput(legacyPrefillRequest.prompt);
+    onConsumeLegacyPrefillRequest?.();
+  }, [legacyPrefillRequest, domains, currentDomainId, onConsumeLegacyPrefillRequest, syncFormWithSession, setSubmitConflict, setUploadNotice]);
 
   // Auto-expand right Canvas when materials or private draft arrive (unless user manually collapsed it)
   useEffect(() => {
@@ -368,7 +406,9 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
       setDraftDomainId(dom.id);
       setDraftBaselineVersion(currentVersion || dom.head_version);
     }
+    setDraftColdDomainId('');
     setDraftColdDomainName('');
+    setDraftTargetModuleId('');
   };
 
   const handleSelectSession = async (sessionId: string) => {
@@ -498,22 +538,16 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
       ? 'submit_draft'
       : 'send';
 
-  const starterPrompts = useMemo(() => {
-    if (draftMode === 'cold_start') {
-      const targetLabel = draftColdDomainName.trim() || '固态电解质';
-      return [
-        `从零构建${targetLabel}行业通用本体，覆盖合成制备、微观结构与电化学表征（先检索开放获取候选论文供我确认）`,
-        `帮我建立镁合金挤压与时效热处理领域本体，重点提取工艺工序、显微组织与力学性能指标`,
-        `构建${targetLabel}通用本体，你自己挑开放获取论文直接抽完初稿给我看`,
-      ];
-    }
-    const dName = selectedDomainInfo?.display_name || '当前领域';
-    return [
-      `补充${dName}受控热调质工序与界面层表征相关通用概念，先检索候选论文供我确认`,
-      `查找${dName}原料粒度与烧结致密化工艺控制相关开放获取论文，提取缺失的数据属性与带单位指标`,
-      `针对${dName}表面改性与包覆均匀性检测，你自己挑论文直接抽完初稿给我看`,
-    ];
-  }, [draftMode, draftColdDomainName, selectedDomainInfo]);
+  const starterPrompts = useMemo(
+    () =>
+      buildBuilderStarterPrompts({
+        draftMode,
+        draftColdDomainName,
+        selectedDomainInfo,
+        draftTargetModuleId,
+      }),
+    [draftMode, draftColdDomainName, selectedDomainInfo, draftTargetModuleId],
+  );
 
   const gridClassName = [
     'chat-workspace-grid',
@@ -657,7 +691,11 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
             draftMode,
             draftDomainId,
             draftBaselineVersion,
+            draftColdDomainId,
             draftColdDomainName,
+            draftTargetModuleId,
+            panoramaCoverage,
+            creatingSession,
             onStartNewSessionDraft: handleStartNewSessionDraft,
             onChangeDraftMode: setDraftMode,
             onChangeDraftDomain: (nextDid) => {
@@ -666,7 +704,10 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
               if (dom) setDraftBaselineVersion(dom.head_version);
             },
             onChangeDraftBaselineVersion: setDraftBaselineVersion,
+            onChangeDraftColdDomainId: setDraftColdDomainId,
             onChangeDraftColdDomainName: setDraftColdDomainName,
+            onChangeTargetModuleId: setDraftTargetModuleId,
+            onConfirmCreateSession: () => void handleConfirmCreateSession(),
           }}
           turn={{
             activeSession: effectiveSession,

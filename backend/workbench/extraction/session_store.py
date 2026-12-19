@@ -11,6 +11,7 @@ import uuid
 
 from workbench.governance.snapshot_store import utc_now_iso
 from workbench.governance.state_db import get_db_connection, init_sqlite_db
+from workbench.meta_schema.atlas_v1 import module_tag, validate_module_id
 
 _SESSION_ID_RE = re.compile(r"^bld_[A-Za-z0-9_-]{4,56}$")
 
@@ -92,6 +93,7 @@ def ensure_extraction_session_tables(data_dir: Path) -> Path:
                 is_default_title INTEGER NOT NULL DEFAULT 1,
                 mode TEXT NOT NULL DEFAULT 'incremental',
                 target_locked INTEGER NOT NULL DEFAULT 0,
+                target_module_id TEXT NOT NULL DEFAULT '',
                 domain_id TEXT NOT NULL DEFAULT '',
                 domain_name TEXT NOT NULL DEFAULT '',
                 baseline_version TEXT NOT NULL DEFAULT '',
@@ -139,6 +141,14 @@ def ensure_extraction_session_tables(data_dir: Path) -> Path:
                 ON extraction_session_messages (session_id, seq ASC);
             """
         )
+        cols = {
+            str(r["name"])
+            for r in conn.execute("PRAGMA table_info(extraction_sessions)").fetchall()
+        }
+        if "target_module_id" not in cols:
+            conn.execute(
+                "ALTER TABLE extraction_sessions ADD COLUMN target_module_id TEXT NOT NULL DEFAULT ''"
+            )
     return sqlite_path
 
 
@@ -187,6 +197,7 @@ def _deserialize_session_row(row: Any, *, include_private_draft: bool) -> dict[s
         "is_default_title": bool(row["is_default_title"]),
         "mode": str(row["mode"]),
         "target_locked": bool(row["target_locked"]),
+        "target_module_id": str(row["target_module_id"] or "") if "target_module_id" in row.keys() else "",
         "domain_id": str(row["domain_id"]),
         "domain_name": str(row["domain_name"]),
         "baseline_version": str(row["baseline_version"]),
@@ -226,17 +237,20 @@ def create_extraction_session_record(
     created_by: str = "",
     session_id: str | None = None,
     target_locked: bool = False,
+    target_module_id: str = "",
 ) -> dict[str, Any]:
     """Create a new multi-turn ontology-building session in SQLite and initialize its isolated directory."""
     sqlite_path = ensure_extraction_session_tables(data_dir)
     sid = validate_extraction_session_id(session_id or f"bld_{uuid.uuid4().hex[:12]}")
+    clean_module_id = validate_module_id(target_module_id)
     clean_title = (title or "").strip()
     is_default = not bool(clean_title)
     if not clean_title:
+        prefix = f"{module_tag(clean_module_id)} " if clean_module_id else ""
         if mode == "cold_start":
-            clean_title = f"{domain_name or '新领域'} 冷启动建模"
+            clean_title = f"{prefix}{domain_name or '新领域'} 冷启动建模"
         else:
-            clean_title = f"{domain_name or domain_id or '领域'} 增量建模"
+            clean_title = f"{prefix}{domain_name or domain_id or '领域'} 增量建模"
     now = utc_now_iso()
 
     dirs = get_extraction_session_dirs(data_dir, sid)
@@ -248,12 +262,12 @@ def create_extraction_session_record(
         conn.execute(
             """
             INSERT INTO extraction_sessions (
-                session_id, title, is_default_title, mode, target_locked,
+                session_id, title, is_default_title, mode, target_locked, target_module_id,
                 domain_id, domain_name, baseline_version, status, stage, stage_label,
                 topic_summary, scope_boundary, candidate_papers_json, materials_json,
                 private_draft_json, excluded_codes_json, submitted_draft_id, submitted_at,
                 metrics_json, last_error, created_by, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'idle', 'idle', '待输入议题', '', '', '[]', '[]', NULL, '[]', NULL, NULL, ?, NULL, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'idle', 'idle', '待输入议题', '', '', '[]', '[]', NULL, '[]', NULL, NULL, ?, NULL, ?, ?, ?)
             """,
             (
                 sid,
@@ -261,6 +275,7 @@ def create_extraction_session_record(
                 1 if is_default else 0,
                 mode,
                 1 if target_locked else 0,
+                clean_module_id,
                 domain_id,
                 domain_name,
                 baseline_version,
@@ -370,6 +385,7 @@ def update_extraction_session_record(
     scalar_cols = {
         "title",
         "mode",
+        "target_module_id",
         "domain_id",
         "domain_name",
         "baseline_version",
@@ -399,7 +415,7 @@ def update_extraction_session_record(
             continue
         if key in scalar_cols:
             sets.append(f"{key} = ?")
-            params.append(val)
+            params.append(validate_module_id(val) if key == "target_module_id" else val)
         elif key in bool_cols:
             sets.append(f"{key} = ?")
             params.append(1 if val else 0)

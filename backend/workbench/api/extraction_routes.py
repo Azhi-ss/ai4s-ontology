@@ -107,6 +107,7 @@ class ExtractionSessionCreateRequest(BaseModel):
     domain_id: str | None = None
     domain_name: str | None = None
     baseline_version: str | None = None
+    target_module_id: str | None = None
     title: str | None = None
 
 
@@ -115,6 +116,7 @@ class ExtractionSessionPatchRequest(BaseModel):
     domain_id: str | None = None
     domain_name: str | None = None
     baseline_version: str | None = None
+    target_module_id: str | None = None
     title: str | None = None
     selected_candidate_ids: list[str] | None = None
     excluded_codes: list[str] | None = None
@@ -296,6 +298,7 @@ def post_create_extraction_session(
             domain_id=body.domain_id,
             domain_name=body.domain_name,
             baseline_version=body.baseline_version,
+            target_module_id=body.target_module_id,
             title=body.title,
         )
         return {"session": sess}
@@ -349,6 +352,7 @@ def patch_extraction_session_route(
             domain_id=body.domain_id,
             domain_name=body.domain_name,
             baseline_version=body.baseline_version,
+            target_module_id=body.target_module_id,
             title=body.title,
             selected_candidate_ids=body.selected_candidate_ids,
             excluded_codes=body.excluded_codes,

@@ -518,7 +518,11 @@ def cmd_fetch(args: argparse.Namespace) -> int:
 
 
 def cmd_validate(args: argparse.Namespace) -> int:
-    res = _bridge_post("/validate", {"draft": str(args.draft)}, timeout_s=90.0)
+    payload: dict[str, Any] = {"draft": str(args.draft)}
+    t_mod = (getattr(args, "target_module", None) or "").strip()
+    if t_mod:
+        payload["target_module_id"] = t_mod
+    res = _bridge_post("/validate", payload, timeout_s=90.0)
     print(json.dumps(res, ensure_ascii=False, indent=2))
     return 0 if res.get("passed") or res.get("overall_approved") else 2
 
@@ -563,9 +567,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     val_p = sub.add_parser(
         "validate",
-        help="Fast deterministic validation (build_bundle.py + G01-G10 + verbatim quote check, no slow G11 LLM)",
+        help="Fast deterministic validation (build_bundle.py + G01-G10 + verbatim quote check + G12 module boundary, no slow G11 LLM)",
     )
     val_p.add_argument("--draft", type=Path, default=Path("draft.json"))
+    val_p.add_argument("--target-module", default=None, help="Optional locked module id (M1-M8)")
     val_p.set_defaults(func=cmd_validate)
 
     # Baseline ontology inspection (`ont summary|search|show`)

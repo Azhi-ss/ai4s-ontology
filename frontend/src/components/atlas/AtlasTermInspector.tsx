@@ -1,12 +1,14 @@
 import React from 'react';
-import type {
-  LiteratureOpenRequest,
-  OntologyBundle,
-  ProcessStageId,
-  SourceRecord,
-  UnifiedTermItem,
+import {
+  ATLAS_V1_MODULE_MAP,
+  type AtlasModuleId,
+  type LiteratureOpenRequest,
+  type OntologyBundle,
+  type ProcessStageId,
+  type SourceRecord,
+  type UnifiedTermItem,
 } from '../../types/ontology';
-import { STAGE_LABELS } from '../termHelpers';
+import { formatAtlasModuleLabel } from '../termHelpers';
 
 interface AtlasTermInspectorProps {
   bundle: OntologyBundle;
@@ -15,6 +17,8 @@ interface AtlasTermInspectorProps {
   draftStatusBanner?: React.ReactNode;
   activeTerm: UnifiedTermItem | null;
   activeStages: ProcessStageId[];
+  primaryAtlasModule?: AtlasModuleId | null;
+  assignedAtlasModules?: AtlasModuleId[];
   termByCode: Map<string, UnifiedTermItem>;
   sourceMap: Map<string, SourceRecord>;
   onSelectCode: (code: string) => void;
@@ -30,6 +34,8 @@ export const AtlasTermInspector: React.FC<AtlasTermInspectorProps> = ({
   draftStatusBanner,
   activeTerm,
   activeStages,
+  primaryAtlasModule = null,
+  assignedAtlasModules = [],
   termByCode,
   sourceMap,
   onSelectCode,
@@ -37,6 +43,12 @@ export const AtlasTermInspector: React.FC<AtlasTermInspectorProps> = ({
   onAskFromNode,
   onOpenLiterature,
 }) => {
+  const orderedAtlasModules: AtlasModuleId[] = primaryAtlasModule
+    ? [
+        primaryAtlasModule,
+        ...assignedAtlasModules.filter((m) => m !== primaryAtlasModule),
+      ]
+    : assignedAtlasModules;
   return (
     <aside
       className="atlas-detail-panel"
@@ -103,11 +115,23 @@ export const AtlasTermInspector: React.FC<AtlasTermInspectorProps> = ({
                 已废弃{activeTerm.replaced_by ? ` → ${activeTerm.replaced_by}` : ''}
               </span>
             )}
-            {activeStages.map((s) => (
-              <span key={s} className="tag">
-                {STAGE_LABELS[s]}
-              </span>
-            ))}
+            {orderedAtlasModules.map((modId, idx) => {
+              const isOntic = ATLAS_V1_MODULE_MAP[modId]?.domain === 'ontic';
+              return (
+                <span
+                  key={modId}
+                  data-testid={
+                    idx === 0
+                      ? 'atlas-inspector-module-badge'
+                      : `atlas-inspector-module-badge-${modId}`
+                  }
+                  className={`atlas-mod-badge ${isOntic ? 'is-ontic' : 'is-epistemic'}`}
+                  title={ATLAS_V1_MODULE_MAP[modId]?.shortDesc}
+                >
+                  {formatAtlasModuleLabel(modId)}
+                </span>
+              );
+            })}
           </div>
 
           <div className="detail-section prose-measure">

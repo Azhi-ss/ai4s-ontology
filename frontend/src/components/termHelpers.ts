@@ -1,9 +1,14 @@
 import { ApiError } from '../api/client';
-import type {
-  EvidenceAnchor,
-  ExcludedDependencyItem,
-  PatchEntry,
-  StageFilterId,
+import {
+  ATLAS_V1_MODULES,
+  ATLAS_V1_MODULE_MAP,
+  type AtlasModuleFilterId,
+  type AtlasModuleId,
+  type AtlasModuleMeta,
+  type EvidenceAnchor,
+  type ExcludedDependencyItem,
+  type PatchEntry,
+  type StageFilterId,
 } from '../types/ontology';
 
 export interface DependencyConflictState {
@@ -58,6 +63,36 @@ export const STAGE_LABELS: Record<StageFilterId, string> = {
   characterize: '表征与检测',
   quality: '质量控制',
 };
+
+export const ATLAS_MODULE_FILTER_LABELS: Record<AtlasModuleFilterId, string> = {
+  all: '全部',
+  M1: 'M1 成分与配方',
+  M2: 'M2 制备与工艺',
+  M3: 'M3 多尺度结构',
+  M4: 'M4 本征性能',
+  M5: 'M5 服役表现',
+  M6: 'M6 工具与手段',
+  M7: 'M7 认知活动',
+  M8: 'M8 观测数据',
+};
+
+export function getAtlasModuleMeta(moduleId: AtlasModuleId): AtlasModuleMeta {
+  return ATLAS_V1_MODULE_MAP[moduleId];
+}
+
+export function formatAtlasModuleLabel(moduleId: AtlasModuleId): string {
+  const meta = ATLAS_V1_MODULE_MAP[moduleId];
+  return meta ? `${meta.id} ${meta.name}` : moduleId;
+}
+
+export function formatAtlasModuleTag(moduleId: AtlasModuleId): string {
+  const meta = ATLAS_V1_MODULE_MAP[moduleId];
+  return meta ? `[${meta.id} ${meta.name}]` : `[${moduleId}]`;
+}
+
+export function listAtlasModuleIds(): AtlasModuleId[] {
+  return ATLAS_V1_MODULES.map((m) => m.id);
+}
 
 export const KIND_LABELS: Record<PatchEntry['kind'], string> = {
   entity: '实体类',

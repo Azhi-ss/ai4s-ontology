@@ -8,6 +8,10 @@ import re
 from typing import Any
 
 from workbench.qa_engine.freehand_runtime import providers as fh_providers
+from workbench.qa_engine.module_guard import (
+    detect_out_of_module_redirect,
+    format_module_redirect_markdown,
+)
 from workbench.qa_engine.offline_bash import (
     approx_tokens,
     plan_offline_queries_for_scopes,
@@ -71,17 +75,20 @@ class ScriptedOfflineChatProvider(fh_providers.Chat):
     ) -> None:
         self.data_dir = data_dir
         if scopes:
-            self.scopes = [
-                {
+            self.scopes = []
+            for s in scopes:
+                if not s.get("domain_id"):
+                    continue
+                entry: dict[str, str] = {
                     "domain_id": str(s["domain_id"]).strip(),
                     "version": str(s.get("version") or "").strip(),
                     "display_name": str(
                         s.get("display_name") or s.get("domain_name") or s["domain_id"]
                     ).strip(),
                 }
-                for s in scopes
-                if s.get("domain_id")
-            ]
+                if s.get("module_id"):
+                    entry["module_id"] = str(s["module_id"]).strip()
+                self.scopes.append(entry)
         else:
             self.scopes = [
                 {
@@ -100,6 +107,9 @@ class ScriptedOfflineChatProvider(fh_providers.Chat):
         self._base_item_count = 0
         self._did_web_search = False
         self._pending_answer: str | None = None
+        self._module_redirect = detect_out_of_module_redirect(
+            self.data_dir, self.scopes, self.question
+        )
 
     def _collect_turn_tool_outputs(self, items: list[dict[str, Any]]) -> list[str]:
         return [
@@ -311,13 +321,23 @@ class ScriptedOfflineChatProvider(fh_providers.Chat):
         if self._round == 0:
             self._base_item_count = len(agent.items)
             self._round += 1
-            planned = plan_offline_queries_for_scopes(
-                self.data_dir, self.scopes, self.question
-            )
-            tool_calls = [
-                _bash_tool_call(f"call_offline_{idx}", cmd, desc)
-                for idx, (cmd, desc) in enumerate(planned, start=1)
-            ]
+            if self._module_redirect is not None:
+                # Out-of-module strict intercept: inspect CATALOG.md layer 1 only, NEVER call qa_search.py!
+                tool_calls = [
+                    _bash_tool_call(
+                        "call_offline_catalog_guard",
+                        "head -n 60 CATALOG.md",
+                        "对照馆藏目录第一层八模块职责表与平台覆盖矩阵核实问题归属",
+                    )
+                ]
+            else:
+                planned = plan_offline_queries_for_scopes(
+                    self.data_dir, self.scopes, self.question
+                )
+                tool_calls = [
+                    _bash_tool_call(f"call_offline_{idx}", cmd, desc)
+                    for idx, (cmd, desc) in enumerate(planned, start=1)
+                ]
             out_tok = approx_tokens(json.dumps(tool_calls, ensure_ascii=False))
             return {
                 "output": {"role": "assistant", "content": "", "tool_calls": tool_calls},
@@ -334,6 +354,30 @@ class ScriptedOfflineChatProvider(fh_providers.Chat):
             }
 
         self._round += 1
+        if self._module_redirect is not None:
+            self._pending_answer = format_module_redirect_markdown(self._module_redirect)
+            tc_write = [
+                _bash_tool_call(
+                    "call_offline_cites",
+                    "cat > citations.json <<'EOF'\n[]\nEOF",
+                    "跨模块拦截无代答引用，清空 citations.json",
+                )
+            ]
+            out_tok = approx_tokens(json.dumps(tc_write, ensure_ascii=False))
+            return {
+                "output": {"role": "assistant", "content": "", "tool_calls": tc_write},
+                "usage": {
+                    "input_tokens": in_tok,
+                    "input_tokens_details": {"cached_tokens": cached_tok, "cache_write_tokens": 0},
+                    "output_tokens": out_tok,
+                    "output_tokens_details": {"reasoning_tokens": 0},
+                },
+                "model": agent.cfg.get("model"),
+                "status": "completed",
+                "refusal": None,
+                "incomplete_details": None,
+            }
+
         outputs = self._collect_turn_tool_outputs(agent.items)
         sections, citations = self._extract_sections_and_citations(outputs)
 

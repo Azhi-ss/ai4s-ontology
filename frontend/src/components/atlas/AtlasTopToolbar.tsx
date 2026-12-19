@@ -1,17 +1,21 @@
 import React from 'react';
 import { getExportHtmlUrl } from '../../api/client';
-import type { PatchEntry, StageFilterId } from '../../types/ontology';
-import { STAGE_LABELS } from '../termHelpers';
+import {
+  ATLAS_V1_MODULES,
+  type AtlasModuleFilterId,
+  type PatchEntry,
+} from '../../types/ontology';
+import { ATLAS_MODULE_FILTER_LABELS } from '../termHelpers';
 
 interface AtlasTopToolbarProps {
   domainId: string;
   selectedVersion: string;
   searchQuery: string;
   onSearchQueryChange: (q: string) => void;
-  stageFilter: StageFilterId;
-  onStageFilterChange: (stage: StageFilterId) => void;
+  atlasModuleFilter: AtlasModuleFilterId;
+  onAtlasModuleFilterChange: (mod: AtlasModuleFilterId) => void;
   allTermsCount: number;
-  stageCounts: Record<string, number>;
+  atlasModuleCounts: Record<string, number>;
   modules: string[];
   moduleFilter: string;
   onModuleFilterChange: (mod: string) => void;
@@ -26,15 +30,20 @@ interface AtlasTopToolbarProps {
   onClearDiffPreview?: () => void;
 }
 
+const FILTER_OPTIONS: ReadonlyArray<{ id: AtlasModuleFilterId; isOntic?: boolean }> = [
+  { id: 'all' },
+  ...ATLAS_V1_MODULES.map((m) => ({ id: m.id, isOntic: m.domain === 'ontic' })),
+];
+
 export const AtlasTopToolbar: React.FC<AtlasTopToolbarProps> = ({
   domainId,
   selectedVersion,
   searchQuery,
   onSearchQueryChange,
-  stageFilter,
-  onStageFilterChange,
+  atlasModuleFilter,
+  onAtlasModuleFilterChange,
   allTermsCount,
-  stageCounts,
+  atlasModuleCounts,
   modules,
   moduleFilter,
   onModuleFilterChange,
@@ -88,38 +97,42 @@ export const AtlasTopToolbar: React.FC<AtlasTopToolbarProps> = ({
             aria-label="检索本体条目"
           />
 
-          <div className="row-wrap" role="group" aria-label="工艺环节筛选">
-            {(['all', 'recipe', 'process', 'characterize', 'quality'] as StageFilterId[]).map(
-              (stageId) => {
-                const isActive = stageFilter === stageId;
-                const count =
-                  stageId === 'all' ? allTermsCount : stageCounts[stageId] ?? 0;
-                return (
-                  <button
-                    key={stageId}
-                    type="button"
-                    data-testid={`stage-filter-${stageId}`}
-                    className={isActive ? 'is-selected' : ''}
-                    aria-pressed={isActive}
-                    onClick={() => onStageFilterChange(stageId)}
-                  >
-                    <span>{STAGE_LABELS[stageId]}</span>
-                    <span className="meta-text">{count}</span>
-                  </button>
-                );
-              },
-            )}
+          <div
+            className="atlas-m-filter-group"
+            role="group"
+            aria-label="顶层全景模块筛选 (M1–M8)"
+          >
+            {FILTER_OPTIONS.map((opt) => {
+              const isActive = atlasModuleFilter === opt.id;
+              const count =
+                opt.id === 'all' ? allTermsCount : atlasModuleCounts[opt.id] ?? 0;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  data-testid={`atlas-m-filter-${opt.id}`}
+                  className={`atlas-m-filter-pill${opt.isOntic ? ' is-ontic' : ''}${
+                    isActive ? ' is-selected' : ''
+                  }`}
+                  aria-pressed={isActive}
+                  onClick={() => onAtlasModuleFilterChange(opt.id)}
+                >
+                  <span>{ATLAS_MODULE_FILTER_LABELS[opt.id]}</span>
+                  <span className="atlas-m-filter-count">{count}</span>
+                </button>
+              );
+            })}
           </div>
 
           {modules.length > 0 && (
             <select
-              aria-label="按域内模块筛选"
+              aria-label="原图谱内模块筛选"
               data-testid="atlas-module-select"
               value={moduleFilter}
               onChange={(e) => onModuleFilterChange(e.target.value)}
               style={{ width: 'auto', minWidth: '130px' }}
             >
-              <option value="all">全部模块 ({modules.length})</option>
+              <option value="all">全部子模块 ({modules.length})</option>
               {modules.map((m) => (
                 <option key={m} value={m}>
                   {m}

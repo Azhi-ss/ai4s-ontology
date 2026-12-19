@@ -17,6 +17,7 @@ from workbench.extraction.job_prompts_and_stub import (
     _build_stub_draft_payload,
     _extract_clean_verbatim_quotes_from_workspace,
 )
+from workbench.extraction.module_boundary import adapt_stub_draft_for_target_module
 from workbench.extraction.path_safety import (
     read_parsed_paper_markdown_bytes,
     resolve_contained_no_symlink,
@@ -129,6 +130,7 @@ class ScriptedOfflineBuilderProvider(fh_providers.Chat):
         slash_cmd: BuilderSlashCommand | None,
         has_uploaded_materials: bool,
         was_awaiting_selection: bool,
+        target_module_id: str = "",
     ) -> None:
         self.session_dir = session_dir
         self.host_vault_dir = host_vault_dir
@@ -140,6 +142,7 @@ class ScriptedOfflineBuilderProvider(fh_providers.Chat):
         self.slash_cmd = slash_cmd
         self.has_uploaded_materials = has_uploaded_materials
         self.was_awaiting_selection = was_awaiting_selection
+        self.target_module_id = target_module_id
         self._step = 0
         self._summary_reply = ""
 
@@ -325,6 +328,15 @@ class ScriptedOfflineBuilderProvider(fh_providers.Chat):
             quotes=quotes_used,
             suffix=self.session_id[-4:],
         )
+        if self.target_module_id:
+            stub_draft = adapt_stub_draft_for_target_module(
+                stub_draft,
+                target_module_id=self.target_module_id,
+                baseline_bundle=self.baseline_bundle,
+                source_id=sid_used,
+                quotes=quotes_used,
+                suffix=self.session_id[-4:],
+            )
         safe_write_bytes_no_symlink(
             self.session_dir,
             staged_payload_rel,

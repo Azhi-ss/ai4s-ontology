@@ -1,5 +1,12 @@
 import React from 'react';
-import type { AgentModeId, DomainInfo, OntologyBundle } from '../types/ontology';
+import type {
+  AgentModeId,
+  AtlasModuleId,
+  DomainInfo,
+  OntologyBundle,
+  QaModuleRedirectSpec,
+  QaPrefillRequest,
+} from '../types/ontology';
 import { LiteratureReaderDrawer } from './LiteratureReaderDrawer';
 import { ChatMessageStream } from './chat/ChatMessageStream';
 import {
@@ -10,6 +17,7 @@ import {
 } from './chat/ChatSettingsAndSidebar';
 import { QaResearchCanvas } from './chat/QaResearchCanvas';
 import { QaSplitResizer, useSplitPaneRatio } from './chat/QaSplitResizer';
+import { formatLockedScopeBadge } from './chat/qaScopeHelpers';
 import { useQaWorkspaceController } from './chat/useQaWorkspaceController';
 
 interface ChatWorkspaceProps {
@@ -20,8 +28,13 @@ interface ChatWorkspaceProps {
   bundle: OntologyBundle | null;
   initialPrompt?: string;
   onClearInitialPrompt?: () => void;
+  qaPrefill?: QaPrefillRequest | null;
+  onConsumeQaPrefill?: () => void;
   onLocateInAtlas: (code: string, targetDomainId?: string, targetVersion?: string) => void;
   onSwitchAgentMode?: (mode: AgentModeId) => void;
+  onRedirectToQa?: (spec: QaModuleRedirectSpec) => void;
+  onRedirectToBuilder?: (spec: QaModuleRedirectSpec) => void;
+  onViewModuleInPanorama?: (moduleId: AtlasModuleId) => void;
 }
 
 export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
@@ -32,8 +45,13 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
   bundle,
   initialPrompt = '',
   onClearInitialPrompt,
+  qaPrefill,
+  onConsumeQaPrefill,
   onLocateInAtlas,
   onSwitchAgentMode,
+  onRedirectToQa,
+  onRedirectToBuilder,
+  onViewModuleInPanorama,
 }) => {
   const cfg = useAgentConfigState();
   const split = useSplitPaneRatio();
@@ -45,6 +63,8 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
     bundle,
     initialPrompt,
     onClearInitialPrompt,
+    qaPrefill,
+    onConsumeQaPrefill,
   });
 
   const layoutClassName = [
@@ -55,7 +75,14 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
 
   const toolbarScopeSummary =
     qa.selectedScopes.length === 1
-      ? `${qa.getDomainDisplayName(qa.selectedScopes[0].domain_id)} · ${qa.selectedScopes[0].version}`
+      ? `${
+          qa.selectedScopes[0].module_id
+            ? formatLockedScopeBadge(
+                qa.getDomainDisplayName(qa.selectedScopes[0].domain_id),
+                qa.selectedScopes[0].module_id,
+              )
+            : qa.getDomainDisplayName(qa.selectedScopes[0].domain_id)
+        } · ${qa.selectedScopes[0].version}`
       : qa.selectedScopes.length > 1
         ? `已选 ${qa.selectedScopes.length} 个知识库`
         : '未选知识库';
@@ -139,6 +166,8 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
               domainId,
               version,
               selectedScopes: qa.selectedScopes,
+              selectedModuleId: qa.selectedModuleId,
+              panoramaCoverage: qa.panoramaCoverage,
               versionChoiceByDomain: qa.versionChoiceByDomain,
               isLocked: qa.isLocked,
               isAllSelected: qa.isAllSelected,
@@ -148,6 +177,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
               onToggleAllScopes: qa.handleToggleAllScopes,
               onToggleScopeDomain: qa.handleToggleScopeDomain,
               onChangeScopeVersion: qa.handleChangeScopeVersion,
+              onSelectModule: qa.handleSelectModule,
             }}
             composer={{
               starterPrompts: qa.starterPrompts,
@@ -167,6 +197,9 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
               onOpenInlineLiterature: qa.handleOpenInlineLiterature,
               onSelectFigureAnchor: qa.handleSelectFigureAnchor,
               onBindTurnToCanvas: qa.handleBindTurnToCanvas,
+              onRedirectToQa,
+              onRedirectToBuilder,
+              onViewModuleInPanorama,
             }}
           />
 

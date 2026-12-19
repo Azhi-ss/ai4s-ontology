@@ -6,7 +6,7 @@ export async function runAtlasFullOverviewAndFocusE2E(page: Page) {
   await page.getByTestId('nav-atlas').click();
   await page.getByTestId('domain-selector').selectOption('alu');
   await expect(page.getByTestId('version-selector')).toHaveValue('1.0.0+import.15');
-  await expect(page.getByTestId('stage-filter-all')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('atlas-m-filter-all')).toHaveAttribute('aria-pressed', 'true');
 
   const graphPanel = page.locator('.atlas-graph-panel');
   const treeLensBtn = page.getByTestId('btn-atlas-lens-tree');
@@ -69,11 +69,11 @@ export async function runAtlasFullOverviewAndFocusE2E(page: Page) {
   expect(propCount).toBeGreaterThan(0);
   await expandPropsChk.uncheck();
 
-  // 4. Stage filter (`工艺过程`) dynamically filters entities and `全部` restores 156
-  await page.getByTestId('stage-filter-process').click();
+  // 4. M1–M8 top-level module filter (`M2 制备与工艺`) dynamically filters entities and `全部` restores 156
+  await page.getByTestId('atlas-m-filter-M2').click();
   const stageEntityCount = Number(await graphCanvas.getAttribute('data-entity-count'));
   expect(stageEntityCount).toBeGreaterThan(0);
   expect(stageEntityCount).toBeLessThan(156);
-  await page.getByTestId('stage-filter-all').click();
+  await page.getByTestId('atlas-m-filter-all').click();
   await expect(graphCanvas).toHaveAttribute('data-entity-count', '156');
 }

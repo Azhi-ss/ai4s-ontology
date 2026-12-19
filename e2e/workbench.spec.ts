@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { runAtlasFullOverviewAndFocusE2E } from './atlasOverviewHelper';
+import { runPanoramaV1ModularE2E } from './panoramaV1ModularHelper';
 import { runDualAgentBuilderE2E } from './builderDualAgentHelper';
 import { runBuilderLayeredReviewAndGraphModalE2E } from './builderLayeredReviewHelper';
 import { runEvidenceQuoteKindAndG09E2E, runLiteratureCitationDrawerE2E } from './evidenceAndLiteratureHelper';
@@ -39,7 +40,7 @@ test.describe.serial('Ontology Workbench End-to-End Verification (E2E-01 to E2E-
     await expect(page.getByTestId('nav-panorama')).toHaveAttribute('aria-current', 'page');
     await expect(page.getByRole('button', { name: '成熟度' })).toHaveCount(0);
     await expect(page.getByTestId('nav-chat')).toHaveText('智能体');
-    await expect(page.getByTestId('panorama-title')).toHaveText('AI4S 全景本体');
+    await expect(page.getByTestId('panorama-title')).toHaveText('材料学顶层全景本体 V1.0');
     await page.getByTestId('nav-atlas').click();
 
     // Domain & version switching via top-bar dropdowns (UI-SPEC v1 §5)
@@ -127,203 +128,10 @@ test.describe.serial('Ontology Workbench End-to-End Verification (E2E-01 to E2E-
     await page.getByTestId('nav-atlas').click();
   });
 
-  test('E2E-02: AI4S Panorama two-tier state machine (6 empty layers -> in-place expand without pan/zoom -> 4-section inspector -> linked close -> Pure L0 reset -> full panorama & clean exit)', async ({
+  test('E2E-02: Panorama V1.0 dual views (mounted cards / CHAMEO-SOSA-Pure L0 / Bezier / drawer), M1-M8 Atlas filter, Builder module lock & QA cross-module redirect', async ({
     page,
   }) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/');
-    await expect(page.getByTestId('nav-panorama')).toHaveAttribute('aria-current', 'page');
-    await expect(page.getByRole('button', { name: '成熟度' })).toHaveCount(0);
-    await expect(page.getByTestId('panorama-title')).toHaveText('AI4S 全景本体');
-
-    const canvas = page.getByTestId('panorama-canvas');
-    await expect(canvas).toBeVisible();
-    await expect(canvas).toHaveAttribute('data-ready', '1');
-
-    const stageBg = await page.locator('.panorama-stage-wrap').evaluate((el) => {
-      return getComputedStyle(el).backgroundColor;
-    });
-    expect(stageBg).toBe('rgb(255, 253, 247)');
-
-    const clickWorld = async (wx: number, wy: number) => {
-      await page.evaluate(
-        () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
-      );
-      const camRaw = (await canvas.getAttribute('data-camera')) ?? '0,0,1';
-      const [cx, cy, scale] = camRaw.split(',').map(Number);
-      await canvas.click({
-        position: { x: cx + wx * scale, y: cy + wy * scale },
-      });
-    };
-
-    // 1. Default first frame: Layered tier with 6 empty short-title blocks & ONLY 2 switches
-    await expect(canvas).toHaveAttribute('data-tier', 'layered');
-    await expect(canvas).toHaveAttribute('data-visible-zones', 'M1,M2,M3,M4,M5,L05');
-    await expect(canvas).toHaveAttribute('data-expanded-zones', '');
-    await expect(canvas).toHaveAttribute('data-visible-node-count', '0');
-
-    await expect(page.getByTestId('panorama-controls').locator('button')).toHaveCount(2);
-    await expect(page.getByTestId('panorama-scope-l0')).toHaveAttribute('aria-pressed', 'false');
-    await expect(page.getByTestId('panorama-toggle-full')).toHaveAttribute('aria-pressed', 'false');
-    await expect(page.getByTestId('panorama-count')).toHaveCount(0);
-    await expect(page.getByTestId('panorama-legend')).toHaveCount(0);
-    await expect(page.getByTestId('panorama-zoom-controls')).toHaveCount(0);
-    await expect(page.getByTestId('panorama-toggle-pssp')).toHaveCount(0);
-    await expect(page.getByTestId('panorama-toggle-firewall')).toHaveCount(0);
-    await expect(page.getByTestId('panorama-caseA')).toHaveCount(0);
-    await expect(page.getByTestId('panorama-reset-view')).toHaveCount(0);
-    await expect(page.getByTestId('panorama-inspector')).toHaveCount(0);
-
-    const painted = await canvas.evaluate((node) => {
-      const canvasEl = node as HTMLCanvasElement;
-      const ctx = canvasEl.getContext('2d');
-      if (!ctx || canvasEl.width < 10 || canvasEl.height < 10) return 0;
-      const { data } = ctx.getImageData(0, 0, canvasEl.width, canvasEl.height);
-      let ink = 0;
-      for (let i = 0; i < data.length; i += 64) {
-        const r = data[i] ?? 0;
-        const g = data[i + 1] ?? 0;
-        const b = data[i + 2] ?? 0;
-        const a = data[i + 3] ?? 0;
-        const paper = a > 0 && r > 248 && g > 246 && b > 240;
-        if (a > 20 && !paper) ink += 1;
-      }
-      return ink;
-    });
-    expect(painted).toBeGreaterThan(25);
-
-    // 2. Click M1 layer title/blank area -> expands M1 in-place with ZERO zoom or pan
-    const cameraBefore = await canvas.getAttribute('data-camera');
-    expect(cameraBefore).toBeTruthy();
-
-    await clickWorld(120, 180); // M1 header/blank area
-    await expect(canvas).toHaveAttribute('data-expanded-zones', 'M1');
-    await expect(canvas).toHaveAttribute('data-visible-node-count', '6');
-    await expect(canvas).toHaveAttribute('data-camera', cameraBefore!);
-    await expect(page.getByTestId('panorama-inspector')).toHaveCount(0);
-
-    // Wheel event on canvas in layered tier must NOT zoom
-    await canvas.hover({ position: { x: 200, y: 200 } });
-    await page.mouse.wheel(0, -240);
-    await expect(canvas).toHaveAttribute('data-camera', cameraBefore!);
-
-    // 3. Click class card `制备与加工执行` (ProcessExecution: x=140, y=260) -> opens 4-section inspector
-    await clickWorld(140, 260);
-    const inspector = page.getByTestId('panorama-inspector');
-    await expect(inspector).toBeVisible();
-    await expect(inspector).toContainText('制备与加工执行');
-    await expect(page.getByTestId('panorama-field-def')).toContainText('形式定义');
-    await expect(page.getByTestId('panorama-field-def')).toContainText('物理化学发生体');
-    await expect(page.getByTestId('panorama-field-ext')).toContainText('外部标准对齐');
-    await expect(page.getByTestId('panorama-field-ext')).toContainText('BFO 2020:Process');
-    await expect(page.getByTestId('panorama-field-int')).toContainText('内部三域映射');
-    await expect(page.getByTestId('panorama-field-int')).toContainText('ProcessExecution');
-    await expect(page.getByTestId('panorama-field-boundary')).toContainText('防幻觉边界');
-    await expect(page.getByTestId('panorama-field-boundary')).toContainText('PlanAndProtocol');
-    await expect(canvas).toHaveAttribute('data-expanded-zones', 'M1');
-
-    // 4. Expand M2, collapse M2 (only M2 collapses, M1 & inspector stay open), then collapse M1 -> inspector closes!
-    await clickWorld(520, 180); // M2 header/blank area
-    await expect(canvas).toHaveAttribute('data-expanded-zones', 'M1,M2');
-    await expect(canvas).toHaveAttribute('data-visible-node-count', '15');
-
-    await clickWorld(520, 180); // Collapse M2 only
-    await expect(canvas).toHaveAttribute('data-expanded-zones', 'M1');
-    await expect(canvas).toHaveAttribute('data-visible-node-count', '6');
-    await expect(inspector).toBeVisible();
-
-    await clickWorld(120, 180); // Collapse M1 (hosts selected node) -> linked close!
-    await expect(canvas).toHaveAttribute('data-expanded-zones', '');
-    await expect(canvas).toHaveAttribute('data-visible-node-count', '0');
-    await expect(inspector).toHaveCount(0);
-    await expect(canvas).toHaveAttribute('data-camera', cameraBefore!);
-
-    // 5. Expand L0.5 & open L0.5 class inspector -> toggle `仅 Pure L0` ON & OFF -> L0.5 returns as empty title block
-    await clickWorld(120, 910); // L0.5 header/blank area
-    await expect(canvas).toHaveAttribute('data-expanded-zones', 'L05');
-    await expect(canvas).toHaveAttribute('data-visible-node-count', '8');
-    await clickWorld(250, 964); // MaterialBatch (`材料批次与谱系`)
-    await expect(inspector).toBeVisible();
-    await expect(inspector).toContainText('材料批次与谱系');
-
-    await page.getByTestId('panorama-scope-l0').click();
-    await expect(page.getByTestId('panorama-scope-l0')).toHaveAttribute('aria-pressed', 'true');
-    await expect(canvas).toHaveAttribute('data-visible-zones', 'M1,M2,M3,M4,M5');
-    await expect(inspector).toHaveCount(0);
-    await expect(canvas).toHaveAttribute('data-camera', cameraBefore!);
-
-    await page.getByTestId('panorama-scope-l0').click();
-    await expect(page.getByTestId('panorama-scope-l0')).toHaveAttribute('aria-pressed', 'false');
-    await expect(canvas).toHaveAttribute('data-visible-zones', 'M1,M2,M3,M4,M5,L05');
-    await expect(canvas).toHaveAttribute('data-expanded-zones', '');
-    await expect(canvas).toHaveAttribute('data-visible-node-count', '0');
-
-    // 6. Carry `仅 Pure L0` into `完整全景` -> verify PSSP=on, Firewall=off, Case=none, non-collapsible layers
-    await clickWorld(120, 180); // Expand M1 before entering full panorama
-    await expect(canvas).toHaveAttribute('data-expanded-zones', 'M1');
-    await page.getByTestId('panorama-scope-l0').click();
-    await expect(page.getByTestId('panorama-scope-l0')).toHaveAttribute('aria-pressed', 'true');
-
-    await page.getByTestId('panorama-toggle-full').click();
-    await expect(canvas).toHaveAttribute('data-tier', 'full');
-    await expect(page.getByTestId('panorama-toggle-full')).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByTestId('panorama-scope-l0')).toHaveAttribute('aria-pressed', 'true');
-    await expect(canvas).toHaveAttribute('data-visible-zones', 'CAP,M1,M2,M3,M4,M5');
-    await expect(canvas).toHaveAttribute('data-visible-node-count', '32'); // 29 Pure L0 + 3 CAP plugs
-    await expect(page.getByTestId('panorama-count')).toContainText('29');
-    await expect(page.getByTestId('panorama-legend')).toBeVisible();
-    await expect(page.getByTestId('panorama-zoom-controls')).toBeVisible();
-    await expect(page.getByTestId('panorama-reset-view')).toBeVisible();
-
-    await expect(page.getByTestId('panorama-toggle-pssp')).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByTestId('panorama-toggle-firewall')).toHaveAttribute('aria-pressed', 'false');
-    await expect(page.getByTestId('panorama-caseA')).toHaveAttribute('aria-pressed', 'false');
-    await expect(page.getByTestId('panorama-caseB')).toHaveAttribute('aria-pressed', 'false');
-    await expect(page.getByTestId('panorama-caseC')).toHaveAttribute('aria-pressed', 'false');
-    await expect(page.getByTestId('panorama-case-banner')).toHaveCount(0);
-
-    // Clicking M1 layer header/blank area in full panorama MUST NOT collapse M1
-    await clickWorld(120, 180);
-    await expect(canvas).toHaveAttribute('data-visible-node-count', '32');
-
-    // Zoom & node inspector work in full panorama
-    const zoom = page.getByTestId('panorama-zoom');
-    const zoomBefore = ((await zoom.textContent()) ?? '').trim();
-    await page.getByTestId('panorama-zoom-in').click();
-    await expect(zoom).not.toHaveText(zoomBefore);
-    await page.getByTestId('panorama-reset-view').click();
-
-    await page.getByTestId('panorama-caseB').click();
-    await expect(page.getByTestId('panorama-case-banner')).toBeVisible();
-
-    await clickWorld(550, 260); // MaterialEntity (`材料实体`)
-    await expect(inspector).toBeVisible();
-    await expect(inspector).toContainText('材料实体');
-
-    // 7. Press `完整全景` again -> exit to empty short-title blocks, collapse all layers & close inspector
-    await page.getByTestId('panorama-toggle-full').click();
-    await expect(canvas).toHaveAttribute('data-tier', 'layered');
-    await expect(page.getByTestId('panorama-toggle-full')).toHaveAttribute('aria-pressed', 'false');
-    await expect(page.getByTestId('panorama-scope-l0')).toHaveAttribute('aria-pressed', 'true');
-    await expect(canvas).toHaveAttribute('data-visible-zones', 'M1,M2,M3,M4,M5');
-    await expect(canvas).toHaveAttribute('data-expanded-zones', '');
-    await expect(canvas).toHaveAttribute('data-visible-node-count', '0');
-    await expect(inspector).toHaveCount(0);
-    await expect(page.getByTestId('panorama-count')).toHaveCount(0);
-    await expect(page.getByTestId('panorama-legend')).toHaveCount(0);
-    await expect(page.getByTestId('panorama-zoom-controls')).toHaveCount(0);
-
-    // Uncheck `仅 Pure L0` -> back to 6 empty blocks
-    await page.getByTestId('panorama-scope-l0').click();
-    await expect(canvas).toHaveAttribute('data-visible-zones', 'M1,M2,M3,M4,M5,L05');
-    await expect(canvas).toHaveAttribute('data-visible-node-count', '0');
-
-    // Mobile 390x844 zero horizontal overflow
-    await page.setViewportSize({ width: 390, height: 844 });
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth > window.innerWidth + 1,
-    );
-    expect(overflow).toBe(false);
+    await runPanoramaV1ModularE2E(page);
   });
 
   test('E2E-03: De-inflated gap counts on Steel & LFP, drawer category breakdown & proposal creation', async ({

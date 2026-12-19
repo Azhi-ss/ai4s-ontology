@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
+  AtlasModuleFilterId,
+  AtlasModuleId,
   OntologyBundle,
   PatchEntry,
   ProcessStageId,
@@ -23,6 +25,7 @@ import {
 } from '../atlasHierarchyFolding';
 import {
   buildAtlasEntityTreeRows,
+  buildAtlasModuleLookup,
   buildCodeToStagesMap,
   setsEqual,
 } from './atlasTreeRowsHelper';
@@ -63,6 +66,10 @@ interface UseAtlasStageModelParams {
   selectedVersion: string;
   stageAssignments?: Record<string, string[]>;
   stageFilter?: StageFilterId;
+  atlasModuleAssignments?: Record<string, AtlasModuleId[]>;
+  atlasPrimaryModule?: Record<string, AtlasModuleId>;
+  atlasModuleCounts?: Record<string, number>;
+  atlasModuleFilter?: AtlasModuleFilterId;
   selectedCode: string | null;
   onSelectCode: (code: string) => void;
   diffEntries?: PatchEntry[];
@@ -76,6 +83,10 @@ export function useAtlasStageModel({
   selectedVersion,
   stageAssignments = EMPTY_STAGE_ASSIGNMENTS,
   stageFilter = 'all',
+  atlasModuleAssignments,
+  atlasPrimaryModule,
+  atlasModuleCounts,
+  atlasModuleFilter = 'all',
   selectedCode,
   onSelectCode,
   diffEntries = EMPTY_DIFF_ENTRIES,
@@ -127,6 +138,17 @@ export function useAtlasStageModel({
       ...bundle.parameter_catalog.map((p) => ({ ...p, kind: 'parameter' as const })),
     ];
   }, [bundle]);
+
+  const atlasModuleLookup = useMemo(
+    () =>
+      buildAtlasModuleLookup({
+        allTerms,
+        atlasModuleAssignments,
+        atlasPrimaryModule,
+        atlasModuleCounts,
+      }),
+    [allTerms, atlasModuleAssignments, atlasModuleCounts, atlasPrimaryModule],
+  );
 
   const yongxinIndex = useMemo(
     () => buildYongxinOntologyIndex(bundle, showDeprecated),
@@ -246,6 +268,10 @@ export function useAtlasStageModel({
       if (moduleFilter !== 'all' && item.module !== moduleFilter) {
         return false;
       }
+      if (atlasModuleFilter !== 'all') {
+        const assignedMods = atlasModuleLookup.termToModules.get(item.code) ?? [];
+        if (!assignedMods.includes(atlasModuleFilter)) return false;
+      }
       if (stageFilter !== 'all') {
         const stages = codeToStages.get(item.code) ?? [];
         if (!stages.includes(stageFilter)) return false;
@@ -268,6 +294,8 @@ export function useAtlasStageModel({
     });
   }, [
     allTerms,
+    atlasModuleFilter,
+    atlasModuleLookup.termToModules,
     codeToStages,
     moduleFilter,
     searchQuery,
@@ -306,7 +334,10 @@ export function useAtlasStageModel({
   );
 
   const hasActiveFilter =
-    Boolean(searchQuery.trim()) || stageFilter !== 'all' || moduleFilter !== 'all';
+    Boolean(searchQuery.trim()) ||
+    atlasModuleFilter !== 'all' ||
+    stageFilter !== 'all' ||
+    moduleFilter !== 'all';
 
   const filteredEntityCodeSet = useMemo(
     () => (hasActiveFilter ? new Set(filteredEntities.map((e) => e.code)) : null),
@@ -539,10 +570,11 @@ export function useAtlasStageModel({
     if (activeLens === 'connections') {
       return `${domainId}::${selectedVersion}::connections::${activeOwnerEntityCode ?? ''}::${effectiveRelFilter}::${fitRequestTick}`;
     }
-    return `${domainId}::${selectedVersion}::entity::${stageFilter}::${moduleFilter}::${fitRequestTick}`;
+    return `${domainId}::${selectedVersion}::entity::${atlasModuleFilter}::${stageFilter}::${moduleFilter}::${fitRequestTick}`;
   }, [
     activeLens,
     activeOwnerEntityCode,
+    atlasModuleFilter,
     domainId,
     effectiveRelFilter,
     fitRequestTick,
@@ -579,6 +611,12 @@ export function useAtlasStageModel({
   const activeStages: ProcessStageId[] = activeTerm
     ? ((codeToStages.get(activeTerm.code) ?? []) as ProcessStageId[])
     : [];
+  const activeAtlasModules: AtlasModuleId[] = activeTerm
+    ? atlasModuleLookup.termToModules.get(activeTerm.code) ?? []
+    : [];
+  const activePrimaryAtlasModule: AtlasModuleId | null = activeTerm
+    ? atlasModuleLookup.termToPrimary.get(activeTerm.code) ?? activeAtlasModules[0] ?? null
+    : null;
   const deprecatedCount = allTerms.filter(
     (t) => t.lifecycle_status === 'deprecated',
   ).length;
@@ -629,6 +667,9 @@ export function useAtlasStageModel({
     chartHostRef,
     handleFitView,
     activeStages,
+    activeAtlasModules,
+    activePrimaryAtlasModule,
+    effectiveAtlasModuleCounts: atlasModuleLookup.moduleCounts,
     deprecatedCount,
   };
 }
