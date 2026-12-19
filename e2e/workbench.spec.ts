@@ -366,12 +366,15 @@ test.describe.serial('Ontology Workbench End-to-End Verification (E2E-01 to E2E-
     await page.getByTestId('btn-new-session').click();
     await expect(sessionList.locator('.chat-session-item')).toHaveCount(initialSessionCount);
 
-    // 3. Explicit scope selector visible with per-domain toggle + version select + zero-selection guard
+    // 3. Explicit single-coordinate scope selector (material x M1-M8 radio lock; NO multi-domain select-all bypass)
     const scopeSelector = page.getByTestId('qa-scope-selector');
     await expect(scopeSelector).toBeVisible();
-    await expect(scopeSelector).toContainText('选择领域知识库范围');
-    await expect(scopeSelector).toContainText('发送首问后锁定领域范围');
+    await expect(scopeSelector).toContainText('选择单一知识图谱坐标');
+    await expect(scopeSelector).toContainText('发送首问后锁定单一');
+    await expect(page.getByTestId('qa-scope-select-all')).toHaveCount(0);
+    await expect(page.getByTestId('qa-scope-module-all')).toHaveCount(0);
     await expect(page.getByTestId('qa-scope-option-steel')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('qa-scope-option-lfp')).toHaveAttribute('aria-pressed', 'false');
     await expect(page.getByTestId('qa-scope-version-steel')).toHaveValue('0.4');
     await expect(page.getByTestId('qa-scope-version-lfp')).toHaveValue('1.0.0+import.13');
 
@@ -382,25 +385,14 @@ test.describe.serial('Ontology Workbench End-to-End Verification (E2E-01 to E2E-
     await expect(page.locator('main')).not.toContainText('四环节成熟度');
     await expect(page.getByTestId('agent-message-list')).not.toContainText('允许关系路径');
 
-    // Unchecking the only selected graph disables send and displays lightweight hint
-    await page.getByTestId('qa-scope-option-steel').click();
-    await expect(page.getByTestId('qa-scope-empty-hint')).toContainText('请至少选择一个领域知识库');
-    await page.getByTestId('agent-chat-input').fill('对比 材料批次 与 喷雾干燥 的定义与文献依据');
-    await expect(page.getByTestId('btn-agent-send')).toBeDisabled();
-
-    // Select all published graphs, then uncheck alu -> steel + lfp multi-graph selection
-    await page.getByTestId('qa-scope-select-all').click();
-    await expect(page.getByTestId('qa-scope-select-all')).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByTestId('qa-scope-option-steel')).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByTestId('qa-scope-option-alu')).toHaveAttribute('aria-pressed', 'true');
+    // Radio single-select switching: choosing LFP deselects Steel; choosing Steel switches back cleanly
+    await page.getByTestId('qa-scope-option-lfp').click();
     await expect(page.getByTestId('qa-scope-option-lfp')).toHaveAttribute('aria-pressed', 'true');
-    await expect(starterBtns).toHaveCount(3);
-    await expect(starterBtns.first()).toContainText('对比钢铁、铝合金、磷酸铁锂（LFP）');
-    await expect(page.locator('main')).not.toContainText('domain-rules.txt');
-    await expect(page.locator('main')).not.toContainText('四环节成熟度');
-
-    await page.getByTestId('qa-scope-option-alu').click();
-    await expect(page.getByTestId('qa-scope-option-alu')).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.getByTestId('qa-scope-option-steel')).toHaveAttribute('aria-pressed', 'false');
+    await page.getByTestId('qa-scope-option-steel').click();
+    await expect(page.getByTestId('qa-scope-option-steel')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('qa-scope-option-lfp')).toHaveAttribute('aria-pressed', 'false');
+    await page.getByTestId('agent-chat-input').fill('钢铁热轧工艺参数与加热制度有哪些？');
     await expect(page.getByTestId('btn-agent-send')).toBeEnabled();
 
     // Zero overflow on unlocked scope selector across 1440 / 768 / 390 viewports
@@ -417,15 +409,54 @@ test.describe.serial('Ontology Workbench End-to-End Verification (E2E-01 to E2E-
     }
     await page.setViewportSize({ width: 1440, height: 900 });
 
-    // 4. Send first multi-graph question -> immediately locks scope & switches to read-only locked bar
+    // 4a. Send first single-coordinate question (steel@0.4 x M2) -> locks immediately
     await page.getByTestId('btn-agent-send').click();
     await expect(page.getByTestId('qa-scope-selector')).toBeHidden();
     const lockedBar = page.getByTestId('qa-scope-locked-bar');
     await expect(lockedBar).toBeVisible();
     await expect(lockedBar).toContainText('已锁定知识库');
     await expect(lockedBar).toContainText('0.4');
+    await expect(lockedBar).toContainText('M2');
+
+    // 4b. Seed a pre-existing historical locked multi-graph session (steel + lfp) -> verifies legacy compat & cross-graph citations
+    const legacyDir = path.join(E2E_DATA_DIR, '.workbench/sessions/legacy_cross_steel_lfp');
+    fs.mkdirSync(legacyDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(legacyDir, 'meta.json'),
+      JSON.stringify(
+        {
+          session_id: 'legacy_cross_steel_lfp',
+          title: '历史跨图谱对比会话',
+          domain_id: 'steel',
+          version: '0.4',
+          scopes: [
+            { domain_id: 'steel', version: '0.4' },
+            { domain_id: 'lfp', version: '1.0.0+import.13' },
+          ],
+          scope_locked: true,
+          created_at: '2026-12-18T00:00:00+00:00',
+          updated_at: '2026-12-19T00:00:00+00:00',
+          message_count: 1,
+        },
+        null,
+        2,
+      ),
+      'utf-8',
+    );
+    fs.writeFileSync(
+      path.join(legacyDir, 'transcript.json'),
+      JSON.stringify([{ id: 'u0', role: 'user', content: '历史跨图谱问题' }]),
+      'utf-8',
+    );
+    await page.reload();
+    await page.getByTestId('nav-chat').click();
+    await sessionList.getByText('历史跨图谱对比会话').click();
+    await expect(lockedBar).toBeVisible();
+    await expect(lockedBar).toContainText('0.4');
     await expect(lockedBar).toContainText('1.0.0+import.13');
     await expect(page.getByTestId('btn-new-chat-switch-scope')).toBeVisible();
+    await page.getByTestId('agent-chat-input').fill('对比 材料批次 与 喷雾干燥 的定义与文献依据');
+    await page.getByTestId('btn-agent-send').click();
 
     // Verify multi-graph literature citations from BOTH steel and lfp (and zero S0 placeholders)
     const citationsCol = page.getByTestId('chat-evidence-sidebar');

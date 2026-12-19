@@ -97,6 +97,7 @@ export async function runPanoramaV1ModularE2E(page: Page) {
   await page.getByTestId('nav-panorama').click();
   await page.getByTestId('panorama-card-qa-steel-M2').click();
   await expect(page.getByTestId('qa-scope-selector')).toBeVisible();
+  await expect(page.getByTestId('qa-scope-select-all')).toHaveCount(0);
   await expect(page.getByTestId('qa-scope-module-all')).toHaveCount(0);
   await expect(page.getByTestId('qa-scope-module-M2')).toHaveAttribute('aria-pressed', 'true');
 

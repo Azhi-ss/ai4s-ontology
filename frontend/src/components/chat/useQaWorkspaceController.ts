@@ -206,8 +206,6 @@ export function useQaWorkspaceController({
     return isLocked ? '' : draftModuleId;
   }, [displayScopes, isLocked, draftModuleId]);
   const inConversation = displayMessages.length > 0 || streaming;
-  const selectedDomainSet = useMemo(() => new Set(displayScopes.map((s) => s.domain_id)), [displayScopes]);
-  const isAllSelected = domains.length > 0 && domains.every((d) => selectedDomainSet.has(d.id));
   const starterPrompts = useMemo(
     () => buildQaStarterPrompts({ selectedScopes: displayScopes, domains, domainId, fallbackDomainName: domainName }),
     [displayScopes, domains, domainId, domainName],
@@ -544,44 +542,15 @@ export function useQaWorkspaceController({
     if (isLocked || streaming) return;
     userTouchedDraftScopeRef.current = true;
     setScopeSyncError(null);
-    const exists = selectedScopes.some((s) => s.domain_id === dom.id);
-    let nextScopes: AgentScope[];
-    if (exists) {
-      nextScopes = selectedScopes.filter((s) => s.domain_id !== dom.id);
-    } else {
-      const chosenVer = versionChoiceByDomain[dom.id] || dom.head_version;
-      const ordered: AgentScope[] = [];
-      for (const d of domains) {
-        if (d.id === dom.id) {
-          ordered.push(
-            draftModuleId
-              ? { domain_id: d.id, version: chosenVer, module_id: draftModuleId }
-              : { domain_id: d.id, version: chosenVer },
-          );
-        } else {
-          const prevSc = selectedScopes.find((s) => s.domain_id === d.id);
-          if (prevSc) ordered.push(prevSc);
-        }
-      }
-      nextScopes = ordered;
+    const chosenVer = versionChoiceByDomain[dom.id] || dom.head_version;
+    const effectiveMod: AtlasModuleId =
+      draftModuleId && isAtlasModuleId(draftModuleId) ? draftModuleId : 'M2';
+    if (!draftModuleId || !isAtlasModuleId(draftModuleId)) {
+      setDraftModuleId(effectiveMod);
     }
-    setSelectedScopes(nextScopes);
-    void syncUnlockedSessionScopes(nextScopes);
-  };
-
-  const handleToggleAllScopes = () => {
-    if (isLocked || streaming) return;
-    userTouchedDraftScopeRef.current = true;
-    setScopeSyncError(null);
-    const nextScopes: AgentScope[] = isAllSelected
-      ? []
-      : attachModuleToScopes(
-          domains.map((d) => ({
-            domain_id: d.id,
-            version: versionChoiceByDomain[d.id] || d.head_version,
-          })),
-          draftModuleId,
-        );
+    const nextScopes: AgentScope[] = [
+      { domain_id: dom.id, version: chosenVer, module_id: effectiveMod },
+    ];
     setSelectedScopes(nextScopes);
     void syncUnlockedSessionScopes(nextScopes);
   };
@@ -749,7 +718,6 @@ export function useQaWorkspaceController({
     scopeSyncError,
     isLocked,
     inConversation,
-    isAllSelected,
     webSearchEnabled: displayWebSearchEnabled,
     input,
     setInput,
@@ -781,7 +749,6 @@ export function useQaWorkspaceController({
     handleDeleteSession,
     handleToggleWebSearch,
     handleToggleScopeDomain,
-    handleToggleAllScopes,
     handleSelectModule,
     handleChangeScopeVersion,
     handleSend,

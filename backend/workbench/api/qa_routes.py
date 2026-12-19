@@ -159,6 +159,11 @@ def _resolve_and_validate_scopes(
         resolved.append(entry)
     if not resolved:
         raise HTTPException(status_code=400, detail="请至少选择一个本体图谱")
+    if require_module_id and len(resolved) != 1:
+        raise HTTPException(
+            status_code=422,
+            detail="新建问答会话必须锁定单一（材料/领域 × M1–M8 模块）坐标，不支持跨材料混选。",
+        )
     return resolved
 
 

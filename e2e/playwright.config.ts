@@ -1,15 +1,21 @@
 import { defineConfig } from '@playwright/test';
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '..');
 const e2ePort = process.env.ONTOLOGY_E2E_PORT || '18765';
-const e2eDataDir = process.env.ONTOLOGY_E2E_DATA_DIR || '/tmp/ontology-workbench-e2e-data';
+const e2eDataDir =
+  process.env.ONTOLOGY_E2E_DATA_DIR ||
+  fs.mkdtempSync(path.join(os.tmpdir(), 'ow-e2e-data-'));
 const e2eCorpusDir =
   process.env.ONTOLOGY_CORPUS_DIR ||
   process.env.WORKBENCH_CORPUS_DIR ||
-  '/tmp/ontology-workbench-e2e-corpus';
+  fs.mkdtempSync(path.join(os.tmpdir(), 'ow-e2e-corpus-'));
+process.env.ONTOLOGY_E2E_DATA_DIR = e2eDataDir;
+process.env.ONTOLOGY_CORPUS_DIR = e2eCorpusDir;
 
 export default defineConfig({
   testDir: __dirname,

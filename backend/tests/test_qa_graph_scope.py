@@ -246,29 +246,27 @@ def test_multi_scope_session_crud_patch_and_legacy_normalization(tmp_path: Path,
     monkeypatch.setenv("ONTOLOGY_LLM_OFFLINE", "1")
     client = TestClient(create_app(WorkbenchSettings(data_dir=data_dir)))
 
-    # 1. Create multi-scope session (omitted version defaults to head_version, duplicates removed)
-    r_multi = client.post(
+    # 1. Create single-coordinate session (omitted version defaults to head_version, duplicates removed)
+    r_single = client.post(
         "/api/v1/agent/sessions",
         json={
             "scopes": [
                 {"domain_id": "steel", "module_id": "M2"},
-                {"domain_id": "lfp", "version": "1.0.0+import.13", "module_id": "M2"},
                 {"domain_id": "steel", "version": "0.4", "module_id": "M2"},
             ]
         },
     )
-    assert r_multi.status_code == 201
-    s_multi = r_multi.json()["session"]
-    assert s_multi["scopes"] == [
+    assert r_single.status_code == 201
+    s_single = r_single.json()["session"]
+    assert s_single["scopes"] == [
         {"domain_id": "steel", "version": "0.4", "module_id": "M2"},
-        {"domain_id": "lfp", "version": "1.0.0+import.13", "module_id": "M2"},
     ]
-    assert s_multi["scope_locked"] is False
-    assert s_multi["domain_id"] == "steel"
-    assert s_multi["version"] == "0.4"
-    assert "钢铁冶炼" in s_multi["title"] and "磷酸铁锂" in s_multi["title"]
+    assert s_single["scope_locked"] is False
+    assert s_single["domain_id"] == "steel"
+    assert s_single["version"] == "0.4"
+    assert "钢铁冶炼" in s_single["title"] and "M2" in s_single["title"]
 
-    # 2. Invalid domain / version / empty scopes / missing module_id rejected cleanly
+    # 2. Invalid domain / version / empty scopes / missing module_id / multi-domain / mixed-module rejected cleanly
     assert client.post("/api/v1/agent/sessions", json={"scopes": []}).status_code == 400
     assert (
         client.post(
@@ -291,10 +289,46 @@ def test_multi_scope_session_crud_patch_and_legacy_normalization(tmp_path: Path,
         ).status_code
         == 422
     )
+    assert (
+        client.post(
+            "/api/v1/agent/sessions",
+            json={
+                "scopes": [
+                    {"domain_id": "steel", "module_id": "M2"},
+                    {"domain_id": "lfp", "module_id": "M2"},
+                ]
+            },
+        ).status_code
+        == 422
+    )
+    assert (
+        client.post(
+            "/api/v1/agent/sessions",
+            json={
+                "scopes": [
+                    {"domain_id": "steel", "module_id": "M2"},
+                    {"domain_id": "steel", "module_id": "M6"},
+                ]
+            },
+        ).status_code
+        == 422
+    )
 
-    # 3. PATCH unlocked session updates scopes, compat fields, and default title
+    # 3. PATCH unlocked session updates single coordinate (200), rejects multi-domain (422)
+    assert (
+        client.patch(
+            f"/api/v1/agent/sessions/{s_single['session_id']}",
+            json={
+                "scopes": [
+                    {"domain_id": "alu", "module_id": "M2"},
+                    {"domain_id": "lfp", "module_id": "M2"},
+                ]
+            },
+        ).status_code
+        == 422
+    )
     r_patch = client.patch(
-        f"/api/v1/agent/sessions/{s_multi['session_id']}",
+        f"/api/v1/agent/sessions/{s_single['session_id']}",
         json={"scopes": [{"domain_id": "alu", "module_id": "M2"}]},
     )
     assert r_patch.status_code == 200
@@ -304,13 +338,41 @@ def test_multi_scope_session_crud_patch_and_legacy_normalization(tmp_path: Path,
     assert s_patched["version"] == "1.0.0+import.15"
     assert "铝合金" in s_patched["title"]
 
-    # 4. Create a second session (lfp + steel) to verify GET /agent/sessions with & without domain_id
-    r_pair = client.post(
-        "/api/v1/agent/sessions",
-        json={"scopes": [{"domain_id": "lfp", "module_id": "M2"}, {"domain_id": "steel", "module_id": "M2"}]},
+    # 4. Seed pre-existing historical locked multi-graph session (read/list/filter compatible)
+    legacy_multi_dir = get_session_dir(data_dir, "legacy_multi_03")
+    legacy_multi_dir.mkdir(parents=True, exist_ok=True)
+    (legacy_multi_dir / "meta.json").write_text(
+        json.dumps(
+            {
+                "session_id": "legacy_multi_03",
+                "title": "历史跨图谱会话",
+                "domain_id": "lfp",
+                "version": "1.0.0+import.13",
+                "scopes": [
+                    {"domain_id": "lfp", "version": "1.0.0+import.13"},
+                    {"domain_id": "steel", "version": "0.4"},
+                ],
+                "scope_locked": True,
+                "created_at": "2026-01-03T00:00:00+00:00",
+                "updated_at": "2026-01-03T00:00:00+00:00",
+                "message_count": 1,
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
     )
-    assert r_pair.status_code == 201
-    pair_id = r_pair.json()["session"]["session_id"]
+    (legacy_multi_dir / "transcript.json").write_text(
+        json.dumps([{"id": "u1", "role": "user", "content": "历史跨图谱问题"}], ensure_ascii=False),
+        encoding="utf-8",
+    )
+    pair_id = "legacy_multi_03"
+    assert (
+        client.patch(
+            f"/api/v1/agent/sessions/{pair_id}",
+            json={"scopes": [{"domain_id": "lfp", "module_id": "M2"}]},
+        ).status_code
+        == 409
+    )
 
     # 5. Legacy session normalization (hand-written legacy meta.json without scopes/scope_locked)
     legacy_empty_dir = get_session_dir(data_dir, "legacy_empty_01")
@@ -372,14 +434,14 @@ def test_multi_scope_session_crud_patch_and_legacy_normalization(tmp_path: Path,
     # All sessions visible when domain_id omitted
     all_rows = client.get("/api/v1/agent/sessions").json()["sessions"]
     all_ids = {r["session_id"] for r in all_rows}
-    assert {s_multi["session_id"], pair_id, "legacy_empty_01", "legacy_used_02"} <= all_ids
+    assert {s_single["session_id"], pair_id, "legacy_empty_01", "legacy_used_02"} <= all_ids
 
     # Filtered by domain_id matches sessions whose scopes contain that domain_id
     steel_rows = client.get("/api/v1/agent/sessions?domain_id=steel").json()["sessions"]
     steel_ids = {r["session_id"] for r in steel_rows}
     assert pair_id in steel_ids
     assert "legacy_used_02" in steel_ids
-    assert s_multi["session_id"] not in steel_ids
+    assert s_single["session_id"] not in steel_ids
 
 
 def test_scope_lock_409_and_multi_graph_chat_attribution(tmp_path: Path, monkeypatch) -> None:
@@ -388,9 +450,8 @@ def test_scope_lock_409_and_multi_graph_chat_attribution(tmp_path: Path, monkeyp
     monkeypatch.setenv("ONTOLOGY_LLM_OFFLINE", "1")
     client = TestClient(create_app(WorkbenchSettings(data_dir=data_dir)))
 
-    # 1. Start multi-graph chat (steel + lfp) via POST /api/v1/agent/chat
-    with client.stream(
-        "POST",
+    # 1. Creating a NEW multi-graph chat session MUST be rejected with HTTP 422
+    rejected_multi = client.post(
         "/api/v1/agent/chat",
         json={
             "messages": [{"role": "user", "content": "请对比 材料批次 与 喷雾干燥 的本体定义与依据"}],
@@ -398,6 +459,46 @@ def test_scope_lock_409_and_multi_graph_chat_attribution(tmp_path: Path, monkeyp
                 {"domain_id": "steel", "version": "0.4", "module_id": "M2"},
                 {"domain_id": "lfp", "version": "1.0.0+import.13", "module_id": "M2"},
             ],
+            "force_offline": True,
+        },
+    )
+    assert rejected_multi.status_code == 422
+
+    # 1b. Pre-existing historical locked multi-graph session continues to stream with full attribution
+    sid = "legacy_multi_chat_01"
+    sdir = get_session_dir(data_dir, sid)
+    sdir.mkdir(parents=True, exist_ok=True)
+    (sdir / "meta.json").write_text(
+        json.dumps(
+            {
+                "session_id": sid,
+                "title": "历史跨图谱对比会话",
+                "domain_id": "steel",
+                "version": "0.4",
+                "scopes": [
+                    {"domain_id": "steel", "version": "0.4"},
+                    {"domain_id": "lfp", "version": "1.0.0+import.13"},
+                ],
+                "scope_locked": True,
+                "created_at": "2026-01-01T00:00:00+00:00",
+                "updated_at": "2026-01-01T00:00:00+00:00",
+                "message_count": 1,
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    (sdir / "transcript.json").write_text(
+        json.dumps([{"id": "u0", "role": "user", "content": "历史问题"}], ensure_ascii=False),
+        encoding="utf-8",
+    )
+
+    with client.stream(
+        "POST",
+        "/api/v1/agent/chat",
+        json={
+            "session_id": sid,
+            "messages": [{"role": "user", "content": "请对比 材料批次 与 喷雾干燥 的本体定义与依据"}],
             "force_offline": True,
         },
     ) as resp:
@@ -408,10 +509,9 @@ def test_scope_lock_409_and_multi_graph_chat_attribution(tmp_path: Path, monkeyp
     meta_ev = next(p for k, p in events if k == "meta")
     assert meta_ev["scope_locked"] is True
     assert meta_ev["scopes"] == [
-        {"domain_id": "steel", "version": "0.4", "module_id": "M2"},
-        {"domain_id": "lfp", "version": "1.0.0+import.13", "module_id": "M2"},
+        {"domain_id": "steel", "version": "0.4"},
+        {"domain_id": "lfp", "version": "1.0.0+import.13"},
     ]
-    sid = meta_ev["session_id"]
 
     cites_ev = next(p for k, p in events if k == "citations")
     citations = cites_ev["citations"]

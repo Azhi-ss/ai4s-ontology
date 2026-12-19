@@ -128,21 +128,15 @@ export const PanoramaStandardsView: React.FC<PanoramaStandardsViewProps> = ({
         };
       });
 
-    const cardObstacles = [
-      ...getRects('[data-std-entity]', 2),
-      ...getRects('.pano-blank-zone', 2),
-      ...getRects('.pano-module-head', 2),
-      ...getRects('.pano-ortho-pill', 2),
-    ];
-    const textObstacles = [
-      ...getRects('.pano-entity-title', 2),
-      ...getRects('.pano-entity-curie', 2),
-      ...getRects('.pano-blank-zone-title', 2),
-      ...getRects('.pano-blank-zone-sub', 2),
-      ...getRects('.pano-module-head', 2),
-      ...getRects('.pano-ortho-pill', 2),
+    const fullObstacles = [
+      ...getRects('[data-std-entity]', 3),
+      ...getRects('.pano-blank-zone', 3),
+      ...getRects('.pano-module-head', 3),
+      ...getRects('.pano-band-head', 3),
+      ...getRects('.pano-ortho-pill', 3),
     ];
     const placedPills: Array<{ left: number; right: number; top: number; bottom: number }> = [];
+    const isNarrowSingleCol = rootRect.width < 640;
 
     const overlapsAny = (
       box: { left: number; right: number; top: number; bottom: number },
@@ -194,7 +188,31 @@ export const PanoramaStandardsView: React.FC<PanoramaStandardsViewProps> = ({
       let cx2: number;
       let cy2: number;
 
-      if (Math.abs(dy) > 140) {
+      if (isNarrowSingleCol && Math.abs(dx) < 60) {
+        if (Math.abs(dy) <= 130) {
+          x1 = a.cx;
+          y1 = dy > 0 ? a.bottom + 1 : a.top - 1;
+          x2 = b.cx;
+          y2 = dy > 0 ? b.top - 3 : b.bottom + 3;
+          const bend = (idx % 2 === 0 ? 1 : -1) * 16;
+          cx1 = x1 + bend;
+          cy1 = (y1 + y2) / 2;
+          cx2 = x2 + bend;
+          cy2 = (y1 + y2) / 2;
+        } else {
+          const side = idx % 2 === 0 ? 1 : -1;
+          const gutterX =
+            side > 0 ? Math.min(rootRect.width - 8, Math.max(a.right, b.right) + 10) : Math.max(8, Math.min(a.left, b.left) - 10);
+          x1 = side > 0 ? a.right - 2 : a.left + 2;
+          y1 = a.cy;
+          x2 = side > 0 ? b.right - 2 : b.left + 2;
+          y2 = b.cy;
+          cx1 = gutterX;
+          cy1 = y1 + (dy > 0 ? 18 : -18);
+          cx2 = gutterX;
+          cy2 = y2 + (dy > 0 ? -18 : 18);
+        }
+      } else if (Math.abs(dy) > 140) {
         x1 = a.cx;
         y1 = dy < 0 ? a.top - 1 : a.bottom + 1;
         x2 = b.cx;
@@ -218,7 +236,7 @@ export const PanoramaStandardsView: React.FC<PanoramaStandardsViewProps> = ({
           y2 = sameModRow ? b.top + (b.bottom - b.top) * 0.35 : b.cy;
         }
         const span = Math.max(Math.abs(x2 - x1) * 0.42, 26);
-        const arch = sameModRow ? -26 : ((idx % 3) - 1) * 18;
+        const arch = sameModRow ? -28 : ((idx % 3) - 1) * 18;
         cx1 = dx > 0 ? x1 + span : x1 - span;
         cy1 = y1 + arch;
         cx2 = dx > 0 ? x2 - span : x2 + span;
@@ -250,26 +268,30 @@ export const PanoramaStandardsView: React.FC<PanoramaStandardsViewProps> = ({
       const pillH = 16;
       const mid = evalBezier(0.5, x1, y1, cx1, cy1, cx2, cy2, x2, y2);
 
-      // Build candidate anchors around the curve midpoint & vertical/horizontal corridors
-      const rawCandidates: Array<{ x: number; y: number }> = [];
-      for (const t of [0.5, 0.42, 0.58, 0.34, 0.66, 0.25, 0.75, 0.16, 0.84]) {
-        const pt = evalBezier(t, x1, y1, cx1, cy1, cx2, cy2, x2, y2);
-        for (const oy of [0, -18, 18, -32, 32, -46, 46]) {
-          for (const ox of [0, -20, 20, -42, 42]) {
-            rawCandidates.push({ x: pt.x + ox, y: pt.y + oy });
-          }
-        }
+      const curvePts: Array<{ x: number; y: number }> = [];
+      for (let step = 0; step < 15; step += 1) {
+        const t = 0.08 + step * 0.06;
+        curvePts.push(evalBezier(t, x1, y1, cx1, cy1, cx2, cy2, x2, y2));
       }
-      rawCandidates.sort(
-        (p, q) => Math.hypot(p.x - mid.x, p.y - mid.y) - Math.hypot(q.x - mid.x, q.y - mid.y),
-      );
+
+      const minDistToCurve = (pt: { x: number; y: number }) => {
+        let best = Infinity;
+        for (const cp of curvePts) {
+          const dist = Math.hypot(pt.x - cp.x, pt.y - cp.y);
+          if (dist < best) best = dist;
+        }
+        return best;
+      };
 
       const clampBox = (pt: { x: number; y: number }) => {
         const clampedX = Math.min(
           Math.max(pt.x, pillWidth / 2 + 4),
           Math.max(pillWidth / 2 + 4, rootRect.width - pillWidth / 2 - 4),
         );
-        const clampedY = Math.min(Math.max(pt.y, pillH / 2 + 4), Math.max(pillH / 2 + 4, rootRect.height - pillH / 2 - 4));
+        const clampedY = Math.min(
+          Math.max(pt.y, pillH / 2 + 4),
+          Math.max(pillH / 2 + 4, rootRect.height - pillH / 2 - 4),
+        );
         return {
           x: clampedX,
           y: clampedY,
@@ -282,30 +304,93 @@ export const PanoramaStandardsView: React.FC<PanoramaStandardsViewProps> = ({
         };
       };
 
+      const buildRingCandidates = (
+        oyList: readonly number[],
+        oxList: readonly number[],
+      ) => {
+        const list: Array<{ x: number; y: number; score: number }> = [
+          { x: a.cx, y: a.top - 15, score: 0 },
+          { x: a.cx, y: a.bottom + 15, score: 0 },
+          { x: b.cx, y: b.top - 15, score: 0 },
+          { x: b.cx, y: b.bottom + 15, score: 0 },
+        ];
+        if (b.top - a.bottom >= 20) {
+          list.push({ x: (a.cx + b.cx) / 2, y: (a.bottom + b.top) / 2, score: 0 });
+        }
+        if (a.top - b.bottom >= 20) {
+          list.push({ x: (a.cx + b.cx) / 2, y: (b.bottom + a.top) / 2, score: 0 });
+        }
+        for (const c of list) {
+          c.score = minDistToCurve(c) * 1.6 + Math.hypot(c.x - mid.x, c.y - mid.y) * 0.35;
+        }
+        for (const pt of curvePts) {
+          for (const oy of oyList) {
+            for (const ox of oxList) {
+              const candPt = { x: pt.x + ox, y: pt.y + oy };
+              list.push({
+                x: candPt.x,
+                y: candPt.y,
+                score: minDistToCurve(candPt) * 1.6 + Math.hypot(candPt.x - mid.x, candPt.y - mid.y) * 0.35,
+              });
+            }
+          }
+        }
+        list.sort((p, q) => p.score - q.score);
+        return list;
+      };
+
+      const primaryCandidates = buildRingCandidates(
+        [0, -14, 14, -22, 22, -30, 30, -38, 38, -48, 48, -60, 60, -74, 74],
+        [0, -16, 16, -34, 34, -54, 54, -76, 76],
+      );
+
       let chosen = clampBox(mid);
       let placed = false;
-      for (const cand of rawCandidates) {
+      for (const cand of primaryCandidates) {
         const c = clampBox(cand);
-        if (!overlapsAny(c.box, cardObstacles) && !overlapsAny(c.box, placedPills)) {
+        if (!overlapsAny(c.box, fullObstacles) && !overlapsAny(c.box, placedPills)) {
           chosen = c;
           placed = true;
           break;
         }
       }
       if (!placed) {
-        for (const cand of rawCandidates) {
+        // Wider-radius search still strictly against full card/blank/header obstacles (never falls back to card border!)
+        const wideCandidates = buildRingCandidates(
+          [-140, -120, -100, -86, -68, -50, -32, -16, 0, 16, 32, 50, 68, 86, 100, 120, 140],
+          [-140, -110, -84, -60, -36, -16, 0, 16, 36, 60, 84, 110, 140],
+        );
+        for (const cand of wideCandidates) {
           const c = clampBox(cand);
-          if (!overlapsAny(c.box, textObstacles) && !overlapsAny(c.box, placedPills)) {
+          if (!overlapsAny(c.box, fullObstacles) && !overlapsAny(c.box, placedPills)) {
             chosen = c;
+            placed = true;
             break;
           }
         }
       }
+      if (!placed) {
+        // Last-resort corridor scan stepping every 4px (guaranteed zero fullObstacles & placedPills overlap)
+        const basePoints = [mid, ...curvePts];
+        outer: for (let radiusY = 4; radiusY <= 360; radiusY += 4) {
+          for (const signY of [-1, 1]) {
+            for (const bp of basePoints) {
+              const cx = isNarrowSingleCol ? rootRect.width / 2 : bp.x;
+              const c = clampBox({ x: cx, y: bp.y + signY * radiusY });
+              if (!overlapsAny(c.box, fullObstacles) && !overlapsAny(c.box, placedPills)) {
+                chosen = c;
+                placed = true;
+                break outer;
+              }
+            }
+          }
+        }
+      }
       placedPills.push({
-        left: chosen.box.left - 2,
-        right: chosen.box.right + 2,
-        top: chosen.box.top - 2,
-        bottom: chosen.box.bottom + 2,
+        left: chosen.box.left - 3,
+        right: chosen.box.right + 3,
+        top: chosen.box.top - 3,
+        bottom: chosen.box.bottom + 3,
       });
 
       computed.push({

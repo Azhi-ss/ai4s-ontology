@@ -417,12 +417,6 @@
   overflow: visible;
 }
 
-@media (max-width: 780px) {
-  .pano-connections-svg {
-    display: none;
-  }
-}
-
 .pano-conn-path {
   transition: opacity 180ms ease, stroke-width 180ms ease;
 }

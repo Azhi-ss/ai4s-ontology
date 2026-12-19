@@ -18,10 +18,8 @@ export interface QaScopeSelectorPanelProps {
   selectedModuleId: AtlasModuleId | '';
   versionChoiceByDomain: Record<string, string>;
   panoramaCoverage: PanoramaCoverageResponse | null;
-  isAllSelected: boolean;
   streaming: boolean;
   scopeSyncError: string | null;
-  onToggleAllScopes: () => void;
   onToggleScopeDomain: (dom: DomainInfo) => void;
   onChangeScopeVersion: (dom: DomainInfo, nextVer: string) => void;
   onSelectModule: (moduleId: AtlasModuleId | '') => void;
@@ -33,10 +31,8 @@ export const QaScopeSelectorPanel: React.FC<QaScopeSelectorPanelProps> = ({
   selectedModuleId,
   versionChoiceByDomain,
   panoramaCoverage,
-  isAllSelected,
   streaming,
   scopeSyncError,
-  onToggleAllScopes,
   onToggleScopeDomain,
   onChangeScopeVersion,
   onSelectModule,
@@ -96,24 +92,14 @@ export const QaScopeSelectorPanel: React.FC<QaScopeSelectorPanelProps> = ({
     >
       <div className="qa-scope-header">
         <div className="stack-sm qa-scope-heading">
-          <strong>选择领域知识库范围</strong>
+          <strong>选择单一知识图谱坐标（材料/领域 × 模块）</strong>
           <span className="meta-text">
-            发送首问后锁定领域范围与模块边界，回答附馆藏文献或联网检索出处
+            发送首问后锁定单一（材料 × M1–M8 模块）范围，跨材料或跨模块不混答
           </span>
         </div>
-        <button
-          type="button"
-          data-testid="qa-scope-select-all"
-          className={isAllSelected ? 'is-selected' : ''}
-          aria-pressed={isAllSelected}
-          disabled={streaming || domains.length === 0}
-          onClick={onToggleAllScopes}
-        >
-          全部领域知识库
-        </button>
       </div>
 
-      <div className="qa-scope-options">
+      <div className="qa-scope-options" role="radiogroup" aria-label="材料领域单选">
         {domains.map((dom) => {
           const activeSc = selectedScopes.find((s) => s.domain_id === dom.id);
           const checked = Boolean(activeSc);
@@ -139,7 +125,7 @@ export const QaScopeSelectorPanel: React.FC<QaScopeSelectorPanelProps> = ({
                 onClick={() => onToggleScopeDomain(dom)}
               >
                 <span className="qa-scope-check" aria-hidden="true">
-                  {checked ? '✓' : ''}
+                  {checked ? '●' : '○'}
                 </span>
                 <span className="wrap-anywhere">{dom.display_name}</span>
               </button>

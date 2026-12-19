@@ -28,11 +28,9 @@ export interface ChatScopeGroup {
   panoramaCoverage: PanoramaCoverageResponse | null;
   versionChoiceByDomain: Record<string, string>;
   isLocked: boolean;
-  isAllSelected: boolean;
   scopeSyncError: string | null;
   getDomainDisplayName: (domainId: string) => string;
   onStartNewDraft: () => void;
-  onToggleAllScopes: () => void;
   onToggleScopeDomain: (dom: DomainInfo) => void;
   onChangeScopeVersion: (dom: DomainInfo, nextVer: string) => void;
   onSelectModule: (moduleId: AtlasModuleId | '') => void;
@@ -102,11 +100,9 @@ export const ChatMessageStream: React.FC<ChatMessageStreamProps> = ({
     panoramaCoverage,
     versionChoiceByDomain,
     isLocked,
-    isAllSelected,
     scopeSyncError,
     getDomainDisplayName,
     onStartNewDraft,
-    onToggleAllScopes,
     onToggleScopeDomain,
     onChangeScopeVersion,
     onSelectModule,
@@ -276,10 +272,8 @@ export const ChatMessageStream: React.FC<ChatMessageStreamProps> = ({
                 selectedModuleId={selectedModuleId}
                 versionChoiceByDomain={versionChoiceByDomain}
                 panoramaCoverage={panoramaCoverage}
-                isAllSelected={isAllSelected}
                 streaming={streaming}
                 scopeSyncError={scopeSyncError}
-                onToggleAllScopes={onToggleAllScopes}
                 onToggleScopeDomain={onToggleScopeDomain}
                 onChangeScopeVersion={onChangeScopeVersion}
                 onSelectModule={onSelectModule}
