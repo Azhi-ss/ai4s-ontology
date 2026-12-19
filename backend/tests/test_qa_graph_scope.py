@@ -251,45 +251,55 @@ def test_multi_scope_session_crud_patch_and_legacy_normalization(tmp_path: Path,
         "/api/v1/agent/sessions",
         json={
             "scopes": [
-                {"domain_id": "steel"},
-                {"domain_id": "lfp", "version": "1.0.0+import.13"},
-                {"domain_id": "steel", "version": "0.4"},
+                {"domain_id": "steel", "module_id": "M2"},
+                {"domain_id": "lfp", "version": "1.0.0+import.13", "module_id": "M2"},
+                {"domain_id": "steel", "version": "0.4", "module_id": "M2"},
             ]
         },
     )
     assert r_multi.status_code == 201
     s_multi = r_multi.json()["session"]
     assert s_multi["scopes"] == [
-        {"domain_id": "steel", "version": "0.4"},
-        {"domain_id": "lfp", "version": "1.0.0+import.13"},
+        {"domain_id": "steel", "version": "0.4", "module_id": "M2"},
+        {"domain_id": "lfp", "version": "1.0.0+import.13", "module_id": "M2"},
     ]
     assert s_multi["scope_locked"] is False
     assert s_multi["domain_id"] == "steel"
     assert s_multi["version"] == "0.4"
     assert "钢铁冶炼" in s_multi["title"] and "磷酸铁锂" in s_multi["title"]
 
-    # 2. Invalid domain / version / empty scopes rejected cleanly
+    # 2. Invalid domain / version / empty scopes / missing module_id rejected cleanly
     assert client.post("/api/v1/agent/sessions", json={"scopes": []}).status_code == 400
     assert (
-        client.post("/api/v1/agent/sessions", json={"scopes": [{"domain_id": "unknown"}]}).status_code
+        client.post(
+            "/api/v1/agent/sessions",
+            json={"scopes": [{"domain_id": "unknown", "module_id": "M2"}]},
+        ).status_code
         == 404
     )
     assert (
         client.post(
             "/api/v1/agent/sessions",
-            json={"scopes": [{"domain_id": "lfp", "version": "9.9.9"}]},
+            json={"scopes": [{"domain_id": "lfp", "version": "9.9.9", "module_id": "M2"}]},
         ).status_code
         == 404
+    )
+    assert (
+        client.post(
+            "/api/v1/agent/sessions",
+            json={"scopes": [{"domain_id": "lfp"}]},
+        ).status_code
+        == 422
     )
 
     # 3. PATCH unlocked session updates scopes, compat fields, and default title
     r_patch = client.patch(
         f"/api/v1/agent/sessions/{s_multi['session_id']}",
-        json={"scopes": [{"domain_id": "alu"}]},
+        json={"scopes": [{"domain_id": "alu", "module_id": "M2"}]},
     )
     assert r_patch.status_code == 200
     s_patched = r_patch.json()["session"]
-    assert s_patched["scopes"] == [{"domain_id": "alu", "version": "1.0.0+import.15"}]
+    assert s_patched["scopes"] == [{"domain_id": "alu", "version": "1.0.0+import.15", "module_id": "M2"}]
     assert s_patched["domain_id"] == "alu"
     assert s_patched["version"] == "1.0.0+import.15"
     assert "铝合金" in s_patched["title"]
@@ -297,7 +307,7 @@ def test_multi_scope_session_crud_patch_and_legacy_normalization(tmp_path: Path,
     # 4. Create a second session (lfp + steel) to verify GET /agent/sessions with & without domain_id
     r_pair = client.post(
         "/api/v1/agent/sessions",
-        json={"scopes": [{"domain_id": "lfp"}, {"domain_id": "steel"}]},
+        json={"scopes": [{"domain_id": "lfp", "module_id": "M2"}, {"domain_id": "steel", "module_id": "M2"}]},
     )
     assert r_pair.status_code == 201
     pair_id = r_pair.json()["session"]["session_id"]
@@ -385,8 +395,8 @@ def test_scope_lock_409_and_multi_graph_chat_attribution(tmp_path: Path, monkeyp
         json={
             "messages": [{"role": "user", "content": "请对比 材料批次 与 喷雾干燥 的本体定义与依据"}],
             "scopes": [
-                {"domain_id": "steel", "version": "0.4"},
-                {"domain_id": "lfp", "version": "1.0.0+import.13"},
+                {"domain_id": "steel", "version": "0.4", "module_id": "M2"},
+                {"domain_id": "lfp", "version": "1.0.0+import.13", "module_id": "M2"},
             ],
             "force_offline": True,
         },
@@ -398,8 +408,8 @@ def test_scope_lock_409_and_multi_graph_chat_attribution(tmp_path: Path, monkeyp
     meta_ev = next(p for k, p in events if k == "meta")
     assert meta_ev["scope_locked"] is True
     assert meta_ev["scopes"] == [
-        {"domain_id": "steel", "version": "0.4"},
-        {"domain_id": "lfp", "version": "1.0.0+import.13"},
+        {"domain_id": "steel", "version": "0.4", "module_id": "M2"},
+        {"domain_id": "lfp", "version": "1.0.0+import.13", "module_id": "M2"},
     ]
     sid = meta_ev["session_id"]
 
@@ -479,6 +489,7 @@ def test_scope_lock_409_and_multi_graph_chat_attribution(tmp_path: Path, monkeyp
         "POST",
         "/api/v1/domains/alu/agent/chat",
         json={
+            "module_id": "M2",
             "messages": [{"role": "user", "content": "解释 时效强化 的定义"}],
             "force_offline": True,
         },
@@ -488,7 +499,7 @@ def test_scope_lock_409_and_multi_graph_chat_attribution(tmp_path: Path, monkeyp
     alu_sid = next(p for k, p in alu_events if k == "meta")["session_id"]
     alu_sess = get_session(data_dir, alu_sid)
     assert alu_sess["scope_locked"] is True
-    assert alu_sess["scopes"] == [{"domain_id": "alu", "version": "1.0.0+import.15"}]
+    assert alu_sess["scopes"] == [{"domain_id": "alu", "version": "1.0.0+import.15", "module_id": "M2"}]
 
 
 def test_seatbelt_sandbox_and_cli_enforce_locked_scopes(tmp_path: Path) -> None:

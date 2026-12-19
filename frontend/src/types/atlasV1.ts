@@ -77,7 +77,7 @@ export const ATLAS_V1_MODULES: readonly AtlasModuleMeta[] = [
     domain: 'ontic',
     name: '本征性能',
     en: 'Property',
-    shortDesc: '屈服强度、电导率、克容量等材料固有物理化学能力',
+    shortDesc: '力学、电磁、热学、化学等材料固有物理化学能力',
     boundarySummary: '聚焦材料在标准态下的力学、电化学、热学、腐蚀敏感性等本征可量化能力。',
     negativeBoundary: '不包含实际终端服役耐久退化（M5）、测试步骤（M7）及原始测试曲线数据集（M8）。',
     standardAnchors: ['EMMO / CHAMEO Property', 'QUDT Quantity / QuantityKind'],

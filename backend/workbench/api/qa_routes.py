@@ -18,7 +18,11 @@ from workbench.governance.store import (
     read_release_bundle,
     read_stage_mapping,
 )
-from workbench.meta_schema.atlas_v1 import module_label, validate_module_id
+from workbench.meta_schema.atlas_v1 import (
+    module_label,
+    require_valid_module_id,
+    validate_module_id,
+)
 from workbench.plugin_host.bundle_importer import import_draft_from_path
 from workbench.qa_engine.freehand_adapter import stream_freehand_agent_chat
 from workbench.qa_engine.graph_explorer import find_relation_paths, search_tbox
@@ -74,6 +78,7 @@ class ScopeInput(BaseModel):
 class AgentChatRequest(BaseModel):
     messages: list[AgentMessageInput]
     version: str | None = None
+    module_id: str | None = None
     session_id: str | None = None
     web_search_enabled: bool | None = None
     force_offline: bool = False
@@ -112,7 +117,11 @@ class SessionImportDraftRequest(BaseModel):
 
 
 def _resolve_and_validate_scopes(
-    data_dir: Path, raw_scopes: list[ScopeInput]
+    data_dir: Path,
+    raw_scopes: list[ScopeInput],
+    *,
+    require_module_id: bool = True,
+    fallback_module_id: str | None = None,
 ) -> list[dict[str, str]]:
     """Validate every requested (domain_id, version, module_id) against registered releases and M1–M8."""
     if not raw_scopes:
@@ -123,10 +132,11 @@ def _resolve_and_validate_scopes(
         did = (item.domain_id or "").strip()
         if not did:
             raise HTTPException(status_code=400, detail="domain_id 不能为空")
+        raw_mid = (item.module_id or "").strip() or (fallback_module_id or "").strip()
         try:
-            mid = validate_module_id(item.module_id)
+            mid = require_valid_module_id(raw_mid) if require_module_id else validate_module_id(raw_mid)
         except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
         ensure_domain_exists(data_dir, did)
         ver_arg = (item.version or "").strip() or None
         try:
@@ -236,14 +246,12 @@ def post_agent_session(
     else:
         raise HTTPException(status_code=400, detail="请至少提供一个图谱范围（scopes 或 domain_id）")
 
-    resolved = _resolve_and_validate_scopes(settings.data_dir, raw_scopes)
-    if body.module_id and len(resolved) == 1 and not resolved[0].get("module_id"):
-        try:
-            top_mid = validate_module_id(body.module_id)
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
-        if top_mid:
-            resolved[0]["module_id"] = top_mid
+    resolved = _resolve_and_validate_scopes(
+        settings.data_dir,
+        raw_scopes,
+        require_module_id=True,
+        fallback_module_id=body.module_id,
+    )
     persisted_scopes = _strip_scope_display_names(resolved)
     custom_title = (body.title or "").strip()
     created = create_session(
@@ -290,12 +298,16 @@ def patch_agent_session(
                     status_code=409,
                     detail="该会话已锁定图谱范围与模块，发送首问后不可修改；请新建对话切换模块。",
                 )
+            try:
+                strict_mid = require_valid_module_id(body.module_id)
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail=str(exc)) from exc
             return {
                 "session": update_session_scopes(
                     settings.data_dir,
                     session_id,
                     scopes=existing.get("scopes") or [],
-                    module_id=body.module_id,
+                    module_id=strict_mid,
                     web_search_enabled=body.web_search_enabled,
                 )
             }
@@ -311,7 +323,12 @@ def patch_agent_session(
             detail="该会话已锁定图谱范围，发送首问后不可修改；请新建对话切换图谱。",
         )
 
-    resolved = _resolve_and_validate_scopes(settings.data_dir, body.scopes)
+    resolved = _resolve_and_validate_scopes(
+        settings.data_dir,
+        body.scopes,
+        require_module_id=True,
+        fallback_module_id=body.module_id,
+    )
     persisted_scopes = _strip_scope_display_names(resolved)
     try:
         updated = update_session_scopes(
@@ -406,7 +423,9 @@ def _prepare_chat_session_and_scopes(
             )
         if existing.get("scope_locked") or int(existing.get("message_count") or 0) > 0:
             if requested_scopes is not None:
-                req_resolved = _resolve_and_validate_scopes(data_dir, requested_scopes)
+                req_resolved = _resolve_and_validate_scopes(
+                    data_dir, requested_scopes, require_module_id=False
+                )
                 try:
                     lock_session_scope(
                         data_dir,
@@ -423,12 +442,16 @@ def _prepare_chat_session_and_scopes(
                 )
                 for s in (existing.get("scopes") or [])
             ]
-            resolved = _resolve_and_validate_scopes(data_dir, locked_inputs)
+            resolved = _resolve_and_validate_scopes(
+                data_dir, locked_inputs, require_module_id=False
+            )
             return str(existing["session_id"]), resolved, eff_ws
 
         # Existing unlocked session: apply requested scopes (if any) and lock immediately
         if requested_scopes is not None:
-            resolved = _resolve_and_validate_scopes(data_dir, requested_scopes)
+            resolved = _resolve_and_validate_scopes(
+                data_dir, requested_scopes, require_module_id=True
+            )
         else:
             existing_inputs = [
                 ScopeInput(
@@ -438,7 +461,9 @@ def _prepare_chat_session_and_scopes(
                 )
                 for s in (existing.get("scopes") or [])
             ]
-            resolved = _resolve_and_validate_scopes(data_dir, existing_inputs)
+            resolved = _resolve_and_validate_scopes(
+                data_dir, existing_inputs, require_module_id=True
+            )
         try:
             lock_session_scope(
                 data_dir,
@@ -450,10 +475,12 @@ def _prepare_chat_session_and_scopes(
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         return str(existing["session_id"]), resolved, eff_ws
 
-    # No existing session on disk: require explicit scopes, create & lock
+    # No existing session on disk: require explicit scopes + valid M1–M8 module_id, create & lock
     if not requested_scopes:
         raise HTTPException(status_code=400, detail="请至少选择一个本体图谱")
-    resolved = _resolve_and_validate_scopes(data_dir, requested_scopes)
+    resolved = _resolve_and_validate_scopes(
+        data_dir, requested_scopes, require_module_id=True
+    )
     persisted = _strip_scope_display_names(resolved)
     eff_ws = True if requested_web_search is None else bool(requested_web_search)
     try:
@@ -542,10 +569,35 @@ def post_domain_agent_chat(
     body: AgentChatRequest,
     settings: WorkbenchSettings = Depends(get_settings),
 ) -> StreamingResponse:
+    if body.module_id is not None:
+        eff_module_id = body.module_id
+    else:
+        eff_module_id = ""
+        if body.session_id:
+            try:
+                existing = get_session(settings.data_dir, body.session_id)
+            except (FileNotFoundError, ValueError):
+                existing = None
+            if existing is not None:
+                for sc in existing.get("scopes") or []:
+                    if isinstance(sc, dict) and str(sc.get("domain_id") or "") == domain_id:
+                        cand_mid = str(sc.get("module_id") or "").strip()
+                        if cand_mid:
+                            eff_module_id = cand_mid
+                            break
+                if not eff_module_id and str(existing.get("domain_id") or "") == domain_id:
+                    eff_module_id = str(existing.get("module_id") or "").strip()
+
     sid, resolved_scopes, eff_ws = _prepare_chat_session_and_scopes(
         settings.data_dir,
         session_id=body.session_id,
-        requested_scopes=[ScopeInput(domain_id=domain_id, version=body.version)],
+        requested_scopes=[
+            ScopeInput(
+                domain_id=domain_id,
+                version=body.version,
+                module_id=eff_module_id,
+            )
+        ],
         requested_web_search=body.web_search_enabled,
     )
     return _build_chat_streaming_response(

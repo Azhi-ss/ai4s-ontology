@@ -6,6 +6,11 @@ import json
 from pathlib import Path
 from typing import Any
 
+from workbench.meta_schema.atlas_v1 import (
+    build_panorama_coverage_from_entries,
+    classify_bundle_atlas_modules,
+    filter_bundle_term_codes_by_module,
+)
 from workbench.meta_schema.evidence_mappers import apply_evidence_annotations_to_bundle
 from workbench.meta_schema.models import (
     MaturityCell,
@@ -137,6 +142,109 @@ def read_stage_assignments(
     resolved = resolve_term_stages(bundle, spec)
     raw_map = resolved.get("term_stages") or {}
     return {k: [str(st) for st in v] for k, v in raw_map.items()}
+
+
+def read_optional_atlas_v1_mapping(data_dir: Path, domain_id: str) -> dict[str, Any] | None:
+    """Safely read optional declarative `domains/<domain_id>/atlas-v1-mapping.json` (read-only)."""
+    try:
+        mpath = safe_domain_dir(data_dir, domain_id) / "atlas-v1-mapping.json"
+    except ValueError:
+        return None
+    if not mpath.is_file():
+        return None
+    try:
+        raw = json.loads(mpath.read_text(encoding="utf-8"))
+        return raw if isinstance(raw, dict) else None
+    except (OSError, json.JSONDecodeError):
+        return None
+
+
+def classify_domain_bundle_readonly(
+    data_dir: Path,
+    domain_id: str,
+    bundle: OntologyBundle,
+) -> tuple[dict[str, list[str]], dict[str, str], dict[str, int]]:
+    """Classify a domain bundle using optional `atlas-v1-mapping.json` plus pure Atlas V1.0 rules."""
+    mapping_spec = read_optional_atlas_v1_mapping(data_dir, domain_id)
+    return classify_bundle_atlas_modules(bundle, mapping_spec=mapping_spec)
+
+
+def filter_domain_bundle_codes_readonly(
+    data_dir: Path,
+    domain_id: str,
+    bundle: OntologyBundle,
+    module_id: str,
+) -> set[str]:
+    """Filter active term codes of `domain_id`'s bundle belonging to `module_id` (read-only)."""
+    mapping_spec = read_optional_atlas_v1_mapping(data_dir, domain_id)
+    return filter_bundle_term_codes_by_module(bundle, module_id, mapping_spec=mapping_spec)
+
+
+def _discover_readonly_domain_ids(data_dir: Path) -> list[str]:
+    ordered: list[str] = []
+    seen: set[str] = set()
+    reg_path = data_dir / "registry.json"
+    if reg_path.is_file():
+        try:
+            reg = json.loads(reg_path.read_text(encoding="utf-8"))
+            for item in reg.get("domains") or []:
+                if isinstance(item, dict):
+                    did = str(item.get("id") or "").strip()
+                    if did and did not in seen:
+                        seen.add(did)
+                        ordered.append(did)
+        except (OSError, json.JSONDecodeError):
+            pass
+    domains_root = data_dir / "domains"
+    if domains_root.is_dir():
+        for d in sorted(domains_root.iterdir()):
+            if d.is_dir() and (d / "domain.json").is_file() and d.name not in seen:
+                seen.add(d.name)
+                ordered.append(d.name)
+    return ordered
+
+
+def _resolve_readonly_head_version(data_dir: Path, domain_id: str) -> str:
+    ddir = safe_domain_dir(data_dir, domain_id)
+    dmeta = ddir / "domain.json"
+    if dmeta.is_file():
+        try:
+            ver = str(json.loads(dmeta.read_text(encoding="utf-8")).get("head_version") or "").strip()
+            if ver:
+                return ver
+        except (OSError, json.JSONDecodeError):
+            pass
+    releases_root = ddir / "releases"
+    if not releases_root.is_dir():
+        return ""
+    versions = [
+        entry.name
+        for entry in sorted(releases_root.iterdir())
+        if entry.name != "0.0.0" and entry.is_dir() and (entry / "bundle.json").is_file()
+    ]
+    return versions[-1] if versions else ""
+
+
+def load_panorama_coverage_readonly(data_dir: Path) -> dict[str, Any]:
+    """Read-only Panorama coverage loader for QA engine (never imports `workbench.governance`)."""
+    entries: list[dict[str, Any]] = []
+    for did in _discover_readonly_domain_ids(data_dir):
+        try:
+            ver = _resolve_readonly_head_version(data_dir, did)
+        except ValueError:
+            continue
+        dname = read_domain_display_name(data_dir, did, did)
+        bundle = load_optional_bundle(data_dir, did, ver) if ver else None
+        entries.append(
+            {
+                "domain_id": did,
+                "domain_name": dname,
+                "version": ver,
+                "bundle": bundle,
+                "mapping_spec": read_optional_atlas_v1_mapping(data_dir, did),
+            }
+        )
+    return build_panorama_coverage_from_entries(entries)
 
 
 def read_maturity_summary(

@@ -182,7 +182,7 @@ def test_single_freehand_loop_hash_sync_readonly_chat_and_deferred_g11_submit(
 
     create_resp = client.post(
         "/api/v1/extraction/sessions",
-        json={"mode": "incremental", "domain_id": "lfp"},
+        json={"mode": "incremental", "domain_id": "lfp", "target_module_id": "M2"},
     )
     assert create_resp.status_code == 201
     sid = create_resp.json()["session"]["session_id"]
@@ -385,7 +385,7 @@ def test_cold_start_upload_sse_slash_refine_and_legacy_session_compatibility(tmp
 
     c_resp = client.post(
         "/api/v1/extraction/sessions",
-        json={"mode": "cold_start", "domain_name": ""},
+        json={"mode": "cold_start", "domain_name": "", "target_module_id": "M2"},
     )
     assert c_resp.status_code == 201
     sid = c_resp.json()["session"]["session_id"]
@@ -562,7 +562,7 @@ def test_cold_start_builder_executes_graph_tool_against_empty_baseline(tmp_path:
     client, data_dir, corpus_dir = _make_client(tmp_path)
     created = client.post(
         "/api/v1/extraction/sessions",
-        json={"mode": "cold_start", "domain_id": "new_alloy", "domain_name": "新合金"},
+        json={"mode": "cold_start", "domain_id": "new_alloy", "domain_name": "新合金", "target_module_id": "M2"},
     )
     assert created.status_code == 201
     sid = created.json()["session"]["session_id"]
@@ -624,11 +624,11 @@ def test_session_extraction_turn_per_session_409_and_cross_session_concurrency(
 
     s1 = client.post(
         "/api/v1/extraction/sessions",
-        json={"mode": "incremental", "domain_id": "lfp"},
+        json={"mode": "incremental", "domain_id": "lfp", "target_module_id": "M2"},
     ).json()["session"]["session_id"]
     s2 = client.post(
         "/api/v1/extraction/sessions",
-        json={"mode": "incremental", "domain_id": "lfp"},
+        json={"mode": "incremental", "domain_id": "lfp", "target_module_id": "M2"},
     ).json()["session"]["session_id"]
 
     results: dict[str, int] = {}
@@ -702,7 +702,7 @@ def test_locked_cold_start_post_release_continuation_and_failed_gate_recovery(
 
     c_resp = client.post(
         "/api/v1/extraction/sessions",
-        json={"mode": "cold_start", "domain_id": "magnesium", "domain_name": "镁合金挤压"},
+        json={"mode": "cold_start", "domain_id": "magnesium", "domain_name": "镁合金挤压", "target_module_id": "M2"},
     )
     assert c_resp.status_code == 201
     sid = c_resp.json()["session"]["session_id"]
@@ -740,7 +740,7 @@ def test_locked_cold_start_post_release_continuation_and_failed_gate_recovery(
     # Part 2: Failed-gate recovery when Turn N writes `draft.json` with empty `domain-rules.txt`, and Turn N+1 fixes only `domain-rules.txt`
     c2 = client.post(
         "/api/v1/extraction/sessions",
-        json={"mode": "cold_start", "domain_id": "zircalloy", "domain_name": "锆合金包壳"},
+        json={"mode": "cold_start", "domain_id": "zircalloy", "domain_name": "锆合金包壳", "target_module_id": "M2"},
     ).json()["session"]["session_id"]
     up2 = client.post(
         f"/api/v1/extraction/sessions/{c2}/upload",

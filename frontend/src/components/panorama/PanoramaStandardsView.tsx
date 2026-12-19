@@ -117,6 +117,63 @@ export const PanoramaStandardsView: React.FC<PanoramaStandardsViewProps> = ({
       return;
     }
 
+    const getRects = (selector: string, pad: number) =>
+      Array.from(canvasEl.querySelectorAll(selector)).map((el) => {
+        const r = el.getBoundingClientRect();
+        return {
+          left: r.left - rootRect.left - pad,
+          right: r.right - rootRect.left + pad,
+          top: r.top - rootRect.top - pad,
+          bottom: r.bottom - rootRect.top + pad,
+        };
+      });
+
+    const cardObstacles = [
+      ...getRects('[data-std-entity]', 2),
+      ...getRects('.pano-blank-zone', 2),
+      ...getRects('.pano-module-head', 2),
+      ...getRects('.pano-ortho-pill', 2),
+    ];
+    const textObstacles = [
+      ...getRects('.pano-entity-title', 2),
+      ...getRects('.pano-entity-curie', 2),
+      ...getRects('.pano-blank-zone-title', 2),
+      ...getRects('.pano-blank-zone-sub', 2),
+      ...getRects('.pano-module-head', 2),
+      ...getRects('.pano-ortho-pill', 2),
+    ];
+    const placedPills: Array<{ left: number; right: number; top: number; bottom: number }> = [];
+
+    const overlapsAny = (
+      box: { left: number; right: number; top: number; bottom: number },
+      obstacles: Array<{ left: number; right: number; top: number; bottom: number }>,
+    ) =>
+      obstacles.some(
+        (ob) =>
+          box.left < ob.right &&
+          box.right > ob.left &&
+          box.top < ob.bottom &&
+          box.bottom > ob.top,
+      );
+
+    const evalBezier = (
+      t: number,
+      x1: number,
+      y1: number,
+      cx1: number,
+      cy1: number,
+      cx2: number,
+      cy2: number,
+      x2: number,
+      y2: number,
+    ) => {
+      const mt = 1 - t;
+      return {
+        x: mt * mt * mt * x1 + 3 * mt * mt * t * cx1 + 3 * mt * t * t * cx2 + t * t * t * x2,
+        y: mt * mt * mt * y1 + 3 * mt * mt * t * cy1 + 3 * mt * t * t * cy2 + t * t * t * y2,
+      };
+    };
+
     const computed: ComputedSvgEdge[] = [];
     activeRelations.forEach((rel, idx) => {
       const fromEl = canvasEl.querySelector(`[data-std-entity="${rel.from}"]`);
@@ -137,7 +194,7 @@ export const PanoramaStandardsView: React.FC<PanoramaStandardsViewProps> = ({
       let cx2: number;
       let cy2: number;
 
-      if (Math.abs(dy) > 120) {
+      if (Math.abs(dy) > 140) {
         x1 = a.cx;
         y1 = dy < 0 ? a.top - 1 : a.bottom + 1;
         x2 = b.cx;
@@ -148,28 +205,35 @@ export const PanoramaStandardsView: React.FC<PanoramaStandardsViewProps> = ({
         cx2 = x2;
         cy2 = dy < 0 ? y2 + curveY : y2 - curveY;
       } else if (Math.abs(dx) > Math.abs(dy) * 1.1) {
+        const sameModRow = Math.abs(dy) < 20 && Math.abs(dx) < 240;
         if (dx > 0) {
           x1 = a.right + 1;
-          y1 = a.cy;
+          y1 = sameModRow ? a.top + (a.bottom - a.top) * 0.35 : a.cy;
           x2 = b.left - 3;
-          y2 = b.cy;
+          y2 = sameModRow ? b.top + (b.bottom - b.top) * 0.35 : b.cy;
         } else {
           x1 = a.left - 1;
-          y1 = a.cy;
+          y1 = sameModRow ? a.top + (a.bottom - a.top) * 0.35 : a.cy;
           x2 = b.right + 3;
-          y2 = b.cy;
-        }
-        const shortHoriz = Math.abs(x2 - x1) < 60;
-        if (shortHoriz) {
-          y1 = a.top + 4;
-          y2 = b.top + 4;
+          y2 = sameModRow ? b.top + (b.bottom - b.top) * 0.35 : b.cy;
         }
         const span = Math.max(Math.abs(x2 - x1) * 0.42, 26);
-        const arch = shortHoriz ? -16 : ((idx % 3) - 1) * 14;
+        const arch = sameModRow ? -26 : ((idx % 3) - 1) * 18;
         cx1 = dx > 0 ? x1 + span : x1 - span;
         cy1 = y1 + arch;
         cx2 = dx > 0 ? x2 - span : x2 + span;
         cy2 = y2 + arch;
+      } else if (Math.abs(dx) < 25 && Math.abs(dy) > 95) {
+        // Same-column skip-row curve (e.g. M6 calibrates Row 3 -> Row 1): route cleanly outside right edge
+        x1 = a.right + 1;
+        y1 = a.cy;
+        x2 = b.right + 3;
+        y2 = b.cy;
+        const bulge = 26;
+        cx1 = x1 + bulge;
+        cy1 = y1 + (dy < 0 ? -12 : 12);
+        cx2 = x2 + bulge;
+        cy2 = y2 + (dy < 0 ? 12 : -12);
       } else {
         x1 = a.cx;
         y1 = dy > 0 ? a.bottom + 1 : a.top - 1;
@@ -182,26 +246,75 @@ export const PanoramaStandardsView: React.FC<PanoramaStandardsViewProps> = ({
         cy2 = (y1 + y2) / 2;
       }
 
-      const t = 0.5;
-      const mt = 1 - t;
-      const lx =
-        mt * mt * mt * x1 +
-        3 * mt * mt * t * cx1 +
-        3 * mt * t * t * cx2 +
-        t * t * t * x2;
-      const ly =
-        mt * mt * mt * y1 +
-        3 * mt * mt * t * cy1 +
-        3 * mt * t * t * cy2 +
-        t * t * t * y2;
+      const pillWidth = Math.max(rel.label.length * 5.6 + 14, 52);
+      const pillH = 16;
+      const mid = evalBezier(0.5, x1, y1, cx1, cy1, cx2, cy2, x2, y2);
+
+      // Build candidate anchors around the curve midpoint & vertical/horizontal corridors
+      const rawCandidates: Array<{ x: number; y: number }> = [];
+      for (const t of [0.5, 0.42, 0.58, 0.34, 0.66, 0.25, 0.75, 0.16, 0.84]) {
+        const pt = evalBezier(t, x1, y1, cx1, cy1, cx2, cy2, x2, y2);
+        for (const oy of [0, -18, 18, -32, 32, -46, 46]) {
+          for (const ox of [0, -20, 20, -42, 42]) {
+            rawCandidates.push({ x: pt.x + ox, y: pt.y + oy });
+          }
+        }
+      }
+      rawCandidates.sort(
+        (p, q) => Math.hypot(p.x - mid.x, p.y - mid.y) - Math.hypot(q.x - mid.x, q.y - mid.y),
+      );
+
+      const clampBox = (pt: { x: number; y: number }) => {
+        const clampedX = Math.min(
+          Math.max(pt.x, pillWidth / 2 + 4),
+          Math.max(pillWidth / 2 + 4, rootRect.width - pillWidth / 2 - 4),
+        );
+        const clampedY = Math.min(Math.max(pt.y, pillH / 2 + 4), Math.max(pillH / 2 + 4, rootRect.height - pillH / 2 - 4));
+        return {
+          x: clampedX,
+          y: clampedY,
+          box: {
+            left: clampedX - pillWidth / 2,
+            right: clampedX + pillWidth / 2,
+            top: clampedY - pillH / 2,
+            bottom: clampedY + pillH / 2,
+          },
+        };
+      };
+
+      let chosen = clampBox(mid);
+      let placed = false;
+      for (const cand of rawCandidates) {
+        const c = clampBox(cand);
+        if (!overlapsAny(c.box, cardObstacles) && !overlapsAny(c.box, placedPills)) {
+          chosen = c;
+          placed = true;
+          break;
+        }
+      }
+      if (!placed) {
+        for (const cand of rawCandidates) {
+          const c = clampBox(cand);
+          if (!overlapsAny(c.box, textObstacles) && !overlapsAny(c.box, placedPills)) {
+            chosen = c;
+            break;
+          }
+        }
+      }
+      placedPills.push({
+        left: chosen.box.left - 2,
+        right: chosen.box.right + 2,
+        top: chosen.box.top - 2,
+        bottom: chosen.box.bottom + 2,
+      });
 
       computed.push({
         key: `${rel.from}-${rel.label}-${rel.to}-${idx}`,
         rel,
         d: `M ${x1} ${y1} C ${cx1} ${cy1}, ${cx2} ${cy2}, ${x2} ${y2}`,
-        lx,
-        ly,
-        pillWidth: Math.max(rel.label.length * 5.6 + 14, 52),
+        lx: chosen.x,
+        ly: chosen.y,
+        pillWidth,
       });
     });
 
@@ -325,11 +438,7 @@ export const PanoramaStandardsView: React.FC<PanoramaStandardsViewProps> = ({
           </div>
         </div>
 
-        {standardMode === 'pure' ? (
-          <div className="pano-pure-slot-note">
-            Pure L0 顶层结构槽位 · 暂不填充外部标准类与关系
-          </div>
-        ) : (
+        {standardMode !== 'pure' && (
           <div className="pano-std-module-body">
             {entities.length > 0 && (
               <div className={isTwoCol ? 'pano-entity-grid-2' : 'pano-entity-list'}>

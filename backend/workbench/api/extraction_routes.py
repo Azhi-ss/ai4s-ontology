@@ -309,7 +309,7 @@ def post_create_extraction_session(
         ) from exc
     except (LiteratureUploadValidationError, ValueError) as exc:
         msg = str(exc)
-        code_status = 400 if ("非法" in msg or "不支持" in msg) else 422
+        code_status = 422 if "模块" in msg else (400 if ("非法" in msg or "不支持" in msg) else 422)
         raise HTTPException(
             status_code=code_status,
             detail={"code": "invalid_session_target", "message": msg},
@@ -370,7 +370,7 @@ def patch_extraction_session_route(
         ) from exc
     except (LiteratureUploadValidationError, ValueError) as exc:
         msg = str(exc)
-        code_status = 400 if "非法" in msg else 422
+        code_status = 422 if "模块" in msg else (400 if "非法" in msg else 422)
         raise HTTPException(
             status_code=code_status,
             detail={"code": "invalid_session_patch", "message": msg},

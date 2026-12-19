@@ -20,7 +20,7 @@ from workbench.extraction.builder_commands import (
 from workbench.extraction.job_manager import STAGE_LABELS, ExtractionMode
 from workbench.extraction.literature_service import stage_session_uploaded_literature, validate_domain_slug
 from workbench.extraction.module_boundary import format_module_session_title
-from workbench.meta_schema.atlas_v1 import validate_module_id
+from workbench.meta_schema.atlas_v1 import require_valid_module_id
 from workbench.extraction.session_store import (
     create_extraction_session_record,
     delete_extraction_session_record,
@@ -256,7 +256,7 @@ def create_ontology_build_session(
     title: str | None = None,
 ) -> dict[str, Any]:
     """Create a new multi-turn ontology-building session (`incremental` or `cold_start`)."""
-    clean_module_id = validate_module_id(target_module_id)
+    clean_module_id = require_valid_module_id(target_module_id)
     if mode == "incremental":
         did, dname, bver, _bundle = _resolve_incremental_target(
             data_dir, domain_id, baseline_version
@@ -299,7 +299,11 @@ def patch_ontology_build_session(
     existing = get_extraction_session_record(data_dir, session_id)
     locked = bool(existing["target_locked"]) or int(existing.get("message_count") or 0) > 0
     existing_mod = str(existing.get("target_module_id") or "")
-    next_mod = validate_module_id(target_module_id) if target_module_id is not None else existing_mod
+    next_mod = (
+        require_valid_module_id(target_module_id)
+        if target_module_id is not None
+        else existing_mod
+    )
 
     wants_target_change = False
     if mode is not None and mode != existing["mode"]:

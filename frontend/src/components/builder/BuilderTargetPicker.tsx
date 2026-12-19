@@ -73,11 +73,12 @@ export const BuilderTargetPicker: React.FC<BuilderTargetPickerProps> = ({
     Boolean(draftTargetModuleId) &&
     (draftMode === 'cold_start' || mountedCountForSelection === 0);
 
+  const effectiveMod: AtlasModuleId = draftTargetModuleId || 'M2';
   const actionKindLabel = isIncrementalModule
     ? `增量扩充既有单模块图谱（当前 ${mountedCountForSelection} 个术语）`
     : isColdStartModule
       ? '冷启动新建单模块图谱（从 V0.1 启动）'
-      : '未限定单模块（兼容全领域）；建议点击下方 M1–M8 锁定单一模块边界';
+      : `请先在下方锁定所属模块（默认 ${effectiveMod}）`;
 
   const actionToneClass = isIncrementalModule
     ? 'is-incremental'
@@ -230,16 +231,7 @@ export const BuilderTargetPicker: React.FC<BuilderTargetPickerProps> = ({
             <span className="atlas-mod-row-label">
               客观本体域 OnticDomain (C-PSPP) · M1–M5
             </span>
-            <button
-              type="button"
-              data-testid="builder-module-pill-all"
-              className={`atlas-mod-pill ${draftTargetModuleId === '' ? 'is-selected' : ''}`}
-              aria-pressed={draftTargetModuleId === ''}
-              disabled={disabled}
-              onClick={() => onChangeTargetModuleId('')}
-            >
-              通用 / 不限模块
-            </button>
+            <span className="meta-text">必选单一模块</span>
           </div>
           <div className="atlas-mod-pills">{ONTIC_MODULES.map(renderModulePill)}</div>
         </div>

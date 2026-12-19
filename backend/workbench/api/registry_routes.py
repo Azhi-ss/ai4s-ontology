@@ -25,9 +25,9 @@ from workbench.governance.store import (
     read_release_rules,
     read_stage_mapping,
 )
-from workbench.meta_schema.atlas_v1 import (
-    build_panorama_coverage,
-    classify_bundle_atlas_modules,
+from workbench.governance.atlas_coverage import (
+    classify_domain_release_modules,
+    load_panorama_coverage,
 )
 from workbench.meta_schema.diff_engine import compute_patch
 from workbench.meta_schema.html_compiler import compile_offline_atlas_html
@@ -91,7 +91,7 @@ def get_panorama_coverage(
     settings: WorkbenchSettings = Depends(get_settings),
 ) -> dict[str, Any]:
     """Return canonical Ontology Atlas V1.0 (M1–M8) mounted/unbuilt coverage across domains."""
-    return build_panorama_coverage(settings.data_dir)
+    return load_panorama_coverage(settings.data_dir)
 
 
 @router.get("/domains/{domain_id}/bundle")
@@ -110,7 +110,9 @@ def get_domain_bundle(
     stage_counts = {
         st: len(codes) for st, codes in stage_mapping.get("by_stage", {}).items()
     }
-    atlas_assignments, atlas_primary, atlas_counts = classify_bundle_atlas_modules(bundle)
+    atlas_assignments, atlas_primary, atlas_counts = classify_domain_release_modules(
+        settings.data_dir, domain_id, bundle
+    )
     manifest = read_release_manifest(settings.data_dir, domain_id, bundle.version)
     rules = read_release_rules(settings.data_dir, domain_id, bundle.version)
     if rules and not bundle.domain_rules:

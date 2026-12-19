@@ -7,7 +7,6 @@ from pathlib import Path
 from typing import Any
 
 from workbench.meta_schema.atlas_v1 import (
-    classify_bundle_atlas_modules,
     module_label,
     normalize_module_id,
 )
@@ -18,6 +17,7 @@ from workbench.qa_engine.graph_explorer import (
     is_placeholder_source,
 )
 from workbench.qa_engine.graph_loader import (
+    classify_domain_bundle_readonly,
     load_optional_bundle,
     read_domain_display_name,
     safe_domain_dir,
@@ -189,7 +189,9 @@ def _render_domain_section(
     allowed_codes: set[str] | None = None
     allowed_source_ids: set[str] | None = None
     if norm_mid and bundle is not None:
-        assignments, _primary, _counts = classify_bundle_atlas_modules(bundle)
+        assignments, _primary, _counts = classify_domain_bundle_readonly(
+            data_dir, domain_id, bundle
+        )
         allowed_codes = {c for c, mids in assignments.items() if norm_mid in mids}
         ph_ids = {s.id for s in bundle.sources if is_placeholder_source(s)}
         cited: set[str] = set()

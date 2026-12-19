@@ -52,11 +52,12 @@ export async function runPanoramaV1ModularE2E(page: Page) {
   const sosaPaths = await page.getByTestId('panorama-std-svg').locator('path').count();
   expect(sosaPaths).toBeGreaterThan(5);
 
-  // Switch to Pure L0 -> module cards & SVG curves hidden
+  // Switch to Pure L0 -> module cards, prose notes & SVG curves hidden (pure skeleton matching prototype)
   await page.getByTestId('panorama-std-mode-pure').click();
   await expect(page.getByTestId('panorama-std-mode-pure')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByTestId('panorama-std-svg')).toHaveCount(0);
   await expect(page.locator('[data-testid^="panorama-std-entity-"]')).toHaveCount(0);
+  await expect(page.locator('.pano-pure-slot-note')).toHaveCount(0);
 
   // Return to View 1 and verify deep-links into Atlas, Builder & QA
   await page.getByTestId('panorama-view-mounted').click();
@@ -83,7 +84,8 @@ export async function runPanoramaV1ModularE2E(page: Page) {
   await expect(page.getByTestId('builder-module-pill-M5')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByTestId('builder-module-mode-indicator')).toContainText('冷启动');
 
-  // Also test creating a locked single-module Builder session (steel + M2) and legacy all-module session
+  // Also test creating a locked single-module Builder session (steel + M2) and verify bypass pill removed
+  await expect(page.getByTestId('builder-module-pill-all')).toHaveCount(0);
   await page.getByTestId('builder-target-domain-select').selectOption('steel');
   await page.getByTestId('builder-module-pill-M2').click();
   await expect(page.getByTestId('builder-module-mode-indicator')).toContainText('增量扩充');
@@ -91,16 +93,11 @@ export async function runPanoramaV1ModularE2E(page: Page) {
   await expect(page.getByTestId('builder-session-list')).toContainText('[M2 制备与工艺]');
   await expect(page.getByTestId('builder-module-boundary-preview')).toBeVisible();
 
-  // Plain whole-domain legacy compatibility check
-  await page.getByTestId('btn-new-builder-session').click();
-  await page.getByTestId('builder-module-pill-all').click();
-  await page.getByTestId('builder-create-session-confirm').click();
-  await expect(page.getByTestId('builder-session-list')).toContainText('通用/全领域');
-
-  // 5. View 1 -> QA locked to (steel, M2) -> cross-module redirects (`mounted` & `unbuilt`)
+  // 5. View 1 -> QA locked to (steel, M2) -> verify bypass pill removed & cross-module redirects (`mounted` & `unbuilt`)
   await page.getByTestId('nav-panorama').click();
   await page.getByTestId('panorama-card-qa-steel-M2').click();
   await expect(page.getByTestId('qa-scope-selector')).toBeVisible();
+  await expect(page.getByTestId('qa-scope-module-all')).toHaveCount(0);
   await expect(page.getByTestId('qa-scope-module-M2')).toHaveAttribute('aria-pressed', 'true');
 
   // Ask mounted out-of-module question (M6/M7 XRD characterization)

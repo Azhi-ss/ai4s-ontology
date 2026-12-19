@@ -85,9 +85,9 @@ export function useQaWorkspaceController({
     initialPrompt || qaPrefill ? null : runSnap.qaView.activeSessionId,
   );
   const [messages, setMessages] = useState<AgentChatMessage[]>([]);
-  const [draftModuleId, setDraftModuleId] = useState<AtlasModuleId | ''>('');
+  const [draftModuleId, setDraftModuleId] = useState<AtlasModuleId | ''>('M2');
   const [selectedScopes, setSelectedScopes] = useState<AgentScope[]>(() =>
-    domainId && version ? [{ domain_id: domainId, version }] : [],
+    domainId && version ? [{ domain_id: domainId, version, module_id: 'M2' }] : [],
   );
   const [scopeLocked, setScopeLocked] = useState<boolean>(false);
   const [webSearchEnabled, setWebSearchEnabled] = useState<boolean>(true);
@@ -129,10 +129,10 @@ export function useQaWorkspaceController({
     if (domainId) {
       const dom = domainMap.get(domainId);
       const ver = version || dom?.head_version || '';
-      if (ver) return [{ domain_id: domainId, version: ver }];
+      if (ver) return [{ domain_id: domainId, version: ver, module_id: 'M2' }];
     }
     if (domains.length > 0) {
-      return [{ domain_id: domains[0].id, version: domains[0].head_version }];
+      return [{ domain_id: domains[0].id, version: domains[0].head_version, module_id: 'M2' }];
     }
     return [];
   }, [domainId, version, domainMap, domains]);
@@ -302,7 +302,7 @@ export function useQaWorkspaceController({
       setQaViewState({ activeRunKey: null, activeSessionId: null, showSessionCol: true });
       setMessages([]);
       setScopeLocked(false);
-      setDraftModuleId('');
+      setDraftModuleId('M2');
       setWebSearchEnabled(true);
       setBoundMessageId(null);
       setFocusedFigureId(null);
@@ -320,7 +320,7 @@ export function useQaWorkspaceController({
     skipAutoSelectRef.current = true;
     const req = qaPrefill;
     onConsumeQaPrefill?.();
-    const targetMod: AtlasModuleId | '' = req.module_id && isAtlasModuleId(req.module_id) ? req.module_id : '';
+    const targetMod: AtlasModuleId = req.module_id && isAtlasModuleId(req.module_id) ? req.module_id : 'M2';
     const applyFresh = () => {
       userTouchedDraftScopeRef.current = true;
       setActiveRunKey(null);
@@ -491,7 +491,7 @@ export function useQaWorkspaceController({
     setBoundMessageId(null);
     setFocusedFigureId(null);
     setShowSessionCol(true);
-    setDraftModuleId('');
+    setDraftModuleId('M2');
     setSelectedScopes(buildDefaultDraftScopes());
     if (domainId && version) {
       setVersionChoiceByDomain((prev) => ({ ...prev, [domainId]: version }));
@@ -588,11 +588,12 @@ export function useQaWorkspaceController({
 
   const handleSelectModule = (nextMod: AtlasModuleId | '') => {
     if (isLocked || streaming) return;
+    const effectiveMod: AtlasModuleId = nextMod && isAtlasModuleId(nextMod) ? nextMod : 'M2';
     userTouchedDraftScopeRef.current = true;
     setScopeSyncError(null);
-    setDraftModuleId(nextMod);
+    setDraftModuleId(effectiveMod);
     if (selectedScopes.length > 0) {
-      const nextScopes = attachModuleToScopes(selectedScopes, nextMod);
+      const nextScopes = attachModuleToScopes(selectedScopes, effectiveMod);
       setSelectedScopes(nextScopes);
       void syncUnlockedSessionScopes(nextScopes);
     }

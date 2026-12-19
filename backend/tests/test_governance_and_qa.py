@@ -1105,8 +1105,9 @@ def test_agent_config_masking_and_streaming_tool_loop(tmp_path: Path, monkeypatc
         "POST",
         "/api/v1/domains/lfp/agent/chat",
         json={
-            "messages": [{"role": "user", "content": "喷雾干燥到水分有哪些允许关系路径？引用了哪些论文依据？"}],
+            "messages": [{"role": "user", "content": "喷雾干燥到砂磨有哪些允许关系路径？引用了哪些论文依据？"}],
             "version": "1.0.0+import.13",
+            "module_id": "M2",
             "force_offline": True,
         },
     ) as stream_resp:
@@ -1119,7 +1120,7 @@ def test_agent_config_masking_and_streaming_tool_loop(tmp_path: Path, monkeypatc
     assert "event: citations" in body
     assert "event: metrics" in body
     assert "E28ec1092f3" in body
-    assert "moisture" in body
+    assert "E3fb848bd92" in body
     assert secret_val not in body
 
     with client.stream(
@@ -1128,6 +1129,7 @@ def test_agent_config_masking_and_streaming_tool_loop(tmp_path: Path, monkeypatc
         json={
             "messages": [{"role": "user", "content": "暗物质超光速反应釜参数是什么？"}],
             "version": "1.0.0+import.13",
+            "module_id": "M2",
             "force_offline": True,
         },
     ) as refuse_resp:
@@ -1141,7 +1143,7 @@ def test_agent_config_masking_and_streaming_tool_loop(tmp_path: Path, monkeypatc
 
     created_sess = client.post(
         "/api/v1/agent/sessions",
-        json={"domain_id": "lfp", "version": "1.0.0+import.13", "title": "FreeHand 实测会话"},
+        json={"domain_id": "lfp", "version": "1.0.0+import.13", "module_id": "M2", "title": "FreeHand 实测会话"},
     ).json()["session"]
     sid = created_sess["session_id"]
 

@@ -23,12 +23,12 @@ from workbench.extraction.session_store import (
     get_extraction_session_dirs,
     get_extraction_session_record,
 )
+from workbench.governance.atlas_coverage import load_panorama_coverage
 from workbench.governance.state_db import get_db_connection, init_sqlite_db
 from workbench.governance.store import read_release_bundle
 from workbench.main import create_app
 from workbench.meta_schema.atlas_v1 import (
     ATLAS_MODULE_IDS,
-    build_panorama_coverage,
     classify_bundle_atlas_modules,
 )
 from workbench.meta_schema.models import EntityType, EvidenceAnchor
@@ -60,7 +60,7 @@ def test_real_legacy_bundles_atlas_v1_classification_and_m5_zero() -> None:
     if not (REAL_DATA_DIR / "registry.json").is_file():
         pytest.skip("Real data directory not mounted")
 
-    cov = build_panorama_coverage(REAL_DATA_DIR)
+    cov = load_panorama_coverage(REAL_DATA_DIR)
     assert cov["schema_version"] == "1.0"
     assert cov["architecture_name"] == "Ontology Atlas V1.0"
     assert [m["module_id"] for m in cov["modules"]] == list(ATLAS_MODULE_IDS)
@@ -190,12 +190,23 @@ def test_builder_sqlite_migration_legacy_session_and_target_module_lock(tmp_path
     assert sess["target_module_id"] == "M2"
     assert "[M2 制备与工艺]" in sess["title"]
 
-    # Reject invalid module id
+    # Reject missing, empty, or invalid module id with HTTP 422
+    assert client.post(
+        "/api/v1/extraction/sessions",
+        json={"mode": "incremental", "domain_id": "steel"},
+    ).status_code == 422
+    assert client.post(
+        "/api/v1/extraction/sessions",
+        json={"mode": "incremental", "domain_id": "steel", "target_module_id": ""},
+    ).status_code == 422
     bad_resp = client.post(
         "/api/v1/extraction/sessions",
         json={"mode": "incremental", "domain_id": "steel", "target_module_id": "M9"},
     )
-    assert bad_resp.status_code in (400, 422)
+    assert bad_resp.status_code == 422
+    assert client.patch(
+        f"/api/v1/extraction/sessions/{sid}", json={"target_module_id": ""}
+    ).status_code == 422
 
     # Patch before first turn succeeds
     p_ok = client.patch(f"/api/v1/extraction/sessions/{sid}", json={"target_module_id": "M2"})
@@ -404,13 +415,29 @@ def test_qa_scope_module_lock_and_two_layer_catalog_zero_camel_case(tmp_path: Pa
         assert forbidden not in catalog, f"Forbidden token leaked into CATALOG.md: {forbidden}"
     assert not _CAMEL_RE.search(catalog), f"CamelCase leaked into CATALOG.md: {_CAMEL_RE.findall(catalog)}"
 
-    # API ScopeInput validation + default title
+    # API ScopeInput strict M1-M8 validation (422 for missing/empty/invalid) + default title
     client = TestClient(create_app(WorkbenchSettings(data_dir=data_dir)))
+    assert client.post(
+        "/api/v1/agent/sessions",
+        json={"scopes": [{"domain_id": "steel", "version": "0.4"}]},
+    ).status_code == 422
+    assert client.post(
+        "/api/v1/agent/sessions",
+        json={"scopes": [{"domain_id": "steel", "version": "0.4", "module_id": ""}]},
+    ).status_code == 422
     r_bad = client.post(
         "/api/v1/agent/sessions",
         json={"scopes": [{"domain_id": "steel", "version": "0.4", "module_id": "M9"}]},
     )
-    assert r_bad.status_code == 400
+    assert r_bad.status_code == 422
+    assert client.post(
+        "/api/v1/agent/chat",
+        json={
+            "scopes": [{"domain_id": "steel", "version": "0.4"}],
+            "messages": [{"role": "user", "content": "未锁模块直发"}],
+            "force_offline": True,
+        },
+    ).status_code == 422
 
     r_ok = client.post(
         "/api/v1/agent/sessions",
@@ -418,6 +445,9 @@ def test_qa_scope_module_lock_and_two_layer_catalog_zero_camel_case(tmp_path: Pa
     )
     assert r_ok.status_code == 201
     sess = r_ok.json()["session"]
+    assert client.patch(
+        f"/api/v1/agent/sessions/{sess['session_id']}", json={"module_id": ""}
+    ).status_code == 422
     assert sess["title"] == "钢铁冶炼 · M2 制备与工艺"
     assert sess["scopes"] == [{"domain_id": "steel", "version": "0.4", "module_id": "M2"}]
     assert sess["module_id"] == "M2"
@@ -528,3 +558,49 @@ def test_qa_offline_cross_module_redirect_blocks_web_search(tmp_path: Path) -> N
     done_m2 = next(p for e, p in evs_m2 if e == "done")
     assert "```qa-module-redirect" not in text_m2
     assert any(s.get("kind") == "馆藏检索" for s in done_m2["trace_steps"])
+
+
+def test_declarative_atlas_v1_mapping_json_override(tmp_path: Path) -> None:
+    """Optional `domains/<domain_id>/atlas-v1-mapping.json` overrides generic M1-M8 classification."""
+    from workbench.governance.atlas_coverage import classify_domain_release_modules
+    from workbench.meta_schema.models import OntologyBundle
+    from workbench.qa_engine.graph_loader import classify_domain_bundle_readonly
+
+    data_dir = tmp_path / "data"
+    ddir = data_dir / "domains" / "custommat"
+    ddir.mkdir(parents=True)
+    (ddir / "atlas-v1-mapping.json").write_text(
+        json.dumps(
+            {
+                "code_overrides": {"CustomNodeAlpha": ["M4"]},
+                "module_map": {"自定义阶段": ["M1"]},
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    bundle = OntologyBundle(
+        domain_id="custommat",
+        domain_name="自定义材料",
+        version="1.0.0",
+        sha256="0" * 64,
+        entity_types=[
+            {
+                "code": "CustomNodeAlpha",
+                "name": "自定义节点甲",
+                "module": "其他",
+                "definition": "待归类实体",
+            },
+            {
+                "code": "CustomNodeBeta",
+                "name": "自定义节点乙",
+                "module": "自定义阶段",
+                "definition": "待归类实体",
+            },
+        ],
+    )
+    gov_map, _, _ = classify_domain_release_modules(data_dir, "custommat", bundle)
+    qa_map, _, _ = classify_domain_bundle_readonly(data_dir, "custommat", bundle)
+    assert gov_map == qa_map
+    assert gov_map["CustomNodeAlpha"] == ["M4"]
+    assert gov_map["CustomNodeBeta"] == ["M1"]

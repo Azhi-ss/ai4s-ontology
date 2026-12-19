@@ -47,24 +47,33 @@ export function buildQaStarterPrompts(opts: {
     primaryScope?.module_id && primaryScope.module_id in ATLAS_V1_MODULE_MAP
       ? ATLAS_V1_MODULE_MAP[primaryScope.module_id as AtlasModuleId]
       : null;
-  if (primaryMod) {
-    return [
-      `围绕${targetName}「${primaryMod.id} ${primaryMod.name}」模块的核心概念、边界与关键指标有哪些馆藏依据？`,
-      `${targetName}${primaryMod.name}的关键约束、典型参数窗口与上下游接口如何界定？`,
-      `对比${targetName}${primaryMod.name}中常见异常现象与馆藏文献给出的控制依据`,
-    ];
-  }
-  const fallbackPrompts = [
-    `${targetName}生产制备的核心工序如何前后衔接并配置关键设备与工艺控制参数？`,
-    `${targetName}的关键热加工或合成工艺条件如何调控微观组织结构与核心性能指标？`,
-    `${targetName}常见缺陷或杂质有哪些表征检测方法、工艺成因与质量控制措施？`,
-  ];
   const curated = (domains.find((d) => d.id === primaryDid)?.suggested_questions ?? [])
     .map((q) => q.trim())
     .filter(Boolean);
   if (curated.length >= 3) {
     return curated.slice(0, 3);
   }
+  if (primaryMod) {
+    const modPrompts = [
+      `围绕${targetName}「${primaryMod.id} ${primaryMod.name}」模块的核心概念、边界与关键指标有哪些馆藏依据？`,
+      `${targetName}${primaryMod.name}的关键约束、典型参数窗口与上下游接口如何界定？`,
+      `对比${targetName}${primaryMod.name}中常见异常现象与馆藏文献给出的控制依据`,
+    ];
+    if (curated.length > 0) {
+      const padded = [...curated];
+      for (const mp of modPrompts) {
+        if (padded.length >= 3) break;
+        if (!padded.includes(mp)) padded.push(mp);
+      }
+      return padded;
+    }
+    return modPrompts;
+  }
+  const fallbackPrompts = [
+    `${targetName}生产制备的核心工序如何前后衔接并配置关键设备与工艺控制参数？`,
+    `${targetName}的关键热加工或合成工艺条件如何调控微观组织结构与核心性能指标？`,
+    `${targetName}常见缺陷或杂质有哪些表征检测方法、工艺成因与质量控制措施？`,
+  ];
   if (curated.length > 0) {
     const padded = [...curated];
     for (const fb of fallbackPrompts) {

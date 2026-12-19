@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 from typing import Any
 
-from workbench.meta_schema.atlas_v1 import filter_bundle_term_codes_by_module, normalize_module_id
+from workbench.meta_schema.atlas_v1 import normalize_module_id
 from workbench.meta_schema.models import OntologyBundle
 from workbench.qa_engine.citation_extractor import (
     extract_cited_codes_with_hints,
@@ -17,6 +17,7 @@ from workbench.qa_engine.citation_extractor import (
     load_bundle_citations,
 )
 from workbench.qa_engine.graph_explorer import _iter_terms
+from workbench.qa_engine.graph_loader import filter_domain_bundle_codes_readonly
 from workbench.qa_engine.literature_reader import read_domain_literature_manifest
 from workbench.qa_engine.llm_config import RuntimeLlmConfig
 
@@ -157,7 +158,11 @@ def plan_offline_queries(
     bpath = data_dir / "domains" / domain_id / "releases" / effective_ver / "bundle.json"
     bundle = OntologyBundle.model_validate_json(bpath.read_text(encoding="utf-8"))
     norm_mid = normalize_module_id(module_id) or ""
-    allowed_codes = filter_bundle_term_codes_by_module(bundle, norm_mid) if norm_mid else None
+    allowed_codes = (
+        filter_domain_bundle_codes_readonly(data_dir, domain_id, bundle, norm_mid)
+        if norm_mid
+        else None
+    )
     matched_codes: list[str] = []
     for _k, term in sorted(
         _iter_terms(bundle, include_deprecated=False),

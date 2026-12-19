@@ -677,7 +677,7 @@ def test_extraction_builder_max_cost_usd_unlimited(tmp_path: Path, monkeypatch) 
     client = TestClient(app)
     created = client.post(
         "/api/v1/extraction/sessions",
-        json={"mode": "cold_start", "domain_id": "new_alloy", "domain_name": "新合金"},
+        json={"mode": "cold_start", "domain_id": "new_alloy", "domain_name": "新合金", "target_module_id": "M2"},
     )
     assert created.status_code == 201
     sid = created.json()["session"]["session_id"]

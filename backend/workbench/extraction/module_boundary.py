@@ -22,15 +22,15 @@ from workbench.meta_schema.atlas_v1 import (
 )
 from workbench.meta_schema.models import OntologyBundle
 
-# Strong negative-boundary regex/keyword cues per target module (detects unmistakable cross-module drift).
+# Strong negative-boundary generic cues per target module (detects unmistakable cross-module drift).
 _BOUNDARY_FORBIDDEN_CUES: dict[str, tuple[tuple[str, str, tuple[str, ...]], ...]] = {
     "M2": (
         (
             "M6",
             "工具与手段（表征仪器/软件模型）",
             (
-                "表征仪器", "xrd", "sem", "tem", "ebsd", "xps", "拉曼光谱仪", "扫描电镜", "透射电镜",
-                "衍射仪", "光谱仪", "显微镜", "万能试验机", "传感器", "检测设备", "分析仪", "测试系统",
+                "表征仪器", "xrd", "sem", "tem", "ebsd", "xps", "扫描电镜", "透射电镜",
+                "衍射仪", "光谱仪", "显微镜", "试验机", "传感器", "检测设备", "分析仪", "测试系统",
                 "instrument", "diffractometer", "spectrometer", "microscope", "analyzer",
                 "characterizationmethod", "softwareversion", "modelartifact",
             ),
@@ -40,10 +40,10 @@ _BOUNDARY_FORBIDDEN_CUES: dict[str, tuple[tuple[str, str, tuple[str, ...]], ...]
             "认知活动（表征/检测/试验执行）",
             (
                 "表征活动", "表征执行", "表征过程", "检测活动", "检验活动", "试验执行", "测量过程",
-                "取样执行", "制样执行", "x射线衍射测试", "金相检验", "拉伸试验", "冲击试验", "电镜观察",
+                "取样执行", "制样执行", "电镜观察", "认知活动",
                 "characterisationexecution", "characterizationexecution", "inspectionexecution",
                 "measurementprocess", "samplingexecution", "mechanicaltestexecution",
-                "tensiletesting", "interfaciallayerinspection",
+                "interfaciallayerinspection",
             ),
         ),
         (
@@ -60,46 +60,46 @@ _BOUNDARY_FORBIDDEN_CUES: dict[str, tuple[tuple[str, str, tuple[str, ...]], ...]
             "M5",
             "服役表现（终端服役工况与失效）",
             (
-                "服役表现", "服役失效", "在役衰减", "服役寿命", "蠕变失效", "疲劳失效", "应力腐蚀",
+                "服役表现", "服役失效", "在役衰减", "服役寿命", "蠕变失效", "疲劳失效", "长期服役",
                 "servicefailure", "serviceperformance", "fieldfailure", "creepfailure",
             ),
         ),
     ),
     "M1": (
-        ("M2", "制备与工艺", ("烧结工序", "热处理执行", "退火工序", "连铸执行", "sinteringprocess", "heattreatmentexecution")),
+        ("M2", "制备与工艺", ("工艺步骤", "制备执行", "热处理执行", "工艺执行", "manufacturingprocess", "heattreatmentexecution")),
         ("M6", "工具与手段", ("衍射仪", "光谱仪", "扫描电镜", "instrument", "spectrometer", "diffractometer")),
-        ("M7", "认知活动", ("表征执行", "检测活动", "测量过程", "characterisationexecution", "measurementprocess")),
+        ("M7", "认知活动", ("表征执行", "检测活动", "测量过程", "characterizationexecution", "measurementprocess")),
         ("M8", "观测数据", ("观测数据集", "原始谱图", "measurementdataset", "rawdata", "evidencefragment")),
     ),
     "M3": (
-        ("M2", "制备与工艺", ("烧结工序", "热处理执行", "炼钢执行", "heattreatmentexecution", "manufacturingprocess")),
+        ("M2", "制备与工艺", ("工艺步骤", "制备执行", "热处理执行", "heattreatmentexecution", "manufacturingprocess")),
         ("M6", "工具与手段", ("衍射仪", "光谱仪", "扫描电镜", "diffractometer", "spectrometer", "instrument")),
-        ("M7", "认知活动", ("表征执行", "检测活动", "测量过程", "characterisationexecution", "measurementprocess")),
+        ("M7", "认知活动", ("表征执行", "检测活动", "测量过程", "characterizationexecution", "measurementprocess")),
         ("M8", "观测数据", ("观测数据集", "原始谱图", "measurementdataset", "rawdata", "evidencefragment")),
     ),
     "M4": (
         ("M5", "服役表现", ("服役失效", "在役衰减", "服役寿命", "servicefailure", "fieldfailure")),
-        ("M6", "工具与手段", ("衍射仪", "光谱仪", "万能试验机", "diffractometer", "spectrometer", "instrument")),
-        ("M7", "认知活动", ("表征执行", "检测活动", "拉伸试验执行", "characterisationexecution", "measurementprocess")),
+        ("M6", "工具与手段", ("衍射仪", "光谱仪", "试验机", "diffractometer", "spectrometer", "instrument")),
+        ("M7", "认知活动", ("表征执行", "检测活动", "试验执行", "characterizationexecution", "measurementprocess")),
         ("M8", "观测数据", ("观测数据集", "measurementdataset", "rawdata", "evidencefragment")),
     ),
     "M5": (
-        ("M2", "制备与工艺", ("烧结工序", "炼钢执行", "连铸执行", "heattreatmentexecution")),
+        ("M2", "制备与工艺", ("工艺步骤", "制备执行", "热处理执行", "heattreatmentexecution")),
         ("M6", "工具与手段", ("衍射仪", "光谱仪", "diffractometer", "spectrometer", "instrument")),
         ("M8", "观测数据", ("观测数据集", "measurementdataset", "rawdata", "evidencefragment")),
     ),
     "M6": (
-        ("M2", "制备与工艺", ("烧结工序", "热处理执行", "连铸执行", "heattreatmentexecution")),
-        ("M7", "认知活动", ("表征执行", "取样执行", "制样执行", "measurementprocess", "characterisationexecution")),
+        ("M2", "制备与工艺", ("工艺步骤", "制备执行", "热处理执行", "heattreatmentexecution")),
+        ("M7", "认知活动", ("表征执行", "取样执行", "制样执行", "measurementprocess", "characterizationexecution")),
         ("M8", "观测数据", ("观测数据集", "rawdata", "measurementdataset", "evidencefragment")),
     ),
     "M7": (
-        ("M2", "制备与工艺", ("烧结工序", "炼钢执行", "热轧执行", "连铸执行", "heattreatmentexecution")),
+        ("M2", "制备与工艺", ("工艺步骤", "制备执行", "热处理执行", "heattreatmentexecution")),
         ("M6", "工具与手段", ("衍射仪", "光谱仪", "电子显微镜", "diffractometer", "spectrometer")),
         ("M8", "观测数据", ("观测数据集", "rawdata", "measurementdataset", "evidencefragment")),
     ),
     "M8": (
-        ("M2", "制备与工艺", ("烧结工序", "热处理执行", "炼钢执行", "heattreatmentexecution")),
+        ("M2", "制备与工艺", ("工艺步骤", "制备执行", "热处理执行", "heattreatmentexecution")),
         ("M6", "工具与手段", ("衍射仪", "光谱仪", "diffractometer", "spectrometer", "instrument")),
     ),
 }
@@ -343,37 +343,63 @@ def adapt_stub_draft_for_target_module(
     q0 = quotes[0] if quotes else "Controlled thermal conditioning stage."
 
     if mid == "M2":
-        # Replace default M7 `InterfacialLayerInspection` with pure M2 process step
-        kept_ents = [
+        # Replace any default M7 inspection entity with an M2 process stage while preserving parent depth & relation count.
+        orig_ents = list(additions.get("entity_types") or [])
+        removed_ents = [
             e
-            for e in (additions.get("entity_types") or [])
-            if "inspection" not in str(e.get("code") or "").lower()
-            and "表征" not in str(e.get("name") or "")
+            for e in orig_ents
+            if "inspection" in str(e.get("code") or "").lower()
+            or "表征" in str(e.get("name") or "")
         ]
+        kept_ents = [e for e in orig_ents if e not in removed_ents]
         for e in kept_ents:
             if e.get("code") != "ManufacturingActivityRoot":
                 e["module"] = mod_tag
-        parent_code = kept_ents[0]["code"] if kept_ents else (
-            baseline_bundle.entity_types[0].code if baseline_bundle.entity_types else None
+        parent_code = (
+            removed_ents[0].get("parent")
+            if removed_ents and removed_ents[0].get("parent")
+            else (
+                kept_ents[0]["code"]
+                if kept_ents
+                else (baseline_bundle.entity_types[0].code if baseline_bundle.entity_types else None)
+            )
         )
         extra_code = f"HoldingTemperatureRamp{tag}"
         kept_ents.append(
             {
                 "code": extra_code,
                 "name": f"升温保温控制段{tag}",
-                "definition": "在受控热处理或烧结工序中按设定升温速率与保温窗口执行的工艺阶段。",
+                "definition": "在受控热加工或制备工序中按设定升温速率与保温窗口执行的工艺阶段。",
                 "parent": parent_code,
                 "module": mod_tag,
             }
         )
         additions["entity_types"] = kept_ents
         valid_codes = {e["code"] for e in kept_ents}
-        kept_rels = []
+        kept_rels: list[dict[str, Any]] = []
+        removed_rel = False
         for r in additions.get("relation_types") or []:
             if "evaluates" in str(r.get("code") or "").lower():
+                removed_rel = True
                 continue
             r["module"] = mod_tag
             kept_rels.append(r)
+        rel_code = f"precedesProcessStep{tag}"
+        rel_source = next(
+            (str(e["code"]) for e in kept_ents if str(e.get("code")) != extra_code and str(e.get("code")) != "ManufacturingActivityRoot"),
+            parent_code or extra_code,
+        )
+        if removed_rel:
+            kept_rels.append(
+                {
+                    "code": rel_code,
+                    "name": "衔接后续控制段",
+                    "definition": "表示前序制备工艺阶段完成后衔接进入下一受控升温保温工艺段。",
+                    "source": [rel_source],
+                    "target": [extra_code],
+                    "module": mod_tag,
+                }
+            )
         additions["relation_types"] = kept_rels
         for grp in ("properties", "parameter_catalog"):
             for it in additions.get(grp) or []:
@@ -401,6 +427,15 @@ def adapt_stub_draft_for_target_module(
                 "modeling_reason": f"按锁定模块「{mod_tag}」补充受控升温保温工艺段",
             }
         )
+        if removed_rel:
+            evs.append(
+                {
+                    "code": rel_code,
+                    "source_id": source_id,
+                    "quote": q0,
+                    "modeling_reason": f"按锁定模块「{mod_tag}」补充工序阶段衔接关系",
+                }
+            )
         adapted["evidence"] = evs
         return adapted
 

@@ -165,18 +165,9 @@ export const QaScopeSelectorPanel: React.FC<QaScopeSelectorPanelProps> = ({
       <div className="qa-scope-module-section" aria-label="全景模块范围选择">
         <div className="qa-scope-module-header">
           <span className="field-label">
-            全景模块范围（单选限定 M1–M8，或保持整域兼容）
+            全景模块范围（必选单一模块 M1–M8，严禁整域绕过）
           </span>
-          <button
-            type="button"
-            data-testid="qa-scope-module-all"
-            className={`atlas-mod-pill ${selectedModuleId === '' ? 'is-selected' : ''}`}
-            aria-pressed={selectedModuleId === ''}
-            disabled={streaming}
-            onClick={() => onSelectModule('')}
-          >
-            全部 / 兼容整域
-          </button>
+          <span className="meta-text">发送首问后锁定</span>
         </div>
 
         <div className="atlas-mod-picker-rows">

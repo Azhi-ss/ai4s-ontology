@@ -281,6 +281,7 @@ urn:kg:import:<sha256(UTF8(domain))前16位十六进制>:<code>
 | `G09` | 正式词项引句逐字校验 | 新增或修改正式词项的 `quote` 经 NFKC/空白/连字符归一化后，须在对应 `source_id` 原文中连续逐字命中并定位 `location` | 未命中自动降为 `candidate`（「待专家审定」）并报 `warning`；已发布三域不重做 |
 | `G10` | 软废弃隔离与整包对账确认 | 已发版编码禁物理删除（须标 `deprecated`）；活跃词项禁指向 `deprecated` 编码；`full_snapshot` 模式未逐条确认 `pending_deprecations` 禁发版 | `error`：阻断发版 |
 | `G11` | 独立大模型语义复核 | 独立复核器按 `domain-ontology-design` 核查类/实例边界、复用冲突与引文支撑度 | `warning`（建议性）：不阻断草稿入库，未过项标「待人工复核」 |
+| `G12` | 单模块负边界检查（`G12_MODULE_BOUNDARY`） | 建本体会话锁定 `target_module_id`（`M1–M8`）后，校验新增/修订词项的 `module` 声明及名称/编码是否落入该模块的跨模块负边界（如 `M2` 禁混入 `M6/M7/M8/M5`） | 显式跨模块声明或强越界特征报 `error` 阻断；模糊边界线索报 `warning` 提示移除或转至目标模块独立会话（历史无模块旧会话只读兼容跳过） |
 
 ---
 

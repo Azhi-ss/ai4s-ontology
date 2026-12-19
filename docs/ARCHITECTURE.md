@@ -2,7 +2,7 @@
 
 > 状态：**架构已定稿（ADR 0001–0010 全部锁死），授权直接全栈实现＋Playwright E2E 验收＋推送 GitHub**  
 > 领域词汇唯一真源：[`../GLOSSARY.md`](../GLOSSARY.md)  
-> 架构决策记录：[`./adr/0001`](./adr/0001-separate-tbox-registry-from-abox-workspaces.md) ～ [`./adr/0015`](./adr/0015-shared-freehand-runtime-fulltext-qa-and-mode-scoped-network.md)  
+> 架构决策记录：[`./adr/0001`](./adr/0001-separate-tbox-registry-from-abox-workspaces.md) ～ [`./adr/0016`](./adr/0016-ontology-atlas-v1-modular-architecture.md)  
 > 行业本体建构、证据校验与问答规范：[`./EXTRACTION-SPEC.md`](./EXTRACTION-SPEC.md)  
 > 老工作台换栈对照与排期缺口：[`./STACK-MIGRATION.md`](./STACK-MIGRATION.md)
 
@@ -27,6 +27,7 @@
      │   └── <domain_id>/                     # steel | alu | lfp | <future_domain>
      │       ├── domain.json                  # {id, display_name, owner, head_version}
      │       ├── stage-mapping.json           # StageMappingSpec：域内 module / parent 子树 → 四共享工艺环节映射
+     │       ├── atlas-v1-mapping.json        # （可选）声明式 M1–M8 映射覆写（无该文件时退回通用语义规则）
      │       ├── maturity.json                # 四环节 MaturityAssessment（区分 seed_demo / rule_derived / owner_confirmed）
      │       ├── history-audits/              # ZIP03 版本审计 v1..v4、1..18 轮 JSON 与正文到图谱真实样例.json
      │       ├── releases/
@@ -55,7 +56,7 @@ ontology-workbench/
 │   ├── ARCHITECTURE.md
 │   ├── EXTRACTION-SPEC.md                   # 行业本体建构、证据锚点、逐字校验门禁与问答规范
 │   ├── STACK-MIGRATION.md                   # 老工作台模块逐项换栈对照与排期缺口
-│   └── adr/0001..0015-*.md
+│   └── adr/0001..0016-*.md
 ├── backend/                                 # Python 3.11+ / FastAPI / Pydantic v2 / SQLite WAL + FTS5
 │   ├── pyproject.toml
 │   ├── workbench/
@@ -69,6 +70,7 @@ ontology-workbench/
 │   │   │   ├── verbatim_matcher.py          # 四项归一化连续逐字引句匹配与结构化 Markdown 章节/页码反查定位
 │   │   │   ├── diff_engine.py               # subgraph_upsert（默认）与 full_snapshot 两种 Diff 计算 + 自动变基（Patch Rebase）
 │   │   │   ├── structural_gate.py           # StructuralGate G01–G10 确定性门禁（含 G09 逐字引句核验与 G11 独立复核接口预留）
+│   │   │   ├── atlas_v1.py                  # Ontology Atlas V1.0 (M1–M8) 权威纯函数模型与跨行业通用分类器
 │   │   │   ├── stage_gaps.py                # StageMappingSpec 继承链四环节映射 + 两类不混计缺口纯函数提取（governance 与 qa_engine 共享单一真相源）
 │   │   │   └── html_compiler.py             # Offline Atlas Snapshot 编译器（内嵌 ECharts + bundle 数据，产出零外链单文件 HTML）
 │   │   ├── corpus/                          # 文献对齐清单、结构化全文解析器与发布版派生证据标注器
@@ -81,6 +83,7 @@ ontology-workbench/
 │   │   │   ├── store.py                     # 统一治理存储门面
 │   │   │   ├── git_repo.py                  # 资产数据仓 Git 初始化、发版自动 commit + tag 与提交历史查询
 │   │   │   ├── maturity_gaps.py             # StageMappingSpec 映射计算 + 三源可核事实 GapCandidate 提取 + 状态管理
+│   │   │   ├── atlas_coverage.py            # 全景覆盖矩阵加载器（按需读取数据仓可选 atlas-v1-mapping.json，调用纯函数 atlas_v1）
 │   │   │   └── release_service.py           # ChangeProposal / TopicDraft 提审 → 批/驳 → 变基 → Release 发版事务
 │   │   ├── plugin_host/                     # 模块 ③：Agent 抽取/出图插件宿主（Plugin Host）
 │   │   │   ├── contract.py                  # TopicSpec 请求契约、TopicDraftBundle 结果契约与 PluginExecutor 抽象协议

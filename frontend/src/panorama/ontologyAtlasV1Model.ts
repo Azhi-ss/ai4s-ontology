@@ -63,7 +63,7 @@ export const STANDARD_META: Record<PanoramaStandardKey, StandardMetaItem> = {
     colorVar: 'var(--atlas-std-dcat)',
     bgVar: 'var(--atlas-std-dcat-bg)',
     borderVar: 'var(--atlas-std-dcat-border)',
-    markerId: 'pano-mk-prov',
+    markerId: 'pano-mk-dcat',
   },
   cif: {
     key: 'cif',
@@ -118,6 +118,7 @@ export const STANDARD_SVG_MARKERS: readonly StandardMarkerDef[] = [
   { id: 'pano-mk-sosa', colorVar: 'var(--atlas-std-sosa)' },
   { id: 'pano-mk-qudt', colorVar: 'var(--atlas-std-qudt)' },
   { id: 'pano-mk-prov', colorVar: 'var(--atlas-std-prov)' },
+  { id: 'pano-mk-dcat', colorVar: 'var(--atlas-std-dcat)' },
   { id: 'pano-mk-cif', colorVar: 'var(--atlas-std-cif)' },
   { id: 'pano-mk-chebi', colorVar: 'var(--atlas-std-chebi)' },
   { id: 'pano-mk-iof', colorVar: 'var(--atlas-std-iof)' },

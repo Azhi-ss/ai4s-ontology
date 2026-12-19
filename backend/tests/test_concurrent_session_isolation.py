@@ -69,12 +69,12 @@ def test_qa_concurrent_sse_streams_and_same_session_409(
 
     s1 = create_session(
         data_dir,
-        scopes=[{"domain_id": "lfp", "version": "1.0.0+import.13"}],
+        scopes=[{"domain_id": "lfp", "version": "1.0.0+import.13", "module_id": "M2"}],
         title="会话 A",
     )["session_id"]
     s2 = create_session(
         data_dir,
-        scopes=[{"domain_id": "lfp", "version": "1.0.0+import.13"}],
+        scopes=[{"domain_id": "lfp", "version": "1.0.0+import.13", "module_id": "M2"}],
         title="会话 B",
     )["session_id"]
 
@@ -100,7 +100,7 @@ def test_qa_concurrent_sse_streams_and_same_session_409(
             "/api/v1/agent/chat",
             json={
                 "session_id": s1,
-                "scopes": [{"domain_id": "lfp", "version": "1.0.0+import.13"}],
+                "scopes": [{"domain_id": "lfp", "version": "1.0.0+import.13", "module_id": "M2"}],
                 "messages": [{"role": "user", "content": "问题A"}],
             },
         )
@@ -117,7 +117,7 @@ def test_qa_concurrent_sse_streams_and_same_session_409(
             "/api/v1/agent/chat",
             json={
                 "session_id": s1,
-                "scopes": [{"domain_id": "lfp", "version": "1.0.0+import.13"}],
+                "scopes": [{"domain_id": "lfp", "version": "1.0.0+import.13", "module_id": "M2"}],
                 "messages": [{"role": "user", "content": "同会话冲突"}],
             },
         )
@@ -128,7 +128,7 @@ def test_qa_concurrent_sse_streams_and_same_session_409(
             "/api/v1/agent/chat",
             json={
                 "session_id": s2,
-                "scopes": [{"domain_id": "lfp", "version": "1.0.0+import.13"}],
+                "scopes": [{"domain_id": "lfp", "version": "1.0.0+import.13", "module_id": "M2"}],
                 "messages": [{"role": "user", "content": "问题B"}],
             },
         )
@@ -149,11 +149,11 @@ def test_builder_concurrent_sse_streams_and_isolated_drafts(tmp_path: Path) -> N
 
     s1 = client.post(
         "/api/v1/extraction/sessions",
-        json={"mode": "incremental", "domain_id": "lfp"},
+        json={"mode": "incremental", "domain_id": "lfp", "target_module_id": "M2"},
     ).json()["session"]["session_id"]
     s2 = client.post(
         "/api/v1/extraction/sessions",
-        json={"mode": "incremental", "domain_id": "lfp"},
+        json={"mode": "incremental", "domain_id": "lfp", "target_module_id": "M2"},
     ).json()["session"]["session_id"]
 
     results: dict[str, tuple[int, str]] = {}

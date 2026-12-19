@@ -86,7 +86,7 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
   );
   const [draftColdDomainId, setDraftColdDomainId] = useState<string>('');
   const [draftColdDomainName, setDraftColdDomainName] = useState<string>('');
-  const [draftTargetModuleId, setDraftTargetModuleId] = useState<AtlasModuleId | ''>('');
+  const [draftTargetModuleId, setDraftTargetModuleId] = useState<AtlasModuleId | ''>('M2');
   const [panoramaCoverage, setPanoramaCoverage] = useState<PanoramaCoverageResponse | null>(null);
   const [creatingSession, setCreatingSession] = useState(false);
 
@@ -137,12 +137,13 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
           (draftMode === 'cold_start' &&
             (activeSession.domain_name !== draftColdDomainName.trim() ||
               (draftColdDomainId.trim() && activeSession.domain_id !== draftColdDomainId.trim())));
+        const targetMod = draftTargetModuleId || 'M2';
         if (needsPatch) {
           const patched = await apiClient.patchExtractionSession(
             activeSession.session_id,
             draftMode === 'incremental'
-              ? { mode: 'incremental', domain_id: draftDomainId, baseline_version: draftBaselineVersion, target_module_id: draftTargetModuleId }
-              : { mode: 'cold_start', domain_id: draftColdDomainId.trim(), domain_name: draftColdDomainName.trim(), target_module_id: draftTargetModuleId },
+              ? { mode: 'incremental', domain_id: draftDomainId, baseline_version: draftBaselineVersion, target_module_id: targetMod }
+              : { mode: 'cold_start', domain_id: draftColdDomainId.trim(), domain_name: draftColdDomainName.trim(), target_module_id: targetMod },
           );
           setActiveSession(patched.session);
           return patched.session;
@@ -151,10 +152,11 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
       return activeSession;
     }
 
+    const targetMod = draftTargetModuleId || 'M2';
     const created = await apiClient.createExtractionSession(
       draftMode === 'incremental'
-        ? { mode: 'incremental', domain_id: draftDomainId, baseline_version: draftBaselineVersion, target_module_id: draftTargetModuleId }
-        : { mode: 'cold_start', domain_id: draftColdDomainId.trim() || undefined, domain_name: draftColdDomainName.trim(), target_module_id: draftTargetModuleId },
+        ? { mode: 'incremental', domain_id: draftDomainId, baseline_version: draftBaselineVersion, target_module_id: targetMod }
+        : { mode: 'cold_start', domain_id: draftColdDomainId.trim() || undefined, domain_name: draftColdDomainName.trim(), target_module_id: targetMod },
     );
     setActiveSession(created.session);
     const listRes = await apiClient.listExtractionSessions();
@@ -408,7 +410,7 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
     }
     setDraftColdDomainId('');
     setDraftColdDomainName('');
-    setDraftTargetModuleId('');
+    setDraftTargetModuleId('M2');
   };
 
   const handleSelectSession = async (sessionId: string) => {

@@ -1,5 +1,9 @@
-"""QA single-module boundary prompt builder, deterministic cross-module detector, and redirect formatter.
+"""QA single-module boundary prompt builder, generic offline cross-module detector, and redirect formatter.
 
+In online LLM mode, the model relies purely on `CATALOG.md` Layer 1 (`M1–M8` responsibilities &
+coverage matrix) and the restricted Layer 2 module catalog to decide out-of-module redirects.
+The lightweight dimension matcher below exists solely for deterministic offline stub turns and uses
+purely cross-industry `M1–M8` top-level ontological dimension words (zero material-specific metrics).
 Strictly avoids English CamelCase ontology terms in all prompt rules and user-facing prose.
 """
 
@@ -10,17 +14,17 @@ from pathlib import Path
 import re
 from typing import Any
 
+from workbench.qa_engine.graph_loader import load_panorama_coverage_readonly
 from workbench.meta_schema.atlas_v1 import (
     ATLAS_MODULES,
     ATLAS_MODULE_BY_ID,
     ATLAS_MODULE_IDS,
-    build_panorama_coverage,
     module_label,
     normalize_module_id,
 )
 
-# Deterministic keyword tables for cross-module detection (ordered with explicit weight).
-_STRONG_MODULE_SIGNALS: dict[str, tuple[tuple[str, int], ...]] = {
+# Pure cross-industry top-level M1–M8 dimension cues for offline stub routing only.
+_GENERIC_DIMENSION_SIGNALS: dict[str, tuple[tuple[str, int], ...]] = {
     "M5": (
         ("服役寿命", 4), ("服役失效", 4), ("服役表现", 4), ("在役衰减", 4), ("长期服役", 4),
         ("蠕变", 4), ("应力腐蚀", 4), ("疲劳寿命", 4), ("失效寿命", 4), ("失效演化", 4),
@@ -29,16 +33,16 @@ _STRONG_MODULE_SIGNALS: dict[str, tuple[tuple[str, int], ...]] = {
     ),
     "M6": (
         ("表征手段", 4), ("表征工具", 4), ("表征仪器", 4), ("检测设备", 4), ("测试设备", 4),
-        ("分析仪器", 4), ("衍射仪", 4), ("光谱仪", 4), ("显微镜", 4), ("万能试验机", 4),
+        ("分析仪器", 4), ("衍射仪", 4), ("光谱仪", 4), ("显微镜", 4), ("试验机", 4),
         ("xrd", 4), ("sem", 4), ("tem", 4), ("ebsd", 4), ("eds", 3), ("xps", 4),
-        ("epma", 4), ("icp", 3), ("拉曼光谱仪", 4), ("电镜", 3), ("仪器", 3),
+        ("epma", 4), ("icp", 3), ("电镜", 3), ("仪器", 3), ("工具", 2), ("手段", 2),
         ("传感器", 3), ("校准", 3), ("分析方法", 3), ("算法模型", 3), ("mcp", 3),
     ),
     "M7": (
         ("金相检验", 4), ("表征测试", 4), ("表征活动", 4), ("表征过程", 4), ("检测活动", 4),
         ("检测流程", 4), ("试验流程", 4), ("测试流程", 4), ("实验步骤", 4), ("测量过程", 4),
-        ("拉伸试验", 4), ("冲击试验", 4), ("硬度试验", 4), ("金相", 3), ("表征", 3),
-        ("取样", 3), ("制样", 3), ("检验", 2), ("仿真", 3), ("dft", 3), ("分子动力学", 3),
+        ("认知活动", 4), ("金相", 3), ("表征", 3), ("取样", 3), ("制样", 3),
+        ("检验", 2), ("仿真", 3), ("dft", 3), ("分子动力学", 3),
         ("怎么测", 3), ("如何测", 3), ("怎么检测", 3), ("如何检测", 3),
     ),
     "M8": (
@@ -48,15 +52,14 @@ _STRONG_MODULE_SIGNALS: dict[str, tuple[tuple[str, int], ...]] = {
     ),
     "M3": (
         ("晶体结构", 4), ("空间群", 4), ("晶胞参数", 4), ("显微组织", 4), ("微观组织", 4),
-        ("多尺度结构", 4), ("再结晶组织", 4), ("晶粒度", 4), ("晶粒尺寸", 4), ("晶粒", 3),
-        ("晶界", 3), ("孔隙率", 3), ("形貌", 3), ("碳包覆层", 3), ("界面相", 3),
-        ("相组成", 3), ("晶相", 3), ("物相", 3), ("析出相", 3), ("夹杂物", 3),
+        ("多尺度结构", 4), ("晶粒度", 4), ("晶粒尺寸", 4), ("晶粒", 3), ("晶界", 3),
+        ("孔隙率", 3), ("形貌", 3), ("界面相", 3), ("相组成", 3), ("晶相", 3),
+        ("物相", 3), ("析出相", 3), ("夹杂物", 3),
     ),
     "M4": (
-        ("本征性能", 4), ("力学性能", 3), ("屈服强度", 4), ("抗拉强度", 4), ("断后伸长率", 4),
-        ("断裂韧性", 4), ("硬度", 3), ("电导率", 4), ("电阻率", 4), ("首次放电比容量", 4),
-        ("首次库仑效率", 4), ("比容量", 3), ("首效", 3), ("振实密度", 4), ("压实密度", 4),
-        ("弹性模量", 4),
+        ("本征性能", 4), ("固有性能", 4), ("力学性能", 3), ("物理量", 3), ("量种", 3),
+        ("强度", 3), ("韧性", 3), ("硬度", 3), ("电导率", 3), ("电阻率", 3),
+        ("弹性模量", 4), ("密度", 2), ("容量", 2), ("效率", 2),
     ),
     "M1": (
         ("化学成分", 4), ("成分区间", 4), ("成分与配方", 4), ("牌号成分", 4), ("配方设计", 4),
@@ -64,15 +67,15 @@ _STRONG_MODULE_SIGNALS: dict[str, tuple[tuple[str, int], ...]] = {
         ("原料", 2), ("组分", 2), ("牌号", 2),
     ),
     "M2": (
-        ("制备与工艺", 4), ("工艺路线", 4), ("工艺参数", 4), ("热处理制度", 4), ("烧结温区", 4),
-        ("烧结", 3), ("退火", 3), ("淬火", 3), ("回火", 3), ("时效", 3), ("热处理", 3),
-        ("连铸", 3), ("热轧", 3), ("冷轧", 3), ("炼钢", 3), ("熔炼", 3), ("挤压", 3),
-        ("喷雾干燥", 3), ("砂磨", 3), ("球磨", 3), ("涂布", 3), ("辊压", 3), ("工艺", 2),
-        ("工序", 2), ("制备", 2), ("合成", 2),
+        ("制备与工艺", 4), ("工艺路线", 4), ("工艺参数", 4), ("热加工制度", 4), ("温区曲线", 4),
+        ("热处理", 3), ("制造", 2), ("加工", 2), ("工艺", 2), ("工序", 2),
+        ("制备", 2), ("合成", 2), ("气氛", 2), ("升温", 2), ("保温", 2),
     ),
 }
 
-_ASK_TARGET_CUES = ("如何", "怎么", "怎样", "哪些", "什么", "多少", "方法", "手段", "仪器", "设备", "流程", "规律", "机理", "寿命", "分析", "报告")
+_ASK_TARGET_CUES = (
+    "如何", "怎么", "怎样", "哪些", "什么", "多少", "方法", "手段", "仪器", "设备", "流程", "规律", "机理", "寿命", "分析", "报告",
+)
 
 
 def _score_text_for_module(text: str, signals: tuple[tuple[str, int], ...]) -> int:
@@ -130,7 +133,7 @@ def build_module_lock_prompt_rules(
         f"- 当前会话唯一锁定范围：**{dname} · {mid} {mname}**。\n"
         f"- 本模块允许回答的范围：{mod['boundary_summary']}\n"
         f"- 本模块严禁越界代答的范围：{mod['negative_boundary']}\n"
-        "- 当用户提问属于以下情形之一——即明确落在其他独立模块（对照 `./CATALOG.md` 第一层八模块职责表判定）：\n"
+        "- 当用户提问明确落在其他独立模块（对照 `./CATALOG.md` 第一层八模块职责表判定）：\n"
         f"  1. **严禁越界代答**{ws_note}，**严禁**调用联网检索工具补充跨模块内容；\n"
         f"  2. 直接对照《材料学顶层全景本体（M1–M8）》说明该问题归属的目标模块 `M_target`，并依据 `./CATALOG.md` 第一层平台覆盖矩阵说明 `{dname} · M_target` 当前是已建图还是未建图；\n"
         "  3. 在回复末尾**必须**输出一个标准 ```qa-module-redirect JSON 代码块（仅使用中文名称与模块编号，严禁英文驼峰类名）：\n"
@@ -147,7 +150,7 @@ def detect_out_of_module_redirect(
     scopes: list[dict[str, Any]],
     question: str,
 ) -> dict[str, Any] | None:
-    """Deterministically detect cross-module questions when a QA session locks `module_id`."""
+    """Offline stub fallback detector using purely generic M1–M8 dimension stems."""
     locked = extract_primary_locked_module(scopes)
     if locked is None:
         return None
@@ -161,7 +164,7 @@ def detect_out_of_module_redirect(
     cur_ver = locked["version"]
 
     scores = {
-        mid: _score_text_for_module(q, _STRONG_MODULE_SIGNALS[mid])
+        mid: _score_text_for_module(q, _GENERIC_DIMENSION_SIGNALS[mid])
         for mid in ATLAS_MODULE_IDS
     }
     cur_score = scores[cur_mid]
@@ -169,17 +172,11 @@ def detect_out_of_module_redirect(
     if not other_items:
         return None
 
-    # Sort best out-of-module target; prefer M5 > M6 > M7 > M8 on epistemic/service ties when user asks "how to test/service"
     tie_priority = {"M5": 8, "M6": 7, "M7": 6, "M8": 5, "M3": 4, "M4": 3, "M1": 2, "M2": 1}
     other_items.sort(key=lambda kv: (kv[1], tie_priority.get(kv[0], 0)), reverse=True)
     target_mid, target_score = other_items[0]
 
-    # Trigger redirect when:
-    # 1) out-of-module signal strictly exceeds current-module signal (or >= 3 when tied), OR
-    # 2) user explicitly asks an epistemic/service question (M5/M6/M7/M8) while locked to ontic M1–M4
-    #    even if the question mentions the ontic stage as context (e.g. "热处理后怎么用 XRD 表征？").
     cur_row = ATLAS_MODULE_BY_ID[cur_mid]["domain"]
-    tgt_row = ATLAS_MODULE_BY_ID[target_mid]["domain"]
     explicit_cross_domain = (
         cur_row == "ontic"
         and target_mid in {"M5", "M6", "M7", "M8"}
@@ -191,8 +188,7 @@ def detect_out_of_module_redirect(
     if target_score < 3:
         return None
 
-    # Look up real mounted status & existing session for (domain_id, target_mid)
-    cov = build_panorama_coverage(data_dir)
+    cov = load_panorama_coverage_readonly(data_dir)
     mat_row = (cov.get("mounted_matrix") or {}).get(did) or {}
     term_count = int(mat_row.get(target_mid, 0))
     is_mounted = term_count > 0
@@ -290,7 +286,7 @@ def render_panorama_overview_catalog_layer(data_dir: Path, scopes: list[dict[str
         )
     lines.append("")
 
-    cov = build_panorama_coverage(data_dir)
+    cov = load_panorama_coverage_readonly(data_dir)
     matrix = cov.get("mounted_matrix") or {}
     if matrix:
         lines.append("### 1.2 全平台已建与未建模块覆盖矩阵")
@@ -298,7 +294,6 @@ def render_panorama_overview_catalog_layer(data_dir: Path, scopes: list[dict[str
         hdr = "| 材料领域 | " + " | ".join(f"{m['id']} {m['name']}" for m in ATLAS_MODULES) + " |"
         sep = "| --- | " + " | ".join("---" for _ in ATLAS_MODULES) + " |"
         lines.extend([hdr, sep])
-        # Map domain_id -> display_name from coverage cards
         dname_map: dict[str, str] = {}
         for mod_item in cov.get("modules") or []:
             for card in mod_item.get("cards") or []:
@@ -314,7 +309,6 @@ def render_panorama_overview_catalog_layer(data_dir: Path, scopes: list[dict[str
             lines.append(f"| {label} | " + " | ".join(cells) + " |")
         lines.append("")
 
-    # Existing QA sessions summary for locked domain(s)
     scope_dids = [str(s.get("domain_id") or "").strip() for s in scopes if s.get("domain_id")]
     if scope_dids:
         seen_sids: set[str] = set()
@@ -332,7 +326,7 @@ def render_panorama_overview_catalog_layer(data_dir: Path, scopes: list[dict[str
                     continue
                 seen_sids.add(sid)
                 mid = normalize_module_id(s.get("module_id"))
-                mlabel = f"{mid} {module_label(mid)}" if mid else "全模块"
+                mlabel = f"{mid} {module_label(mid)}" if mid else "历史整域"
                 title = str(s.get("title") or "未命名会话").replace("|", "/")
                 mcnt = int(s.get("message_count") or 0)
                 sess_lines.append(f"- {title}（模块：{mlabel}，消息数：{mcnt}）")

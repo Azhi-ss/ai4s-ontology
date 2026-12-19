@@ -185,7 +185,9 @@ export async function runBuilderLayeredReviewAndGraphModalE2E(page: Page) {
     'true',
   );
   await expect(reviewTable).toContainText('源实体 → 目标实体');
-  await expect(reviewTable).toContainText('表征关联工序');
+  await expect(reviewTable).toContainText('衔接后续控制段');
+  await expect(reviewTable).toContainText('precedesProcessStep');
+  await expect(reviewTable).toContainText('受控热调质工序');
   await expect(reviewTable).toContainText('L2');
 
   // Switch back to 图谱预览 -> verify summary count reflects +4 / 5 项 & mobile 390px zero overflow
