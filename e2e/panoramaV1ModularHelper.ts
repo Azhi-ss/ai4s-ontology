@@ -137,16 +137,66 @@ export async function runPanoramaV1ModularE2E(page: Page) {
   await expect(page.getByTestId('builder-target-picker')).toBeVisible();
   await expect(page.getByTestId('builder-module-pill-M5')).toHaveAttribute('aria-pressed', 'true');
 
-  // Mobile 390x844 zero horizontal overflow on Panorama
+  // Mobile 390x844: Panorama SVG visibility, zero overflow, resumed lock & active QA scope switching
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByTestId('nav-panorama').click();
+  await expect(page.getByTestId('panorama-mounted-view')).toBeVisible();
   const overflowMounted = await page.evaluate(
     () => document.documentElement.scrollWidth > window.innerWidth + 1,
   );
   expect(overflowMounted).toBe(false);
   await page.getByTestId('panorama-view-standards').click();
+  await expect(page.getByTestId('panorama-std-svg')).toBeVisible();
   const overflowStd = await page.evaluate(
     () => document.documentElement.scrollWidth > window.innerWidth + 1,
   );
   expect(overflowStd).toBe(false);
+
+  // Return to View 1 on 390x844 -> open steel M2 QA (resumes locked session) -> switch to new draft -> test active switching
+  await page.getByTestId('panorama-view-mounted').click();
+  await expect(page.getByTestId('panorama-card-qa-steel-M2')).toBeVisible();
+  await page.getByTestId('panorama-card-qa-steel-M2').click();
+  const mobLockedBar = page.getByTestId('qa-scope-locked-bar');
+  await expect(mobLockedBar).toBeVisible();
+  await expect(mobLockedBar).toContainText('钢铁');
+  await expect(mobLockedBar).toContainText('M2');
+  await expect(mobLockedBar).toContainText('0.4');
+
+  await page.getByTestId('btn-new-chat-switch-scope').click();
+  const mobSelector = page.getByTestId('qa-scope-selector');
+  await expect(mobSelector).toBeVisible();
+  await expect(page.getByTestId('qa-scope-select-all')).toHaveCount(0);
+  await expect(page.getByTestId('qa-scope-module-all')).toHaveCount(0);
+
+  // Actively switch to lfp + M6 and assert radio/module effective state
+  await page.getByTestId('qa-scope-option-lfp').click();
+  await page.getByTestId('qa-scope-module-M6').click();
+  await expect(page.getByTestId('qa-scope-option-lfp')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('qa-scope-option-steel')).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByTestId('qa-scope-module-M6')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('qa-scope-module-M2')).toHaveAttribute('aria-pressed', 'false');
+
+  // Actively switch back to steel + M2 and assert effective state + boundary summary
+  await page.getByTestId('qa-scope-option-steel').click();
+  await page.getByTestId('qa-scope-module-M2').click();
+  await expect(page.getByTestId('qa-scope-option-steel')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('qa-scope-option-lfp')).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByTestId('qa-scope-module-M2')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('qa-scope-module-boundary')).toContainText('已限定：M2 制备与工艺');
+
+  // Send M5 out-of-module question on 390x844 -> assert lock bar + redirect card + zero overflow
+  await page.getByTestId('agent-chat-input').fill('钢铁在高温高压长期服役工况下的蠕变失效寿命如何演化？');
+  await page.getByTestId('btn-agent-send').click();
+  await expect(mobSelector).toBeHidden();
+  await expect(mobLockedBar).toBeVisible();
+  await expect(mobLockedBar).toContainText('钢铁');
+  await expect(mobLockedBar).toContainText('M2');
+  await expect(mobLockedBar).toContainText('0.4');
+  const mobRedirect = page.getByTestId('qa-redirect-card').first();
+  await expect(mobRedirect).toBeVisible({ timeout: 25_000 });
+  await expect(mobRedirect).toContainText('M5 服役表现');
+  const overflowMobQa = await page.evaluate(
+    () => document.documentElement.scrollWidth > window.innerWidth + 1,
+  );
+  expect(overflowMobQa).toBe(false);
 }
