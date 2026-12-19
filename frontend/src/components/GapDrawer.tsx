@@ -150,8 +150,8 @@ export const GapDrawer: React.FC<GapDrawerProps> = ({
         aria-label="缺口候选抽屉"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
-          <div>
+        <div className="drawer-head-nowrap">
+          <div className="drawer-head-main">
             <h2 style={{ fontSize: '18px', fontWeight: 700 }}>
               {domainName} · 缺口候选
             </h2>
@@ -161,7 +161,7 @@ export const GapDrawer: React.FC<GapDrawerProps> = ({
               {actionableCount} 条。
             </p>
           </div>
-          <button type="button" onClick={onClose}>
+          <button type="button" className="drawer-close-btn" onClick={onClose}>
             关闭
           </button>
         </div>

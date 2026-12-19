@@ -44,8 +44,18 @@
   overflow: visible;
 }
 
+.agent-hub-toolbar-left > .tag {
+  min-width: 0;
+  max-width: 280px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex-shrink: 1;
+}
+
 .agent-hub-toolbar-right {
   flex: 0 0 auto;
+  flex-shrink: 0;
 }
 
 .agent-hub-toolbar-title {
@@ -189,6 +199,14 @@
   min-width: 0;
 }
 
+.builder-main-stage > .chat-main-stream {
+  order: 0;
+}
+
+.builder-main-stage > .builder-canvas-pane {
+  order: 1;
+}
+
 .builder-main-stage.no-canvas {
   grid-template-columns: minmax(0, 1fr);
 }
@@ -199,6 +217,10 @@
 
 /* Progressive toolbar tag trimming so 1-row 54px holds cleanly down to 641px */
 @media (max-width: 1220px) {
+  .agent-hub-toolbar-left {
+    overflow: hidden;
+  }
+
   .agent-hub-tag-secondary {
     display: none;
   }
@@ -213,6 +235,14 @@
 
   .builder-main-stage.with-canvas {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .builder-main-stage > .chat-main-stream {
+    order: 0;
+  }
+
+  .builder-main-stage > .builder-canvas-pane {
+    order: 1;
   }
 
   .builder-main-stage.with-canvas .builder-canvas-pane {
@@ -253,16 +283,17 @@
     max-height: 180px;
   }
 
+  .agent-hub-tag-primary {
+    display: none;
+  }
+
+  .agent-hub-mode-option,
   .agent-hub-shell .agent-mode-option {
     min-height: 36px;
   }
 }
 
 @media (max-width: 780px) {
-  .agent-hub-tag-primary {
-    display: none;
-  }
-
   .agent-hub-toolbar-btn,
   .agent-hub-toolbar .qa-toolbar-new-btn {
     min-height: 34px;

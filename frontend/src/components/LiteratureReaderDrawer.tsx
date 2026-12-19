@@ -344,11 +344,8 @@ export const LiteratureReaderDrawer: React.FC<LiteratureReaderDrawerProps> = ({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="lit-drawer-header">
-          <div
-            className="row-wrap"
-            style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}
-          >
-            <div className="stack-sm" style={{ flex: '1 1 280px', minWidth: 0 }}>
+          <div className="drawer-head-nowrap">
+            <div className="stack-sm drawer-head-main">
               <h2
                 className="wrap-anywhere"
                 data-testid="lit-drawer-title"
@@ -378,6 +375,7 @@ export const LiteratureReaderDrawer: React.FC<LiteratureReaderDrawerProps> = ({
             </div>
             <button
               type="button"
+              className="drawer-close-btn"
               data-testid="btn-close-lit-drawer"
               onClick={onClose}
             >

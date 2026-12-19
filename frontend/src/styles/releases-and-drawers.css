@@ -186,6 +186,27 @@
   gap: var(--space-3);
 }
 
+.drawer-head-nowrap {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+
+.drawer-head-main {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.drawer-close-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+  word-break: keep-all;
+  align-self: flex-start;
+}
+
 .lit-drawer-header {
   display: flex;
   flex-direction: column;
@@ -196,14 +217,30 @@
 
 .lit-location-bar {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-2);
+  gap: var(--space-3);
   padding: var(--space-2) var(--space-3);
   background-color: var(--bg-canvas);
   border: var(--border-1);
   border-radius: var(--radius-inner);
+}
+
+.lit-location-bar > span {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.lit-location-bar > button {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+@media (max-width: 520px) {
+  .lit-location-bar {
+    flex-wrap: wrap;
+  }
 }
 
 .lit-reader-body {

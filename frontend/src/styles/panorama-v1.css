@@ -194,9 +194,9 @@
   }
 }
 
-@media (min-width: 1180px) {
+@media (min-width: 1360px) {
   .pano-row-ontic {
-    grid-template-columns: 1fr 1fr 1.5fr 1fr 0.9fr;
+    grid-template-columns: 1fr 1fr 1.42fr 1fr 0.96fr;
     gap: 16px;
   }
   .pano-row-epistemic {
@@ -418,9 +418,10 @@
 
 .pano-card-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: 6px;
+  gap: 4px 8px;
   min-width: 0;
 }
 
@@ -430,7 +431,8 @@
   line-height: 20px;
   font-weight: 700;
   color: var(--text-primary);
-  min-width: 0;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .pano-card-version {
@@ -560,14 +562,15 @@
 .pano-create-module-btn {
   width: 100%;
   min-height: 32px;
-  padding: 4px 10px;
-  font-size: 12px;
+  padding: 4px 8px;
+  font-size: 11.5px;
   font-weight: 500;
   border-radius: 7px;
   border: 1px dashed var(--line-strong);
   background-color: transparent;
   color: var(--text-secondary);
   margin-top: auto;
+  white-space: nowrap;
 }
 
 .pano-create-module-btn:hover:not(:disabled) {

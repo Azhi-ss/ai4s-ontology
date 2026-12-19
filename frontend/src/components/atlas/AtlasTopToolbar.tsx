@@ -30,10 +30,19 @@ interface AtlasTopToolbarProps {
   onClearDiffPreview?: () => void;
 }
 
-const FILTER_OPTIONS: ReadonlyArray<{ id: AtlasModuleFilterId; isOntic?: boolean }> = [
+const ONTIC_FILTER_OPTIONS: ReadonlyArray<{ id: AtlasModuleFilterId; isOntic?: boolean }> = [
   { id: 'all' },
-  ...ATLAS_V1_MODULES.map((m) => ({ id: m.id, isOntic: m.domain === 'ontic' })),
+  ...ATLAS_V1_MODULES.filter((m) => m.domain === 'ontic').map((m) => ({
+    id: m.id,
+    isOntic: true,
+  })),
 ];
+
+const EPISTEMIC_FILTER_OPTIONS: ReadonlyArray<{ id: AtlasModuleFilterId; isOntic?: boolean }> =
+  ATLAS_V1_MODULES.filter((m) => m.domain === 'epistemic').map((m) => ({
+    id: m.id,
+    isOntic: false,
+  }));
 
 export const AtlasTopToolbar: React.FC<AtlasTopToolbarProps> = ({
   domainId,
@@ -102,26 +111,34 @@ export const AtlasTopToolbar: React.FC<AtlasTopToolbarProps> = ({
             role="group"
             aria-label="顶层全景模块筛选 (M1–M8)"
           >
-            {FILTER_OPTIONS.map((opt) => {
-              const isActive = atlasModuleFilter === opt.id;
-              const count =
-                opt.id === 'all' ? allTermsCount : atlasModuleCounts[opt.id] ?? 0;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  data-testid={`atlas-m-filter-${opt.id}`}
-                  className={`atlas-m-filter-pill${opt.isOntic ? ' is-ontic' : ''}${
-                    isActive ? ' is-selected' : ''
-                  }`}
-                  aria-pressed={isActive}
-                  onClick={() => onAtlasModuleFilterChange(opt.id)}
-                >
-                  <span>{ATLAS_MODULE_FILTER_LABELS[opt.id]}</span>
-                  <span className="atlas-m-filter-count">{count}</span>
-                </button>
-              );
-            })}
+            {[ONTIC_FILTER_OPTIONS, EPISTEMIC_FILTER_OPTIONS].map((group, gIdx) => (
+              <div
+                key={gIdx === 0 ? 'ontic' : 'epistemic'}
+                className="atlas-m-subgroup"
+                data-module-group={gIdx === 0 ? 'ontic' : 'epistemic'}
+              >
+                {group.map((opt) => {
+                  const isActive = atlasModuleFilter === opt.id;
+                  const count =
+                    opt.id === 'all' ? allTermsCount : atlasModuleCounts[opt.id] ?? 0;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      data-testid={`atlas-m-filter-${opt.id}`}
+                      className={`atlas-m-filter-pill${opt.isOntic ? ' is-ontic' : ''}${
+                        isActive ? ' is-selected' : ''
+                      }`}
+                      aria-pressed={isActive}
+                      onClick={() => onAtlasModuleFilterChange(opt.id)}
+                    >
+                      <span>{ATLAS_MODULE_FILTER_LABELS[opt.id]}</span>
+                      <span className="atlas-m-filter-count">{count}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
           </div>
 
           {modules.length > 0 && (

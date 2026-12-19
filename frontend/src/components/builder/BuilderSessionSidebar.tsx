@@ -59,7 +59,7 @@ export const BuilderSessionSidebar: React.FC<BuilderSessionSidebarProps> = ({
       <div className="chat-session-list" data-testid="builder-session-list">
         {sessions.length === 0 ? (
           <p className="meta-text">
-            暂无建本体历史会话。选定上方建模目标并输入议题（或拖拽上传论文）即可边聊边建。
+            暂无建本体会话，选定上方建模目标并输入议题（或上传论文）即可边聊边建。
           </p>
         ) : (
           sessions.map((s) => {

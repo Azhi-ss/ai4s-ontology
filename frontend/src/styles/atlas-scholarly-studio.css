@@ -593,13 +593,38 @@
   flex: 1;
 }
 
-@media (max-width: 960px) {
+@media (max-width: 1120px) {
   .builder-wide-modal-stage .atlas-graph-panel {
+    min-height: auto;
+    overflow: visible;
     border-right: 0;
+  }
+
+  .builder-wide-modal-stage .atlas-canvas-container,
+  .builder-wide-modal-stage .atlas-ortho-stage,
+  .builder-wide-modal-stage .atlas-ortho-scroll {
+    flex: 0 0 auto;
+    height: 360px;
+    min-height: 360px;
   }
 
   .builder-wide-modal-stage .atlas-detail-panel {
     border-left: 0;
     border-top: var(--border-1);
+    min-height: auto;
+  }
+
+  .builder-wide-modal-stage .detail-scroll {
+    max-height: none;
+    overflow: visible;
+  }
+}
+
+@media (max-width: 560px) {
+  .builder-wide-modal-stage .atlas-canvas-container,
+  .builder-wide-modal-stage .atlas-ortho-stage,
+  .builder-wide-modal-stage .atlas-ortho-scroll {
+    height: 300px;
+    min-height: 300px;
   }
 }
