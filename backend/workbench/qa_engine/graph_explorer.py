@@ -180,13 +180,26 @@ def search_tbox(
         if not matched_fields and len(search_needles) > 1:
             token_hits = 0
             for tok in search_needles[1:]:
-                if tok in name_l or tok in code_l or tok in ev_blob or tok in def_l:
+                if len(tok) < 2:
+                    continue
+                if tok in name_l or tok in code_l:
+                    token_hits += 2
+                elif tok in ev_blob or tok in def_l:
                     token_hits += 1
             if token_hits > 0:
                 matched_fields.append("tokens")
-                score += 20.0 * token_hits
+                score += 18.0 * token_hits
 
         if matched_fields:
+            if kind == "entity":
+                score += 25.0
+            elif kind == "relation":
+                score += 15.0
+            elif kind == "attribute" and "name" not in matched_fields and "code" not in matched_fields:
+                if code_l in {"upperbound", "lowerbound", "upperinclusive", "lowerinclusive", "unit", "valueform"}:
+                    score -= 30.0
+            if score <= 0:
+                continue
             existing = hits_by_code.get(term.code)
             if existing is not None:
                 merged_fields = list(dict.fromkeys([*existing["matched_fields"], *matched_fields]))
@@ -374,6 +387,20 @@ def find_relation_paths(
     active_relations = [
         r for r in bundle.relation_types if r.lifecycle_status != "deprecated"
     ]
+    _FORWARD_PROCESS_CODES = (
+        "precedes",
+        "directlyprecedes",
+        "hasroutestep",
+        "nextstep",
+        "feedsinto",
+        "produces",
+        "usesequipment",
+        "hasparameter",
+    )
+    _FORWARD_PROCESS_NAMES = ("先于", "前序", "衔接", "产出", "使用设备", "包含步骤", "下游")
+    _INVERSE_TEMPORAL_CODES = ("follows", "precededby", "after")
+    _INVERSE_TEMPORAL_NAMES = ("后于", "紧跟")
+
     for code, info in nodes_info.items():
         if info["kind"] != "entity":
             continue
@@ -384,9 +411,24 @@ def find_relation_paths(
                 for ev in rel.evidence
                 if ev.source_id and ev.source_id not in placeholder_source_ids
             ]
+            rel_code_l = rel.code.lower()
+            rel_name_s = rel.name or ""
+            is_fwd_proc = (
+                any(k in rel_code_l for k in _FORWARD_PROCESS_CODES)
+                or any(k in rel_name_s for k in _FORWARD_PROCESS_NAMES)
+            )
+            is_inv_temp = (
+                any(k == rel_code_l or k in rel_code_l for k in _INVERSE_TEMPORAL_CODES)
+                or any(k in rel_name_s for k in _INVERSE_TEMPORAL_NAMES)
+            )
             if any(s in anc_set for s in rel.source):
                 is_direct = code in rel.source
-                prio = 1 if is_direct else 2
+                if is_inv_temp:
+                    prio = 3 if is_direct else 4
+                elif is_fwd_proc:
+                    prio = 0 if is_direct else 1
+                else:
+                    prio = 1 if is_direct else 2
                 layer = "recorded" if (is_direct and real_ev_refs) else "schema_constraint"
                 if layer == "schema_constraint" and not include_schema_constraints:
                     continue
@@ -403,7 +445,7 @@ def find_relation_paths(
                     )
             if any(t in anc_set for t in rel.target):
                 is_direct_t = code in rel.target
-                prio = 2 if is_direct_t else 3
+                prio = 3 if is_direct_t else 4
                 layer = "recorded" if (is_direct_t and real_ev_refs) else "schema_constraint"
                 if layer == "schema_constraint" and not include_schema_constraints:
                     continue
@@ -431,7 +473,7 @@ def find_relation_paths(
                     "subClassOf",
                     "继承父类",
                     "hierarchy",
-                    3,
+                    4,
                     [],
                     edge_layer="schema_constraint",
                 )
@@ -441,7 +483,7 @@ def find_relation_paths(
                     "hasSubClass",
                     "包含子类",
                     "hierarchy",
-                    3,
+                    4,
                     [],
                     edge_layer="schema_constraint",
                 )
@@ -636,6 +678,13 @@ def find_relation_paths(
 
     results.sort(
         key=lambda p: (
+            1
+            if any(
+                e["direction"] == "hierarchy" or e["relation_name"].startswith("reverse:")
+                for e in p["edges"]
+            )
+            else 0,
+            max((e["priority"] for e in p["edges"]), default=0),
             p["hops"],
             sum(e["priority"] for e in p["edges"]),
             p["end_name"],

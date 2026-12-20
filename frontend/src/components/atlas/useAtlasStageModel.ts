@@ -452,18 +452,27 @@ export function useAtlasStageModel({
     ],
   );
 
+  const filteredTermByCode = useMemo(() => {
+    const map = new Map<string, UnifiedTermItem>();
+    for (const item of filteredTerms) {
+      map.set(item.code, item);
+    }
+    return map;
+  }, [filteredTerms]);
+
   const activeTerm = useMemo<UnifiedTermItem | null>(() => {
-    if (!bundle) return null;
-    if (selectedCode && termByCode.has(selectedCode)) {
-      return termByCode.get(selectedCode)!;
+    if (!bundle || filteredTerms.length === 0) return null;
+    if (selectedCode && filteredTermByCode.has(selectedCode)) {
+      return filteredTermByCode.get(selectedCode)!;
     }
-    if (bundle.root_code && termByCode.has(bundle.root_code)) {
-      return termByCode.get(bundle.root_code)!;
+    if (!hasActiveFilter && bundle.root_code && filteredTermByCode.has(bundle.root_code)) {
+      return filteredTermByCode.get(bundle.root_code)!;
     }
-    return filteredEntities[0] ?? filteredTerms[0] ?? allTerms[0] ?? null;
-  }, [allTerms, bundle, filteredEntities, filteredTerms, selectedCode, termByCode]);
+    return filteredEntities[0] ?? filteredTerms[0] ?? null;
+  }, [bundle, filteredEntities, filteredTermByCode, filteredTerms, hasActiveFilter, selectedCode]);
 
   const activeOwnerEntityCode = useMemo<string | null>(() => {
+    if (filteredTerms.length === 0) return null;
     if (activeTerm?.kind === 'entity' && yongxinIndex.entityByCode.has(activeTerm.code)) {
       return activeTerm.code;
     }
@@ -472,13 +481,8 @@ export function useAtlasStageModel({
       const validOwner = owners.find((d) => yongxinIndex.entityByCode.has(d));
       if (validOwner) return validOwner;
     }
-    return (
-      filteredEntities[0]?.code ??
-      yongxinIndex.roots[0] ??
-      yongxinIndex.entities[0]?.code ??
-      null
-    );
-  }, [activeTerm, filteredEntities, yongxinIndex]);
+    return filteredEntities[0]?.code ?? null;
+  }, [activeTerm, filteredEntities, filteredTerms.length, yongxinIndex]);
 
   const effectiveRelFilter = useMemo(() => {
     if (activeTerm?.kind === 'relation' && yongxinIndex.relationByCode.has(activeTerm.code)) {

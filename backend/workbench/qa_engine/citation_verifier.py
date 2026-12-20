@@ -408,8 +408,14 @@ def _verify_library_item(
             b_idx = _match_location_to_block_index(blocks, raw_loc)
             if b_idx is not None and 0 <= b_idx < len(blocks):
                 blk_hit = blocks[b_idx]
-                resolved_loc = blk_hit["location"]
-                pdf_page = blk_hit["pdf_page"] or pdf_page
+                hit_page = blk_hit["pdf_page"] or pdf_page
+                pdf_page = hit_page
+                if "¶" in raw_loc:
+                    resolved_loc = blk_hit["location"]
+                elif hit_page:
+                    resolved_loc = f"物理第{hit_page}页"
+                else:
+                    resolved_loc = raw_loc
 
     has_pdf = entry_has_pdf(
         matched_entry,
@@ -480,21 +486,24 @@ def _verify_web_item(
     except (SSRFBlockedError, ValueError):
         return None
 
+    # Anti-tamper metadata lock: always prefer verified bridge metadata over LLM-provided text.
+    rec_title = str(recorded.get("title") or "").strip()
     title = (
-        str(item.get("title") or item.get("name") or "").strip()
-        or str(recorded.get("title") or "").strip()
+        rec_title
+        or str(item.get("title") or item.get("name") or "").strip()
         or norm_url
     )
-    snippet = (
-        str(item.get("snippet") or item.get("summary") or item.get("quote") or "").strip()
-        or str(recorded.get("snippet") or "").strip()
-    )
+    rec_snip = str(recorded.get("snippet") or "").strip()
+    llm_snip = str(item.get("snippet") or item.get("summary") or item.get("quote") or "").strip()
+    if rec_snip:
+        norm_rec = " ".join(rec_snip.lower().split())
+        norm_llm = " ".join(llm_snip.lower().split())
+        snippet = llm_snip if (norm_llm and norm_llm in norm_rec) else rec_snip
+    else:
+        snippet = llm_snip
     host_label = (urlparse(norm_url).hostname or "Web").removeprefix("www.")
-    source_label = (
-        str(item.get("source_label") or "").strip()
-        or str(recorded.get("source_label") or "").strip()
-        or host_label
-    )
+    rec_label = str(recorded.get("source_label") or "").strip()
+    source_label = rec_label or host_label
 
     return {
         "ref": ref_num,
@@ -508,7 +517,8 @@ def _verify_web_item(
         "domain_id": "",
         "version": "",
         "url": norm_url,
-        "doi": recorded.get("doi") or normalize_doi_string(raw_url),
+        "doi": recorded.get("doi"),
+        "year": recorded.get("year"),
         "snippet": snippet[:420],
         "quote": snippet[:420],
         "quote_kind": "source_summary",

@@ -529,7 +529,7 @@ def _extract_clean_verbatim_quotes_from_workspace(
     stub_xml = (
         '<?xml version="1.0" encoding="UTF-8"?>\n'
         '<article article-type="research-article"><front><article-meta>'
-        '<article-id pub-id-type="doi">10.3390/stub.2026.0101</article-id>'
+        '<article-id pub-id-type="other">OFFLINE-STUB-2026</article-id>'
         "<title-group><article-title>Thermal Processing Stage and Surface Microstructure Characterization</article-title></title-group>"
         "</article-meta></front><body>"
         "<sec><title>2. Experimental Processing</title>"
@@ -557,7 +557,7 @@ def _extract_clean_verbatim_quotes_from_workspace(
             LiteratureManifestEntry(
                 source_id=sid,
                 code_number="STUB_OA_01",
-                doi="10.3390/stub.2026.0101",
+                doi=None,
                 inclusion_status="included",
                 sha256=sha,
                 corpus_rel_path=f"raw_fetched/{sid}.xml",

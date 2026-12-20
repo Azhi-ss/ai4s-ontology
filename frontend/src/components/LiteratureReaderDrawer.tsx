@@ -134,6 +134,7 @@ export const LiteratureReaderDrawer: React.FC<LiteratureReaderDrawerProps> = ({
       .getLiteratureDetail(request.domainId, request.sourceId, {
         location: request.location,
         quote: queryQuote,
+        quoteKind: request.quoteKind,
         sessionId: request.sessionId,
         window: 40,
       })
@@ -296,6 +297,7 @@ export const LiteratureReaderDrawer: React.FC<LiteratureReaderDrawerProps> = ({
         const res = await apiClient.getLiteratureDetail(request.domainId, detail.source_id, {
           location: request.location,
           quote: queryQuote,
+          quoteKind: request.quoteKind,
           window: 40,
           sessionId: request.sessionId,
         });
@@ -385,12 +387,22 @@ export const LiteratureReaderDrawer: React.FC<LiteratureReaderDrawerProps> = ({
 
           {locationDisplay && (
             <div className="lit-location-bar" data-testid="lit-drawer-location">
-              <span className="meta-text wrap-anywhere">
-                引用定位：
-                <strong style={{ color: 'var(--text-primary)' }}>{locationDisplay}</strong>
-                {effectivePdfPage ? `（物理第 ${effectivePdfPage} 页）` : ''}
-              </span>
-              {activeTab === 'text' && detail?.target_block_index != null && (
+              <div className="row-wrap" style={{ minWidth: 0 }}>
+                <span className="meta-text wrap-anywhere">
+                  引用定位：
+                  <strong style={{ color: 'var(--text-primary)' }}>{locationDisplay}</strong>
+                  {effectivePdfPage ? `（物理第 ${effectivePdfPage} 页）` : ''}
+                </span>
+                {detail?.page_summary_only && (
+                  <span
+                    className="tag tag-warning"
+                    data-testid="lit-page-summary-notice"
+                  >
+                    页级摘要引用，无逐字命中段落
+                  </span>
+                )}
+              </div>
+              {activeTab === 'text' && detail?.target_block_index != null && !detail?.page_summary_only && (
                 <button
                   type="button"
                   data-testid="btn-lit-jump-target"
@@ -556,9 +568,10 @@ export const LiteratureReaderDrawer: React.FC<LiteratureReaderDrawerProps> = ({
                     const prevSec = idx > 0 ? blocks[idx - 1].section_title : null;
                     const showSectionHeading = blk.section_title !== prevSec;
                     const isTarget =
-                      blk.is_target === true ||
-                      (detail.target_block_index != null &&
-                        blk.block_index === detail.target_block_index);
+                      !detail.page_summary_only &&
+                      (blk.is_target === true ||
+                        (detail.target_block_index != null &&
+                          blk.block_index === detail.target_block_index));
                     return (
                       <React.Fragment key={blk.block_index}>
                         {showSectionHeading && (

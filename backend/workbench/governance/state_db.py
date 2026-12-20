@@ -30,6 +30,12 @@ def get_db_connection(sqlite_path: Path) -> sqlite3.Connection:
     return conn
 
 
+def _ensure_column(conn: sqlite3.Connection, table: str, column: str, ddl_type: str) -> None:
+    cols = {row[1] for row in conn.execute(f"PRAGMA table_info({table})").fetchall()}
+    if column not in cols:
+        conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {ddl_type}")
+
+
 def init_sqlite_db(data_dir: Path) -> Path:
     """Create SQLite WAL governance tables (and FTS5 index schema) if they do not exist."""
     sqlite_path = get_sqlite_path(data_dir)
@@ -42,6 +48,7 @@ def init_sqlite_db(data_dir: Path) -> Path:
                 baseline_version TEXT NOT NULL,
                 target_code TEXT,
                 stage TEXT,
+                module_id TEXT,
                 gap_id TEXT,
                 title TEXT NOT NULL,
                 rationale TEXT NOT NULL,
@@ -60,6 +67,7 @@ def init_sqlite_db(data_dir: Path) -> Path:
                 gap_id TEXT NOT NULL,
                 gap_type TEXT NOT NULL DEFAULT 'owner_registered',
                 stage TEXT,
+                module_id TEXT,
                 target_code TEXT,
                 target_name TEXT NOT NULL DEFAULT '',
                 summary TEXT NOT NULL DEFAULT '',
@@ -88,6 +96,8 @@ def init_sqlite_db(data_dir: Path) -> Path:
                 ON review_events (domain_id, created_at DESC);
             """
         )
+        _ensure_column(conn, "proposals", "module_id", "TEXT")
+        _ensure_column(conn, "gap_states", "module_id", "TEXT")
         ensure_fts_table(conn)
     return sqlite_path
 
@@ -107,6 +117,7 @@ def list_proposals(data_dir: Path, domain_id: str) -> list[ChangeProposal]:
             baseline_version=row["baseline_version"],
             target_code=row["target_code"],
             stage=row["stage"],
+            module_id=row["module_id"] if "module_id" in row.keys() else None,
             gap_id=row["gap_id"],
             title=row["title"],
             rationale=row["rationale"],
@@ -134,9 +145,9 @@ def create_proposal(
         conn.execute(
             """
             INSERT INTO proposals (
-                proposal_id, domain_id, baseline_version, target_code, stage, gap_id,
+                proposal_id, domain_id, baseline_version, target_code, stage, module_id, gap_id,
                 title, rationale, proposed_change_json, status, proposed_by, created_at, review_comment
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 stored.proposal_id,
@@ -144,6 +155,7 @@ def create_proposal(
                 stored.baseline_version,
                 stored.target_code,
                 stored.stage,
+                stored.module_id,
                 stored.gap_id,
                 stored.title,
                 stored.rationale,
@@ -181,15 +193,16 @@ def create_proposal(
                 conn.execute(
                     """
                     INSERT INTO gap_states (
-                        domain_id, gap_id, gap_type, stage, target_code, target_name,
+                        domain_id, gap_id, gap_type, stage, module_id, target_code, target_name,
                         summary, evidence_detail, confirmation_state, linked_proposal_id,
                         updated_by, updated_at
-                    ) VALUES (?, ?, 'candidate_or_missing_quote', ?, ?, '', ?, '', 'linked_proposal', ?, ?, ?)
+                    ) VALUES (?, ?, 'pending_expert_review', ?, ?, ?, '', ?, '', 'linked_proposal', ?, ?, ?)
                     """,
                     (
                         stored.domain_id,
                         stored.gap_id,
                         stored.stage,
+                        stored.module_id,
                         stored.target_code,
                         stored.title,
                         stored.proposal_id,
@@ -280,6 +293,7 @@ def upsert_gap_state(
             "gap_id": gap_id,
             "gap_type": updates.get("gap_type") or existing.get("gap_type") or "owner_registered",
             "stage": updates.get("stage", existing.get("stage")),
+            "module_id": updates.get("module_id", existing.get("module_id")),
             "target_code": updates.get("target_code", existing.get("target_code")),
             "target_name": updates.get("target_name", existing.get("target_name", "")),
             "summary": updates.get("summary", existing.get("summary", "")),
@@ -296,13 +310,14 @@ def upsert_gap_state(
         conn.execute(
             """
             INSERT INTO gap_states (
-                domain_id, gap_id, gap_type, stage, target_code, target_name,
+                domain_id, gap_id, gap_type, stage, module_id, target_code, target_name,
                 summary, evidence_detail, confirmation_state, linked_proposal_id,
                 updated_by, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(domain_id, gap_id) DO UPDATE SET
                 gap_type = excluded.gap_type,
                 stage = excluded.stage,
+                module_id = excluded.module_id,
                 target_code = excluded.target_code,
                 target_name = excluded.target_name,
                 summary = excluded.summary,
@@ -317,6 +332,7 @@ def upsert_gap_state(
                 merged["gap_id"],
                 merged["gap_type"],
                 merged["stage"],
+                merged["module_id"],
                 merged["target_code"],
                 merged["target_name"],
                 merged["summary"],

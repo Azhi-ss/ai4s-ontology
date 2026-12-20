@@ -210,12 +210,50 @@ class ScriptedOfflineChatProvider(fh_providers.Chat):
                     if p.get("layer") != "literature_sample"
                 ]
                 schema_rows = parsed.get("schema_constraint_paths") or []
-                for p0 in (recorded_rows + schema_rows)[:2]:
-                    chain = " → ".join(
-                        str(n.get("name") or "") for n in p0.get("nodes", []) if n.get("name")
+                seen_chains: set[str] = set()
+                chain_lines: list[str] = []
+                for p0 in (recorded_rows + schema_rows)[:6]:
+                    nodes = p0.get("nodes") or []
+                    edges = p0.get("edges") or []
+                    if edges and len(nodes) == len(edges) + 1:
+                        node_label = lambda n: str(n.get("name") or "") if isinstance(n, dict) else str(n or "")
+                        parts: list[str] = [node_label(nodes[0])]
+                        for idx_e, ed in enumerate(edges):
+                            rname = (
+                                str(ed.get("relation_name") or ed.get("relation_code") or "").strip()
+                                if isinstance(ed, dict)
+                                else str(ed or "").strip()
+                            )
+                            tgt_name = node_label(nodes[idx_e + 1]).strip()
+                            if rname:
+                                parts.append(f"—[{rname}]→ {tgt_name}")
+                            else:
+                                parts.append(f"→ {tgt_name}")
+                        chain = " ".join(p for p in parts if p)
+                    else:
+                        chain = " → ".join(
+                            (str(n.get("name") or "") if isinstance(n, dict) else str(n or ""))
+                            for n in nodes
+                            if (n.get("name") if isinstance(n, dict) else n)
+                        )
+                    if chain and chain not in seen_chains:
+                        seen_chains.add(chain)
+                        chain_lines.append(f"- {chain}")
+                if chain_lines:
+                    header = f"{prefix}**工艺与技术衔接链路（离线确定性汇总）：**"
+                    existing_hdr_idx = next(
+                        (i for i, s in enumerate(sections) if s.startswith(header)),
+                        -1,
                     )
-                    if chain:
-                        sections.append(f"{prefix}**工艺与技术衔接链路：**\n{chain}")
+                    if existing_hdr_idx < 0:
+                        sections.append(header + "\n" + "\n".join(chain_lines))
+                    else:
+                        cur_lines = set(sections[existing_hdr_idx].splitlines())
+                        fresh_lines = [ln for ln in chain_lines if ln not in cur_lines]
+                        if fresh_lines:
+                            sections[existing_hdr_idx] = (
+                                sections[existing_hdr_idx] + "\n" + "\n".join(fresh_lines)
+                            )
             elif parsed.get("found"):
                 ev_list = [
                     e for e in (parsed.get("evidence") or []) if e.get("source_id") != "S0"
@@ -244,7 +282,14 @@ class ScriptedOfflineChatProvider(fh_providers.Chat):
                     f"- {prefix}**{parsed['name']}**：{parsed.get('definition') or '核心工艺概念'}{tail}{ref_mark}"
                 )
             elif parsed.get("hits"):
-                for h in parsed["hits"][:3]:
+                raw_hits = list(parsed["hits"])
+                has_entity_hit = any(h.get("kind") == "entity" for h in raw_hits)
+                filtered_hits = (
+                    [h for h in raw_hits if h.get("kind") != "attribute"]
+                    if has_entity_hit
+                    else raw_hits
+                )
+                for h in filtered_hits[:3]:
                     ev_l = [e for e in (h.get("evidence") or []) if e.get("source_id") != "S0"]
                     ev0 = ev_l[0] if ev_l else {}
                     ev_q = str(ev0.get("quote") or "").strip()

@@ -263,17 +263,17 @@ def _annotate_manifest_status(
     manifest: LiteratureAlignmentManifest | None,
     existing_dois: set[str] | None,
 ) -> None:
-    known_dois: dict[str, tuple[str, str]] = {}
+    known_dois: dict[str, tuple[str, str, LiteratureManifestEntry | None]] = {}
     if existing_dois:
         for d in existing_dois:
             nd = normalize_doi_string(d)
             if nd:
-                known_dois[nd] = ("included", "")
+                known_dois[nd] = ("included", "", None)
     if manifest is not None:
         for ent in manifest.entries:
             nd = normalize_doi_string(ent.doi)
             if nd:
-                known_dois[nd] = (ent.inclusion_status, ent.source_id)
+                known_dois[nd] = (ent.inclusion_status, ent.source_id, ent)
 
     for r in ranked:
         r_doi = normalize_doi_string(r.get("doi")) or ""
@@ -283,6 +283,12 @@ def _annotate_manifest_status(
         r["already_in_baseline_manifest"] = in_manifest
         r["manifest_inclusion_status"] = hit[0] if hit else None
         r["manifest_source_id"] = (hit[1] or None) if hit else None
+        ent = hit[2] if hit else None
+        if ent is not None and ent.inclusion_status == "included":
+            if ent.title:
+                r["title"] = ent.title
+            if ent.doi:
+                r["doi"] = normalize_doi_string(ent.doi) or ent.doi
         r["fetchable_via_whitelist"] = bool(r.get("has_jats_xml") or r.get("oa_pdf_url"))
 
 
@@ -294,68 +300,69 @@ def build_offline_stub_search_results(
     existing_dois: set[str] | None = None,
 ) -> dict[str, Any]:
     """Return deterministic offline search candidates for air-gapped / E2E stub mode (`ONTOLOGY_LLM_OFFLINE=1`)."""
-    first_existing_doi = None
+    first_existing_entry: LiteratureManifestEntry | None = None
     if manifest and manifest.entries:
         for e in manifest.entries:
             if e.doi and e.inclusion_status == "included":
-                first_existing_doi = normalize_doi_string(e.doi)
+                first_existing_entry = e
                 break
 
-    q_num = int(hashlib.sha256(query.strip().lower().encode("utf-8")).hexdigest()[:5], 16) % 89999 + 10000
-    stub_arxiv_id = f"2501.{q_num:05d}"
+    q_hash = hashlib.sha256(query.strip().lower().encode("utf-8")).hexdigest()[:8]
     candidates: list[dict[str, Any]] = [
         {
-            "doi": "10.3390/ma19214515",
-            "pmcid": "PMC13763855",
+            "doi": None,
+            "pmcid": None,
             "arxiv_id": None,
-            "title": f"Open-Access Multilayer Processing and Microstructure Study for {query[:60]}",
-            "authors": ["A. Researcher", "B. Metallurgist"],
-            "year": 2025,
-            "journal": "Materials",
+            "url": f"https://offline-stub.invalid/academic/{q_hash}-1",
+            "title": "[离线模拟占位] 开放获取工艺与组织结构检索模拟条目 #1",
+            "authors": ["[离线模拟占位]"],
+            "year": None,
+            "journal": "Offline Stub Sandbox",
             "abstract": (
-                f"Systematic experimental investigation of {query} covering processing parameters, "
-                "microstructural characterization, and quantitative quality control metrics."
+                "离线沙箱模式下的确定性检索占位记录（未连接公网学术源，不代表真实论文）。"
             ),
             "is_oa": True,
             "has_jats_xml": True,
-            "oa_pdf_url": None,
-            "raw_oa_pdf_url": None,
-            "sources_hit": ["openalex", "europe_pmc"],
+            "oa_pdf_url": f"https://offline-stub.invalid/academic/{q_hash}-1.pdf",
+            "raw_oa_pdf_url": f"https://offline-stub.invalid/academic/{q_hash}-1.pdf",
+            "sources_hit": ["offline_stub"],
         },
         {
-            "doi": f"10.48550/arxiv.{stub_arxiv_id}",
+            "doi": None,
             "pmcid": None,
-            "arxiv_id": stub_arxiv_id,
-            "title": f"Domain Ontology Modeling and Process Parameter Correlation in {query[:50]}",
-            "authors": ["C. Scientist", "D. Engineer"],
-            "year": 2025,
-            "journal": "arXiv",
+            "arxiv_id": None,
+            "url": f"https://offline-stub.invalid/academic/{q_hash}-2",
+            "title": "[离线模拟占位] 工艺参数与材料性能关联检索模拟条目 #2",
+            "authors": ["[离线模拟占位]"],
+            "year": None,
+            "journal": "Offline Stub Sandbox",
             "abstract": (
-                "Preprint surveying reusable process execution classes, equipment roles, and measurement units."
+                "离线沙箱模式下的确定性检索占位记录（未连接公网学术源，不代表真实论文）。"
             ),
             "is_oa": True,
             "has_jats_xml": False,
-            "oa_pdf_url": f"https://arxiv.org/pdf/{stub_arxiv_id}.pdf",
-            "raw_oa_pdf_url": f"https://arxiv.org/pdf/{stub_arxiv_id}.pdf",
-            "sources_hit": ["arxiv", "openalex"],
+            "oa_pdf_url": f"https://offline-stub.invalid/academic/{q_hash}-2.pdf",
+            "raw_oa_pdf_url": f"https://offline-stub.invalid/academic/{q_hash}-2.pdf",
+            "sources_hit": ["offline_stub"],
         },
     ]
-    if first_existing_doi:
+    if first_existing_entry is not None:
+        real_doi = normalize_doi_string(first_existing_entry.doi) or first_existing_entry.doi
         candidates.append(
             {
-                "doi": first_existing_doi,
+                "doi": real_doi,
                 "pmcid": None,
                 "arxiv_id": None,
-                "title": "Existing Domain Baseline Corpus Reference Paper",
-                "authors": ["E. Baseline"],
-                "year": 2024,
-                "journal": "Journal of Materials Processing",
-                "abstract": "Reference paper already registered in the target domain literature manifest.",
+                "title": first_existing_entry.title or first_existing_entry.source_id,
+                "authors": [],
+                "year": None,
+                "journal": "领域馆藏已收录文献",
+                "abstract": f"领域馆藏已收录文献（{first_existing_entry.source_id}）：{first_existing_entry.title}",
                 "is_oa": True,
                 "has_jats_xml": True,
                 "oa_pdf_url": None,
                 "raw_oa_pdf_url": None,
-                "sources_hit": ["crossref"],
+                "sources_hit": ["domain"],
             }
         )
 

@@ -1,10 +1,11 @@
-import React, { useMemo, useState } from 'react';
-import { apiClient } from '../api/client';
-import type {
-  GapCandidate,
-  GapConfirmationState,
-  GapType,
-  ProcessStageId,
+import React, { useEffect, useMemo, useState } from 'react';
+import { ApiError, apiClient } from '../api/client';
+import {
+  ATLAS_V1_MODULES,
+  type AtlasModuleId,
+  type GapCandidate,
+  type GapConfirmationState,
+  type GapType,
 } from '../types/ontology';
 
 export function isActionableGap(gap: GapCandidate): boolean {
@@ -66,11 +67,24 @@ export const GapDrawer: React.FC<GapDrawerProps> = ({
   const [showAddForm, setShowAddForm] = useState(false);
   const [newSummary, setNewSummary] = useState('');
   const [newTargetCode, setNewTargetCode] = useState('');
-  const [newStage, setNewStage] = useState<string>('');
+  const [newModuleId, setNewModuleId] = useState<string>('');
   const [newDetail, setNewDetail] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [busyGapId, setBusyGapId] = useState<string | null>(null);
+  const [confirmDismissGapId, setConfirmDismissGapId] = useState<string | null>(null);
+  const [confirmDismissMsg, setConfirmDismissMsg] = useState<string>('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
 
   const countsByType = useMemo(() => {
     const counts: Record<'all' | GapType, number> = {
@@ -101,13 +115,24 @@ export const GapDrawer: React.FC<GapDrawerProps> = ({
 
   if (!open) return null;
 
-  const handleStateChange = async (gapId: string, state: GapConfirmationState) => {
+  const handleStateChange = async (
+    gapId: string,
+    state: GapConfirmationState,
+    opts?: { cascade_close_proposal?: boolean },
+  ) => {
     setBusyGapId(gapId);
     setErrorMsg(null);
     try {
-      await apiClient.patchGap(domainId, gapId, state);
+      await apiClient.patchGap(domainId, gapId, state, opts);
+      setConfirmDismissGapId(null);
+      setConfirmDismissMsg('');
       onGapsChanged();
     } catch (err) {
+      if (err instanceof ApiError && err.status === 409) {
+        setConfirmDismissGapId(gapId);
+        setConfirmDismissMsg(err.message);
+        return;
+      }
       setErrorMsg(err instanceof Error ? err.message : '更新缺口状态失败');
     } finally {
       setBusyGapId(null);
@@ -122,14 +147,14 @@ export const GapDrawer: React.FC<GapDrawerProps> = ({
     try {
       await apiClient.createGap(domainId, {
         gap_type: 'owner_registered',
-        stage: (newStage || null) as ProcessStageId | null,
+        module_id: (newModuleId || null) as AtlasModuleId | null,
         target_code: newTargetCode.trim() || null,
         summary: newSummary.trim(),
         evidence_detail: newDetail.trim(),
       });
       setNewSummary('');
       setNewTargetCode('');
-      setNewStage('');
+      setNewModuleId('');
       setNewDetail('');
       setShowAddForm(false);
       onGapsChanged();
@@ -227,13 +252,18 @@ export const GapDrawer: React.FC<GapDrawerProps> = ({
                 />
               </div>
               <div className="field-group" style={{ flex: '1 1 160px' }}>
-                <label className="field-label">工艺环节（可选）</label>
-                <select value={newStage} onChange={(e) => setNewStage(e.target.value)}>
-                  <option value="">不限环节</option>
-                  <option value="recipe">实验与配方</option>
-                  <option value="process">工艺过程</option>
-                  <option value="characterize">表征与检测</option>
-                  <option value="quality">质量控制</option>
+                <label className="field-label">归属全景模块（M1–M8，可选）</label>
+                <select
+                  data-testid="gap-module-select"
+                  value={newModuleId}
+                  onChange={(e) => setNewModuleId(e.target.value)}
+                >
+                  <option value="">不限模块</option>
+                  {ATLAS_V1_MODULES.map((mod) => (
+                    <option key={mod.id} value={mod.id}>
+                      {mod.id} {mod.name}
+                    </option>
+                  ))}
                 </select>
               </div>
             </div>
@@ -288,6 +318,9 @@ export const GapDrawer: React.FC<GapDrawerProps> = ({
                     >
                       {STATE_LABELS[gap.confirmation_state] ?? gap.confirmation_state}
                     </span>
+                    {gap.module_id && (
+                      <span className="tag tag-selected">{gap.module_id}</span>
+                    )}
                     {gap.stage && <span className="tag">{gap.stage}</span>}
                   </div>
                   <span className="meta-text code-id">{gap.gap_id}</span>
@@ -332,13 +365,60 @@ export const GapDrawer: React.FC<GapDrawerProps> = ({
                   {gap.confirmation_state !== 'dismissed' && (
                     <button
                       type="button"
+                      data-testid={`btn-gap-dismiss-${gap.gap_id}`}
                       disabled={busyGapId === gap.gap_id}
-                      onClick={() => handleStateChange(gap.gap_id, 'dismissed')}
+                      onClick={() => {
+                        if (
+                          gap.confirmation_state === 'linked_proposal' &&
+                          gap.linked_proposal_id
+                        ) {
+                          setConfirmDismissGapId(gap.gap_id);
+                          setConfirmDismissMsg(
+                            `该缺口已关联提案 ${gap.linked_proposal_id}，忽略时将同步驳回关闭关联提案。是否继续？`,
+                          );
+                          return;
+                        }
+                        void handleStateChange(gap.gap_id, 'dismissed');
+                      }}
                     >
                       忽略
                     </button>
                   )}
                 </div>
+
+                {confirmDismissGapId === gap.gap_id && (
+                  <div
+                    className="banner banner-warning stack-sm"
+                    data-testid={`gap-cascade-confirm-${gap.gap_id}`}
+                    role="alert"
+                  >
+                    <span className="wrap-anywhere">{confirmDismissMsg}</span>
+                    <div className="row-wrap">
+                      <button
+                        type="button"
+                        className="btn-danger"
+                        data-testid="btn-confirm-cascade-dismiss"
+                        disabled={busyGapId === gap.gap_id}
+                        onClick={() =>
+                          void handleStateChange(gap.gap_id, 'dismissed', {
+                            cascade_close_proposal: true,
+                          })
+                        }
+                      >
+                        确认同步忽略
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setConfirmDismissGapId(null);
+                          setConfirmDismissMsg('');
+                        }}
+                      >
+                        取消
+                      </button>
+                    </div>
+                  </div>
+                )}
               </article>
             ))}
           </div>

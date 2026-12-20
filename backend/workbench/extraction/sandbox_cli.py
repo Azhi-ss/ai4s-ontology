@@ -111,12 +111,23 @@ def _raw_hit_to_candidate(raw_item: dict[str, Any], query_label: str) -> dict[st
         else None
     )
     sources_hit = list(raw_item.get("sources_hit") or [])
+    manifest_sid = str(raw_item.get("manifest_source_id") or "").strip()
+    title = str(raw_item.get("title") or "Untitled Article").strip()
+    authors = list(raw_item.get("authors") or [])[:6]
+    venue = str(raw_item.get("journal") or raw_item.get("venue") or "").strip()
+    if in_domain and manifest_sid:
+        manifest_ent = _load_manifest_by_sid().get(manifest_sid)
+        if manifest_ent:
+            if manifest_ent.get("title"):
+                title = str(manifest_ent["title"]).strip()
+            if not venue:
+                venue = "领域馆藏已收录文献"
     return {
         "candidate_id": f"cand_{cid_hash}",
-        "title": str(raw_item.get("title") or "Untitled Article").strip(),
-        "authors": list(raw_item.get("authors") or [])[:6],
+        "title": title,
+        "authors": authors,
         "year": raw_item.get("year"),
-        "venue": str(raw_item.get("journal") or raw_item.get("venue") or "").strip(),
+        "venue": venue,
         "doi": raw_item.get("doi"),
         "pmcid": pmcid,
         "arxiv_id": raw_item.get("arxiv_id"),

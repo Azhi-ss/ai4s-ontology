@@ -423,9 +423,15 @@ export const ChatMessageStream: React.FC<ChatMessageStreamProps> = ({
                           <QaModuleRedirectCard
                             key={blk.key}
                             spec={blk.spec}
+                            webSearchEnabled={webSearchEnabled}
                             onRedirectToQa={onRedirectToQa}
                             onRedirectToBuilder={onRedirectToBuilder}
                             onViewModuleInPanorama={onViewModuleInPanorama}
+                            onRetryExternalOnly={
+                              webSearchEnabled
+                                ? (spec) => onSend(`[仅检索外部参考资料] ${spec.question}`)
+                                : undefined
+                            }
                           />
                         );
                       }

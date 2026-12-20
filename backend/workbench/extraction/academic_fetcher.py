@@ -277,12 +277,17 @@ def fetch_academic_fulltext(
     candidate_pdf_url = (pdf_url or "").strip() or None
 
     if stub_mode:
-        stub_key = norm_doi or norm_pmc or norm_arxiv or candidate_pdf_url or "10.3390/stub.2026.0101"
+        stub_key = norm_doi or norm_pmc or norm_arxiv or candidate_pdf_url or "OFFLINE-STUB-2026"
+        id_tag = (
+            f'<article-id pub-id-type="doi">{norm_doi}</article-id>'
+            if norm_doi
+            else '<article-id pub-id-type="other">OFFLINE-STUB-2026</article-id>'
+        )
         stub_xml = (
             '<?xml version="1.0" encoding="UTF-8"?>\n'
             '<article article-type="research-article"><front><article-meta>'
-            f'<article-id pub-id-type="doi">{norm_doi or "10.3390/stub.2026.0101"}</article-id>'
-            f"<title-group><article-title>Thermal Processing Stage and Surface Microstructure Study ({stub_key})</article-title></title-group>"
+            f"{id_tag}"
+            f"<title-group><article-title>[离线模拟占位] Thermal Processing Stage Study ({stub_key})</article-title></title-group>"
             "</article-meta></front><body>"
             "<sec><title>2. Experimental Processing</title>"
             "<p>Controlled thermal conditioning stage refines the precursor microstructure at 650 °C for 4 h under inert atmosphere.</p>"
@@ -314,7 +319,7 @@ def fetch_academic_fulltext(
                 LiteratureManifestEntry(
                     source_id=sid_stub,
                     code_number=str(norm_pmc or norm_doi or sid_stub),
-                    doi=norm_doi or "10.3390/stub.2026.0101",
+                    doi=norm_doi,
                     inclusion_status="included",
                     sha256=sha_stub,
                     corpus_rel_path=rel_raw_stub,

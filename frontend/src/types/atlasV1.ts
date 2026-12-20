@@ -197,6 +197,7 @@ export interface QaModuleRedirectSpec {
   target_version?: string;
   target_term_count?: number;
   target_session_id?: string | null;
+  same_module_unbuilt?: boolean;
   reason: string;
   question: string;
 }

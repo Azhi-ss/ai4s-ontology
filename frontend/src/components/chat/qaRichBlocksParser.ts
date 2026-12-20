@@ -420,6 +420,7 @@ export function parseQaModuleRedirectBlock(
       typeof obj.target_session_id === 'string' && obj.target_session_id.trim()
         ? obj.target_session_id.trim()
         : null,
+    same_module_unbuilt: obj.same_module_unbuilt === true,
     reason:
       typeof obj.reason === 'string' && obj.reason.trim()
         ? obj.reason.trim()

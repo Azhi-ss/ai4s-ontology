@@ -311,31 +311,108 @@ export function buildAtlasCeladonEntityGraph(params: {
   const selectedEntityCode =
     activeTerm?.kind === 'entity' ? activeTerm.code : null;
 
-  const labelVisibleIds = new Set<string>();
-  if (showAllLabels) {
-    for (const entry of visibleEntries) labelVisibleIds.add(entry.node.id);
-  } else {
-    const placedBoxes: Array<{ x0: number; y0: number; x1: number; y1: number }> = [];
-    const prioritized = [...visibleEntries].sort((a, b) => {
-      if (a.node.id === selectedEntityCode) return -1;
-      if (b.node.id === selectedEntityCode) return 1;
-      const diffA = diffOpByCode.has(a.node.id) ? 1 : 0;
-      const diffB = diffOpByCode.has(b.node.id) ? 1 : 0;
-      if (diffA !== diffB) return diffB - diffA;
-      const rootA = a.node.level <= 1 ? 1 : 0;
-      const rootB = b.node.level <= 1 ? 1 : 0;
-      if (rootA !== rootB) return rootB - rootA;
-      const colA = a.isCollapsed ? 1 : 0;
-      const colB = b.isCollapsed ? 1 : 0;
-      if (colA !== colB) return colB - colA;
-      return b.node.totalEntityDescendants - a.node.totalEntityDescendants;
-    });
+  const spreadFactor = showAllLabels ? 1.35 : 1.0;
+  const resolvePos = (id: string): { x: number; y: number } => {
+    const dragged = draggedPositions?.get(id);
+    if (dragged) return dragged;
+    const base = layout.posById.get(id) ?? { x: 0, y: 0 };
+    if (spreadFactor === 1.0) return base;
+    return {
+      x: Math.round(base.x * spreadFactor * 10) / 10,
+      y: Math.round(base.y * spreadFactor * 10) / 10,
+    };
+  };
 
+  type LabelPlacement = 'bottom' | 'top' | 'right' | 'left';
+  interface LabelBoxCfg {
+    placement: LabelPlacement;
+    offsetX: number;
+    offsetY: number;
+  }
+  const labelPlacementById = new Map<string, LabelBoxCfg>();
+  const labelVisibleIds = new Set<string>();
+  const placedBoxes: Array<{ x0: number; y0: number; x1: number; y1: number }> = [];
+  const prioritized = [...visibleEntries].sort((a, b) => {
+    if (a.node.id === selectedEntityCode) return -1;
+    if (b.node.id === selectedEntityCode) return 1;
+    const diffA = diffOpByCode.has(a.node.id) ? 1 : 0;
+    const diffB = diffOpByCode.has(b.node.id) ? 1 : 0;
+    if (diffA !== diffB) return diffB - diffA;
+    const rootA = a.node.level <= 1 ? 1 : 0;
+    const rootB = b.node.level <= 1 ? 1 : 0;
+    if (rootA !== rootB) return rootB - rootA;
+    const colA = a.isCollapsed ? 1 : 0;
+    const colB = b.isCollapsed ? 1 : 0;
+    if (colA !== colB) return colB - colA;
+    return b.node.totalEntityDescendants - a.node.totalEntityDescendants;
+  });
+
+  if (showAllLabels) {
+    const boxesOverlap = (
+      a: { x0: number; y0: number; x1: number; y1: number },
+      b: { x0: number; y0: number; x1: number; y1: number },
+    ) => !(a.x1 + 2 < b.x0 || a.x0 > b.x1 + 2 || a.y1 + 2 < b.y0 || a.y0 > b.y1 + 2);
+    const makeBox = (
+      pos: { x: number; y: number },
+      r: number,
+      w: number,
+      h: number,
+      placement: LabelPlacement,
+      offX: number,
+      offY: number,
+    ) => {
+      if (placement === 'bottom') {
+        return { x0: pos.x + offX - w / 2, y0: pos.y + r + offY, x1: pos.x + offX + w / 2, y1: pos.y + r + offY + h };
+      }
+      if (placement === 'top') {
+        return { x0: pos.x + offX - w / 2, y0: pos.y - r - offY - h, x1: pos.x + offX + w / 2, y1: pos.y - r - offY };
+      }
+      if (placement === 'right') {
+        return { x0: pos.x + r + offX, y0: pos.y + offY - h / 2, x1: pos.x + r + offX + w, y1: pos.y + offY + h / 2 };
+      }
+      return { x0: pos.x - r - offX - w, y0: pos.y + offY - h / 2, x1: pos.x - r - offX, y1: pos.y + offY + h / 2 };
+    };
+    const candidates: LabelBoxCfg[] = [
+      { placement: 'bottom', offsetX: 0, offsetY: 4 },
+      { placement: 'top', offsetX: 0, offsetY: 4 },
+      { placement: 'right', offsetX: 5, offsetY: 0 },
+      { placement: 'left', offsetX: 5, offsetY: 0 },
+      { placement: 'bottom', offsetX: 0, offsetY: 22 },
+      { placement: 'top', offsetX: 0, offsetY: 22 },
+      { placement: 'right', offsetX: 8, offsetY: 18 },
+      { placement: 'left', offsetX: 8, offsetY: 18 },
+      { placement: 'right', offsetX: 8, offsetY: -18 },
+      { placement: 'left', offsetX: 8, offsetY: -18 },
+      { placement: 'bottom', offsetX: 0, offsetY: 40 },
+      { placement: 'top', offsetX: 0, offsetY: 40 },
+    ];
     for (const entry of prioritized) {
       const fNode = entry.node;
-      const pos =
-        draggedPositions?.get(fNode.id) ??
-        layout.posById.get(fNode.id) ?? { x: 0, y: 0 };
+      const pos = resolvePos(fNode.id);
+      const isSel = fNode.id === selectedEntityCode;
+      const hiddenCount = entry.hiddenEntityCount;
+      const label = hiddenCount > 0 ? `${fNode.name} (+${hiddenCount})` : fNode.name;
+      const w = estimateTextWidth(truncateText(label, 14), isSel ? 13 : 11.5) + 8;
+      const h = 16;
+      const r = isSel ? 18 : hiddenCount > 0 ? 13.5 : 11;
+      let chosen = candidates[0];
+      let chosenBox = makeBox(pos, r, w, h, chosen.placement, chosen.offsetX, chosen.offsetY);
+      for (const cand of candidates) {
+        const box = makeBox(pos, r, w, h, cand.placement, cand.offsetX, cand.offsetY);
+        if (!placedBoxes.some((b) => boxesOverlap(box, b))) {
+          chosen = cand;
+          chosenBox = box;
+          break;
+        }
+      }
+      labelPlacementById.set(fNode.id, chosen);
+      labelVisibleIds.add(fNode.id);
+      placedBoxes.push(chosenBox);
+    }
+  } else {
+    for (const entry of prioritized) {
+      const fNode = entry.node;
+      const pos = resolvePos(fNode.id);
       const isSel = fNode.id === selectedEntityCode;
       const isDiff = diffOpByCode.has(fNode.id);
       const hiddenCount = entry.hiddenEntityCount;
@@ -369,14 +446,14 @@ export function buildAtlasCeladonEntityGraph(params: {
   for (const entry of visibleEntries) {
     const fNode = entry.node;
     const id = fNode.id;
-    const pos =
-      draggedPositions?.get(id) ?? layout.posById.get(id) ?? { x: 0, y: 0 };
+    const pos = resolvePos(id);
     const isSelected = id === selectedEntityCode;
     const diffOp = diffOpByCode.get(id);
     const hiddenCount = entry.hiddenEntityCount;
     const hasFoldable = fNode.childIds.length > 0;
     const isCollapsed = entry.isCollapsed;
     const showLabel = labelVisibleIds.has(id);
+    const lblCfg = labelPlacementById.get(id);
 
     const size = isSelected
       ? 36
@@ -430,8 +507,15 @@ export function buildAtlasCeladonEntityGraph(params: {
         cursor: 'pointer',
         zIndex: isSelected ? 30 : isCollapsed ? 18 : 10,
         labelText: showLabel ? labelStr : '',
-        labelPlacement: 'bottom',
-        labelOffsetY: 4,
+        labelPlacement: lblCfg?.placement ?? 'bottom',
+        labelOffsetX:
+          lblCfg?.placement === 'left'
+            ? -lblCfg.offsetX
+            : lblCfg?.offsetX ?? 0,
+        labelOffsetY:
+          lblCfg?.placement === 'top'
+            ? -lblCfg.offsetY
+            : lblCfg?.offsetY ?? 4,
         labelFill: isSelected
           ? '#1d3c38'
           : diffOp
@@ -601,9 +685,7 @@ export function buildAtlasCeladonEntityGraph(params: {
     propertyNodeCount = includedProps.size;
 
     for (const [ownerCode, props] of propAttachments.entries()) {
-      const ownerPos =
-        draggedPositions?.get(ownerCode) ??
-        layout.posById.get(ownerCode) ?? { x: 0, y: 0 };
+      const ownerPos = resolvePos(ownerCode);
       props.forEach((p, idx) => {
         const angle = (2 * Math.PI * idx) / Math.max(1, props.length) - Math.PI / 3;
         const dist = 26 + (idx % 2) * 9;
@@ -677,7 +759,15 @@ export function buildAtlasCeladonEntityGraph(params: {
     totalEntityPoolCount: totalPool,
     edgeCount: edges.length,
     summaryText,
-    masterBounds: layout.bounds,
+    masterBounds:
+      spreadFactor === 1.0
+        ? layout.bounds
+        : {
+            minX: layout.bounds.minX * spreadFactor,
+            maxX: layout.bounds.maxX * spreadFactor,
+            minY: layout.bounds.minY * spreadFactor,
+            maxY: layout.bounds.maxY * spreadFactor,
+          },
     nodeMetaById,
     edgeMetaById,
   };

@@ -189,6 +189,7 @@ export const apiClient = {
     payload: {
       gap_type?: string;
       stage?: ProcessStageId | null;
+      module_id?: string | null;
       target_code?: string | null;
       target_name?: string;
       summary: string;
@@ -201,10 +202,18 @@ export const apiClient = {
     );
   },
 
-  patchGap(domainId: string, gapId: string, confirmation_state: GapConfirmationState) {
+  patchGap(
+    domainId: string,
+    gapId: string,
+    confirmation_state: GapConfirmationState,
+    opts?: { cascade_close_proposal?: boolean },
+  ) {
     return requestJson<{ gap: GapCandidate } | GapCandidate>(
       `${API_BASE}/domains/${encodeURIComponent(domainId)}/gaps/${encodeURIComponent(gapId)}`,
-      jsonInit('PATCH', { confirmation_state }),
+      jsonInit('PATCH', {
+        confirmation_state,
+        ...(opts?.cascade_close_proposal ? { cascade_close_proposal: true } : {}),
+      }),
     );
   },
 
@@ -219,6 +228,7 @@ export const apiClient = {
     payload: {
       target_code?: string | null;
       stage?: ProcessStageId | null;
+      module_id?: string | null;
       gap_id?: string | null;
       title: string;
       rationale: string;
@@ -228,6 +238,20 @@ export const apiClient = {
     return requestJson<{ proposal: ChangeProposal } | ChangeProposal>(
       `${API_BASE}/domains/${encodeURIComponent(domainId)}/proposals`,
       jsonInit('POST', payload),
+    );
+  },
+
+  updateProposal(
+    domainId: string,
+    proposalId: string,
+    payload: {
+      status?: ChangeProposal['status'];
+      review_comment?: string;
+    },
+  ) {
+    return requestJson<{ proposal: ChangeProposal }>(
+      `${API_BASE}/domains/${encodeURIComponent(domainId)}/proposals/${encodeURIComponent(proposalId)}`,
+      jsonInit('PATCH', payload),
     );
   },
 
@@ -436,6 +460,13 @@ export const apiClient = {
     );
   },
 
+  cancelAgentSession(sessionId: string) {
+    return requestJson<{ cancelled: boolean; session_id: string }>(
+      `${API_BASE}/agent/sessions/${encodeURIComponent(sessionId)}/cancel`,
+      { method: 'POST' },
+    );
+  },
+
   importSessionDraft(
     sessionId: string,
     payload: { domain_id: string; filename: string; import_mode?: string; title?: string },
@@ -452,6 +483,7 @@ export const apiClient = {
     params?: {
       location?: string;
       quote?: string;
+      quoteKind?: string;
       sessionId?: string | null;
       centerBlock?: number | null;
       offset?: number | null;
@@ -465,6 +497,9 @@ export const apiClient = {
     }
     if (params?.quote?.trim()) {
       qs.set('quote', params.quote.trim());
+    }
+    if (params?.quoteKind?.trim()) {
+      qs.set('quote_kind', params.quoteKind.trim());
     }
     if (params?.sessionId?.trim()) {
       qs.set('session_id', params.sessionId.trim());

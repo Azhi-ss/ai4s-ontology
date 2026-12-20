@@ -205,6 +205,11 @@ export function syncBuilderSessionSnapshot(sess: ExtractionSessionDetail): void 
 export function stopQaRun(runKeyOrSessionId: string): void {
   const run = resolveQaRun(state, runKeyOrSessionId);
   if (run && run.streaming) {
+    if (run.sessionId) {
+      void apiClient.cancelAgentSession(run.sessionId).catch(() => {
+        // Best-effort server cancellation; client abort still runs below.
+      });
+    }
     run.abortController.abort();
   }
 }
@@ -419,17 +424,42 @@ export async function startQaRun(args: {
   } catch (err) {
     const isAbort = (err as { name?: string })?.name === 'AbortError';
     const errMsg = err instanceof Error ? err.message : '对话请求中断';
-    patchAsst((m) => ({
-      ...m,
-      streaming: false,
-      ...(isAbort ? {} : { error: errMsg }),
-    }));
+    patchAsst((m) => {
+      const nextTools = isAbort
+        ? (m.tools ?? []).map((t) =>
+            t.status === 'running' ? { ...t, status: 'aborted' as const } : t,
+          )
+        : m.tools;
+      const stopNotice = '本轮知识问答已停止生成。';
+      const nextContent = isAbort
+        ? m.content.trim()
+          ? m.content.includes(stopNotice)
+            ? m.content
+            : `${m.content.trim()}\n\n${stopNotice}`
+          : stopNotice
+        : m.content;
+      return {
+        ...m,
+        streaming: false,
+        content: nextContent,
+        tools: nextTools,
+        ...(isAbort ? { mode: 'aborted' } : { error: errMsg }),
+      };
+    });
   } finally {
     mutateQaRun(runKey, (run) => ({
       ...run,
       streaming: false,
       messages: run.messages.map((m) =>
-        m.id === assistantMsgId ? { ...m, streaming: false } : m,
+        m.id === assistantMsgId
+          ? {
+              ...m,
+              streaming: false,
+              tools: (m.tools ?? []).map((t) =>
+                t.status === 'running' ? { ...t, status: 'aborted' as const } : t,
+              ),
+            }
+          : m,
       ),
     }));
     if (onSessionsRefresh) {

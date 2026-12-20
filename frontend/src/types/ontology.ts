@@ -141,6 +141,7 @@ export interface GapCandidate {
   domain_id: string;
   gap_type: GapType;
   stage?: ProcessStageId | null;
+  module_id?: AtlasModuleId | string | null;
   target_code?: string | null;
   target_name?: string;
   summary: string;
@@ -155,6 +156,7 @@ export interface ChangeProposal {
   baseline_version: string;
   target_code?: string | null;
   stage?: ProcessStageId | null;
+  module_id?: AtlasModuleId | string | null;
   gap_id?: string | null;
   title: string;
   rationale: string;
@@ -441,7 +443,7 @@ export interface AgentBashStep {
   tool: string;
   command: string;
   description?: string;
-  status: 'running' | 'done';
+  status: 'running' | 'done' | 'aborted';
   exit_code?: number;
   output?: string;
   truncated?: boolean;
@@ -532,6 +534,7 @@ export interface LiteratureDetailResponse {
   has_next?: boolean;
   target_block_index?: number | null;
   target_pdf_page?: number | null;
+  page_summary_only?: boolean;
   matched_location?: string | null;
   highlight_quote?: string | null;
   toc: LiteratureSectionToc[];

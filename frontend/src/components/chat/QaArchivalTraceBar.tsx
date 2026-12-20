@@ -87,7 +87,9 @@ export const QaArchivalTraceBar: React.FC<QaArchivalTraceBarProps> = ({
     const durationMs = structured?.duration_ms ?? rawTool?.duration_ms;
     const libraryHits = structured?.library_hits ?? [];
     const webQuery = structured?.web_query;
-    const isRunning = rawTool?.status === 'running';
+    const isRunning = rawTool?.status === 'running' && streaming;
+    const isAborted =
+      rawTool?.status === 'aborted' || (rawTool?.status === 'running' && !streaming);
     const exitCode = rawTool?.exit_code ?? 0;
 
     return {
@@ -101,11 +103,13 @@ export const QaArchivalTraceBar: React.FC<QaArchivalTraceBarProps> = ({
       libraryHits,
       webQuery,
       isRunning,
+      isAborted,
       exitCode,
     };
   });
 
-  const runningStep = mergedSteps.find((s) => s.isRunning);
+  const runningStep = streaming ? mergedSteps.find((s) => s.isRunning) : undefined;
+  const hasAbortedStep = mergedSteps.some((s) => s.isAborted);
   const latestWithDesc = [...mergedSteps].reverse().find((s) => Boolean(s.description));
 
   const libDocSet = new Set<string>();
@@ -139,7 +143,9 @@ export const QaArchivalTraceBar: React.FC<QaArchivalTraceBarProps> = ({
       ? `${kindToLiveVerb(runningStep.kind)}：${runningStep.description || runningStep.commandSummary}…`
       : streaming
         ? `已执行 ${stepCount} 步检索，正在整理回答…`
-        : `已核查 ${libDocSet.size} 篇馆藏文献 · 检索 ${externalCount} 条外部来源 · ${stepCount} 步查阅 (${totalSec}s)`;
+        : hasAbortedStep
+          ? `已停止 · 已执行 ${stepCount} 步查阅（未完成）`
+          : `已核查 ${libDocSet.size} 篇馆藏文献 · 检索 ${externalCount} 条外部来源 · ${stepCount} 步查阅 (${totalSec}s)`;
 
   return (
     <details
@@ -149,13 +155,19 @@ export const QaArchivalTraceBar: React.FC<QaArchivalTraceBarProps> = ({
       <summary className="qa-archival-trace-summary" data-testid="qa-trace-toggle">
         <span className="qa-trace-summary-left">
           <span
-            className={`qa-trace-dot ${runningStep ? 'is-pulsing' : ''}`}
+            className={`qa-trace-dot ${streaming && runningStep ? 'is-pulsing' : ''}`}
             aria-hidden="true"
           />
           <span className="qa-trace-capsule-text wrap-anywhere">{capsuleText}</span>
         </span>
         <span className="qa-trace-summary-right">
-          {runningStep && <span className="qa-trace-live-pill">执行中</span>}
+          {streaming && runningStep ? (
+            <span className="qa-trace-live-pill">执行中</span>
+          ) : hasAbortedStep ? (
+            <span className="tag tag-warning" data-testid="qa-trace-aborted-pill">
+              已停止
+            </span>
+          ) : null}
           <span className="qa-trace-chevron" aria-hidden="true">
             ▾
           </span>
@@ -193,14 +205,16 @@ export const QaArchivalTraceBar: React.FC<QaArchivalTraceBarProps> = ({
                   className={`qa-trace-exit-tag ${
                     st.isRunning
                       ? 'is-running'
-                      : st.exitCode === 0
-                        ? 'is-ok'
-                        : 'is-err'
+                      : st.isAborted
+                        ? 'is-err'
+                        : st.exitCode === 0
+                          ? 'is-ok'
+                          : 'is-err'
                   }`}
                 >
-                  {st.isRunning ? '运行中' : `exit ${st.exitCode}`}
+                  {st.isRunning ? '运行中' : st.isAborted ? '已停止' : `exit ${st.exitCode}`}
                 </span>
-                {st.durationMs !== undefined && !st.isRunning && (
+                {st.durationMs !== undefined && !st.isRunning && !st.isAborted && (
                   <span className="qa-trace-ms">{st.durationMs} ms</span>
                 )}
               </span>

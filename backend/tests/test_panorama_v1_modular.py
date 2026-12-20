@@ -464,6 +464,15 @@ def test_qa_offline_cross_module_redirect_blocks_web_search(tmp_path: Path) -> N
     raw_b["entity_types"].extend(
         [
             EntityType(
+                code="HotRolling",
+                name="热轧",
+                definition="钢坯高温轧制成型工艺。",
+                iri="urn:kg:steel:HotRolling",
+                module="M2 制备与工艺",
+                source_note="E10",
+                evidence=[EvidenceAnchor(source_id="E10", location="1", quote="summary")],
+            ).model_dump(mode="json"),
+            EntityType(
                 code="XrdInstrument",
                 name="XRD衍射仪",
                 definition="用于晶体物相表征的仪器。",

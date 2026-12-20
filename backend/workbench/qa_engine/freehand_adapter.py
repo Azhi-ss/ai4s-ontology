@@ -28,6 +28,12 @@ from workbench.qa_engine.offline_bash import (
     sse_frame,
 )
 from workbench.qa_engine.offline_provider import ScriptedOfflineChatProvider, _parse_tool_meta
+from workbench.qa_engine.qa_cancel_registry import (
+    attach_active_qa_agent,
+    finalize_aborted_qa_turn,
+    register_active_qa_turn,
+    unregister_active_qa_turn,
+)
 from workbench.qa_engine.sandbox import (
     build_strict_env,
     detect_sandbox_status,
@@ -138,12 +144,7 @@ def build_freehand_config(
         "reasoning_effort": reasoning_effort,
         "parallel_tool_calls": True,
         "keep_reasoning_items": True,
-        "compaction": {
-            "enabled": True,
-            "threshold_tokens": None,
-            "reserve_tokens": 0,
-            "keep_recent_tokens": 20000,
-        },
+        "compaction": {"enabled": True, "threshold_tokens": None, "reserve_tokens": 0, "keep_recent_tokens": 20000},
         "workdir": str(session_dir.resolve()),
         "bash_timeout_s": 30,
         "tool_output_max_chars": 40000,
@@ -152,11 +153,7 @@ def build_freehand_config(
         "max_cost_usd": max_cost_usd,
         "pricing_per_token": _resolve_pricing_per_token(runtime_llm),
         "context_window": runtime_llm.context_window,
-        "shell_environment_policy": {
-            "inherit": "none",
-            "ignore_default_excludes": False,
-            "set": strict_env,
-        },
+        "shell_environment_policy": {"inherit": "none", "ignore_default_excludes": False, "set": strict_env},
         "send_reasoning": "auto",
         "retry_budget_s": 15.0,
         "request_max_retries": 2,
@@ -275,21 +272,9 @@ def stream_freehand_agent_chat(
         ]
 
     if not effective_scopes:
-        err_msg = "请至少锁定一个领域知识库范围后再发起问答（fail-closed）。"
-        yield sse_frame("delta", {"text": err_msg})
+        yield sse_frame("delta", {"text": "请至少锁定一个领域知识库范围后再发起问答（fail-closed）。"})
         yield sse_frame("citations", {"citations": [], "draft_files": []})
-        yield sse_frame(
-            "done",
-            {
-                "session_id": session_id or "",
-                "scopes": [],
-                "scope_locked": True,
-                "web_search_enabled": bool(web_search_enabled),
-                "mode": "scope_empty_refused",
-                "refused": True,
-                "model": runtime_llm.model,
-            },
-        )
+        yield sse_frame("done", {"session_id": session_id or "", "scopes": [], "scope_locked": True, "web_search_enabled": bool(web_search_enabled), "mode": "scope_empty_refused", "refused": True, "model": runtime_llm.model})
         return
 
     persisted_scopes = [
@@ -341,28 +326,10 @@ def stream_freehand_agent_chat(
     if not sandbox_status.available:
         err_msg = "当前运行环境无可用系统沙箱（Seatbelt/Docker），已拒绝执行不安全的宿主 shell。"
         yield sse_frame("delta", {"text": err_msg})
-        metrics = compute_turn_metrics(
-            tokens_in=0,
-            tokens_out=approx_tokens(err_msg),
-            context_tokens=approx_tokens(err_msg),
-            runtime_llm=runtime_llm,
-            elapsed_sec=time.monotonic() - started,
-            bash_calls=0,
-        )
+        metrics = compute_turn_metrics(tokens_in=0, tokens_out=approx_tokens(err_msg), context_tokens=approx_tokens(err_msg), runtime_llm=runtime_llm, elapsed_sec=time.monotonic() - started, bash_calls=0)
         yield sse_frame("citations", {"citations": [], "draft_files": []})
         yield sse_frame("metrics", metrics)
-        yield sse_frame(
-            "done",
-            {
-                "session_id": sid,
-                "scopes": persisted_scopes,
-                "scope_locked": True,
-                "web_search_enabled": bool(web_search_enabled),
-                "mode": "sandbox_unavailable",
-                "refused": True,
-                "model": runtime_llm.model,
-            },
-        )
+        yield sse_frame("done", {"session_id": sid, "scopes": persisted_scopes, "scope_locked": True, "web_search_enabled": bool(web_search_enabled), "mode": "sandbox_unavailable", "refused": True, "model": runtime_llm.model})
         return
 
     is_offline = (
@@ -386,6 +353,9 @@ def stream_freehand_agent_chat(
         bridge_port = bridge.start()
         bridge_token = bridge.token
 
+    cancel_ev = threading.Event()
+    register_active_qa_turn(data_dir, sid, cancel_ev)
+    turn_persisted = False
     try:
         last_tool_hook: dict[str, tuple[int, int] | None] = {"last": None}
 
@@ -403,6 +373,7 @@ def stream_freehand_agent_chat(
             bridge_port=bridge_port,
             bridge_token=bridge_token,
         )
+        attach_active_qa_agent(data_dir, sid, cancel_ev, agent)
         reset_session_citations_file(sdir)
         prewarm_citation_docs_async(data_dir, persisted_scopes, [])
 
@@ -457,6 +428,8 @@ def stream_freehand_agent_chat(
                 active_tool["tool"] = tool_name
                 active_tool["command"] = cmd
                 active_tool["description"] = desc
+                active_tool["completed"] = False
+                active_tool["trace_step"] = None
                 preview_trace = extract_trace_step(
                     step=tool_counter,
                     command=cmd,
@@ -466,6 +439,7 @@ def stream_freehand_agent_chat(
                     repo_root=repo_root,
                     session_dir=sdir,
                 )
+                active_tool["trace_step"] = preview_trace
                 ev_queue.put(
                     sse_frame(
                         "tool_start",
@@ -512,6 +486,7 @@ def stream_freehand_agent_chat(
                     session_dir=sdir,
                 )
                 trace_steps.append(final_trace)
+                active_tool["completed"] = True
                 if final_trace.get("library_hits") or (sdir / "citations.json").is_file():
                     prewarm_citation_docs_async(
                         data_dir,
@@ -581,16 +556,81 @@ def stream_freehand_agent_chat(
         worker = threading.Thread(target=_run_agent, name=f"freehand-{sid}", daemon=True)
         worker.start()
 
+        stream_aborted = False
+        client_disconnected = False
+        saw_sentinel = False
+
+        def _finalize_aborted_turn() -> tuple[str, dict[str, Any]]:
+            nonlocal turn_persisted
+            res = finalize_aborted_qa_turn(
+                data_dir=data_dir,
+                session_id=sid,
+                persisted_scopes=persisted_scopes,
+                user_text=user_text,
+                submit_text=submit_text,
+                emitted_chunks=emitted_chunks,
+                tool_steps=tool_steps,
+                trace_steps=trace_steps,
+                active_tool=active_tool,
+                runtime_llm=runtime_llm,
+                started=started,
+                turn_num=int(agent.meta.get("turn") or 0),
+                web_search_enabled=web_search_enabled,
+                persist=not turn_persisted,
+            )
+            turn_persisted = True
+            return res
+
         try:
             while True:
-                item = ev_queue.get()
+                if cancel_ev.is_set():
+                    stream_aborted = True
+                    break
+                try:
+                    item = ev_queue.get(timeout=0.2)
+                except queue.Empty:
+                    if cancel_ev.is_set():
+                        stream_aborted = True
+                        break
+                    yield ": ping\n\n"
+                    continue
                 if item is _SENTINEL:
+                    saw_sentinel = True
                     break
                 yield str(item)
+        except GeneratorExit:
+            client_disconnected = True
+            stream_aborted = True
+            cancel_ev.set()
+            raise
         finally:
+            if stream_aborted or (not saw_sentinel):
+                cancel_ev.set()
             if worker.is_alive():
                 agent.cancel()
                 worker.join(timeout=3.0)
+            if (stream_aborted or client_disconnected) and not turn_persisted:
+                _finalize_aborted_turn()
+
+        if stream_aborted or str(result_box.get("status") or "") == "cancelled":
+            ab_answer, ab_metrics = _finalize_aborted_turn()
+            yield sse_frame("citations", {"citations": [], "draft_files": []})
+            yield sse_frame("metrics", ab_metrics)
+            yield sse_frame(
+                "done",
+                {
+                    "session_id": sid,
+                    "scopes": persisted_scopes,
+                    "scope_locked": True,
+                    "web_search_enabled": bool(web_search_enabled),
+                    "mode": "aborted",
+                    "refused": False,
+                    "model": runtime_llm.model,
+                    "trace_steps": trace_steps,
+                    "aborted_message": ab_answer,
+                },
+            )
+            return
 
         status = str(result_box.get("status") or "error")
         summary = str(result_box.get("summary") or "")
@@ -736,6 +776,7 @@ def stream_freehand_agent_chat(
             context_used_pct=metrics["context_used_pct"],
             web_search_enabled=web_search_enabled,
         )
+        turn_persisted = True
         yield sse_frame("citations", {"citations": citations, "draft_files": []})
         yield sse_frame("metrics", metrics)
         yield sse_frame(
@@ -752,5 +793,6 @@ def stream_freehand_agent_chat(
             },
         )
     finally:
+        unregister_active_qa_turn(data_dir, sid, cancel_ev)
         if bridge is not None:
             bridge.stop()

@@ -163,6 +163,31 @@ def detect_out_of_module_redirect(
     dname = locked["display_name"]
     cur_ver = locked["version"]
 
+    cov = load_panorama_coverage_readonly(data_dir)
+    mat_row = (cov.get("mounted_matrix") or {}).get(did) or {}
+    cur_term_count = int(mat_row.get(cur_mid, 0))
+
+    def _same_module_unbuilt_card() -> dict[str, Any]:
+        cur_name = locked["module_name"]
+        return {
+            "domain_id": did,
+            "domain_name": dname,
+            "current_module_id": cur_mid,
+            "current_module_name": cur_name,
+            "target_module_id": cur_mid,
+            "target_module_name": cur_name,
+            "target_status": "unbuilt",
+            "target_version": "",
+            "target_term_count": 0,
+            "target_session_id": None,
+            "same_module_unbuilt": True,
+            "reason": (
+                f"当前锁定的「{dname} · {cur_mid} {cur_name}」模块图谱尚未建本体（馆藏 0 项知识条目）。"
+                "为避免在无馆藏支撑下直接输出外部占位或无依据结论，请先启动该模块建本体；若您仅需参考公开资料，可点击下方按钮显式仅查外网。"
+            ),
+            "question": q,
+        }
+
     scores = {
         mid: _score_text_for_module(q, _GENERIC_DIMENSION_SIGNALS[mid])
         for mid in ATLAS_MODULE_IDS
@@ -170,6 +195,8 @@ def detect_out_of_module_redirect(
     cur_score = scores[cur_mid]
     other_items = [(mid, sc) for mid, sc in scores.items() if mid != cur_mid and sc > 0]
     if not other_items:
+        if cur_term_count == 0 and "[仅检索外部参考资料]" not in q:
+            return _same_module_unbuilt_card()
         return None
 
     tie_priority = {"M5": 8, "M6": 7, "M7": 6, "M8": 5, "M3": 4, "M4": 3, "M1": 2, "M2": 1}
@@ -183,13 +210,11 @@ def detect_out_of_module_redirect(
         and target_score >= 4
         and any(cue in q for cue in _ASK_TARGET_CUES)
     )
-    if cur_score >= target_score and not explicit_cross_domain:
-        return None
-    if target_score < 3:
+    if (cur_score >= target_score and not explicit_cross_domain) or target_score < 3:
+        if cur_term_count == 0 and "[仅检索外部参考资料]" not in q:
+            return _same_module_unbuilt_card()
         return None
 
-    cov = load_panorama_coverage_readonly(data_dir)
-    mat_row = (cov.get("mounted_matrix") or {}).get(did) or {}
     term_count = int(mat_row.get(target_mid, 0))
     is_mounted = term_count > 0
     target_ver = cur_ver if is_mounted else ""

@@ -31,6 +31,7 @@ from workbench.qa_engine.llm_config import (
     resolve_runtime_llm,
     save_workbench_llm_config,
 )
+from workbench.qa_engine.qa_cancel_registry import request_cancel_qa_session
 from workbench.qa_engine.sandbox import detect_sandbox_status
 from workbench.qa_engine.sessions import (
     QaSessionBusyError,
@@ -45,6 +46,7 @@ from workbench.qa_engine.sessions import (
     release_qa_session_turn_lock,
     update_session_scopes,
     update_session_web_search,
+    validate_session_id,
 )
 from workbench.qa_engine.tbox_qa import answer_tbox_question
 
@@ -364,6 +366,19 @@ def delete_agent_session(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return {"deleted": True, "session_id": session_id}
+
+
+@router.post("/agent/sessions/{session_id}/cancel")
+def post_cancel_agent_session(
+    session_id: str,
+    settings: WorkbenchSettings = Depends(get_settings),
+) -> dict[str, Any]:
+    try:
+        sid = validate_session_id(session_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    cancelled = request_cancel_qa_session(settings.data_dir, sid)
+    return {"cancelled": cancelled, "session_id": sid}
 
 
 @router.post("/agent/sessions/{session_id}/import-draft", status_code=201)

@@ -44,6 +44,7 @@ from workbench.governance.store import (
     utc_now_iso,
     write_maturity,
 )
+from workbench.meta_schema.atlas_v1 import normalize_module_id, require_valid_module_id
 from workbench.meta_schema.diff_engine import compute_patch
 from workbench.meta_schema.models import (
     ChangeProposal,
@@ -84,6 +85,7 @@ class MaturityUpdateRequest(BaseModel):
 class GapCreateRequest(BaseModel):
     gap_id: str | None = None
     stage: ProcessStageId | None = None
+    module_id: str | None = None
     target_code: str | None = None
     target_name: str = ""
     summary: str
@@ -101,6 +103,8 @@ class GapPatchRequest(BaseModel):
     summary: str | None = None
     evidence_detail: str | None = None
     stage: ProcessStageId | None = None
+    module_id: str | None = None
+    cascade_close_proposal: bool = False
 
 
 class ProposalCreateRequest(BaseModel):
@@ -108,6 +112,7 @@ class ProposalCreateRequest(BaseModel):
     baseline_version: str | None = None
     target_code: str | None = None
     stage: ProcessStageId | None = None
+    module_id: str | None = None
     gap_id: str | None = None
     title: str
     rationale: str = ""
@@ -220,6 +225,7 @@ def get_domain_gaps(
     domain_id: str,
     version: str | None = Query(default=None),
     stage: ProcessStageId | None = Query(default=None),
+    module_id: str | None = Query(default=None),
     gap_type: str | None = Query(default=None),
     confirmation_state: str | None = Query(default=None),
     settings: WorkbenchSettings = Depends(get_settings),
@@ -235,6 +241,9 @@ def get_domain_gaps(
     filtered = all_gaps
     if stage is not None:
         filtered = [g for g in filtered if g.stage == stage]
+    if module_id is not None and module_id.strip():
+        norm_mid = normalize_module_id(module_id) or module_id.strip()
+        filtered = [g for g in filtered if g.module_id == norm_mid]
     if gap_type is not None:
         filtered = [g for g in filtered if g.gap_type == gap_type]
     if confirmation_state is not None:
@@ -263,6 +272,12 @@ def create_owner_gap(
 ) -> dict[str, Any]:
     ensure_domain_exists(settings.data_dir, domain_id)
     gap_id = body.gap_id or f"gap:owner:{uuid.uuid4().hex[:10]}"
+    norm_mid: str | None = None
+    if body.module_id and body.module_id.strip():
+        try:
+            norm_mid = require_valid_module_id(body.module_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
     saved = upsert_gap_state(
         settings.data_dir,
         domain_id,
@@ -270,6 +285,7 @@ def create_owner_gap(
         {
             "gap_type": "owner_registered",
             "stage": body.stage,
+            "module_id": norm_mid,
             "target_code": body.target_code,
             "target_name": body.target_name,
             "summary": body.summary,
@@ -299,11 +315,50 @@ def patch_gap_state(
             domain_dir(settings.data_dir, domain_id), bundle, spec, existing_states
         )
     }
-    updates = body.model_dump(exclude_none=True)
+    updates = body.model_dump(exclude_none=True, exclude={"cascade_close_proposal"})
+    if "module_id" in updates and str(updates["module_id"]).strip():
+        try:
+            updates["module_id"] = require_valid_module_id(str(updates["module_id"]))
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if body.confirmation_state == "dismissed":
+        existing_row = existing_states.get(gap_id) or {}
+        known_gap = known.get(gap_id)
+        linked_pid = existing_row.get("linked_proposal_id") or (
+            known_gap.linked_proposal_id if known_gap else None
+        )
+        if linked_pid:
+            proposals_map = {
+                p.proposal_id: p for p in list_proposals(settings.data_dir, domain_id)
+            }
+            linked_prop = proposals_map.get(str(linked_pid))
+            if linked_prop and linked_prop.status in ("open", "linked_draft"):
+                if not body.cascade_close_proposal:
+                    raise HTTPException(
+                        status_code=409,
+                        detail={
+                            "code": "linked_proposal_active",
+                            "message": (
+                                f"该缺口已关联待处理提案 {linked_prop.proposal_id}"
+                                f"（{linked_prop.status}），请确认是否同步关闭提案后再忽略。"
+                            ),
+                            "proposal_id": linked_prop.proposal_id,
+                            "proposal_status": linked_prop.status,
+                        },
+                    )
+                update_proposal(
+                    settings.data_dir,
+                    domain_id,
+                    linked_prop.proposal_id,
+                    status="rejected",
+                    review_comment=f"随关联缺口 {gap_id} 忽略而同步关闭",
+                    actor=actor,
+                )
     if gap_id in known and gap_id not in existing_states:
         g = known[gap_id]
         updates.setdefault("gap_type", g.gap_type)
         updates.setdefault("stage", g.stage)
+        updates.setdefault("module_id", g.module_id)
         updates.setdefault("target_code", g.target_code)
         updates.setdefault("target_name", g.target_name)
         updates.setdefault("summary", g.summary)
@@ -334,12 +389,19 @@ def post_domain_proposal(
 ) -> dict[str, Any]:
     meta = ensure_domain_exists(settings.data_dir, domain_id)
     baseline_version = body.baseline_version or str(meta.get("head_version") or "")
+    norm_mid: str | None = None
+    if body.module_id and body.module_id.strip():
+        try:
+            norm_mid = require_valid_module_id(body.module_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
     proposal = ChangeProposal(
         proposal_id=body.proposal_id or f"prop-{uuid.uuid4().hex[:10]}",
         domain_id=domain_id,
         baseline_version=baseline_version,
         target_code=body.target_code,
         stage=body.stage,
+        module_id=norm_mid,
         gap_id=body.gap_id,
         title=body.title,
         rationale=body.rationale,

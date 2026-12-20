@@ -163,37 +163,53 @@ def plan_offline_queries(
         if norm_mid
         else None
     )
-    matched_codes: list[str] = []
-    for _k, term in sorted(
+    q_low = q_clean.lower()
+    matched_hits: list[tuple[int, int, str, str]] = []
+    seen_codes: set[str] = set()
+    for kind, term in sorted(
         _iter_terms(bundle, include_deprecated=False),
-        key=lambda x: len(x[1].name),
-        reverse=True,
+        key=lambda x: (0 if x[0] == "entity" else 1 if x[0] == "relation" else 2, -len(x[1].name)),
     ):
         if allowed_codes is not None and term.code not in allowed_codes:
             continue
-        if len(term.code) >= 3 and term.code.lower() in q_clean.lower():
-            if term.code not in matched_codes:
-                matched_codes.append(term.code)
-        elif len(term.name) >= 2 and term.name.lower() in q_clean.lower():
-            if term.code not in matched_codes:
-                matched_codes.append(term.code)
+        pos = -1
+        if len(term.code) >= 3 and term.code.lower() in q_low:
+            pos = q_low.find(term.code.lower())
+        elif len(term.name) >= 2 and term.name.lower() in q_low:
+            pos = q_low.find(term.name.lower())
+        if pos >= 0 and term.code not in seen_codes:
+            # Skip generic sub-terms already fully covered inside a longer matched name at the exact same span
+            if any(
+                other_pos <= pos and other_pos + other_len >= pos + len(term.name)
+                for other_pos, other_len, _, other_kind in matched_hits
+                if other_kind == kind
+            ):
+                continue
+            seen_codes.add(term.code)
+            matched_hits.append((pos, len(term.name), term.code, kind))
+
+    matched_hits.sort(key=lambda item: (0 if item[3] == "entity" else 1, item[0], -item[1]))
+    entity_codes = [code for _, _, code, kind in matched_hits if kind == "entity"]
+    matched_codes = entity_codes if entity_codes else [code for _, _, code, _ in matched_hits]
 
     ver_flag = f" --version {effective_ver}" if effective_ver else ""
     planned: list[tuple[str, str]] = []
     if len(matched_codes) >= 2:
-        planned.append(
-            (
-                f"python -m workbench.cli query paths --domain {domain_id}{ver_flag} --start {matched_codes[0]} --target {matched_codes[1]} --max-hops 6",
-                f"查询 {domain_id} ({effective_ver}) 从 {matched_codes[0]} 到 {matched_codes[1]} 的允许关系路径",
+        for src_c, dst_c in list(zip(matched_codes, matched_codes[1:]))[:4]:
+            planned.append(
+                (
+                    f"python -m workbench.cli query paths --domain {domain_id}{ver_flag} --start {src_c} --target {dst_c} --max-hops 6",
+                    f"查询 {domain_id} ({effective_ver}) 从 {src_c} 到 {dst_c} 的允许关系路径",
+                )
             )
-        )
     if matched_codes:
-        planned.append(
-            (
-                f"python -m workbench.cli query detail --domain {domain_id}{ver_flag} --term {matched_codes[0]} --full",
-                f"查询 {domain_id} ({effective_ver}) 词项 {matched_codes[0]} 的定义与文献依据",
+        for mc in matched_codes[:5]:
+            planned.append(
+                (
+                    f"python -m workbench.cli query detail --domain {domain_id}{ver_flag} --term {mc} --full",
+                    f"查询 {domain_id} ({effective_ver}) 词项 {mc} 的定义与文献依据",
+                )
             )
-        )
     else:
         search_arg = json.dumps(q_clean[:32], ensure_ascii=False)
         planned.append(

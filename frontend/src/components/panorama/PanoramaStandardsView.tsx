@@ -23,6 +23,7 @@ import {
   computePanoramaSvgEdges,
   type ComputedSvgEdge,
 } from './computePanoramaEdges';
+import { PanoramaNarrowInlineFocus } from './PanoramaNarrowInlineFocus';
 
 interface PanoramaStandardsViewProps {
   highlightModuleId?: AtlasModuleId | null;
@@ -50,6 +51,9 @@ export const PanoramaStandardsView: React.FC<PanoramaStandardsViewProps> = ({
   highlightModuleId = null,
 }) => {
   const [standardMode, setStandardMode] = useState<PanoramaStandardMode>('chameo');
+  const [isNarrowStage, setIsNarrowStage] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth <= 960 : false,
+  );
   const [hoveredEntityId, setHoveredEntityId] = useState<string | null>(null);
   const [drawerSelection, setDrawerSelection] =
     useState<PanoramaDrawerSelection | null>(null);
@@ -78,14 +82,22 @@ export const PanoramaStandardsView: React.FC<PanoramaStandardsViewProps> = ({
     return set;
   }, [activeRelations, hoveredEntityId]);
 
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleResize = () => setIsNarrowStage(window.innerWidth <= 960);
+    handleResize();
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
+
   const recomputeConnections = useCallback(() => {
     const canvasEl = canvasRef.current;
-    if (!canvasEl || standardMode === 'pure') {
+    if (!canvasEl || standardMode === 'pure' || isNarrowStage) {
       setSvgMetrics({ width: 0, height: 0, edges: [] });
       return;
     }
     setSvgMetrics(computePanoramaSvgEdges(canvasEl, activeRelations));
-  }, [activeRelations, standardMode]);
+  }, [activeRelations, isNarrowStage, standardMode]);
 
   useEffect(() => {
     const canvasEl = canvasRef.current;
@@ -270,11 +282,19 @@ export const PanoramaStandardsView: React.FC<PanoramaStandardsViewProps> = ({
         </div>
       </div>
 
-      <div
-        ref={canvasRef}
-        className={`pano-canvas-shell${standardMode === 'pure' ? ' is-pure-l0' : ''}`}
-        data-mode={standardMode}
-      >
+      {isNarrowStage && standardMode !== 'pure' ? (
+        <PanoramaNarrowInlineFocus
+          standardMode={standardMode}
+          activeRelations={activeRelations}
+          highlightModuleId={highlightModuleId}
+          onOpenDrawer={setDrawerSelection}
+        />
+      ) : (
+        <div
+          ref={canvasRef}
+          className={`pano-canvas-shell${standardMode === 'pure' ? ' is-pure-l0' : ''}`}
+          data-mode={standardMode}
+        >
         {standardMode !== 'pure' && svgMetrics.width > 0 && svgMetrics.height > 0 && (
           <svg
             className="pano-connections-svg"
@@ -395,6 +415,7 @@ export const PanoramaStandardsView: React.FC<PanoramaStandardsViewProps> = ({
           {EPISTEMIC_MODULE_IDS.map(renderModuleBox)}
         </section>
       </div>
+      )}
 
       <footer className="pano-std-footer">
         <span>

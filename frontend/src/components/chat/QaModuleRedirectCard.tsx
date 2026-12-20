@@ -7,16 +7,20 @@ import {
 
 export interface QaModuleRedirectCardProps {
   spec: QaModuleRedirectSpec;
+  webSearchEnabled?: boolean;
   onRedirectToQa?: (spec: QaModuleRedirectSpec) => void;
   onRedirectToBuilder?: (spec: QaModuleRedirectSpec) => void;
   onViewModuleInPanorama?: (moduleId: AtlasModuleId) => void;
+  onRetryExternalOnly?: (spec: QaModuleRedirectSpec) => void;
 }
 
 export const QaModuleRedirectCard: React.FC<QaModuleRedirectCardProps> = ({
   spec,
+  webSearchEnabled = false,
   onRedirectToQa,
   onRedirectToBuilder,
   onViewModuleInPanorama,
+  onRetryExternalOnly,
 }) => {
   const isMounted = spec.target_status === 'mounted';
   const targetMeta = ATLAS_V1_MODULE_MAP[spec.target_module_id];
@@ -110,6 +114,20 @@ export const QaModuleRedirectCard: React.FC<QaModuleRedirectCardProps> = ({
             去建 {domainLabel} · {spec.target_module_id} {targetModuleName} 本体 →
           </button>
         )}
+
+        {!isMounted &&
+          spec.same_module_unbuilt &&
+          webSearchEnabled &&
+          onRetryExternalOnly && (
+            <button
+              type="button"
+              className="qa-redirect-btn-secondary"
+              data-testid="qa-redirect-external-only"
+              onClick={() => onRetryExternalOnly(spec)}
+            >
+              仅检索外部公开资料参考
+            </button>
+          )}
 
         <button
           type="button"

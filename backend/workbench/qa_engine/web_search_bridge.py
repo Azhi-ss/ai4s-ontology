@@ -445,17 +445,16 @@ def search_general_web(query: str, *, limit: int = 6, stub_mode: bool = False) -
     if not q_clean:
         return []
     if stub_mode:
-        slug = quote(re.sub(r"\s+", "_", q_clean[:40]))
+        import hashlib
+
+        q_hash = hashlib.sha256(q_clean.lower().encode("utf-8")).hexdigest()[:8]
         return [
             {
                 "kind": "web",
-                "title": f"{q_clean} — Technical Process & Coating Specification Overview",
-                "url": f"https://en.wikipedia.org/wiki/{slug}",
-                "snippet": (
-                    f"Technical reference covering {q_clean}: standard process window, "
-                    "interfacial layer microstructure evolution, and industrial quality benchmarks."
-                ),
-                "source_label": "en.wikipedia.org",
+                "title": "[离线模拟占位] 外部技术资料检索模拟条目（未连接公网）",
+                "url": f"https://offline-stub.invalid/web/{q_hash}",
+                "snippet": "离线沙箱模式下的外部检索占位摘要（未访问真实公网网页）。",
+                "source_label": "offline-stub.invalid",
             }
         ]
 
@@ -489,6 +488,7 @@ def _academic_row_to_web_item(row: dict[str, Any]) -> dict[str, Any] | None:
     arxiv_id = str(row.get("arxiv_id") or "").strip()
     pmcid = str(row.get("pmcid") or "").strip()
     oa_pdf = str(row.get("oa_pdf_url") or row.get("raw_oa_pdf_url") or "").strip()
+    explicit_url = str(row.get("url") or "").strip()
     url = ""
     if doi:
         url = f"https://doi.org/{doi}"
@@ -496,6 +496,8 @@ def _academic_row_to_web_item(row: dict[str, Any]) -> dict[str, Any] | None:
         url = f"https://arxiv.org/abs/{arxiv_id}"
     elif pmcid:
         url = f"https://europepmc.org/article/PMC/{pmcid}"
+    elif explicit_url.startswith(("http://", "https://")):
+        url = explicit_url
     elif oa_pdf.startswith(("http://", "https://")):
         url = oa_pdf
     url = normalize_external_url(url)
@@ -586,6 +588,7 @@ class QaSearchLoopbackBridge:
                     or (urlparse(norm_u).hostname or "").removeprefix("www.")
                 ).strip(),
                 "doi": item.get("doi"),
+                "year": item.get("year"),
             }
 
     def start(self) -> int:

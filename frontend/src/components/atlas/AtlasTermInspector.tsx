@@ -318,7 +318,11 @@ export const AtlasTermInspector: React.FC<AtlasTermInspectorProps> = ({
           </div>
         </div>
       ) : (
-        <p className="meta-text">请在左侧目录或中间关系图中选择一个条目。</p>
+        <div className="detail-scroll">
+          <p className="meta-text" data-testid="atlas-empty-inspector">
+            当前筛选条件下无匹配词项，已清空详情面板；请切换模块或调整搜索条件。
+          </p>
+        </div>
       )}
     </aside>
   );

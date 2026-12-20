@@ -13,6 +13,7 @@ import type {
 } from '../types/ontology';
 import { LiteratureReaderDrawer } from './LiteratureReaderDrawer';
 import { DraftGateAndDiffSection } from './releases/DraftGateAndDiffSection';
+import { ProposalDetailPanel } from './releases/ProposalDetailPanel';
 import {
   DraftImportModal,
   ReleaseDecisionSection,
@@ -62,6 +63,7 @@ interface ReviewReleaseCenterProps {
   } | null;
   onConsumeExternalDraftTarget?: () => void;
   onBackToBuilderSession?: (sessionId: string) => void;
+  onOpenBuilderFromProposal?: (proposal: ChangeProposal) => void;
 }
 
 interface OverrideDomainContext {
@@ -93,12 +95,17 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
   externalDraftTarget,
   onConsumeExternalDraftTarget,
   onBackToBuilderSession,
+  onOpenBuilderFromProposal,
 }) => {
   const [overrideCtx, setOverrideCtx] = useState<OverrideDomainContext | null>(null);
   const [litOpenReq, setLitOpenReq] = useState<LiteratureOpenRequest | null>(null);
+  const [selectedProposalId, setSelectedProposalId] = useState<string | null>(null);
+  const [proposalBusy, setProposalBusy] = useState(false);
+  const [proposalActionError, setProposalActionError] = useState<string | null>(null);
 
   useEffect(() => {
     setOverrideCtx(null);
+    setSelectedProposalId(null);
   }, [domainId]);
 
   const activeDomainId = overrideCtx ? overrideCtx.domainId : domainId;
@@ -117,10 +124,40 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
   }, [rawSelectedDraftId, activeDrafts]);
 
   const handleSelectActiveDraftId = (nextDraftId: string) => {
+    setSelectedProposalId(null);
+    setProposalActionError(null);
     if (overrideCtx) {
       setOverrideCtx({ ...overrideCtx, selectedDraftId: nextDraftId });
     } else {
       onSelectDraftId(nextDraftId);
+    }
+  };
+
+  const selectedProposal = useMemo(
+    () =>
+      selectedProposalId
+        ? activeProposals.find((p) => p.proposal_id === selectedProposalId) ?? null
+        : null,
+    [activeProposals, selectedProposalId],
+  );
+
+  const handleUpdateProposalStatus = async (
+    proposalId: string,
+    status: ChangeProposal['status'],
+    reviewComment: string,
+  ) => {
+    setProposalBusy(true);
+    setProposalActionError(null);
+    try {
+      await apiClient.updateProposal(activeDomainId, proposalId, {
+        status,
+        review_comment: reviewComment,
+      });
+      await refreshActiveCollections(activeDomainId);
+    } catch (err) {
+      setProposalActionError(err instanceof Error ? err.message : '更新提案状态失败');
+    } finally {
+      setProposalBusy(false);
     }
   };
 
@@ -534,17 +571,31 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
           activeProposals={activeProposals}
           activeHeadVersion={activeHeadVersion}
           effectiveDraftId={effectiveDraftId}
+          selectedProposalId={selectedProposal?.proposal_id ?? null}
           isImportPrimary={activeStepPrimary === 'import'}
           onOpenImportModal={() => {
             setImportError(null);
             setImportModalOpen(true);
           }}
           onSelectDraftId={handleSelectActiveDraftId}
-          onLocateNode={onLocateNode}
+          onSelectProposalId={(propId) => {
+            setSelectedProposalId(propId);
+            setProposalActionError(null);
+          }}
         />
 
         <div className="releases-flow-pane">
-          {loadingDetail && !detail ? (
+          {selectedProposal ? (
+            <ProposalDetailPanel
+              proposal={selectedProposal}
+              activeHeadVersion={activeHeadVersion}
+              busy={proposalBusy}
+              errorMsg={proposalActionError}
+              onUpdateStatus={(pid, st, cmt) => void handleUpdateProposalStatus(pid, st, cmt)}
+              onLocateNode={onLocateNode}
+              onOpenBuilderFromProposal={onOpenBuilderFromProposal}
+            />
+          ) : loadingDetail && !detail ? (
             <p className="meta-text">正在加载草稿详情…</p>
           ) : detailError ? (
             <div className="banner banner-error">
@@ -662,8 +713,14 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
         jsonText={jsonText}
         importing={importing}
         importError={importError}
-        onClose={() => setImportModalOpen(false)}
-        onChangeImportKind={setImportKind}
+        onClose={() => {
+          setImportError(null);
+          setImportModalOpen(false);
+        }}
+        onChangeImportKind={(kind) => {
+          setImportError(null);
+          setImportKind(kind);
+        }}
         onChangeImportMode={setImportMode}
         onChangeImportTitle={setImportTitle}
         onChangeImportDesc={setImportDesc}

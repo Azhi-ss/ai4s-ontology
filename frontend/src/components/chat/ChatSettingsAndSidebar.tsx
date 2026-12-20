@@ -50,15 +50,18 @@ export function buildQaStarterPrompts(opts: {
   const curated = (domains.find((d) => d.id === primaryDid)?.suggested_questions ?? [])
     .map((q) => q.trim())
     .filter(Boolean);
-  if (curated.length >= 3) {
-    return curated.slice(0, 3);
-  }
   if (primaryMod) {
     const modPrompts = [
       `围绕${targetName}「${primaryMod.id} ${primaryMod.name}」模块的核心概念、边界与关键指标有哪些馆藏依据？`,
       `${targetName}${primaryMod.name}的关键约束、典型参数窗口与上下游接口如何界定？`,
       `对比${targetName}${primaryMod.name}中常见异常现象与馆藏文献给出的控制依据`,
     ];
+    if (primaryMod.id !== 'M2') {
+      return modPrompts;
+    }
+    if (curated.length >= 3) {
+      return curated.slice(0, 3);
+    }
     if (curated.length > 0) {
       const padded = [...curated];
       for (const mp of modPrompts) {
@@ -68,6 +71,9 @@ export function buildQaStarterPrompts(opts: {
       return padded;
     }
     return modPrompts;
+  }
+  if (curated.length >= 3) {
+    return curated.slice(0, 3);
   }
   const fallbackPrompts = [
     `${targetName}生产制备的核心工序如何前后衔接并配置关键设备与工艺控制参数？`,

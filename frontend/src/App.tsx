@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { apiClient } from './api/client';
 import { AgentHubWorkspace } from './components/AgentHubWorkspace';
+import { AppGovernanceModals, type ProposalDraftState } from './components/AppGovernanceModals';
 import { AtlasCanvas } from './components/AtlasCanvas';
 import { DomainShell, type NavTabId } from './components/DomainShell';
 import { GapDrawer, isActionableGap } from './components/GapDrawer';
@@ -33,15 +34,6 @@ import type {
 
 const makeReqId = (prefix: string) =>
   `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-
-interface ProposalDraftState {
-  target_code: string | null;
-  stage: ProcessStageId | null;
-  gap_id: string | null;
-  title: string;
-  rationale: string;
-  proposed_change_text: string;
-}
 
 export const App: React.FC = () => {
   const [actor, setActor] = useState<ActorInfo | string>('领域负责人');
@@ -292,10 +284,15 @@ export const App: React.FC = () => {
   };
 
   const handleProposeFromNode = (term: UnifiedTermItem, stages: ProcessStageId[]) => {
+    const inferredMod =
+      bundleData?.atlas_primary_module?.[term.code] ??
+      bundleData?.atlas_module_assignments?.[term.code]?.[0] ??
+      (atlasModuleFilter !== 'all' ? atlasModuleFilter : null);
     setProposalError(null);
     setProposalDraft({
       target_code: term.code,
       stage: stages[0] ?? null,
+      module_id: inferredMod,
       gap_id: null,
       title: `修订 ${term.name} (${term.code})`,
       rationale: '',
@@ -315,6 +312,7 @@ export const App: React.FC = () => {
     setProposalDraft({
       target_code: gap.target_code ?? null,
       stage: gap.stage ?? null,
+      module_id: (gap.module_id as AtlasModuleId | null | undefined) ?? null,
       gap_id: gap.gap_id,
       title: `补全缺口：${gap.summary.slice(0, 48)}`,
       rationale: gap.evidence_detail || gap.summary,
@@ -323,11 +321,26 @@ export const App: React.FC = () => {
           gap_id: gap.gap_id,
           gap_type: gap.gap_type,
           target_code: gap.target_code ?? null,
+          module_id: gap.module_id ?? null,
         },
         null,
         2,
       ),
     });
+  };
+
+  const handleOpenBuilderFromProposal = (prop: ChangeProposal) => {
+    const modId: AtlasModuleId = (prop.module_id as AtlasModuleId | null | undefined) || 'M2';
+    setBuilderPrefill({
+      request_id: makeReqId('bld-prop'),
+      domain_id: prop.domain_id || selectedDomainId,
+      domain_name: domainName,
+      target_module_id: modId,
+      topic: `${prop.title}：${prop.rationale}`.trim(),
+      source: 'atlas',
+    });
+    setAgentMode('builder');
+    setActiveNav('chat');
   };
 
   const handleSubmitProposal = async (e: React.FormEvent) => {
@@ -351,6 +364,7 @@ export const App: React.FC = () => {
       await apiClient.createProposal(selectedDomainId, {
         target_code: proposalDraft.target_code,
         stage: proposalDraft.stage,
+        module_id: proposalDraft.module_id,
         gap_id: proposalDraft.gap_id,
         title: proposalDraft.title.trim(),
         rationale: proposalDraft.rationale.trim() || proposalDraft.title.trim(),
@@ -390,7 +404,9 @@ export const App: React.FC = () => {
   const pendingDraftCount = drafts.filter(
     (d) => d.status === 'draft_for_audit' || d.status === 'needs_rebase',
   ).length;
-  const openProposalCount = proposals.filter((p) => p.status === 'open').length;
+  const openProposalCount = proposals.filter(
+    (p) => p.status === 'open' || p.status === 'linked_draft',
+  ).length;
   const actionableGapCount = gaps.filter(isActionableGap).length;
 
   return (
@@ -461,10 +477,20 @@ export const App: React.FC = () => {
             onSelectCode={(code) => setSelectedCode(code)}
             onProposeFromNode={handleProposeFromNode}
             onAskFromNode={(term) => {
+              const assignedMods = bundleData?.atlas_module_assignments?.[term.code] ?? [];
+              const targetMod: AtlasModuleId =
+                bundleData?.atlas_primary_module?.[term.code] ??
+                assignedMods[0] ??
+                (atlasModuleFilter !== 'all' ? atlasModuleFilter : 'M2');
+              setQaPrefill({
+                request_id: makeReqId('qa-atlas'),
+                domain_id: selectedDomainId,
+                module_id: targetMod,
+                question: `${domainName}领域的「${term.name}」是什么？有哪些关键约束、典型工艺或性能参数以及文献依据？`,
+                prefer_existing_session: false,
+                source: 'atlas',
+              });
               setAgentMode('qa');
-              setChatInitialPrompt(
-                `解释「${term.name}」(${term.code}) 的本体定义、所属工艺环节、允许关系与文献依据（给出具体引句与 DOI）。`,
-              );
               setActiveNav('chat');
             }}
             onOpenGapDrawer={() => setGapDrawerOpen(true)}
@@ -604,6 +630,7 @@ export const App: React.FC = () => {
               setAgentMode('builder');
               setActiveNav('chat');
             }}
+            onOpenBuilderFromProposal={handleOpenBuilderFromProposal}
           />
         )}
       </main>
@@ -624,163 +651,21 @@ export const App: React.FC = () => {
         onGapsChanged={() => refreshDomainCollections(selectedDomainId)}
       />
 
-      {rulesDrawerOpen && (
-        <div
-          className="drawer-backdrop"
-          role="presentation"
-          onClick={() => setRulesDrawerOpen(false)}
-        >
-          <div
-            className="drawer-panel"
-            data-testid="rules-drawer"
-            role="dialog"
-            aria-modal="true"
-            aria-label="领域抽取规则抽屉"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
-              <div>
-                <h2 style={{ fontSize: '18px', fontWeight: 700 }}>
-                  {domainName} · 抽取规则 (domain-rules.txt)
-                </h2>
-                <p className="meta-text">绑定发布版：{selectedVersion}</p>
-              </div>
-              <button type="button" onClick={() => setRulesDrawerOpen(false)}>
-                关闭
-              </button>
-            </div>
-
-            {rulesLoading ? (
-              <p className="meta-text">正在读取领域抽取规则…</p>
-            ) : rulesError ? (
-              <div className="banner banner-error">
-                <span>{rulesError}</span>
-              </div>
-            ) : rulesData ? (
-              <div className="stack-md">
-                <div className="subtle-region stack-sm">
-                  <span className="field-label">领域抽取补充规则正文</span>
-                  <pre className="bash-output-pre" style={{ maxHeight: '320px' }}>
-                    {rulesData.domain_rules || '（当前版本未配置领域抽取规则）'}
-                  </pre>
-                </div>
-                {rulesData.prompt_preview && (
-                  <div className="subtle-region stack-sm">
-                    <span className="field-label">插件宿主提示词组装预览</span>
-                    <pre className="bash-output-pre" style={{ maxHeight: '260px' }}>
-                      {rulesData.prompt_preview}
-                    </pre>
-                  </div>
-                )}
-              </div>
-            ) : null}
-          </div>
-        </div>
-      )}
-
-      {/* Change Proposal Composer Modal */}
-      {proposalDraft && (
-        <div
-          className="modal-backdrop"
-          role="presentation"
-          onClick={() => setProposalDraft(null)}
-        >
-          <form
-            className="modal-card form-grid"
-            role="dialog"
-            aria-modal="true"
-            aria-label="发起变更提案"
-            onClick={(e) => e.stopPropagation()}
-            onSubmit={handleSubmitProposal}
-          >
-            <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
-              <h2 style={{ fontSize: '16px', fontWeight: 700 }}>发起变更提案</h2>
-              <button type="button" onClick={() => setProposalDraft(null)}>
-                取消
-              </button>
-            </div>
-
-            <div className="row-wrap">
-              {proposalDraft.target_code && (
-                <span className="tag code-id">目标：{proposalDraft.target_code}</span>
-              )}
-              {proposalDraft.stage && <span className="tag">环节：{proposalDraft.stage}</span>}
-              {proposalDraft.gap_id && (
-                <span className="tag tag-warning code-id">
-                  缺口：{proposalDraft.gap_id}
-                </span>
-              )}
-            </div>
-
-            <div className="field-group">
-              <label className="field-label" htmlFor="proposal-title-input">
-                提案标题 *
-              </label>
-              <input
-                id="proposal-title-input"
-                data-testid="proposal-title-input"
-                type="text"
-                required
-                value={proposalDraft.title}
-                onChange={(e) =>
-                  setProposalDraft({ ...proposalDraft, title: e.target.value })
-                }
-              />
-            </div>
-
-            <div className="field-group">
-              <label className="field-label" htmlFor="proposal-rationale-input">
-                修订理由与依据 *
-              </label>
-              <textarea
-                id="proposal-rationale-input"
-                data-testid="proposal-rationale-input"
-                rows={3}
-                required
-                value={proposalDraft.rationale}
-                onChange={(e) =>
-                  setProposalDraft({ ...proposalDraft, rationale: e.target.value })
-                }
-                placeholder="说明需要补充或修订的定义、关系约束或文献证据"
-              />
-            </div>
-
-            <div className="field-group">
-              <label className="field-label" htmlFor="proposal-change-input">
-                建议变更内容 (JSON)
-              </label>
-              <textarea
-                id="proposal-change-input"
-                rows={4}
-                value={proposalDraft.proposed_change_text}
-                onChange={(e) =>
-                  setProposalDraft({
-                    ...proposalDraft,
-                    proposed_change_text: e.target.value,
-                  })
-                }
-              />
-            </div>
-
-            {proposalError && (
-              <div className="banner banner-error">
-                <span>{proposalError}</span>
-              </div>
-            )}
-
-            <div className="row-wrap">
-              <button
-                type="submit"
-                className="btn-primary"
-                data-testid="btn-submit-proposal"
-                disabled={proposalBusy}
-              >
-                {proposalBusy ? '正在提交…' : '提交变更提案'}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
+      <AppGovernanceModals
+        domainName={domainName}
+        selectedVersion={selectedVersion}
+        rulesDrawerOpen={rulesDrawerOpen}
+        rulesData={rulesData}
+        rulesLoading={rulesLoading}
+        rulesError={rulesError}
+        onCloseRulesDrawer={() => setRulesDrawerOpen(false)}
+        proposalDraft={proposalDraft}
+        proposalBusy={proposalBusy}
+        proposalError={proposalError}
+        onChangeProposalDraft={setProposalDraft}
+        onCloseProposalModal={() => setProposalDraft(null)}
+        onSubmitProposal={handleSubmitProposal}
+      />
     </div>
   );
 };

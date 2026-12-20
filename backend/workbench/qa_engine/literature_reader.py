@@ -29,6 +29,7 @@ from workbench.qa_engine.literature_locator import (
     _build_structured_blocks_and_toc,
     _compact_toc_for_drawer,
     _extract_para_meta,
+    _is_bare_page_spec,
     _match_location_to_block_index,
     _normalize_loc_key,
     _parse_int_range,
@@ -347,6 +348,7 @@ def read_included_paper(
     paragraphs: str | None = None,
     page: str | None = None,
     quote: str | None = None,
+    quote_kind: str | None = None,
     window: int = 1,
     center_block: int | None = None,
     offset: int | None = None,
@@ -462,8 +464,47 @@ def read_included_paper(
                         break
 
     # 2. Try location match if target_idx not yet found
+    page_summary_only = False
+    is_summary_ref = (quote_kind or "").strip() == "source_summary"
+    is_bare_page = _is_bare_page_spec((location or "").strip())
+    nav_anchor_idx: int | None = None
+    matched_location_override: str | None = None
+    page_only_pdf_page: int | None = None
+
     if target_idx is None and location:
-        target_idx = _match_location_to_block_index(all_blocks, location)
+        loc_hit_idx = _match_location_to_block_index(all_blocks, location)
+        if is_summary_ref or (not clean_quote and is_bare_page):
+            # Never pseudo-mark a page header or ¶1 as a verbatim hit paragraph on page-level summaries.
+            page_summary_only = True
+            if loc_hit_idx is not None and 0 <= loc_hit_idx < len(all_blocks):
+                page_only_pdf_page = all_blocks[loc_hit_idx]["pdf_page"]
+                if is_bare_page:
+                    if page_only_pdf_page is not None:
+                        matched_location_override = f"物理第{page_only_pdf_page}页"
+                        first_on_page = next(
+                            (
+                                int(b["block_index"])
+                                for b in all_blocks
+                                if b["pdf_page"] == page_only_pdf_page
+                            ),
+                            loc_hit_idx,
+                        )
+                        nav_anchor_idx = first_on_page
+                    else:
+                        matched_location_override = (location or "").strip()
+                        nav_anchor_idx = loc_hit_idx
+                else:
+                    matched_location_override = all_blocks[loc_hit_idx]["location"]
+                    nav_anchor_idx = loc_hit_idx
+            else:
+                page_only_pdf_page = extract_pdf_page_from_location(location)
+                matched_location_override = (
+                    f"物理第{page_only_pdf_page}页"
+                    if (is_bare_page and page_only_pdf_page)
+                    else (location or "").strip()
+                )
+        else:
+            target_idx = loc_hit_idx
 
     if target_idx is not None and 0 <= target_idx < len(all_blocks):
         all_blocks[target_idx]["is_target"] = True
@@ -473,6 +514,8 @@ def read_included_paper(
     target_pdf_page: int | None = None
     if target_idx is not None and 0 <= target_idx < len(all_blocks):
         target_pdf_page = all_blocks[target_idx]["pdf_page"]
+    elif page_only_pdf_page is not None:
+        target_pdf_page = page_only_pdf_page
     if target_pdf_page is None:
         target_pdf_page = extract_pdf_page_from_location(location)
     if target_pdf_page is None and page:
@@ -483,7 +526,7 @@ def read_included_paper(
     matched_location = (
         all_blocks[target_idx]["location"]
         if target_idx is not None and 0 <= target_idx < len(all_blocks)
-        else None
+        else matched_location_override
     )
 
     total_count = len(all_blocks)
@@ -558,6 +601,15 @@ def read_included_paper(
             win_start = max(0, target_idx - win)
             win_end = min(total_count, target_idx + win + 1)
             selected_blocks = all_blocks[win_start:win_end]
+        elif nav_anchor_idx is not None and not (section or paragraphs or page):
+            win = max(0, int(window))
+            if is_bare_page:
+                win_start = max(0, nav_anchor_idx)
+                win_end = min(total_count, nav_anchor_idx + win * 2 + 1)
+            else:
+                win_start = max(0, nav_anchor_idx - win)
+                win_end = min(total_count, nav_anchor_idx + win + 1)
+            selected_blocks = all_blocks[win_start:win_end]
         elif (
             target_pdf_page is not None
             and not (section or paragraphs or page)
@@ -622,6 +674,7 @@ def read_included_paper(
         "target_pdf_page": target_pdf_page,
         "matched_location": matched_location,
         "highlight_quote": highlight_quote,
+        "page_summary_only": page_summary_only,
         "toc": out_toc,
         "blocks": selected_blocks,
     }

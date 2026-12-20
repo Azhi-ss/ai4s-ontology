@@ -333,6 +333,34 @@ export const BuilderMessageStream: React.FC<BuilderMessageStreamProps> = ({
               ? activeSession.candidate_papers ?? []
               : msg.candidate_papers ?? [];
 
+            const liveSelectedById = new Map<string, boolean>(
+              (activeSession.candidate_papers ?? []).map((cp) => [
+                cp.candidate_id,
+                Boolean(cp.selected),
+              ]),
+            );
+            const materialSourceIds = new Set(
+              (activeSession.materials ?? []).map((m) => m.source_id),
+            );
+            const materialDois = new Set(
+              (activeSession.materials ?? [])
+                .map((m) => (m.doi || '').trim().toLowerCase())
+                .filter(Boolean),
+            );
+            const resolveCardChecked = (cand: ExtractionSessionCandidatePaper): boolean => {
+              if (isInteractiveSelection) return Boolean(cand.selected);
+              if (liveSelectedById.has(cand.candidate_id)) {
+                return Boolean(liveSelectedById.get(cand.candidate_id));
+              }
+              if (cand.source_id && materialSourceIds.has(cand.source_id)) return true;
+              const candDoi = (cand.doi || '').trim().toLowerCase();
+              if (candDoi && materialDois.has(candDoi)) return true;
+              return false;
+            };
+            const displayedSelectedCount = isInteractiveSelection
+              ? selectedCandidateCount
+              : cardsToRender.filter(resolveCardChecked).length;
+
             return (
               <div
                 key={msg.message_id}
@@ -355,11 +383,9 @@ export const BuilderMessageStream: React.FC<BuilderMessageStreamProps> = ({
                   >
                     <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
                       <span className="field-label">
-                        候选文献清单（共 {cardsToRender.length} 篇
-                        {isInteractiveSelection
-                          ? ` · 已选 ${selectedCandidateCount} 篇`
-                          : ''}
-                        ）
+                        候选文献清单（共 {cardsToRender.length} 篇 ·{' '}
+                        {isInteractiveSelection ? '已选' : '实际采用'}{' '}
+                        {displayedSelectedCount} 篇）
                       </span>
                       {isInteractiveSelection && (
                         <span className="meta-text">
@@ -369,7 +395,7 @@ export const BuilderMessageStream: React.FC<BuilderMessageStreamProps> = ({
                     </div>
 
                     {cardsToRender.map((cand, cIdx) => {
-                      const checked = Boolean(cand.selected);
+                      const checked = resolveCardChecked(cand);
                       return (
                         <label
                           key={cand.candidate_id}

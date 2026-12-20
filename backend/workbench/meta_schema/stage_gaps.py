@@ -7,6 +7,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
+from workbench.meta_schema.atlas_v1 import classify_bundle_atlas_modules
 from workbench.meta_schema.models import (
     BaseOntologyTerm,
     GapCandidate,
@@ -156,6 +157,7 @@ def _merge_gap_state(
             "linked_proposal_id": state.get(
                 "linked_proposal_id", gap.linked_proposal_id
             ),
+            "module_id": state.get("module_id") or gap.module_id,
         }
     )
 
@@ -207,6 +209,16 @@ def extract_factual_gaps(
     states = gap_states or {}
     stage_info = resolve_term_stages(bundle, spec)
     term_stages: dict[str, list[ProcessStageId]] = stage_info["term_stages"]
+    mapping_spec: dict[str, Any] | None = None
+    mapping_path = domain_dir / "atlas-v1-mapping.json"
+    if mapping_path.is_file():
+        try:
+            loaded_spec = json.loads(mapping_path.read_text(encoding="utf-8"))
+            if isinstance(loaded_spec, dict):
+                mapping_spec = loaded_spec
+        except (OSError, json.JSONDecodeError):
+            mapping_spec = None
+    _, primary_modules, _ = classify_bundle_atlas_modules(bundle, mapping_spec=mapping_spec)
     gaps: list[GapCandidate] = []
     seen_ids: set[str] = set()
 
@@ -274,6 +286,7 @@ def extract_factual_gaps(
                     domain_id=bundle.domain_id,
                     gap_type="pending_expert_review",
                     stage=stage,
+                    module_id=primary_modules.get(term.code),
                     target_code=term.code,
                     target_name=term.name,
                     summary=f"[{kind}] {term.name} ({term.code})：待专家审定（{status_text}）",
@@ -296,6 +309,7 @@ def extract_factual_gaps(
                     domain_id=bundle.domain_id,
                     gap_type="in_graph_missing_anchor",
                     stage=stage,
+                    module_id=primary_modules.get(term.code),
                     target_code=term.code,
                     target_name=term.name,
                     summary=f"[{kind}] {term.name} ({term.code})：{detail_reason}",
@@ -389,6 +403,7 @@ def extract_factual_gaps(
                 domain_id=bundle.domain_id,
                 gap_type="owner_registered",
                 stage=state.get("stage"),
+                module_id=state.get("module_id"),
                 target_code=state.get("target_code"),
                 target_name=state.get("target_name") or "",
                 summary=state.get("summary") or "(负责人登记缺口)",
@@ -412,13 +427,15 @@ def read_gap_states_readonly(
     except sqlite3.Error:
         return {}
     try:
+        cols = {str(r[1]) for r in conn.execute("PRAGMA table_info(gap_states)").fetchall()}
+        has_module_id = "module_id" in cols
+        select_cols = (
+            "gap_id, gap_type, stage, target_code, target_name, "
+            "summary, evidence_detail, confirmation_state, linked_proposal_id"
+            + (", module_id" if has_module_id else "")
+        )
         rows = conn.execute(
-            """
-            SELECT gap_id, gap_type, stage, target_code, target_name,
-                   summary, evidence_detail, confirmation_state, linked_proposal_id
-            FROM gap_states
-            WHERE domain_id = ?
-            """,
+            f"SELECT {select_cols} FROM gap_states WHERE domain_id = ?",
             (domain_id,),
         ).fetchall()
         out: dict[str, dict[str, Any]] = {}
@@ -426,6 +443,7 @@ def read_gap_states_readonly(
             out[str(r[0])] = {
                 "gap_type": str(r[1] or ""),
                 "stage": r[2],
+                "module_id": r[9] if has_module_id else None,
                 "target_code": r[3],
                 "target_name": str(r[4] or ""),
                 "summary": str(r[5] or ""),

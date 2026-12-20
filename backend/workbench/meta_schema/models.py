@@ -506,6 +506,7 @@ class GapCandidate(BaseModel):
     domain_id: str
     gap_type: GapType
     stage: ProcessStageId | None = None
+    module_id: str | None = None
     target_code: str | None = None
     target_name: str = ""
     summary: str
@@ -532,6 +533,7 @@ class ChangeProposal(BaseModel):
     baseline_version: str
     target_code: str | None = None
     stage: ProcessStageId | None = None
+    module_id: str | None = None
     gap_id: str | None = None
     title: str
     rationale: str

@@ -61,13 +61,36 @@
 }
 
 .proposal-queue-item {
+  width: 100%;
   padding: 8px 10px;
+  text-align: left;
   border: var(--border-1);
   border-radius: var(--radius-inner);
   background-color: var(--bg-canvas);
   display: flex;
   flex-direction: column;
   gap: 4px;
+  cursor: pointer;
+}
+
+.proposal-queue-item:hover {
+  border-color: var(--accent);
+}
+
+.proposal-queue-item.is-selected {
+  background-color: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--text-primary);
+}
+
+.queue-terminal-details {
+  border-top: var(--border-1);
+  padding-top: 8px;
+}
+
+.queue-terminal-details > summary {
+  cursor: pointer;
+  margin-bottom: 6px;
 }
 
 /* Flat Diff Table */
