@@ -25,3 +25,5 @@ test-results/
 .DS_Store
 .env
 ontology-workbench-data/
+runtime-data/
+runtime-corpus/

@@ -276,7 +276,7 @@ def create_ontology_build_session(
         domain_name=dname,
         baseline_version=bver,
         title=title,
-        created_by=actor.name,
+        created_by=actor.owner_key,
         target_locked=False,
         target_module_id=clean_module_id,
     )

@@ -5,10 +5,14 @@ from __future__ import annotations
 import hashlib
 import http.server
 import json
+import os
 from pathlib import Path
 import re
 import secrets
+import shutil
 import socketserver
+import sys
+import tempfile
 import threading
 import time
 from typing import Any, Callable
@@ -39,7 +43,10 @@ from workbench.extraction.review_evaluator import (
     compute_reviewer_source_char_budget,
     evaluate_draft_with_reviewer,
 )
-from workbench.extraction.review_proposal_normalizer import _build_sources_payload_for_reviewer
+from workbench.extraction.review_proposal_normalizer import (
+    _build_sources_payload_for_reviewer,
+    _compact_baseline_for_reviewer,
+)
 
 FORBIDDEN_PORTS = frozenset({8765, 8766, 18765, 18769, 18770, 18771})
 
@@ -59,58 +66,6 @@ def _extract_json_object(raw_text: str) -> dict[str, Any]:
     if not isinstance(parsed, dict):
         raise ValueError("Reviewer response is not a JSON object")
     return parsed
-
-
-def _compact_baseline_for_reviewer(baseline: OntologyBundle) -> dict[str, Any]:
-    """Compact representation of baseline ontology so G11 reviewer sees all existing codes/names/parents/units."""
-    return {
-        "domain": baseline.domain_name,
-        "version": baseline.version,
-        "domain_rules": baseline.domain_rules,
-        "entity_types": [
-            {
-                "code": e.code,
-                "name": e.name,
-                "parent": e.parent,
-                "module": e.module,
-                "definition": (e.definition or "")[:140],
-            }
-            for e in baseline.entity_types
-            if e.lifecycle_status != "deprecated"
-        ],
-        "relation_types": [
-            {
-                "code": r.code,
-                "name": r.name,
-                "source": list(r.source),
-                "target": list(r.target),
-                "definition": (r.definition or "")[:140],
-            }
-            for r in baseline.relation_types
-            if r.lifecycle_status != "deprecated"
-        ],
-        "properties": [
-            {
-                "code": p.code,
-                "name": p.name,
-                "owners": list(p.owners),
-                "datatype": p.datatype,
-                "definition": (p.definition or "")[:140],
-            }
-            for p in baseline.properties
-            if p.lifecycle_status != "deprecated"
-        ],
-        "parameter_catalog": [
-            {
-                "code": pm.code,
-                "name": pm.name,
-                "units": list(pm.units),
-                "definition": (pm.definition or "")[:140],
-            }
-            for pm in baseline.parameter_catalog
-            if pm.lifecycle_status != "deprecated"
-        ],
-    }
 
 
 def call_independent_auto_review_v1(
@@ -392,8 +347,13 @@ class _ThreadedHTTPServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
     daemon_threads = True
 
 
+class _ThreadedUnixHTTPServer(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
+
 class ExtractionLoopbackBridge:
-    """Host-side `127.0.0.1:<random_port>` HTTP bridge with one-time Bearer token, SHA-256 review cache, and live callbacks."""
+    """Host-side localhost/Unix-socket HTTP bridge with one-time Bearer token, SHA-256 review cache, and live callbacks."""
 
     def __init__(
         self,
@@ -411,6 +371,7 @@ class ExtractionLoopbackBridge:
         on_event: Callable[[str, dict[str, Any]], None] | None = None,
         vault_dir: Path | None = None,
         target_module_id: str = "",
+        use_unix_socket: bool | None = None,
     ) -> None:
         self.workspace_dir = workspace_dir.resolve()
         self.vault_dir = (vault_dir or workspace_dir).resolve()
@@ -427,6 +388,9 @@ class ExtractionLoopbackBridge:
         self.stub_mode = stub_mode
         self.max_llm_review_rounds = max_llm_review_rounds
         self.on_event = on_event
+        self._use_unix_socket = (
+            (sys.platform == "linux") if use_unix_socket is None else bool(use_unix_socket)
+        )
         self.token = secrets.token_urlsafe(32)
         self._lock = threading.Lock()
         self.review_round = 0
@@ -440,7 +404,11 @@ class ExtractionLoopbackBridge:
         self.review_calls: list[dict[str, Any]] = []
         self._server: _ThreadedHTTPServer | None = None
         self._thread: threading.Thread | None = None
+        self._unix_server: _ThreadedUnixHTTPServer | None = None
+        self._unix_thread: threading.Thread | None = None
+        self._unix_dir: Path | None = None
         self.port: int = 0
+        self.socket_path: Path | None = None
 
     def _emit(self, kind: str, payload: dict[str, Any]) -> None:
         if self.on_event is not None:
@@ -738,6 +706,11 @@ class ExtractionLoopbackBridge:
 
                 self._send_json(404, {"ok": False, "error": f"Unknown route {self.path}"})
 
+            def address_string(self) -> str:
+                if isinstance(self.client_address, tuple) and self.client_address:
+                    return str(self.client_address[0])
+                return "unix"
+
             def log_message(self, fmt: str, *args: Any) -> None:
                 return
 
@@ -755,6 +728,20 @@ class ExtractionLoopbackBridge:
             daemon=True,
         )
         self._thread.start()
+        if self._use_unix_socket and hasattr(socketserver, "UnixStreamServer"):
+            unix_dir = Path(tempfile.mkdtemp(prefix="wb-extbridge-"))
+            sock_path = unix_dir / "bridge.sock"
+            usrv = _ThreadedUnixHTTPServer(str(sock_path), Handler)
+            os.chmod(sock_path, 0o600)
+            self._unix_dir = unix_dir
+            self.socket_path = sock_path
+            self._unix_server = usrv
+            self._unix_thread = threading.Thread(
+                target=usrv.serve_forever,
+                name="extraction-bridge-unix",
+                daemon=True,
+            )
+            self._unix_thread.start()
         return self.port
 
     def stop(self) -> None:
@@ -762,3 +749,11 @@ class ExtractionLoopbackBridge:
             self._server.shutdown()
             self._server.server_close()
             self._server = None
+        if self._unix_server is not None:
+            self._unix_server.shutdown()
+            self._unix_server.server_close()
+            self._unix_server = None
+        if self._unix_dir is not None:
+            shutil.rmtree(self._unix_dir, ignore_errors=True)
+            self._unix_dir = None
+            self.socket_path = None

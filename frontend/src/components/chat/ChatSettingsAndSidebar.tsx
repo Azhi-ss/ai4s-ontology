@@ -489,6 +489,11 @@ export const ChatSessionSidebar: React.FC<ChatSessionSidebarProps> = ({
                     >
                       {formatCompactScopes(sessionScopes)}
                     </span>
+                    {(s.created_by_name || s.created_by) && (
+                      <span className="meta-text" style={{ fontSize: '11px' }}>
+                        创建人：{s.created_by_name || s.created_by}
+                      </span>
+                    )}
                   </div>
                 </button>
                 <button

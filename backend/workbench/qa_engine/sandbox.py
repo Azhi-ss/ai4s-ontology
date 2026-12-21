@@ -1,4 +1,4 @@
-"""System-level OS sandbox (macOS Seatbelt / Linux Docker) for FreeHand bash execution."""
+"""System-level OS sandbox (macOS Seatbelt / Linux Bubblewrap & Docker) for FreeHand bash execution."""
 
 from __future__ import annotations
 
@@ -11,9 +11,20 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from workbench.config import DEFAULT_CORPUS_DIR
-
-LEGACY_CORPUS_SYMLINK = Path("/Users/dp/Projects/ontology-workbench-corpus")
+from workbench.qa_engine.sandbox_linux import (
+    BWRAP_QA_BRIDGE_SOCKET,
+    LEGACY_CORPUS_SYMLINK,
+    _build_docker_scope_args,
+    _collect_denied_scope_paths,
+    _read_head_version_fallback,
+    _resolve_corpus_deny_paths,
+    build_bwrap_argv,
+    build_docker_argv,
+    build_strict_docker_argv,
+    bwrap_os_ro_args,
+    format_allowed_scopes_env,
+    probe_bwrap_available,
+)
 
 MAX_BASH_OUTPUT_BYTES = 6144
 DEFAULT_BASH_TIMEOUT_SEC = 20.0
@@ -46,125 +57,6 @@ class SandboxExecResult:
     backend: str
 
 
-def format_allowed_scopes_env(allowed_scopes: list[dict[str, str]] | None) -> str:
-    """Serialize locked graph scopes to non-sensitive WORKBENCH_ALLOWED_SCOPES env string."""
-    if not allowed_scopes:
-        return ""
-    tokens: list[str] = []
-    seen: set[str] = set()
-    for item in allowed_scopes:
-        did = str(item.get("domain_id") or "").strip()
-        ver = str(item.get("version") or "").strip()
-        if not did:
-            continue
-        tok = f"{did}@{ver}" if ver else did
-        if tok not in seen:
-            seen.add(tok)
-            tokens.append(tok)
-    return ",".join(tokens)
-
-
-def _resolve_corpus_deny_paths(
-    data_real: Path,
-    repo_real: Path,
-    sess_real: Path,
-    corpus_dir: Path | None = None,
-) -> list[Path]:
-    """Return raw corpus root paths to explicitly deny inside QA bash sandbox (protects excluded_pending_review)."""
-    candidates: list[Path] = [DEFAULT_CORPUS_DIR, LEGACY_CORPUS_SYMLINK]
-    if corpus_dir is not None:
-        candidates.append(corpus_dir)
-    for env_key in ("ONTOLOGY_CORPUS_DIR", "WORKBENCH_CORPUS_DIR"):
-        raw_val = (os.environ.get(env_key) or "").strip()
-        if raw_val:
-            candidates.append(Path(raw_val))
-    out: list[Path] = []
-    protected_roots = (data_real, repo_real, sess_real)
-    for cand in candidates:
-        real_c = cand.resolve()
-        if any(root == real_c or root.is_relative_to(real_c) for root in protected_roots):
-            continue
-        if real_c not in out:
-            out.append(real_c)
-    return out
-
-
-def _read_head_version_fallback(domain_entry: Path) -> str:
-    djson = domain_entry / "domain.json"
-    if not djson.is_file():
-        return ""
-    try:
-        import json
-
-        return str(json.loads(djson.read_text(encoding="utf-8")).get("head_version") or "").strip()
-    except Exception:
-        return ""
-
-
-def _collect_denied_scope_paths(
-    data_real: Path, allowed_scopes: list[dict[str, str]] | None
-) -> list[Path]:
-    """Compute unselected domain directories, drafts, and unselected release/annotation paths to deny (fail-closed on [])."""
-    if allowed_scopes is None:
-        return []
-    allowed_domains: set[str] = set()
-    allowed_versions_by_domain: dict[str, set[str]] = {}
-    for item in allowed_scopes:
-        did = str(item.get("domain_id") or "").strip()
-        ver = str(item.get("version") or "").strip()
-        if not did:
-            continue
-        allowed_domains.add(did)
-        if ver:
-            allowed_versions_by_domain.setdefault(did, set()).add(ver)
-
-    domains_root = data_real / "domains"
-    if not allowed_domains:
-        # Fail-closed: allowed_scopes=[] blocks all domain assets and registry
-        denied_all: list[Path] = [
-            domains_root.resolve() if domains_root.exists() else domains_root,
-        ]
-        reg_file = data_real / "registry.json"
-        denied_all.append(reg_file.resolve() if reg_file.exists() else reg_file)
-        return denied_all
-
-    if not domains_root.is_dir():
-        return []
-
-    denied: list[Path] = []
-    for entry in sorted(domains_root.iterdir()):
-        if not entry.is_dir():
-            continue
-        if entry.name not in allowed_domains:
-            denied.append(entry.resolve())
-            continue
-        # Block unapproved drafts directory inside QA sandbox
-        drafts_sub = entry / "drafts"
-        if drafts_sub.exists():
-            denied.append(drafts_sub.resolve())
-        allowed_vers = set(allowed_versions_by_domain.get(entry.name) or set())
-        if not allowed_vers:
-            head_ver = _read_head_version_fallback(entry)
-            if head_ver:
-                allowed_vers.add(head_ver)
-        if allowed_vers:
-            rel_root = entry / "releases"
-            if rel_root.is_dir():
-                for rel_entry in sorted(rel_root.iterdir()):
-                    if rel_entry.is_dir() and rel_entry.name not in allowed_vers:
-                        denied.append(rel_entry.resolve())
-            ann_root = entry / "evidence-annotations"
-            if ann_root.is_dir():
-                for ann_entry in sorted(ann_root.iterdir()):
-                    if (
-                        ann_entry.is_file()
-                        and ann_entry.suffix == ".json"
-                        and ann_entry.stem not in allowed_vers
-                    ):
-                        denied.append(ann_entry.resolve())
-    return denied
-
-
 def _sbpl_path(path: Path) -> str:
     return str(path).replace("\\", "\\\\").replace('"', '\\"')
 
@@ -183,33 +75,16 @@ def _format_sbpl_deny_rules(paths: list[Path]) -> str:
     )
 
 
-def _build_docker_scope_args(
-    data_real: Path, allowed_scopes: list[dict[str, str]] | None
-) -> tuple[list[str], list[str]]:
-    """Build tmpfs/file mask mounts and WORKBENCH_ALLOWED_SCOPES env args for Docker sandboxes."""
-    extra_mounts: list[str] = []
-    extra_envs: list[str] = []
-    if allowed_scopes is not None:
-        scopes_env = format_allowed_scopes_env(allowed_scopes)
-        extra_envs.extend(["-e", f"WORKBENCH_ALLOWED_SCOPES={scopes_env}"])
-    for denied in _collect_denied_scope_paths(data_real, allowed_scopes):
-        try:
-            rel = denied.relative_to(data_real)
-            if denied.is_file() or denied.suffix == ".json":
-                extra_mounts.extend(["-v", f"/dev/null:/data/{rel.as_posix()}:ro"])
-            else:
-                extra_mounts.extend(
-                    ["--mount", f"type=tmpfs,destination=/data/{rel.as_posix()},tmpfs-mode=000"]
-                )
-        except ValueError:
-            continue
-    return extra_mounts, extra_envs
-
-
 def detect_sandbox_status() -> SandboxStatus:
     """Detect mandatory sandbox backend; never falls back to unsandboxed host shell."""
     pref = (os.environ.get("WORKBENCH_SANDBOX") or "").strip().lower()
     sys_name = platform.system().lower()
+
+    if pref == "bwrap":
+        ok, detail = probe_bwrap_available()
+        if ok:
+            return SandboxStatus(True, "bwrap", "Bubblewrap (bwrap) 已启用")
+        return SandboxStatus(False, "unavailable", f"沙箱不可用 ({detail})")
 
     if pref == "docker":
         if shutil.which("docker"):
@@ -221,8 +96,13 @@ def detect_sandbox_status() -> SandboxStatus:
             return SandboxStatus(True, "seatbelt", "Seatbelt 已启用")
         return SandboxStatus(False, "unavailable", "沙箱不可用 (sandbox-exec missing)")
 
-    if sys_name == "linux" and shutil.which("docker"):
-        return SandboxStatus(True, "docker", "Docker 已启用")
+    if sys_name == "linux":
+        bwrap_ok, bwrap_detail = probe_bwrap_available()
+        if bwrap_ok:
+            return SandboxStatus(True, "bwrap", "Bubblewrap (bwrap) 已启用")
+        if shutil.which("docker"):
+            return SandboxStatus(True, "docker", "Docker 已启用")
+        return SandboxStatus(False, "unavailable", f"沙箱不可用 ({bwrap_detail})")
 
     return SandboxStatus(False, "unavailable", "沙箱不可用")
 
@@ -341,58 +221,6 @@ def _build_seatbelt_profile(
 """
 
 
-def build_docker_argv(
-    command: str,
-    *,
-    data_real: Path,
-    repo_real: Path,
-    sess_real: Path,
-    allowed_scopes: list[dict[str, str]] | None = None,
-) -> list[str]:
-    """Build hardened Docker invocation isolating .workbench secrets and network."""
-    extra_mounts, extra_envs = _build_docker_scope_args(data_real, allowed_scopes)
-    extra_args = [*extra_mounts, *extra_envs]
-
-    return [
-        "docker",
-        "run",
-        "--rm",
-        "--network",
-        "none",
-        "--read-only",
-        "--cpus=1",
-        "--memory=512m",
-        "--pids-limit=64",
-        "-v",
-        f"{data_real}:/data:ro",
-        "--mount",
-        "type=tmpfs,destination=/data/.git,tmpfs-mode=000",
-        "--mount",
-        "type=tmpfs,destination=/data/.workbench/sessions,tmpfs-mode=000",
-        "-v",
-        "/dev/null:/data/.workbench/llm_config.json:ro",
-        *extra_args,
-        "-v",
-        f"{repo_real}:/app:ro",
-        "-v",
-        f"{sess_real}:/session:rw",
-        "--tmpfs",
-        "/tmp:rw,noexec,nosuid,size=64m",
-        "-e",
-        "ONTOLOGY_DATA_DIR=/data",
-        "-e",
-        "PYTHONPATH=/app/backend",
-        "-e",
-        "HOME=/session",
-        "-w",
-        "/session",
-        os.environ.get("WORKBENCH_SANDBOX_IMAGE", "python:3.12-slim"),
-        "/bin/bash",
-        "-c",
-        command,
-    ]
-
-
 def run_sandboxed_bash(
     command: str,
     *,
@@ -428,6 +256,16 @@ def run_sandboxed_bash(
             data_real, repo_real, sess_real, allowed_scopes=allowed_scopes
         )
         argv = ["/usr/bin/sandbox-exec", "-p", profile, "/bin/bash", "-c", command]
+        cwd = str(sess_real)
+        exec_env = clean_env
+    elif status.backend == "bwrap":
+        argv = build_bwrap_argv(
+            ["/bin/bash", "-c", command],
+            data_real=data_real,
+            repo_real=repo_real,
+            sess_real=sess_real,
+            allowed_scopes=allowed_scopes,
+        )
         cwd = str(sess_real)
         exec_env = clean_env
     else:
@@ -493,6 +331,7 @@ def build_strict_env(
     allowed_scopes: list[dict[str, str]] | None = None,
     bridge_port: int | None = None,
     bridge_token: str | None = None,
+    bridge_socket_path: Path | None = None,
 ) -> dict[str, str]:
     """Return a strictly whitelisted subprocess environment with zero host secrets."""
     import sys
@@ -520,7 +359,10 @@ def build_strict_env(
     }
     if allowed_scopes is not None:
         env["WORKBENCH_ALLOWED_SCOPES"] = format_allowed_scopes_env(allowed_scopes)
-    if bridge_port and bridge_port > 0 and bridge_token:
+    if bridge_socket_path is not None and bridge_token:
+        env["QA_SEARCH_BRIDGE_URL"] = f"unix://{BWRAP_QA_BRIDGE_SOCKET}"
+        env["QA_SEARCH_BRIDGE_TOKEN"] = bridge_token
+    elif bridge_port and bridge_port > 0 and bridge_token:
         env["QA_SEARCH_BRIDGE_URL"] = f"http://127.0.0.1:{int(bridge_port)}"
         env["QA_SEARCH_BRIDGE_TOKEN"] = bridge_token
     return env
@@ -627,85 +469,6 @@ def build_strict_seatbelt_profile(
 {net_rules}"""
 
 
-def build_strict_docker_argv(
-    argv: list[str],
-    *,
-    data_real: Path,
-    repo_real: Path,
-    sess_real: Path,
-    allowed_scopes: list[dict[str, str]] | None = None,
-    bridge_port: int | None = None,
-    bridge_token: str | None = None,
-) -> list[str]:
-    """Build hardened Docker invocation masking /data/.workbench and unselected graph scopes."""
-    if len(argv) >= 3 and argv[1] in ("-lc", "-c"):
-        inner = ["/bin/bash", "-c", argv[2]]
-    else:
-        inner = list(argv)
-
-    extra_mounts, extra_envs = _build_docker_scope_args(data_real, allowed_scopes)
-    ro_session_mounts: list[str] = []
-    for ro_name in ("CATALOG.md", "qa_search.py"):
-        ro_file = sess_real / ro_name
-        if ro_file.is_file() and not ro_file.is_symlink():
-            ro_session_mounts.extend(["-v", f"{ro_file}:/session/{ro_name}:ro"])
-    net_args = ["--network", "none"]
-    if bridge_port and 1024 <= int(bridge_port) <= 65535 and bridge_token:
-        net_args = ["--add-host=host.docker.internal:host-gateway"]
-        extra_envs.extend(
-            [
-                "-e",
-                f"QA_SEARCH_BRIDGE_URL=http://host.docker.internal:{int(bridge_port)}",
-                "-e",
-                f"QA_SEARCH_BRIDGE_TOKEN={bridge_token}",
-            ]
-        )
-
-    return [
-        "docker",
-        "run",
-        "--rm",
-        *net_args,
-        "--read-only",
-        "--cpus=1",
-        "--memory=512m",
-        "--pids-limit=64",
-        "-v",
-        f"{data_real}:/data:ro",
-        "--mount",
-        "type=tmpfs,destination=/data/.git,tmpfs-mode=000",
-        "--mount",
-        "type=tmpfs,destination=/data/.workbench,tmpfs-mode=000",
-        *extra_mounts,
-        "-v",
-        f"{repo_real}:/app:ro",
-        "-v",
-        f"{sess_real}:/session:rw",
-        *ro_session_mounts,
-        "--tmpfs",
-        "/tmp:rw,noexec,nosuid,size=64m",
-        "-e",
-        "ONTOLOGY_DATA_DIR=/data",
-        "-e",
-        "PYTHONPATH=/app/backend",
-        "-e",
-        "HOME=/session",
-        "-e",
-        "FREEHAND_SESSION=/session",
-        "-e",
-        "TMPDIR=/session/.tmp",
-        "-e",
-        "LANG=en_US.UTF-8",
-        "-e",
-        "LC_ALL=en_US.UTF-8",
-        *extra_envs,
-        "-w",
-        "/session",
-        os.environ.get("WORKBENCH_SANDBOX_IMAGE", "python:3.12-slim"),
-        *inner,
-    ]
-
-
 def make_freehand_bash_wrapper(
     *,
     data_dir: Path,
@@ -716,6 +479,7 @@ def make_freehand_bash_wrapper(
     corpus_dir: Path | None = None,
     bridge_port: int | None = None,
     bridge_token: str | None = None,
+    bridge_socket_path: Path | None = None,
 ) -> Any:
     """Create a bash_argv_wrapper for FreeHand Agent.tool_bash enforcing mandatory OS sandboxing."""
 
@@ -737,6 +501,7 @@ def make_freehand_bash_wrapper(
             allowed_scopes=allowed_scopes,
             bridge_port=bridge_port,
             bridge_token=bridge_token,
+            bridge_socket_path=bridge_socket_path if status.backend == "bwrap" else None,
         )
 
         if status.backend == "seatbelt":
@@ -758,6 +523,23 @@ def make_freehand_bash_wrapper(
                 str(sess_real),
                 strict_env,
             )
+
+        if status.backend == "bwrap":
+            if len(argv) >= 3 and argv[1] == "-lc":
+                inner = [argv[0], "-c", argv[2]]
+            else:
+                inner = list(argv)
+            bwrap_argv = build_bwrap_argv(
+                inner,
+                data_real=data_real,
+                repo_real=repo_real,
+                sess_real=sess_real,
+                trace_dir=trace_dir,
+                allowed_scopes=allowed_scopes,
+                corpus_dir=corpus_dir,
+                bridge_socket_path=bridge_socket_path,
+            )
+            return (bwrap_argv, str(sess_real), strict_env)
 
         docker_argv = build_strict_docker_argv(
             argv,

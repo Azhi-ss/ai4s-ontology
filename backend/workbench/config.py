@@ -7,16 +7,23 @@ from pathlib import Path
 
 from pydantic import BaseModel, Field
 
-DEFAULT_DATA_DIR = Path("/Users/dp/Projects/ontology-workbench-data")
-DEFAULT_CORPUS_DIR = Path("/Users/dp/.orca/bots/ontology-workbench/corpus")
+def _compute_repo_root() -> Path:
+    """Return the platform code repository root."""
+    return Path(__file__).resolve().parents[2]
+
+
+DEFAULT_DATA_DIR = _compute_repo_root().parent / "ontology-workbench-data"
+DEFAULT_CORPUS_DIR = Path.home() / ".orca" / "bots" / "ontology-workbench" / "corpus"
 DEFAULT_OWNER_NAME = "dp"
-DEFAULT_OWNER_EMAIL = "dp@dpdeMacBook-Pro-5.local"
+DEFAULT_OWNER_EMAIL = "owner@ontology-workbench.local"
 DEFAULT_LLM_MODEL = "gpt-4o-mini"
 
 
-def _compute_repo_root() -> Path:
-    """Return the platform code repository root (/Users/dp/Projects/ontology-workbench)."""
-    return Path(__file__).resolve().parents[2]
+def _env_bool(name: str, default: bool = False) -> bool:
+    raw = os.environ.get(name)
+    if raw is None:
+        return default
+    return raw.strip().lower() in {"1", "true", "yes", "on"}
 
 
 class WorkbenchSettings(BaseModel):
@@ -33,6 +40,12 @@ class WorkbenchSettings(BaseModel):
     llm_base_url: str | None = None
     llm_api_key: str | None = None
     llm_model: str = DEFAULT_LLM_MODEL
+    auth_enabled: bool = False
+    auth_secret: str = ""
+    invite_code: str = ""
+    admin_username: str = "admin"
+    admin_password: str = ""
+    cookie_secure: bool = False
 
     def model_post_init(self, __context: object) -> None:
         if self.frontend_dist_dir is None:
@@ -101,6 +114,12 @@ class WorkbenchSettings(BaseModel):
             llm_base_url=llm_base_url,
             llm_api_key=llm_api_key,
             llm_model=llm_model,
+            auth_enabled=_env_bool("WORKBENCH_AUTH_ENABLED", False),
+            auth_secret=os.environ.get("WORKBENCH_AUTH_SECRET", "").strip(),
+            invite_code=os.environ.get("WORKBENCH_INVITE_CODE", "").strip(),
+            admin_username=os.environ.get("WORKBENCH_ADMIN_USERNAME", "admin").strip() or "admin",
+            admin_password=os.environ.get("WORKBENCH_ADMIN_PASSWORD", "").strip(),
+            cookie_secure=_env_bool("WORKBENCH_COOKIE_SECURE", False),
         )
 
 

@@ -228,6 +228,8 @@ def create_session(
     is_default_title: bool | None = None,
     web_search_enabled: bool = True,
     module_id: str | None = None,
+    created_by: str = "",
+    created_by_name: str = "",
 ) -> dict[str, Any]:
     sid = validate_session_id(session_id or f"chat_{uuid.uuid4().hex[:12]}")
     sdir = get_session_dir(data_dir, sid)
@@ -260,6 +262,8 @@ def create_session(
         "scope_locked": False,
         "module_id": norm_scopes[0].get("module_id") or normalize_module_id(module_id) or "",
         "web_search_enabled": bool(web_search_enabled),
+        "created_by": (created_by or "").strip(),
+        "created_by_name": (created_by_name or created_by or "").strip(),
         "created_at": now,
         "updated_at": now,
         "last_context_pct": 0.0,
@@ -337,7 +341,11 @@ def read_session_meta(session_dir: Path) -> dict[str, Any]:
 
 
 def list_sessions(
-    data_dir: Path, domain_id: str | None = None, module_id: str | None = None
+    data_dir: Path,
+    domain_id: str | None = None,
+    module_id: str | None = None,
+    *,
+    owner_keys: set[str] | None = None,
 ) -> list[dict[str, Any]]:
     root = sessions_root(data_dir)
     rows: list[dict[str, Any]] = []
@@ -350,6 +358,10 @@ def list_sessions(
             continue
         if lock_module and normalize_module_id(meta.get("module_id")) != lock_module:
             continue
+        if owner_keys is not None:
+            owner = str(meta.get("created_by") or "").strip()
+            if not owner or owner not in owner_keys:
+                continue
         if domain_id:
             scope_doms = {s["domain_id"] for s in meta.get("scopes") or []}
             if domain_id not in scope_doms and meta.get("domain_id") != domain_id:

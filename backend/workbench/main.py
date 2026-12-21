@@ -11,26 +11,32 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from workbench.api.routes import router as api_router
+from workbench.auth import ensure_bootstrap_admin
 from workbench.config import WorkbenchSettings, get_settings
 from workbench.governance.store import get_db_connection, init_sqlite_db, sync_all_fts
-
-
-@asynccontextmanager
-async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
-    settings = get_settings()
-    if settings.data_dir.exists() and (settings.data_dir / "domains").exists():
-        sqlite_path = init_sqlite_db(settings.data_dir)
-        with get_db_connection(sqlite_path) as conn:
-            row = conn.execute("SELECT COUNT(*) FROM fts_terms").fetchone()
-            count = int(row[0]) if row else 0
-        if count == 0:
-            sync_all_fts(settings.data_dir)
-    yield
 
 
 def create_app(settings: WorkbenchSettings | None = None) -> FastAPI:
     """Create and configure the Ontology Workbench FastAPI application."""
     cfg = settings or get_settings()
+
+    @asynccontextmanager
+    async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        active_cfg = settings or get_settings()
+        if active_cfg.auth_enabled:
+            ensure_bootstrap_admin(active_cfg)
+        if active_cfg.data_dir.exists() and (active_cfg.data_dir / "domains").exists():
+            sqlite_path = init_sqlite_db(active_cfg.data_dir)
+            with get_db_connection(sqlite_path) as conn:
+                row = conn.execute("SELECT COUNT(*) FROM fts_terms").fetchone()
+                count = int(row[0]) if row else 0
+            if count == 0:
+                sync_all_fts(active_cfg.data_dir)
+        yield
+
+    if cfg.auth_enabled:
+        ensure_bootstrap_admin(cfg)
+
     app = FastAPI(
         title="Ontology Workbench",
         version="0.1.0",

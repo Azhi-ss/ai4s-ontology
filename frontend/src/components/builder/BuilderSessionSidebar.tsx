@@ -121,6 +121,7 @@ export const BuilderSessionSidebar: React.FC<BuilderSessionSidebarProps> = ({
                     <span className="meta-text">
                       {SESSION_STATUS_LABELS[s.status] ?? s.status}
                       {s.added_terms_count > 0 ? ` · +${s.added_terms_count} 项` : ''}
+                      {s.created_by ? ` · ${s.created_by}` : ''}
                     </span>
                   </div>
                 </button>

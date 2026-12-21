@@ -140,7 +140,7 @@ def main(argv: list[str] | None = None) -> int:
     p_boot.add_argument(
         "--materials-dir",
         type=Path,
-        default=Path("/Users/dp/.orca/bots/ontology-workbench/materials"),
+        default=Path.home() / ".orca" / "bots" / "ontology-workbench" / "materials",
     )
     p_boot.add_argument("--data-dir", type=Path, default=settings.data_dir)
     p_boot.add_argument("--owner", type=str, default=None)

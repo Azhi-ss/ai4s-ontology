@@ -1,0 +1,25 @@
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+.DS_Store
+
+# Backend dev artifacts
+backend/.venv
+backend/.pytest_cache
+backend/__pycache__
+**/__pycache__
+**/*.pyc
+**/*.pyo
+**/*.sqlite3
+
+# Frontend dev artifacts
+frontend/node_modules
+frontend/dist
+
+# Runtime volumes & docs
+runtime-data
+runtime-corpus
+docs
+*.log

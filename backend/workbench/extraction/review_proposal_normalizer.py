@@ -9,7 +9,7 @@ from typing import Any
 
 
 from workbench.extraction.path_safety import UnsafeWorkspacePathError, safe_read_bytes_no_symlink
-from workbench.meta_schema.models import LiteratureAlignmentManifest
+from workbench.meta_schema.models import LiteratureAlignmentManifest, OntologyBundle
 from workbench.meta_schema.verbatim_matcher import ParsedDocument, parse_structured_markdown
 
 GROUPS = ("entity_types", "relation_types", "properties", "parameter_catalog")
@@ -277,3 +277,55 @@ def _is_s0_skeleton_evidence(ev_item: dict[str, Any]) -> bool:
     raw_sid = str(ev_item.get("source_id") or "").strip()
     raw_sk = str(ev_item.get("source_kind") or "").strip()
     return raw_sid == "S0" or raw_sk == "project_design"
+
+
+def _compact_baseline_for_reviewer(baseline: OntologyBundle) -> dict[str, Any]:
+    """Compact representation of baseline ontology so G11 reviewer sees all existing codes/names/parents/units."""
+    return {
+        "domain": baseline.domain_name,
+        "version": baseline.version,
+        "domain_rules": baseline.domain_rules,
+        "entity_types": [
+            {
+                "code": e.code,
+                "name": e.name,
+                "parent": e.parent,
+                "module": e.module,
+                "definition": (e.definition or "")[:140],
+            }
+            for e in baseline.entity_types
+            if e.lifecycle_status != "deprecated"
+        ],
+        "relation_types": [
+            {
+                "code": r.code,
+                "name": r.name,
+                "source": list(r.source),
+                "target": list(r.target),
+                "definition": (r.definition or "")[:140],
+            }
+            for r in baseline.relation_types
+            if r.lifecycle_status != "deprecated"
+        ],
+        "properties": [
+            {
+                "code": p.code,
+                "name": p.name,
+                "owners": list(p.owners),
+                "datatype": p.datatype,
+                "definition": (p.definition or "")[:140],
+            }
+            for p in baseline.properties
+            if p.lifecycle_status != "deprecated"
+        ],
+        "parameter_catalog": [
+            {
+                "code": pm.code,
+                "name": pm.name,
+                "units": list(pm.units),
+                "definition": (pm.definition or "")[:140],
+            }
+            for pm in baseline.parameter_catalog
+            if pm.lifecycle_status != "deprecated"
+        ],
+    }

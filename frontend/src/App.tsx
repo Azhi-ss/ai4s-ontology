@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { apiClient } from './api/client';
+import { apiClient, setUnauthorizedHandler } from './api/client';
 import { AgentHubWorkspace } from './components/AgentHubWorkspace';
 import { AppGovernanceModals, type ProposalDraftState } from './components/AppGovernanceModals';
 import { AtlasCanvas } from './components/AtlasCanvas';
+import { AccountAndTeamModal, AuthGateScreen } from './components/AuthGateAndModals';
 import { DomainShell, type NavTabId } from './components/DomainShell';
 import { GapDrawer, isActionableGap } from './components/GapDrawer';
 import type { LegacyBuilderBridgeRequest } from './components/OntologyBuilderWorkspace';
@@ -14,6 +15,7 @@ import type {
   AgentModeId,
   AtlasModuleFilterId,
   AtlasModuleId,
+  AuthMeResponse,
   BuilderPrefillRequest,
   BundleResponse,
   ChangeProposal,
@@ -36,6 +38,10 @@ const makeReqId = (prefix: string) =>
   `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 
 export const App: React.FC = () => {
+  const [authChecking, setAuthChecking] = useState(true);
+  const [authState, setAuthState] = useState<AuthMeResponse | null>(null);
+  const [accountModalOpen, setAccountModalOpen] = useState(false);
+
   const [actor, setActor] = useState<ActorInfo | string>('领域负责人');
   const [dataDirName, setDataDirName] = useState('ontology-workbench-data');
   const [domains, setDomains] = useState<DomainInfo[]>([]);
@@ -172,11 +178,50 @@ export const App: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    setUnauthorizedHandler(() => {
+      setAccountModalOpen(false);
+      setAuthState((prev) =>
+        prev
+          ? { ...prev, auth_enabled: true, authenticated: false, user: null }
+          : {
+              auth_enabled: true,
+              authenticated: false,
+              has_users: true,
+              invite_required: true,
+              user: null,
+            },
+      );
+    });
+    return () => setUnauthorizedHandler(null);
+  }, []);
+
+  useEffect(() => {
     const preferDomain =
       typeof window !== 'undefined'
         ? new URLSearchParams(window.location.search).get('domain') || undefined
         : undefined;
-    void refreshContext(preferDomain);
+    let cancelled = false;
+    const bootstrap = async () => {
+      try {
+        const me = await apiClient.getAuthMe();
+        if (cancelled) return;
+        setAuthState(me);
+        if (!me.auth_enabled || me.authenticated) {
+          await refreshContext(preferDomain);
+        }
+      } catch {
+        // Fallback for older backends without /auth/me
+        if (!cancelled) {
+          await refreshContext(preferDomain);
+        }
+      } finally {
+        if (!cancelled) setAuthChecking(false);
+      }
+    };
+    void bootstrap();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -409,10 +454,53 @@ export const App: React.FC = () => {
   ).length;
   const actionableGapCount = gaps.filter(isActionableGap).length;
 
+  if (authChecking) {
+    return (
+      <div
+        style={{
+          minHeight: '100vh',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          color: 'var(--text-secondary)',
+          fontSize: '14px',
+        }}
+      >
+        正在加载行业本体工作台…
+      </div>
+    );
+  }
+
+  if (authState?.auth_enabled && !authState.authenticated) {
+    return (
+      <AuthGateScreen
+        hasUsers={authState.has_users}
+        inviteRequired={authState.invite_required}
+        onAuthenticated={(user) => {
+          setAuthState({
+            auth_enabled: true,
+            authenticated: true,
+            has_users: true,
+            invite_required: authState.invite_required,
+            user,
+          });
+          const preferDomain =
+            typeof window !== 'undefined'
+              ? new URLSearchParams(window.location.search).get('domain') || undefined
+              : undefined;
+          void refreshContext(preferDomain);
+        }}
+      />
+    );
+  }
+
   return (
     <div className="app-shell">
       <DomainShell
         actor={actor}
+        authEnabled={Boolean(authState?.auth_enabled)}
+        authUser={authState?.user ?? null}
+        onOpenAccountModal={() => setAccountModalOpen(true)}
         dataDirName={dataDirName}
         domains={domains}
         selectedDomainId={selectedDomainId}
@@ -666,6 +754,22 @@ export const App: React.FC = () => {
         onCloseProposalModal={() => setProposalDraft(null)}
         onSubmitProposal={handleSubmitProposal}
       />
+      {accountModalOpen && authState?.user && (
+        <AccountAndTeamModal
+          user={authState.user}
+          onClose={() => setAccountModalOpen(false)}
+          onLoggedOut={() => {
+            setAccountModalOpen(false);
+            setAuthState({
+              auth_enabled: true,
+              authenticated: false,
+              has_users: true,
+              invite_required: authState.invite_required,
+              user: null,
+            });
+          }}
+        />
+      )}
     </div>
   );
 };

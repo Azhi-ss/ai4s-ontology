@@ -11,9 +11,13 @@ import os
 from pathlib import Path
 import re
 import secrets
+import shutil
+import socketserver
 from socketserver import ThreadingMixIn
 import socket
 import ssl
+import sys
+import tempfile
 import threading
 import time
 from typing import Any
@@ -47,11 +51,25 @@ QA_SEARCH_CLI_SOURCE = '''#!/usr/bin/env python3
 from __future__ import annotations
 
 import argparse
+import http.client
 import json
 import os
+import socket
 import sys
 import urllib.error
 import urllib.request
+
+
+class _UnixHTTPConnection(http.client.HTTPConnection):
+    def __init__(self, socket_path: str, timeout: float = 18.0) -> None:
+        super().__init__("localhost", timeout=timeout)
+        self._socket_path = socket_path
+
+    def connect(self) -> None:
+        sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        sock.settimeout(self.timeout)
+        sock.connect(self._socket_path)
+        self.sock = sock
 
 
 def _call_bridge(route: str, payload: dict) -> dict:
@@ -60,13 +78,37 @@ def _call_bridge(route: str, payload: dict) -> dict:
     if not base_url or not token:
         sys.stderr.write("当前会话未开启联网补充（web_search_enabled=False），仅允许检索馆藏文献。\\n")
         sys.exit(2)
+    body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    headers = {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-QA-Bridge-Token": token,
+    }
+    if base_url.startswith("unix://"):
+        sock_path = base_url[len("unix://") :]
+        conn = _UnixHTTPConnection(sock_path, timeout=18.0)
+        try:
+            conn.request("POST", route, body=body, headers=headers)
+            resp = conn.getresponse()
+            raw = resp.read().decode("utf-8", errors="replace")
+            if resp.status >= 400:
+                try:
+                    msg = json.loads(raw).get("error") or raw
+                except Exception:
+                    msg = raw
+                sys.stderr.write(f"检索桥错误 (HTTP {resp.status}): {msg}\\n")
+                sys.exit(1)
+            return json.loads(raw)
+        except SystemExit:
+            raise
+        except Exception as exc:
+            sys.stderr.write(f"检索桥连接失败: {exc}\\n")
+            sys.exit(1)
+        finally:
+            conn.close()
     req = urllib.request.Request(
         f"{base_url}{route}",
-        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-        headers={
-            "Content-Type": "application/json; charset=utf-8",
-            "X-QA-Bridge-Token": token,
-        },
+        data=body,
+        headers=headers,
         method="POST",
     )
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -559,16 +601,34 @@ class _ThreadedHTTPServer(ThreadingMixIn, HTTPServer):
     daemon_threads = True
 
 
-class QaSearchLoopbackBridge:
-    """Ephemeral localhost HTTP bridge recording retrieved URLs for anti-hallucination verification."""
+class _ThreadedUnixHTTPServer(ThreadingMixIn, socketserver.UnixStreamServer):
+    daemon_threads = True
+    allow_reuse_address = True
 
-    def __init__(self, *, enabled: bool = True, stub_mode: bool = False) -> None:
+
+class QaSearchLoopbackBridge:
+    """Ephemeral localhost/Unix-socket HTTP bridge recording retrieved URLs for anti-hallucination verification."""
+
+    def __init__(
+        self,
+        *,
+        enabled: bool = True,
+        stub_mode: bool = False,
+        use_unix_socket: bool | None = None,
+    ) -> None:
         self.enabled = enabled
         self.stub_mode = stub_mode
+        self._use_unix_socket = (
+            (sys.platform == "linux") if use_unix_socket is None else bool(use_unix_socket)
+        )
         self.token = secrets.token_urlsafe(24)
         self.port: int = 0
+        self.socket_path: Path | None = None
         self._server: _ThreadedHTTPServer | None = None
         self._thread: threading.Thread | None = None
+        self._unix_server: _ThreadedUnixHTTPServer | None = None
+        self._unix_thread: threading.Thread | None = None
+        self._unix_dir: Path | None = None
         self._lock = threading.Lock()
         self.recorded_urls: dict[str, dict[str, Any]] = {}
         self.search_calls: list[dict[str, Any]] = []
@@ -680,6 +740,11 @@ class QaSearchLoopbackBridge:
 
                 self._send_json(404, {"ok": False, "error": f"Unknown route {self.path}"})
 
+            def address_string(self) -> str:
+                if isinstance(self.client_address, tuple) and self.client_address:
+                    return str(self.client_address[0])
+                return "unix"
+
             def log_message(self, fmt: str, *args: Any) -> None:
                 return
 
@@ -695,6 +760,18 @@ class QaSearchLoopbackBridge:
             target=self._server.serve_forever, name=f"qa-search-bridge-{self.port}", daemon=True
         )
         self._thread.start()
+        if self._use_unix_socket and hasattr(socketserver, "UnixStreamServer"):
+            unix_dir = Path(tempfile.mkdtemp(prefix="wb-qabridge-"))
+            sock_path = unix_dir / "bridge.sock"
+            usrv = _ThreadedUnixHTTPServer(str(sock_path), Handler)
+            os.chmod(sock_path, 0o600)
+            self._unix_dir = unix_dir
+            self.socket_path = sock_path
+            self._unix_server = usrv
+            self._unix_thread = threading.Thread(
+                target=usrv.serve_forever, name="qa-search-bridge-unix", daemon=True
+            )
+            self._unix_thread.start()
         return self.port
 
     def stop(self) -> None:
@@ -702,6 +779,14 @@ class QaSearchLoopbackBridge:
             self._server.shutdown()
             self._server.server_close()
             self._server = None
+        if self._unix_server is not None:
+            self._unix_server.shutdown()
+            self._unix_server.server_close()
+            self._unix_server = None
+        if self._unix_dir is not None:
+            shutil.rmtree(self._unix_dir, ignore_errors=True)
+            self._unix_dir = None
+            self.socket_path = None
 
 
 def write_qa_search_cli(session_dir: Path) -> Path:

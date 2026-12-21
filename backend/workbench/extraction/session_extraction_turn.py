@@ -192,6 +192,7 @@ def _run_single_freehand_session_turn(
         "topic": topic_summary,
         "stage": "running_freehand",
         "stage_label": SESSION_STAGE_LABELS["running_freehand"],
+        "proposed_by": actor.name,
         "created_at": now_iso,
         "started_at": now_iso,
     }
@@ -394,6 +395,7 @@ def _run_single_freehand_session_turn(
                 corpus_dir=corpus_dir,
                 bridge_port=port,
                 bridge_token=bridge.token,
+                bridge_socket_path=bridge.socket_path,
                 runtime_llm=runtime_llm,
                 request_extra=request_extra,
                 max_turns=60,

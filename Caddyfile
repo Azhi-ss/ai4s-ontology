@@ -1,0 +1,17 @@
+{$WORKBENCH_SITE_ADDRESS::80} {
+	encode gzip zstd
+
+	# Allow PDF/literature uploads up to 100 MB
+	request_body {
+		max_size 100MB
+	}
+
+	reverse_proxy workbench:8000 {
+		# Disable response buffering so QA & Extraction SSE streams flush immediately
+		flush_interval -1
+		transport http {
+			read_timeout 0
+			write_timeout 0
+		}
+	}
+}

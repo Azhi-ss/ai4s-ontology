@@ -1,10 +1,13 @@
 import React from 'react';
-import type { ActorInfo, DomainInfo } from '../types/ontology';
+import type { ActorInfo, AuthUser, DomainInfo } from '../types/ontology';
 
 export type NavTabId = 'panorama' | 'atlas' | 'chat' | 'releases';
 
 interface DomainShellProps {
   actor: ActorInfo | string;
+  authEnabled?: boolean;
+  authUser?: AuthUser | null;
+  onOpenAccountModal?: () => void;
   dataDirName: string;
   domains: DomainInfo[];
   selectedDomainId: string;
@@ -18,6 +21,9 @@ interface DomainShellProps {
 
 export const DomainShell: React.FC<DomainShellProps> = ({
   actor,
+  authEnabled = false,
+  authUser = null,
+  onOpenAccountModal,
   dataDirName,
   domains,
   selectedDomainId,
@@ -117,9 +123,32 @@ export const DomainShell: React.FC<DomainShellProps> = ({
       </nav>
 
       <div className="shell-right" title={`数据仓：${dataDirName}`}>
-        <span>负责人：{actorName}</span>
-        <span>·</span>
-        <span>{dataDirName}</span>
+        {authEnabled && authUser ? (
+          <button
+            type="button"
+            onClick={onOpenAccountModal}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+              padding: '3px 10px',
+              fontSize: '12px',
+              borderRadius: '999px',
+            }}
+            title="账号设置与成员管理"
+          >
+            <span>{authUser.display_name}</span>
+            <span className="tag" style={{ fontSize: '10px', padding: '0 5px' }}>
+              {authUser.role === 'admin' ? '领域负责人' : '成员'}
+            </span>
+          </button>
+        ) : (
+          <>
+            <span>负责人：{actorName}</span>
+            <span>·</span>
+            <span>{dataDirName}</span>
+          </>
+        )}
       </div>
     </header>
   );

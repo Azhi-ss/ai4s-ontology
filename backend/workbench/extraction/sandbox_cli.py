@@ -5,16 +5,30 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import http.client
 import json
 import os
 from pathlib import Path
 import re
+import socket
 import sys
 from typing import Any
 import urllib.error
 import urllib.request
 
 GROUPS = ("entity_types", "relation_types", "properties", "parameter_catalog")
+
+
+class _UnixHTTPConnection(http.client.HTTPConnection):
+    def __init__(self, socket_path: str, timeout: float = 120.0) -> None:
+        super().__init__("localhost", timeout=timeout)
+        self._socket_path = socket_path
+
+    def connect(self) -> None:
+        sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        sock.settimeout(self.timeout)
+        sock.connect(self._socket_path)
+        self.sock = sock
 
 
 def _default_baseline_path() -> Path:
@@ -29,14 +43,32 @@ def _bridge_post(route: str, payload: dict[str, Any], timeout_s: float = 120.0) 
         raise SystemExit(
             "ERROR: EXTRACTION_BRIDGE_URL / EXTRACTION_BRIDGE_TOKEN not configured in sandbox."
         )
+    body_bytes = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    headers = {
+        "Content-Type": "application/json; charset=utf-8",
+        "Authorization": f"Bearer {token}",
+    }
+    if base_url.startswith("unix://"):
+        sock_path = base_url[len("unix://") :]
+        conn = _UnixHTTPConnection(sock_path, timeout=timeout_s)
+        try:
+            conn.request("POST", route, body=body_bytes, headers=headers)
+            resp = conn.getresponse()
+            raw_text = resp.read().decode("utf-8", errors="replace")
+            try:
+                parsed = json.loads(raw_text)
+                if isinstance(parsed, dict):
+                    return parsed
+                return {"ok": False, "http_status": resp.status, "error": raw_text[:800]}
+            except json.JSONDecodeError:
+                return {"ok": False, "http_status": resp.status, "error": raw_text[:800]}
+        finally:
+            conn.close()
     req = urllib.request.Request(
         f"{base_url}{route}",
-        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+        data=body_bytes,
         method="POST",
-        headers={
-            "Content-Type": "application/json; charset=utf-8",
-            "Authorization": f"Bearer {token}",
-        },
+        headers=headers,
     )
     try:
         with urllib.request.urlopen(req, timeout=timeout_s) as resp:

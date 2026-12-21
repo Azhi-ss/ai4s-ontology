@@ -9,7 +9,12 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from workbench.actor import ActorContext, get_actor_context
+from workbench.actor import (
+    ActorContext,
+    ensure_owner_or_admin,
+    get_actor_context,
+    require_admin,
+)
 from workbench.api.common import SSE_RESPONSE_HEADERS, ensure_domain_exists
 from workbench.config import WorkbenchSettings, get_settings
 from workbench.governance.maturity_gaps import resolve_term_stages
@@ -220,6 +225,7 @@ def get_agent_config(
 @router.put("/agent/config")
 def put_agent_config(
     body: AgentConfigUpdateRequest,
+    _admin: ActorContext = Depends(require_admin),
     settings: WorkbenchSettings = Depends(get_settings),
 ) -> dict[str, Any]:
     cfg = save_workbench_llm_config(settings.data_dir, body.model_dump())
@@ -230,14 +236,24 @@ def put_agent_config(
 @router.get("/agent/sessions")
 def get_agent_sessions(
     domain_id: str | None = Query(default=None),
+    include_all: bool = Query(default=False, alias="all"),
+    actor: ActorContext = Depends(get_actor_context),
     settings: WorkbenchSettings = Depends(get_settings),
 ) -> dict[str, Any]:
-    return {"sessions": list_sessions(settings.data_dir, domain_id=domain_id)}
+    owner_keys: set[str] | None = None
+    if settings.auth_enabled and not (include_all and actor.is_admin):
+        owner_keys = {actor.owner_key} if actor.owner_key else set()
+    return {
+        "sessions": list_sessions(
+            settings.data_dir, domain_id=domain_id, owner_keys=owner_keys
+        )
+    }
 
 
 @router.post("/agent/sessions", status_code=201)
 def post_agent_session(
     body: SessionCreateRequest,
+    actor: ActorContext = Depends(get_actor_context),
     settings: WorkbenchSettings = Depends(get_settings),
 ) -> dict[str, Any]:
     if body.scopes is not None:
@@ -268,6 +284,8 @@ def post_agent_session(
         is_default_title=not bool(custom_title),
         web_search_enabled=body.web_search_enabled,
         module_id=persisted_scopes[0].get("module_id") or body.module_id,
+        created_by=actor.owner_key,
+        created_by_name=actor.name,
     )
     return {"session": created}
 
@@ -275,20 +293,24 @@ def post_agent_session(
 @router.get("/agent/sessions/{session_id}")
 def get_agent_session_detail(
     session_id: str,
+    actor: ActorContext = Depends(get_actor_context),
     settings: WorkbenchSettings = Depends(get_settings),
 ) -> dict[str, Any]:
     try:
-        return {"session": get_session(settings.data_dir, session_id)}
+        sess = get_session(settings.data_dir, session_id)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    ensure_owner_or_admin(sess.get("created_by"), actor, settings, resource_label="QA 对话")
+    return {"session": sess}
 
 
 @router.patch("/agent/sessions/{session_id}")
 def patch_agent_session(
     session_id: str,
     body: SessionPatchRequest,
+    actor: ActorContext = Depends(get_actor_context),
     settings: WorkbenchSettings = Depends(get_settings),
 ) -> dict[str, Any]:
     try:
@@ -297,6 +319,7 @@ def patch_agent_session(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    ensure_owner_or_admin(existing.get("created_by"), actor, settings, resource_label="QA 对话")
 
     if body.scopes is None:
         if body.module_id is not None:
@@ -359,9 +382,18 @@ def patch_agent_session(
 @router.delete("/agent/sessions/{session_id}")
 def delete_agent_session(
     session_id: str,
+    actor: ActorContext = Depends(get_actor_context),
     settings: WorkbenchSettings = Depends(get_settings),
 ) -> dict[str, Any]:
     try:
+        if settings.auth_enabled:
+            try:
+                existing = get_session(settings.data_dir, session_id)
+                ensure_owner_or_admin(
+                    existing.get("created_by"), actor, settings, resource_label="QA 对话"
+                )
+            except FileNotFoundError:
+                pass
         delete_session(settings.data_dir, session_id)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -371,12 +403,21 @@ def delete_agent_session(
 @router.post("/agent/sessions/{session_id}/cancel")
 def post_cancel_agent_session(
     session_id: str,
+    actor: ActorContext = Depends(get_actor_context),
     settings: WorkbenchSettings = Depends(get_settings),
 ) -> dict[str, Any]:
     try:
         sid = validate_session_id(session_id)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if settings.auth_enabled:
+        try:
+            existing = get_session(settings.data_dir, sid)
+            ensure_owner_or_admin(
+                existing.get("created_by"), actor, settings, resource_label="QA 对话"
+            )
+        except FileNotFoundError:
+            pass
     cancelled = request_cancel_qa_session(settings.data_dir, sid)
     return {"cancelled": cancelled, "session_id": sid}
 
@@ -389,6 +430,14 @@ def post_import_session_draft(
     actor: ActorContext = Depends(get_actor_context),
 ) -> dict[str, Any]:
     ensure_domain_exists(settings.data_dir, body.domain_id)
+    if settings.auth_enabled:
+        try:
+            sess = get_session(settings.data_dir, session_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        ensure_owner_or_admin(sess.get("created_by"), actor, settings, resource_label="QA 对话")
     try:
         sdir = get_session_dir(settings.data_dir, session_id).resolve()
     except ValueError as exc:
@@ -420,6 +469,8 @@ def _prepare_chat_session_and_scopes(
     session_id: str | None,
     requested_scopes: list[ScopeInput] | None,
     requested_web_search: bool | None = None,
+    actor: ActorContext | None = None,
+    settings: WorkbenchSettings | None = None,
 ) -> tuple[str, list[dict[str, str]], bool]:
     """Resolve session + enforce session-level scope locking (HTTP 409 on conflict)."""
     existing: dict[str, Any] | None = None
@@ -432,6 +483,10 @@ def _prepare_chat_session_and_scopes(
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     if existing is not None:
+        if actor is not None and settings is not None:
+            ensure_owner_or_admin(
+                existing.get("created_by"), actor, settings, resource_label="QA 对话"
+            )
         eff_ws = (
             bool(requested_web_search)
             if requested_web_search is not None
@@ -511,6 +566,8 @@ def _prepare_chat_session_and_scopes(
             session_id=session_id,
             is_default_title=True,
             web_search_enabled=eff_ws,
+            created_by=actor.owner_key if actor else "",
+            created_by_name=actor.name if actor else "",
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -565,6 +622,7 @@ def _build_chat_streaming_response(
 @router.post("/agent/chat")
 def post_multi_domain_agent_chat(
     body: MultiDomainAgentChatRequest,
+    actor: ActorContext = Depends(get_actor_context),
     settings: WorkbenchSettings = Depends(get_settings),
 ) -> StreamingResponse:
     sid, resolved_scopes, eff_ws = _prepare_chat_session_and_scopes(
@@ -572,6 +630,8 @@ def post_multi_domain_agent_chat(
         session_id=body.session_id,
         requested_scopes=body.scopes,
         requested_web_search=body.web_search_enabled,
+        actor=actor,
+        settings=settings,
     )
     return _build_chat_streaming_response(
         settings=settings,
@@ -587,6 +647,7 @@ def post_multi_domain_agent_chat(
 def post_domain_agent_chat(
     domain_id: str,
     body: AgentChatRequest,
+    actor: ActorContext = Depends(get_actor_context),
     settings: WorkbenchSettings = Depends(get_settings),
 ) -> StreamingResponse:
     if body.module_id is not None:
@@ -619,6 +680,8 @@ def post_domain_agent_chat(
             )
         ],
         requested_web_search=body.web_search_enabled,
+        actor=actor,
+        settings=settings,
     )
     return _build_chat_streaming_response(
         settings=settings,

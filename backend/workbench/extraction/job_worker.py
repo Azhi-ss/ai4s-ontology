@@ -373,6 +373,7 @@ def run_extraction_job_worker(
                     corpus_dir=corpus_dir,
                     bridge_port=port,
                     bridge_token=bridge.token,
+                    bridge_socket_path=bridge.socket_path,
                     runtime_llm=runtime_llm,
                     request_extra=request_extra,
                     max_turns=max_turns,

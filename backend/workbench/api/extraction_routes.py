@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from workbench.actor import ActorContext, get_actor_context
+from workbench.actor import ActorContext, ensure_owner_or_admin, get_actor_context
 from workbench.api.common import (
     SSE_RESPONSE_HEADERS,
     parse_literature_multipart_upload,
@@ -60,11 +60,17 @@ def _is_offline_env() -> bool:
 
 
 def _raise_lock_conflict_http(exc: ExtractionLockConflictError) -> HTTPException:
+    owner = str(exc.running_job.get("proposed_by") or "").strip()
+    msg = (
+        f"当前 {owner} 正在执行在线抽取任务（{exc.running_job.get('domain_name') or exc.running_job.get('domain_id') or '进行中'}），请等待其完成后再启动新任务。"
+        if owner
+        else str(exc)
+    )
     return HTTPException(
         status_code=status.HTTP_409_CONFLICT,
         detail={
             "code": "extraction_lock_busy",
-            "message": str(exc),
+            "message": msg,
             "running_job": {
                 "job_id": exc.running_job.get("job_id"),
                 "session_id": exc.running_job.get("session_id"),
@@ -74,6 +80,7 @@ def _raise_lock_conflict_http(exc: ExtractionLockConflictError) -> HTTPException
                 "topic": exc.running_job.get("topic"),
                 "stage": exc.running_job.get("stage"),
                 "stage_label": exc.running_job.get("stage_label"),
+                "proposed_by": owner,
                 "started_at": exc.running_job.get("started_at"),
             },
         },
@@ -244,10 +251,19 @@ def get_extraction_job_detail(
 @router.post("/extraction/jobs/{job_id}/cancel")
 def post_cancel_extraction_job(
     job_id: str,
+    actor: ActorContext = Depends(get_actor_context),
     settings: WorkbenchSettings = Depends(get_settings),
 ) -> dict[str, Any]:
     """Cancel a running online extraction job and immediately release the global mutex lock."""
     try:
+        if settings.auth_enabled:
+            existing = extraction_job_manager.get_job(settings.data_dir, job_id)
+            ensure_owner_or_admin(
+                existing.get("owner_key") or existing.get("proposed_by"),
+                actor,
+                settings,
+                resource_label="抽取任务",
+            )
         job = extraction_job_manager.cancel_job(settings.data_dir, job_id)
         return {**job, "job": job}
     except ValueError as exc:
@@ -270,12 +286,18 @@ def post_cancel_extraction_job(
 @router.get("/extraction/sessions")
 def get_extraction_sessions(
     domain_id: str | None = Query(default=None),
+    include_all: bool = Query(default=False, alias="all"),
     limit: int = Query(default=50, ge=1, le=200),
+    actor: ActorContext = Depends(get_actor_context),
     settings: WorkbenchSettings = Depends(get_settings),
 ) -> dict[str, Any]:
-    """List multi-turn ontology-building sessions stored in SQLite."""
+    """List multi-turn ontology-building sessions stored in SQLite (owner-filtered when auth is enabled)."""
     did = validate_optional_domain_id(domain_id)
     sessions = list_extraction_session_records(settings.data_dir, domain_id=did, limit=limit)
+    if settings.auth_enabled and not (include_all and actor.is_admin):
+        sessions = [
+            s for s in sessions if str(s.get("created_by") or "").strip() == actor.owner_key
+        ]
     active = extraction_job_manager.get_active_job_summary(settings.data_dir)
     return {
         "active_job": active,
@@ -319,11 +341,13 @@ def post_create_extraction_session(
 @router.get("/extraction/sessions/{session_id}")
 def get_extraction_session_detail(
     session_id: str,
+    actor: ActorContext = Depends(get_actor_context),
     settings: WorkbenchSettings = Depends(get_settings),
 ) -> dict[str, Any]:
     """Fetch full multi-turn session detail including messages, candidate papers, materials, and private draft."""
     try:
         sess = get_extraction_session_record(settings.data_dir, session_id)
+        ensure_owner_or_admin(sess.get("created_by"), actor, settings, resource_label="建本体会话")
         return {"session": sess}
     except ValueError as exc:
         raise HTTPException(
@@ -341,10 +365,13 @@ def get_extraction_session_detail(
 def patch_extraction_session_route(
     session_id: str,
     body: ExtractionSessionPatchRequest,
+    actor: ActorContext = Depends(get_actor_context),
     settings: WorkbenchSettings = Depends(get_settings),
 ) -> dict[str, Any]:
     """Update target before lock (409 after lock), title, checked candidate papers, or excluded term codes."""
     try:
+        existing = get_extraction_session_record(settings.data_dir, session_id)
+        ensure_owner_or_admin(existing.get("created_by"), actor, settings, resource_label="建本体会话")
         updated = patch_ontology_build_session(
             settings.data_dir,
             session_id,
@@ -380,10 +407,13 @@ def patch_extraction_session_route(
 @router.delete("/extraction/sessions/{session_id}")
 def delete_extraction_session_route(
     session_id: str,
+    actor: ActorContext = Depends(get_actor_context),
     settings: WorkbenchSettings = Depends(get_settings),
 ) -> dict[str, Any]:
     """Delete a multi-turn ontology-building session and its isolated workspace."""
     try:
+        existing = get_extraction_session_record(settings.data_dir, session_id)
+        ensure_owner_or_admin(existing.get("created_by"), actor, settings, resource_label="建本体会话")
         delete_ontology_build_session(settings.data_dir, session_id)
         return {"ok": True, "session_id": session_id}
     except ExtractionSessionStateError as exc:
@@ -407,9 +437,18 @@ def delete_extraction_session_route(
 async def post_extraction_session_upload(
     session_id: str,
     request: Request,
+    actor: ActorContext = Depends(get_actor_context),
     settings: WorkbenchSettings = Depends(get_settings),
 ) -> dict[str, Any]:
     """Upload a local PDF/JATS XML paper and attach it directly to the session's material box and candidates."""
+    try:
+        existing = get_extraction_session_record(settings.data_dir, session_id)
+        ensure_owner_or_admin(existing.get("created_by"), actor, settings, resource_label="建本体会话")
+    except FileNotFoundError as exc:
+        raise HTTPException(
+            status_code=404,
+            detail={"code": "session_not_found", "message": str(exc)},
+        ) from exc
     parsed = await parse_literature_multipart_upload(request)
     try:
         return upload_session_literature(
@@ -440,6 +479,8 @@ def post_extraction_session_message(
 ) -> dict[str, Any]:
     """Execute a conversational turn (paper search/selection, initial FreeHand build, or oral refinement) and return JSON."""
     try:
+        existing = get_extraction_session_record(settings.data_dir, session_id)
+        ensure_owner_or_admin(existing.get("created_by"), actor, settings, resource_label="建本体会话")
         return process_session_message(
             data_dir=settings.data_dir,
             corpus_dir=settings.corpus_dir,
@@ -489,6 +530,7 @@ def stream_extraction_session_message(
     """SSE streaming endpoint for conversational ontology-building turns (pushes stage, log, metrics, done/error)."""
     try:
         sess = get_extraction_session_record(settings.data_dir, session_id)
+        ensure_owner_or_admin(sess.get("created_by"), actor, settings, resource_label="建本体会话")
     except ValueError as exc:
         raise HTTPException(
             status_code=400,
@@ -611,6 +653,8 @@ def post_submit_extraction_session_draft(
 ) -> dict[str, Any]:
     """Explicitly submit the session's private draft to `变更与发版` (`draft_for_audit`), running G01–G10 dangling check."""
     try:
+        existing = get_extraction_session_record(settings.data_dir, session_id)
+        ensure_owner_or_admin(existing.get("created_by"), actor, settings, resource_label="建本体会话")
         return submit_session_draft(
             data_dir=settings.data_dir,
             corpus_dir=settings.corpus_dir,

@@ -7,6 +7,8 @@ import type {
   AgentSessionSummary,
   AgentTraceStep,
   AgentTurnMetrics,
+  AuthMeResponse,
+  AuthUser,
   BundleResponse,
   ChangeProposal,
   DomainRulesResponse,
@@ -78,9 +80,22 @@ function jsonInit(method: 'POST' | 'PUT' | 'PATCH', payload: unknown): RequestIn
   };
 }
 
+let unauthorizedHandler: (() => void) | null = null;
+
+export function setUnauthorizedHandler(handler: (() => void) | null): void {
+  unauthorizedHandler = handler;
+}
+
+function maybeNotifyUnauthorized(url: string, status: number): void {
+  if (status === 401 && unauthorizedHandler && !url.includes('/auth/')) {
+    unauthorizedHandler();
+  }
+}
+
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(url, init);
+  const response = await fetch(url, { credentials: 'include', ...init });
   if (!response.ok) {
+    maybeNotifyUnauthorized(url, response.status);
     throw await parseErrorResponse(response, '请求失败');
   }
   return (await response.json()) as T;
@@ -158,6 +173,65 @@ export function getLiteraturePdfUrl(
 }
 
 export const apiClient = {
+  getAuthMe() {
+    return requestJson<AuthMeResponse>(`${API_BASE}/auth/me`);
+  },
+
+  login(payload: { username: string; password: string }) {
+    return requestJson<{ authenticated: boolean; user: AuthUser }>(
+      `${API_BASE}/auth/login`,
+      jsonInit('POST', payload),
+    );
+  },
+
+  register(payload: {
+    username: string;
+    display_name: string;
+    password: string;
+    invite_code?: string;
+  }) {
+    return requestJson<{ authenticated: boolean; user: AuthUser }>(
+      `${API_BASE}/auth/register`,
+      jsonInit('POST', payload),
+    );
+  },
+
+  logout() {
+    return requestJson<{ ok: boolean }>(`${API_BASE}/auth/logout`, { method: 'POST' });
+  },
+
+  changePassword(payload: { old_password: string; new_password: string }) {
+    return requestJson<{ ok: boolean }>(`${API_BASE}/auth/password`, jsonInit('POST', payload));
+  },
+
+  listUsers() {
+    return requestJson<{ users: AuthUser[] }>(`${API_BASE}/auth/users`);
+  },
+
+  createUser(payload: {
+    username: string;
+    display_name: string;
+    password: string;
+    role: 'admin' | 'member';
+  }) {
+    return requestJson<{ user: AuthUser }>(`${API_BASE}/auth/users`, jsonInit('POST', payload));
+  },
+
+  updateUser(
+    userId: string,
+    payload: {
+      display_name?: string;
+      role?: 'admin' | 'member';
+      is_active?: boolean;
+      reset_password?: string;
+    },
+  ) {
+    return requestJson<{ user: AuthUser }>(
+      `${API_BASE}/auth/users/${encodeURIComponent(userId)}`,
+      jsonInit('PATCH', payload),
+    );
+  },
+
   getContext() {
     return requestJson<WorkbenchContextResponse>(`${API_BASE}/context`);
   },
@@ -553,11 +627,14 @@ export async function streamAgentChat(
   callbacks: AgentStreamCallbacks,
   signal?: AbortSignal,
 ): Promise<void> {
-  const response = await fetch(`${API_BASE}/agent/chat`, {
+  const url = `${API_BASE}/agent/chat`;
+  const response = await fetch(url, {
+    credentials: 'include',
     ...jsonInit('POST', payload),
     signal,
   });
   if (!response.ok || !response.body) {
+    maybeNotifyUnauthorized(url, response.status);
     throw await parseErrorResponse(response, 'Agent 流式请求失败');
   }
 
@@ -659,14 +736,14 @@ export async function streamExtractionSessionMessage(
   callbacks: ExtractionSessionStreamCallbacks,
   signal?: AbortSignal,
 ): Promise<void> {
-  const response = await fetch(
-    `${API_BASE}/extraction/sessions/${encodeURIComponent(sessionId)}/messages/stream`,
-    {
-      ...jsonInit('POST', payload),
-      signal,
-    },
-  );
+  const url = `${API_BASE}/extraction/sessions/${encodeURIComponent(sessionId)}/messages/stream`;
+  const response = await fetch(url, {
+    credentials: 'include',
+    ...jsonInit('POST', payload),
+    signal,
+  });
   if (!response.ok || !response.body) {
+    maybeNotifyUnauthorized(url, response.status);
     throw await parseErrorResponse(response, '建本体请求失败');
   }
 

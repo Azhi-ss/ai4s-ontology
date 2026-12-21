@@ -10,7 +10,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field
 
-from workbench.actor import ActorContext, get_actor_context
+from workbench.actor import ActorContext, get_actor_context, require_admin
 from workbench.api.common import ensure_domain_exists, recommended_versions_list
 from workbench.config import WorkbenchSettings, get_settings
 from workbench.governance.maturity_gaps import (
@@ -180,7 +180,7 @@ def put_domain_maturity(
     stage: ProcessStageId,
     body: MaturityUpdateRequest,
     settings: WorkbenchSettings = Depends(get_settings),
-    actor: ActorContext = Depends(get_actor_context),
+    actor: ActorContext = Depends(require_admin),
 ) -> dict[str, Any]:
     ensure_domain_exists(settings.data_dir, domain_id)
     cleaned_refs = [ref.strip() for ref in body.evidence_refs if ref and ref.strip()]
@@ -268,7 +268,7 @@ def create_owner_gap(
     domain_id: str,
     body: GapCreateRequest,
     settings: WorkbenchSettings = Depends(get_settings),
-    actor: ActorContext = Depends(get_actor_context),
+    actor: ActorContext = Depends(require_admin),
 ) -> dict[str, Any]:
     ensure_domain_exists(settings.data_dir, domain_id)
     gap_id = body.gap_id or f"gap:owner:{uuid.uuid4().hex[:10]}"
@@ -303,7 +303,7 @@ def patch_gap_state(
     gap_id: str,
     body: GapPatchRequest,
     settings: WorkbenchSettings = Depends(get_settings),
-    actor: ActorContext = Depends(get_actor_context),
+    actor: ActorContext = Depends(require_admin),
 ) -> dict[str, Any]:
     ensure_domain_exists(settings.data_dir, domain_id)
     bundle = read_release_bundle(settings.data_dir, domain_id)
@@ -438,7 +438,7 @@ def patch_domain_proposal(
     proposal_id: str,
     body: ProposalUpdateRequest,
     settings: WorkbenchSettings = Depends(get_settings),
-    actor: ActorContext = Depends(get_actor_context),
+    actor: ActorContext = Depends(require_admin),
 ) -> dict[str, Any]:
     ensure_domain_exists(settings.data_dir, domain_id)
     try:
@@ -637,7 +637,7 @@ def post_reject_draft(
     draft_id: str,
     body: RejectDraftRequest,
     settings: WorkbenchSettings = Depends(get_settings),
-    actor: ActorContext = Depends(get_actor_context),
+    actor: ActorContext = Depends(require_admin),
 ) -> dict[str, Any]:
     ensure_domain_exists(settings.data_dir, domain_id)
     try:
@@ -675,7 +675,7 @@ def post_approve_release_draft(
     draft_id: str,
     body: ApproveReleaseRequest = ApproveReleaseRequest(),
     settings: WorkbenchSettings = Depends(get_settings),
-    actor: ActorContext = Depends(get_actor_context),
+    actor: ActorContext = Depends(require_admin),
 ) -> dict[str, Any]:
     ensure_domain_exists(settings.data_dir, domain_id)
     comment = (body.release_notes or body.review_comment).strip()

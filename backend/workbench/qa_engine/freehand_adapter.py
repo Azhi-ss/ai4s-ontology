@@ -118,6 +118,7 @@ def build_freehand_config(
     allowed_scopes: list[dict[str, str]] | None = None,
     bridge_port: int | None = None,
     bridge_token: str | None = None,
+    bridge_socket_path: Path | None = None,
     max_turns: int = DEFAULT_QA_MAX_TURNS,
     max_cost_usd: float | None = None,
 ) -> dict[str, Any]:
@@ -129,6 +130,7 @@ def build_freehand_config(
         allowed_scopes=allowed_scopes,
         bridge_port=bridge_port,
         bridge_token=bridge_token,
+        bridge_socket_path=bridge_socket_path,
     )
     effort_env = (os.environ.get("ONTOLOGY_LLM_REASONING_EFFORT") or "").strip()
     reasoning_effort: str | None = effort_env if effort_env else "medium"
@@ -176,6 +178,7 @@ def prepare_freehand_agent(
     on_graph_complete: Callable[[int, int], None] | None = None,
     bridge_port: int | None = None,
     bridge_token: str | None = None,
+    bridge_socket_path: Path | None = None,
     max_turns: int = DEFAULT_QA_MAX_TURNS,
     max_cost_usd: float | None = None,
 ) -> fh_agent.Agent:
@@ -196,6 +199,7 @@ def prepare_freehand_agent(
         allowed_scopes=allowed_scopes,
         bridge_port=bridge_port,
         bridge_token=bridge_token,
+        bridge_socket_path=bridge_socket_path,
         max_turns=max_turns,
         max_cost_usd=max_cost_usd,
     )
@@ -217,6 +221,7 @@ def prepare_freehand_agent(
         corpus_dir=corpus_dir,
         bridge_port=bridge_port,
         bridge_token=bridge_token,
+        bridge_socket_path=bridge_socket_path,
     )
 
     # Keep API key strictly in backend process memory — never write it to files or child env.
@@ -350,10 +355,12 @@ def stream_freehand_agent_chat(
     bridge: QaSearchLoopbackBridge | None = None
     bridge_port: int | None = None
     bridge_token: str | None = None
+    bridge_socket_path: Path | None = None
     if web_search_enabled:
         bridge = QaSearchLoopbackBridge(enabled=True, stub_mode=is_offline)
         bridge_port = bridge.start()
         bridge_token = bridge.token
+        bridge_socket_path = bridge.socket_path
 
     cancel_ev = threading.Event()
     register_active_qa_turn(data_dir, sid, cancel_ev)
@@ -374,6 +381,7 @@ def stream_freehand_agent_chat(
             provider_override=effective_provider,
             bridge_port=bridge_port,
             bridge_token=bridge_token,
+            bridge_socket_path=bridge_socket_path,
         )
         attach_active_qa_agent(data_dir, sid, cancel_ev, agent)
         reset_session_citations_file(sdir)

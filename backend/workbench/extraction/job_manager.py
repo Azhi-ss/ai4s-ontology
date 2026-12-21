@@ -117,11 +117,14 @@ class ExtractionJobManager:
 
             lock_payload = {
                 "job_id": job_meta["job_id"],
+                "session_id": job_meta.get("session_id"),
                 "domain_id": job_meta["domain_id"],
                 "domain_name": job_meta["domain_name"],
                 "mode": job_meta["mode"],
                 "topic": job_meta["topic"],
                 "stage": job_meta["stage"],
+                "stage_label": job_meta.get("stage_label"),
+                "proposed_by": job_meta.get("proposed_by", ""),
                 "pid": os.getpid(),
                 "started_at": job_meta["created_at"],
             }
@@ -542,6 +545,7 @@ class ExtractionJobManager:
             "selected_source_ids": sel_sids,
             "selected_search_candidates_count": len(sel_cands),
             "proposed_by": actor.name,
+            "owner_key": actor.owner_key,
             "status": "running",
             "stage": "initializing",
             "stage_label": STAGE_LABELS["initializing"],

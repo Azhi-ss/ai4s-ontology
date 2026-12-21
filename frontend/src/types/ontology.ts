@@ -19,9 +19,30 @@ export interface DomainInfo {
 
 export interface ActorInfo {
   id?: string;
+  user_id?: string | null;
+  username?: string | null;
   name: string;
   email?: string;
   role?: string;
+  is_admin?: boolean;
+}
+
+export interface AuthUser {
+  user_id: string;
+  username: string;
+  display_name: string;
+  role: 'admin' | 'member' | string;
+  is_active: boolean;
+  created_at?: string;
+  last_login_at?: string | null;
+}
+
+export interface AuthMeResponse {
+  auth_enabled: boolean;
+  authenticated: boolean;
+  has_users: boolean;
+  invite_required: boolean;
+  user: AuthUser | null;
 }
 
 export interface WorkbenchContextResponse {
@@ -599,6 +620,8 @@ export interface AgentSessionSummary {
   scopes?: AgentScope[];
   scope_locked?: boolean;
   web_search_enabled?: boolean;
+  created_by?: string;
+  created_by_name?: string;
   created_at: string;
   updated_at: string;
   last_context_pct?: number;

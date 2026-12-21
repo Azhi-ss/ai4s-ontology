@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import HTMLResponse, JSONResponse
 
-from workbench.actor import ActorContext, get_actor_context
+from workbench.actor import ActorContext, get_actor_context, resolve_optional_actor
 from workbench.api.common import attachment_headers, ensure_domain_exists
 from workbench.config import WorkbenchSettings, get_settings
 from workbench.governance.git_repo import list_domain_git_history
@@ -38,15 +38,19 @@ router = APIRouter()
 
 @router.get("/health")
 def health(
+    request: Request,
     settings: WorkbenchSettings = Depends(get_settings),
-    actor: ActorContext = Depends(get_actor_context),
 ) -> dict[str, Any]:
+    actor = resolve_optional_actor(request, settings)
+    if settings.auth_enabled and actor is None:
+        return {"status": "ok", "auth_enabled": True}
     return {
         "status": "ok",
         "data_dir": str(settings.data_dir),
         "data_dir_exists": settings.data_dir.exists(),
-        "actor": actor.model_dump(),
+        "actor": actor.model_dump() if actor else None,
         "llm_configured": bool(settings.llm_api_key and settings.llm_base_url),
+        "auth_enabled": settings.auth_enabled,
     }
 
 
