@@ -9,7 +9,7 @@ from workbench.auth import (
     SESSION_COOKIE_NAME,
     get_user_by_id,
     resolve_auth_secret,
-    verify_session_token,
+    verify_session_token_claims,
 )
 from workbench.config import WorkbenchSettings, get_settings
 
@@ -66,11 +66,12 @@ def resolve_optional_actor(
     if not token:
         return None
     secret = resolve_auth_secret(settings)
-    user_id = verify_session_token(token, secret)
-    if not user_id:
+    claims = verify_session_token_claims(token, secret)
+    if claims is None:
         return None
+    user_id, token_version = claims
     user = get_user_by_id(settings.data_dir, user_id)
-    if user is None or not user.is_active:
+    if user is None or not user.is_active or user.token_version != token_version:
         return None
     return ActorContext(
         name=user.display_name,

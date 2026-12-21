@@ -368,7 +368,11 @@ class ExtractionJobManager:
         return json.loads(jfile.read_text(encoding="utf-8"))
 
     def list_jobs(
-        self, data_dir: Path, domain_id: str | None = None, limit: int = 25
+        self,
+        data_dir: Path,
+        domain_id: str | None = None,
+        limit: int = 25,
+        owner_key: str | None = None,
     ) -> list[dict[str, Any]]:
         root = self._jobs_root(data_dir)
         jobs: list[dict[str, Any]] = []
@@ -389,11 +393,18 @@ class ExtractionJobManager:
                             doc = active_snap
                         if domain_id and doc.get("domain_id") != domain_id:
                             continue
+                        if owner_key is not None:
+                            doc_owner = str(doc.get("owner_key") or doc.get("proposed_by") or "").strip()
+                            if not doc_owner or doc_owner != owner_key:
+                                continue
                         jobs.append(doc)
                     except Exception:  # noqa: BLE001
                         continue
         if active_snap and not any(j.get("job_id") == active_snap.get("job_id") for j in jobs):
-            if not domain_id or active_snap.get("domain_id") == domain_id:
+            snap_owner = str(active_snap.get("owner_key") or active_snap.get("proposed_by") or "").strip()
+            if (not domain_id or active_snap.get("domain_id") == domain_id) and (
+                owner_key is None or (snap_owner and snap_owner == owner_key)
+            ):
                 jobs.append(active_snap)
         jobs.sort(key=lambda d: str(d.get("created_at") or ""), reverse=True)
         return jobs[: max(1, min(limit, 100))]

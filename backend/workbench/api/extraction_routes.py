@@ -213,13 +213,20 @@ def post_create_extraction_job(
 @router.get("/extraction/jobs")
 def get_extraction_jobs(
     domain_id: str | None = Query(default=None),
+    include_all: bool = Query(default=False, alias="all"),
     limit: int = Query(default=25, ge=1, le=100),
+    actor: ActorContext = Depends(get_actor_context),
     settings: WorkbenchSettings = Depends(get_settings),
 ) -> dict[str, Any]:
-    """List recent online extraction jobs and current active mutex holder (if any)."""
+    """List recent online extraction jobs (owner-filtered when auth is enabled) and active mutex holder."""
     did = validate_optional_domain_id(domain_id)
+    owner_filter: str | None = None
+    if settings.auth_enabled and not (include_all and actor.is_admin):
+        owner_filter = actor.owner_key
 
-    jobs = extraction_job_manager.list_jobs(settings.data_dir, domain_id=did, limit=limit)
+    jobs = extraction_job_manager.list_jobs(
+        settings.data_dir, domain_id=did, limit=limit, owner_key=owner_filter
+    )
     active = extraction_job_manager.get_active_job_summary(settings.data_dir)
     return {
         "active_job": active,
@@ -230,11 +237,19 @@ def get_extraction_jobs(
 @router.get("/extraction/jobs/{job_id}")
 def get_extraction_job_detail(
     job_id: str,
+    actor: ActorContext = Depends(get_actor_context),
     settings: WorkbenchSettings = Depends(get_settings),
 ) -> dict[str, Any]:
     """Poll real-time status, stage progress, papers, review rounds, metrics, and resulting draft_id for a job."""
     try:
         job = extraction_job_manager.get_job(settings.data_dir, job_id)
+        if settings.auth_enabled:
+            ensure_owner_or_admin(
+                job.get("owner_key") or job.get("proposed_by"),
+                actor,
+                settings,
+                resource_label="抽取任务",
+            )
         return {**job, "job": job}
     except ValueError as exc:
         raise HTTPException(

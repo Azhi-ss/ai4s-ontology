@@ -95,6 +95,7 @@ def build_extraction_seatbelt_profile(
         DEFAULT_DATA_DIR,
         DEFAULT_CORPUS_DIR,
         LEGACY_CORPUS_SYMLINK,
+        repo_real / ".env",
         real_home / ".pi",
         real_home / ".ssh",
         real_home / ".orca" / "bots" / "ontology-workbench" / "materials",
@@ -186,7 +187,7 @@ def build_extraction_bwrap_argv(
     args = bwrap_os_ro_args(extra_ro_dirs=extra_ro)
     args.extend(["--ro-bind", str(repo_real), str(repo_real)])
     dotenv_path = repo_real / ".env"
-    if dotenv_path.is_file():
+    if dotenv_path.exists() or dotenv_path.is_symlink():
         args.extend(["--ro-bind", "/dev/null", str(dotenv_path)])
 
     # Extraction sandbox never mounts data_dir or corpus_dir at all (zero host graph/corpus access)

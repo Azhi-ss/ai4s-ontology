@@ -207,3 +207,62 @@ def test_extraction_bridge_unix_socket_roundtrip(tmp_path: Path, monkeypatch):
         bridge.stop()
         if sock_dir is not None:
             assert not sock_dir.exists()
+
+
+def test_build_docker_argv_and_strict_docker_argv_mask_workbench_and_dotenv(tmp_path: Path):
+    repo_root = tmp_path / "repo"
+    (repo_root / "backend").mkdir(parents=True)
+    (repo_root / ".env").write_text("WORKBENCH_AUTH_SECRET=super-secret\n", encoding="utf-8")
+
+    data_dir = tmp_path / "data"
+    (data_dir / ".workbench").mkdir(parents=True)
+    (data_dir / ".workbench" / "auth_secret").write_text("hmac-secret\n", encoding="utf-8")
+    (data_dir / ".git").mkdir(parents=True)
+    (data_dir / "domains" / "allowed" / "v1").mkdir(parents=True)
+
+    sess_dir = data_dir / ".workbench" / "sessions" / "s1"
+    sess_dir.mkdir(parents=True)
+
+    # 1. Standard build_docker_argv masks entire /data/.workbench and /app/.env
+    d_argv = qa_sandbox.build_docker_argv(
+        "echo hi",
+        data_real=data_dir.resolve(),
+        repo_real=repo_root.resolve(),
+        sess_real=sess_dir.resolve(),
+        allowed_scopes=[{"domain_id": "allowed", "version": "v1"}],
+    )
+    assert "type=tmpfs,destination=/data/.workbench,tmpfs-mode=000" in d_argv
+    assert "/dev/null:/app/.env:ro" in d_argv
+    # Ensure /app/.env mask appears after /app mount
+    assert d_argv.index(f"{repo_root.resolve()}:/app:ro") < d_argv.index("/dev/null:/app/.env:ro")
+
+    # 2. Strict FreeHand build_strict_docker_argv also masks /data/.workbench and /app/.env
+    sd_argv = qa_sandbox.build_strict_docker_argv(
+        ["/bin/bash", "-lc", "echo hi"],
+        data_real=data_dir.resolve(),
+        repo_real=repo_root.resolve(),
+        sess_real=sess_dir.resolve(),
+        allowed_scopes=[{"domain_id": "allowed", "version": "v1"}],
+    )
+    assert "type=tmpfs,destination=/data/.workbench,tmpfs-mode=000" in sd_argv
+    assert "/dev/null:/app/.env:ro" in sd_argv
+    assert sd_argv.index(f"{repo_root.resolve()}:/app:ro") < sd_argv.index("/dev/null:/app/.env:ro")
+
+    # 3. When .env does not exist, Docker builders do not inject a broken /app/.env mount
+    (repo_root / ".env").unlink()
+    d_no_env = qa_sandbox.build_docker_argv(
+        "echo hi",
+        data_real=data_dir.resolve(),
+        repo_real=repo_root.resolve(),
+        sess_real=sess_dir.resolve(),
+    )
+    sd_no_env = qa_sandbox.build_strict_docker_argv(
+        ["/bin/bash", "-c", "echo hi"],
+        data_real=data_dir.resolve(),
+        repo_real=repo_root.resolve(),
+        sess_real=sess_dir.resolve(),
+    )
+    assert "type=tmpfs,destination=/data/.workbench,tmpfs-mode=000" in d_no_env
+    assert "type=tmpfs,destination=/data/.workbench,tmpfs-mode=000" in sd_no_env
+    assert "/dev/null:/app/.env:ro" not in d_no_env
+    assert "/dev/null:/app/.env:ro" not in sd_no_env

@@ -24,6 +24,7 @@ gen_secret() {
 
 if [[ ! -f .env ]]; then
   cp .env.example .env
+  chmod 600 .env
   AUTH_SECRET="$(gen_secret 32)"
   INVITE_CODE="ONT-$(gen_secret 4 | tr '[:lower:]' '[:upper:]')"
   ADMIN_PASS="$(gen_secret 9)"
@@ -82,11 +83,21 @@ for i in $(seq 1 40); do
   sleep 1
 done
 
-echo "[3/3] 校验容器内 Linux bubblewrap (bwrap) 沙箱..."
-if docker compose exec -T workbench bwrap --ro-bind / / --dev /dev --proc /proc --unshare-net -- true >/dev/null 2>&1; then
-  echo "      bwrap 沙箱校验通过（QA 与在线建本体均启用容器内隔离）。"
+WORKBENCH_SANDBOX="${WORKBENCH_SANDBOX:-bwrap}"
+if [[ "$WORKBENCH_SANDBOX" == "bwrap" ]]; then
+  echo "[3/3] 校验容器内 Linux bubblewrap (bwrap) 沙箱..."
+  if docker compose exec -T workbench bwrap --ro-bind / / --dev /dev --proc /proc --unshare-net -- true >/dev/null 2>&1; then
+    echo "      bwrap 沙箱校验通过（QA 与在线建本体均启用容器内隔离）。"
+  else
+    echo "[error] 容器内 bwrap 沙箱自检失败，已中止部署（fail-closed）！" >&2
+    echo "        请确认宿主机允许容器内 mount/net namespaces：" >&2
+    echo "        1) macOS 请使用 OrbStack 或启用 Docker Desktop Linux VM 嵌套命名空间；" >&2
+    echo "        2) Ubuntu 24.04+ 等开启严格 AppArmor 的 Linux 宿主机，请查看 docs/DEPLOYMENT.md 排查；" >&2
+    echo "        3) 可运行 'docker compose exec -T workbench bwrap --ro-bind / / --dev /dev --proc /proc --unshare-net -- true' 查看详细内核错误。" >&2
+    exit 1
+  fi
 else
-  echo "[warn] 容器内 bwrap 沙箱自检失败；请检查宿主机内核是否允许 user/net namespaces。" >&2
+  echo "[3/3] 跳过 bwrap 自检（当前 WORKBENCH_SANDBOX=${WORKBENCH_SANDBOX}）。"
 fi
 
 echo ""

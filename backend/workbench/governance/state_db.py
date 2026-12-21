@@ -49,6 +49,7 @@ def init_sqlite_db(data_dir: Path) -> Path:
                 role TEXT NOT NULL DEFAULT 'member',
                 password_hash TEXT NOT NULL,
                 is_active INTEGER NOT NULL DEFAULT 1,
+                token_version INTEGER NOT NULL DEFAULT 1,
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL
             );
@@ -110,6 +111,7 @@ def init_sqlite_db(data_dir: Path) -> Path:
                 ON review_events (domain_id, created_at DESC);
             """
         )
+        _ensure_column(conn, "users", "token_version", "INTEGER NOT NULL DEFAULT 1")
         _ensure_column(conn, "proposals", "module_id", "TEXT")
         _ensure_column(conn, "gap_states", "module_id", "TEXT")
         ensure_fts_table(conn)

@@ -253,7 +253,7 @@ def build_bwrap_argv(
     args = bwrap_os_ro_args(extra_ro_dirs=extra_ro)
     args.extend(["--ro-bind", str(repo_real), str(repo_real)])
     dotenv_path = repo_real / ".env"
-    if dotenv_path.is_file():
+    if dotenv_path.exists() or dotenv_path.is_symlink():
         args.extend(["--ro-bind", "/dev/null", str(dotenv_path)])
 
     args.extend(["--ro-bind", str(data_real), str(data_real)])
@@ -299,6 +299,14 @@ def build_bwrap_argv(
     return args
 
 
+def _build_docker_dotenv_args(repo_real: Path) -> list[str]:
+    """Mask repository .env secret file inside Docker sandboxes when present."""
+    dotenv_path = repo_real / ".env"
+    if dotenv_path.exists() or dotenv_path.is_symlink():
+        return ["-v", "/dev/null:/app/.env:ro"]
+    return []
+
+
 def build_docker_argv(
     command: str,
     *,
@@ -307,9 +315,9 @@ def build_docker_argv(
     sess_real: Path,
     allowed_scopes: list[dict[str, str]] | None = None,
 ) -> list[str]:
-    """Build hardened Docker invocation isolating .workbench secrets and network."""
+    """Build hardened Docker invocation isolating .workbench secrets, .env, and network."""
     extra_mounts, extra_envs = _build_docker_scope_args(data_real, allowed_scopes)
-    extra_args = [*extra_mounts, *extra_envs]
+    dotenv_mounts = _build_docker_dotenv_args(repo_real)
 
     return [
         "docker",
@@ -326,12 +334,11 @@ def build_docker_argv(
         "--mount",
         "type=tmpfs,destination=/data/.git,tmpfs-mode=000",
         "--mount",
-        "type=tmpfs,destination=/data/.workbench/sessions,tmpfs-mode=000",
-        "-v",
-        "/dev/null:/data/.workbench/llm_config.json:ro",
-        *extra_args,
+        "type=tmpfs,destination=/data/.workbench,tmpfs-mode=000",
+        *extra_mounts,
         "-v",
         f"{repo_real}:/app:ro",
+        *dotenv_mounts,
         "-v",
         f"{sess_real}:/session:rw",
         "--tmpfs",
@@ -342,6 +349,7 @@ def build_docker_argv(
         "PYTHONPATH=/app/backend",
         "-e",
         "HOME=/session",
+        *extra_envs,
         "-w",
         "/session",
         os.environ.get("WORKBENCH_SANDBOX_IMAGE", "python:3.12-slim"),
@@ -361,13 +369,14 @@ def build_strict_docker_argv(
     bridge_port: int | None = None,
     bridge_token: str | None = None,
 ) -> list[str]:
-    """Build hardened Docker invocation masking /data/.workbench and unselected graph scopes."""
+    """Build hardened Docker invocation masking /data/.workbench, /app/.env, and unselected graph scopes."""
     if len(argv) >= 3 and argv[1] in ("-lc", "-c"):
         inner = ["/bin/bash", "-c", argv[2]]
     else:
         inner = list(argv)
 
     extra_mounts, extra_envs = _build_docker_scope_args(data_real, allowed_scopes)
+    dotenv_mounts = _build_docker_dotenv_args(repo_real)
     ro_session_mounts: list[str] = []
     for ro_name in ("CATALOG.md", "qa_search.py"):
         ro_file = sess_real / ro_name
@@ -403,6 +412,7 @@ def build_strict_docker_argv(
         *extra_mounts,
         "-v",
         f"{repo_real}:/app:ro",
+        *dotenv_mounts,
         "-v",
         f"{sess_real}:/session:rw",
         *ro_session_mounts,

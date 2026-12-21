@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+from collections import deque
 from dataclasses import dataclass
 import hashlib
 import hmac
@@ -11,6 +12,7 @@ from pathlib import Path
 import re
 import secrets
 import sqlite3
+import threading
 import time
 from typing import Any
 import uuid
@@ -24,6 +26,46 @@ _USERNAME_RE = re.compile(r"^[a-zA-Z0-9._-]{2,40}$")
 _VALID_ROLES = {"admin", "member"}
 
 
+class SlidingWindowRateLimiter:
+    """Thread-safe zero-dependency in-memory sliding-window rate limiter for auth endpoints."""
+
+    def __init__(self, *, max_attempts: int = 10, window_seconds: float = 60.0) -> None:
+        self.max_attempts = max(1, int(max_attempts))
+        self.window_seconds = max(1.0, float(window_seconds))
+        self._lock = threading.Lock()
+        self._buckets: dict[str, deque[float]] = {}
+
+    def check_and_record(self, keys: list[str], *, now: float | None = None) -> tuple[bool, int]:
+        """Return (allowed, retry_after_seconds); records attempt only when allowed."""
+        ts = time.monotonic() if now is None else float(now)
+        cutoff = ts - self.window_seconds
+        clean_keys = [k for k in dict.fromkeys(keys) if k]
+        if not clean_keys:
+            return True, 0
+        with self._lock:
+            retry_after = 0
+            for key in clean_keys:
+                q = self._buckets.get(key)
+                if q is not None:
+                    while q and q[0] <= cutoff:
+                        q.popleft()
+                    if not q:
+                        self._buckets.pop(key, None)
+                    elif len(q) >= self.max_attempts:
+                        wait = int(max(1, self.window_seconds - (ts - q[0]) + 0.999))
+                        retry_after = max(retry_after, wait)
+            if retry_after > 0:
+                return False, retry_after
+            for key in clean_keys:
+                q = self._buckets.setdefault(key, deque())
+                q.append(ts)
+            return True, 0
+
+    def reset(self) -> None:
+        with self._lock:
+            self._buckets.clear()
+
+
 @dataclass(frozen=True)
 class AuthUser:
     user_id: str
@@ -33,6 +75,7 @@ class AuthUser:
     is_active: bool
     created_at: str
     updated_at: str
+    token_version: int = 1
 
     def to_public_dict(self) -> dict[str, Any]:
         return {
@@ -107,17 +150,25 @@ def _b64url_decode(text: str) -> bytes:
 
 
 def create_session_token(
-    user_id: str, secret: bytes, *, ttl_seconds: int = SESSION_TTL_SECONDS
+    user_id: str,
+    secret: bytes,
+    *,
+    token_version: int = 1,
+    ttl_seconds: int = SESSION_TTL_SECONDS,
 ) -> str:
-    """Create an HMAC-SHA256 signed stateless session token."""
-    payload = {"uid": user_id, "exp": int(time.time()) + int(ttl_seconds)}
+    """Create an HMAC-SHA256 signed session token bound to user_id and token_version."""
+    payload = {
+        "uid": user_id,
+        "tv": int(token_version),
+        "exp": int(time.time()) + int(ttl_seconds),
+    }
     payload_b64 = _b64url_encode(json.dumps(payload, separators=(",", ":")).encode("utf-8"))
     sig = hmac.new(secret, payload_b64.encode("ascii"), hashlib.sha256).digest()
     return f"{payload_b64}.{_b64url_encode(sig)}"
 
 
-def verify_session_token(token: str, secret: bytes) -> str | None:
-    """Verify HMAC signature and expiry; return user_id or None."""
+def verify_session_token_claims(token: str, secret: bytes) -> tuple[str, int] | None:
+    """Verify HMAC signature and expiry; return (user_id, token_version) or None."""
     if not token or "." not in token:
         return None
     try:
@@ -131,14 +182,22 @@ def verify_session_token(token: str, secret: bytes) -> str | None:
             return None
         exp = int(payload.get("exp", 0))
         uid = str(payload.get("uid", "")).strip()
-        if not uid or exp < int(time.time()):
+        tv = int(payload.get("tv", 0))
+        if not uid or tv < 1 or exp < int(time.time()):
             return None
-        return uid
+        return uid, tv
     except Exception:  # noqa: BLE001
         return None
 
 
+def verify_session_token(token: str, secret: bytes) -> str | None:
+    """Verify HMAC signature and expiry; return user_id or None."""
+    claims = verify_session_token_claims(token, secret)
+    return claims[0] if claims is not None else None
+
+
 def _row_to_user(row: sqlite3.Row) -> AuthUser:
+    raw_tv = row["token_version"] if "token_version" in row.keys() else 1
     return AuthUser(
         user_id=str(row["user_id"]),
         username=str(row["username"]),
@@ -147,6 +206,7 @@ def _row_to_user(row: sqlite3.Row) -> AuthUser:
         is_active=bool(row["is_active"]),
         created_at=str(row["created_at"]),
         updated_at=str(row["updated_at"]),
+        token_version=int(raw_tv) if raw_tv is not None else 1,
     )
 
 
@@ -174,7 +234,7 @@ def count_users(data_dir: Path) -> int:
 def list_users(data_dir: Path) -> list[AuthUser]:
     with _connect(data_dir) as conn:
         rows = conn.execute(
-            "SELECT user_id, username, display_name, role, is_active, created_at, updated_at "
+            "SELECT user_id, username, display_name, role, is_active, token_version, created_at, updated_at "
             "FROM users ORDER BY CASE WHEN role = 'admin' THEN 0 ELSE 1 END, created_at ASC"
         ).fetchall()
     return [_row_to_user(r) for r in rows]
@@ -183,7 +243,7 @@ def list_users(data_dir: Path) -> list[AuthUser]:
 def get_user_by_id(data_dir: Path, user_id: str) -> AuthUser | None:
     with _connect(data_dir) as conn:
         row = conn.execute(
-            "SELECT user_id, username, display_name, role, is_active, created_at, updated_at "
+            "SELECT user_id, username, display_name, role, is_active, token_version, created_at, updated_at "
             "FROM users WHERE user_id = ?",
             (user_id,),
         ).fetchone()
@@ -196,11 +256,26 @@ def get_user_by_username(data_dir: Path, username: str) -> AuthUser | None:
         return None
     with _connect(data_dir) as conn:
         row = conn.execute(
-            "SELECT user_id, username, display_name, role, is_active, created_at, updated_at "
+            "SELECT user_id, username, display_name, role, is_active, token_version, created_at, updated_at "
             "FROM users WHERE username = ?",
             (clean,),
         ).fetchone()
     return _row_to_user(row) if row else None
+
+
+def bump_user_token_version(data_dir: Path, user_id: str) -> int:
+    """Increment user's token_version so all previously issued session cookies immediately become invalid."""
+    now = utc_now_iso()
+    with _connect(data_dir) as conn:
+        conn.execute(
+            "UPDATE users SET token_version = token_version + 1, updated_at = ? WHERE user_id = ?",
+            (now, user_id),
+        )
+        conn.commit()
+        row = conn.execute(
+            "SELECT token_version FROM users WHERE user_id = ?", (user_id,)
+        ).fetchone()
+    return int(row["token_version"]) if row else 1
 
 
 def create_user(
@@ -251,7 +326,7 @@ def authenticate_user(data_dir: Path, *, username: str, password: str) -> AuthUs
         return None
     with _connect(data_dir) as conn:
         row = conn.execute(
-            "SELECT user_id, username, display_name, role, password_hash, is_active, created_at, updated_at "
+            "SELECT user_id, username, display_name, role, password_hash, is_active, token_version, created_at, updated_at "
             "FROM users WHERE username = ?",
             (clean,),
         ).fetchone()
@@ -264,20 +339,23 @@ def authenticate_user(data_dir: Path, *, username: str, password: str) -> AuthUs
 
 def change_own_password(
     data_dir: Path, *, user_id: str, old_password: str, new_password: str
-) -> None:
+) -> int:
+    """Update password and bump token_version to revoke all prior sessions; returns new token_version."""
     validate_password(new_password)
     with _connect(data_dir) as conn:
         row = conn.execute(
-            "SELECT password_hash FROM users WHERE user_id = ? AND is_active = 1",
+            "SELECT password_hash, token_version FROM users WHERE user_id = ? AND is_active = 1",
             (user_id,),
         ).fetchone()
         if row is None or not verify_password(old_password, str(row["password_hash"])):
             raise ValueError("当前密码不正确")
+        next_tv = int(row["token_version"] or 1) + 1
         conn.execute(
-            "UPDATE users SET password_hash = ?, updated_at = ? WHERE user_id = ?",
-            (hash_password(new_password), utc_now_iso(), user_id),
+            "UPDATE users SET password_hash = ?, token_version = ?, updated_at = ? WHERE user_id = ?",
+            (hash_password(new_password), next_tv, utc_now_iso(), user_id),
         )
         conn.commit()
+    return next_tv
 
 
 def update_user_admin(
@@ -291,7 +369,7 @@ def update_user_admin(
 ) -> AuthUser:
     with _connect(data_dir) as conn:
         row = conn.execute(
-            "SELECT user_id, username, display_name, role, is_active, created_at, updated_at "
+            "SELECT user_id, username, display_name, role, is_active, token_version, created_at, updated_at "
             "FROM users WHERE user_id = ?",
             (user_id,),
         ).fetchone()
@@ -317,22 +395,38 @@ def update_user_admin(
             if not cnt_row or int(cnt_row["cnt"]) == 0:
                 raise ValueError("不能停用或降级最后一个管理员账号")
 
+        should_revoke = (
+            (new_role != current.role)
+            or (new_active != current.is_active)
+            or (not new_active)
+            or (reset_password is not None and reset_password != "")
+        )
+        next_tv = current.token_version + 1 if should_revoke else current.token_version
         now = utc_now_iso()
         if reset_password is not None and reset_password != "":
             validate_password(reset_password)
             conn.execute(
-                "UPDATE users SET role = ?, is_active = ?, display_name = ?, password_hash = ?, updated_at = ? "
-                "WHERE user_id = ?",
-                (new_role, 1 if new_active else 0, new_display, hash_password(reset_password), now, user_id),
+                "UPDATE users SET role = ?, is_active = ?, display_name = ?, password_hash = ?, "
+                "token_version = ?, updated_at = ? WHERE user_id = ?",
+                (
+                    new_role,
+                    1 if new_active else 0,
+                    new_display,
+                    hash_password(reset_password),
+                    next_tv,
+                    now,
+                    user_id,
+                ),
             )
         else:
             conn.execute(
-                "UPDATE users SET role = ?, is_active = ?, display_name = ?, updated_at = ? WHERE user_id = ?",
-                (new_role, 1 if new_active else 0, new_display, now, user_id),
+                "UPDATE users SET role = ?, is_active = ?, display_name = ?, token_version = ?, updated_at = ? "
+                "WHERE user_id = ?",
+                (new_role, 1 if new_active else 0, new_display, next_tv, now, user_id),
             )
         conn.commit()
         updated = conn.execute(
-            "SELECT user_id, username, display_name, role, is_active, created_at, updated_at "
+            "SELECT user_id, username, display_name, role, is_active, token_version, created_at, updated_at "
             "FROM users WHERE user_id = ?",
             (user_id,),
         ).fetchone()

@@ -222,7 +222,7 @@ def test_team_auth_login_invite_register_roles_and_session_isolation(tmp_path: P
     assert bob_client.delete(f"/api/v1/extraction/sessions/{ext_sid}").status_code == 403
     assert len(admin_client.get("/api/v1/extraction/sessions?all=true").json()["sessions"]) == 1
 
-    # 6b. Extraction job cancel is owner-or-admin only
+    # 6b. Extraction job GET list/detail and cancel are owner-or-admin only
     job_a = alice_client.post(
         "/api/v1/extraction/jobs",
         json={
@@ -235,11 +235,29 @@ def test_team_auth_login_invite_register_roles_and_session_isolation(tmp_path: P
     )
     assert job_a.status_code == 201
     job_id = job_a.json()["job_id"]
+    assert len(alice_client.get("/api/v1/extraction/jobs").json()["jobs"]) == 1
+    assert len(bob_client.get("/api/v1/extraction/jobs").json()["jobs"]) == 0
+    assert len(admin_client.get("/api/v1/extraction/jobs?all=true").json()["jobs"]) == 1
+    assert bob_client.get(f"/api/v1/extraction/jobs/{job_id}").status_code == 403
+    assert alice_client.get(f"/api/v1/extraction/jobs/{job_id}").status_code == 200
+    assert admin_client.get(f"/api/v1/extraction/jobs/{job_id}").status_code == 200
     assert bob_client.post(f"/api/v1/extraction/jobs/{job_id}/cancel").status_code == 403
     assert alice_client.post(f"/api/v1/extraction/jobs/{job_id}/cancel").status_code == 200
 
-    # 6c. Admin password reset via reset_password field
+    # 6c. Admin password reset & role change immediately revoke old cookies via token_version
     eve_id = reg_e.json()["user"]["user_id"]
+    eve_old_cookie = eve_client.cookies["wb_session"]
+    assert eve_client.get("/api/v1/domains").status_code == 200
+    role_res = admin_client.patch(f"/api/v1/auth/users/{eve_id}", json={"role": "admin"})
+    assert role_res.status_code == 200
+    assert (
+        TestClient(app, cookies={"wb_session": eve_old_cookie})
+        .get("/api/v1/domains")
+        .status_code
+        == 401
+    )
+    # Demote Eve back to member and reset password
+    assert admin_client.patch(f"/api/v1/auth/users/{eve_id}", json={"role": "member"}).status_code == 200
     reset_res = admin_client.patch(
         f"/api/v1/auth/users/{eve_id}",
         json={"reset_password": "EveResetPass9!"},
@@ -252,7 +270,8 @@ def test_team_auth_login_invite_register_roles_and_session_isolation(tmp_path: P
         == 200
     )
 
-    # 7. Admin disables Bob -> Bob's existing cookie immediately returns 401
+    # 7. Admin disables Bob -> Bob's existing cookie immediately returns 401 (even if later re-enabled!)
+    bob_old_cookie = bob_client.cookies["wb_session"]
     disable_res = admin_client.patch(
         f"/api/v1/auth/users/{bob_id}",
         json={"is_active": False},
@@ -260,6 +279,13 @@ def test_team_auth_login_invite_register_roles_and_session_isolation(tmp_path: P
     assert disable_res.status_code == 200
     assert disable_res.json()["user"]["is_active"] is False
     assert bob_client.get("/api/v1/domains").status_code == 401
+    assert admin_client.patch(f"/api/v1/auth/users/{bob_id}", json={"is_active": True}).status_code == 200
+    assert (
+        TestClient(app, cookies={"wb_session": bob_old_cookie})
+        .get("/api/v1/domains")
+        .status_code
+        == 401
+    )
 
     # 8. Admin cannot disable the last active admin
     admin_id = res_admin.json()["user"]["user_id"]
@@ -269,14 +295,30 @@ def test_team_auth_login_invite_register_roles_and_session_isolation(tmp_path: P
     )
     assert self_disable.status_code == 400
 
-    # 9. Alice changes own password
+    # 9. Alice changes own password -> pre-change cookie revoked immediately; logout also revokes cookie!
+    alice_pre_pw_cookie = alice_client.cookies["wb_session"]
     pw_res = alice_client.post(
         "/api/v1/auth/password",
         json={"old_password": "AlicePassword1!", "new_password": "AliceNewPass2!"},
     )
     assert pw_res.status_code == 200
+    assert (
+        TestClient(app, cookies={"wb_session": alice_pre_pw_cookie})
+        .get("/api/v1/domains")
+        .status_code
+        == 401
+    )
+    alice_post_pw_cookie = alice_client.cookies["wb_session"]
+    assert alice_client.get("/api/v1/domains").status_code == 200
     alice_client.post("/api/v1/auth/logout")
     assert alice_client.get("/api/v1/domains").status_code == 401
+    # Replaying the captured cookie after logout must ALSO return 401 (server-side token_version bump)
+    assert (
+        TestClient(app, cookies={"wb_session": alice_post_pw_cookie})
+        .get("/api/v1/domains")
+        .status_code
+        == 401
+    )
     assert (
         alice_client.post(
             "/api/v1/auth/login",
@@ -291,3 +333,57 @@ def test_team_auth_login_invite_register_roles_and_session_isolation(tmp_path: P
         ).status_code
         == 200
     )
+
+
+def test_auth_login_and_register_rate_limiting(tmp_path: Path):
+    from workbench.api.auth_routes import reset_auth_rate_limiter
+
+    data_dir, _actor = _setup_temp_data_repo(tmp_path)
+    settings = _make_settings(tmp_path, data_dir=data_dir, auth_enabled=True, invite_code="RATE-INV")
+    app = create_app(settings)
+    client = TestClient(app)
+
+    # Exceed login threshold (10 attempts / 60s) -> 11th returns 429 with Retry-After
+    for _ in range(10):
+        res = client.post(
+            "/api/v1/auth/login",
+            json={"username": "admin", "password": "WrongPassword!"},
+        )
+        assert res.status_code == 401
+    throttled_login = client.post(
+        "/api/v1/auth/login",
+        json={"username": "admin", "password": "AdminPassword123!"},
+    )
+    assert throttled_login.status_code == 429
+    assert "retry-after" in {k.lower() for k in throttled_login.headers}
+
+    # Exceed register threshold (10 attempts / 60s) -> 11th returns 429
+    for idx in range(10):
+        res = client.post(
+            "/api/v1/auth/register",
+            json={
+                "username": f"spammer{idx}",
+                "display_name": "Spam",
+                "password": "SpamPassword1!",
+                "invite_code": "WRONG-CODE",
+            },
+        )
+        assert res.status_code == 403
+    throttled_reg = client.post(
+        "/api/v1/auth/register",
+        json={
+            "username": "legituser",
+            "display_name": "Legit",
+            "password": "LegitPassword1!",
+            "invite_code": "RATE-INV",
+        },
+    )
+    assert throttled_reg.status_code == 429
+
+    # Reset hook restores clean state
+    reset_auth_rate_limiter(app)
+    ok_login = client.post(
+        "/api/v1/auth/login",
+        json={"username": "admin", "password": "AdminPassword123!"},
+    )
+    assert ok_login.status_code == 200

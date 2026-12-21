@@ -9,10 +9,11 @@
 - **单机双容器（`docker-compose.yml`）**：
   - `workbench`：FastAPI + 编译后的 Vite 前端静态资源 + `uvicorn --workers 1`（保证 SQLite、本地 Git 治理仓与在线建本体全局锁一致性）。
   - `caddy`：反向代理（默认已关闭响应缓冲 `flush_interval -1`，保障 QA 与建本体 SSE 流式输出不卡顿；支持最大 100MB 文献上传）。
-- **容器内沙箱隔离**：
-  - Linux 容器内自动启用 `bubblewrap (bwrap)` 替代 macOS Seatbelt，使用 `--unshare-net` 断网并通过按会话创建的 Unix Domain Socket 桥接联网检索与文献审校，**无需挂载 `docker.sock`**。
+- **容器内沙箱隔离与最小权限**：
+  - Linux 容器内自动启用 `bubblewrap (bwrap)` 替代 macOS Seatbelt，使用 `--unshare-net` 断网并通过按会话创建的 Unix Domain Socket 桥接联网检索与文献审校，**无需挂载 `docker.sock`、无需 `privileged`、不禁用默认 `seccomp` / `AppArmor`**。
+  - `docker-compose.yml` 采用 `cap_drop: [ALL]` 后仅按最小必要授予 `SYS_ADMIN`（供 `bwrap` 在 Docker 默认 seccomp 下创建 mount/net namespace）与 `DAC_OVERRIDE`（兼容宿主机不同 UID 挂载的 `/data`、`/corpus`）。若在 Ubuntu 24.04+ 等开启严格 AppArmor 策略的 Linux 宿主机上 `deploy.sh` 的 `bwrap` 强制自检失败，请为 `workbench` 配置针对性 AppArmor 规则或在本地覆盖文件中按需放宽。
 - **团队认证（1A 轻量内置账号）**：
-  - 密码使用 Python 标准库 `scrypt` 加盐哈希存储在 `state.sqlite3` 的 `users` 表中；登录态采用 `HttpOnly` + `SameSite=Lax` 的 HMAC 签名 Cookie（14 天有效）。
+  - 密码使用 Python 标准库 `scrypt` 加盐哈希存储在 `state.sqlite3` 的 `users` 表中；登录态采用 `HttpOnly` + `SameSite=Lax` 的 HMAC 签名 Cookie（14 天有效），内置 `token_version` 会话撤销机制（登出、改密、重置密码、角色变更或停用账号时旧 Cookie 立即失效返回 `401`），并对登录/注册接口启用滑动窗口限流（防止暴力撞库）。
   - **领域负责人 (`admin`)**：配置全局大模型与密钥、治理缺口/成熟度与审批发版、管理团队成员（建号/启停/改角色）、可查看全部会话。
   - **成员 (`member`)**：使用团队邀请码自助注册；可浏览图谱、开展 QA 问答与在线建本体、提交变更提案/草案；QA 与建本体会话按账号隔离，不可修改全局大模型配置或审批发版。
 

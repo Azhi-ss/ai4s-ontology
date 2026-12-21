@@ -17,13 +17,17 @@ services:
     volumes:
       - ${HOST_DATA_DIR:-./runtime-data}:/data
       - ${HOST_CORPUS_DIR:-./runtime-corpus}:/corpus
-    # Required for Linux bubblewrap (bwrap) user/mount/net namespaces inside Docker.
-    # Avoids mounting docker.sock or running full privileged mode.
+    # Minimal capabilities for Linux bubblewrap (bwrap) mount/net namespaces inside Docker:
+    # - Drops all default capabilities first (cap_drop: [ALL]), then grants only SYS_ADMIN
+    #   (required by bwrap unshare/mount under Docker's default seccomp profile) and DAC_OVERRIDE
+    #   (so mounted host /data & /corpus volumes remain writable across host UID differences).
+    # - Keeps Docker's default seccomp and AppArmor profiles enabled (no unconfined / privileged / docker.sock).
+    # - On Ubuntu 24.04+ hosts where AppArmor restricts container mount/userns, see docs/DEPLOYMENT.md.
+    cap_drop:
+      - ALL
     cap_add:
       - SYS_ADMIN
-    security_opt:
-      - seccomp=unconfined
-      - apparmor=unconfined
+      - DAC_OVERRIDE
     expose:
       - "8000"
     healthcheck:

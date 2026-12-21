@@ -1055,8 +1055,7 @@ def test_seatbelt_sandbox_escape_prevention(tmp_path: Path) -> None:
     d_cmd = " ".join(d_argv)
     assert "--network none" in d_cmd
     assert "--read-only" in d_cmd
-    assert "/dev/null:/data/.workbench/llm_config.json:ro" in d_argv
-    assert any("/data/.workbench/sessions" in arg for arg in d_argv)
+    assert any("destination=/data/.workbench,tmpfs-mode=000" in arg for arg in d_argv)
 
 
 def test_agent_config_masking_and_streaming_tool_loop(tmp_path: Path, monkeypatch) -> None:

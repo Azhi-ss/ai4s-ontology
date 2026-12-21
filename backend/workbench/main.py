@@ -11,7 +11,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from workbench.api.routes import router as api_router
-from workbench.auth import ensure_bootstrap_admin
+from workbench.auth import SlidingWindowRateLimiter, ensure_bootstrap_admin
 from workbench.config import WorkbenchSettings, get_settings
 from workbench.governance.store import get_db_connection, init_sqlite_db, sync_all_fts
 
@@ -43,6 +43,7 @@ def create_app(settings: WorkbenchSettings | None = None) -> FastAPI:
         description="Cross-industry Ontology Registry, Governance, Plugin Host & QA Engine",
         lifespan=_lifespan,
     )
+    app.state.auth_rate_limiter = SlidingWindowRateLimiter(max_attempts=10, window_seconds=60.0)
     if settings is not None:
         app.dependency_overrides[get_settings] = lambda: cfg
     app.add_middleware(

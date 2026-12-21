@@ -17,7 +17,9 @@ from workbench.actor import (
 from workbench.auth import (
     SESSION_COOKIE_NAME,
     SESSION_TTL_SECONDS,
+    SlidingWindowRateLimiter,
     authenticate_user,
+    bump_user_token_version,
     change_own_password,
     count_users,
     create_session_token,
@@ -29,6 +31,37 @@ from workbench.auth import (
 from workbench.config import WorkbenchSettings, get_settings
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+_DEFAULT_AUTH_RATE_LIMITER = SlidingWindowRateLimiter(max_attempts=10, window_seconds=60.0)
+
+
+def reset_auth_rate_limiter(request_or_app: Any | None = None) -> None:
+    """Reset in-memory auth rate limiter (useful for isolated tests)."""
+    if request_or_app is not None:
+        state = getattr(request_or_app, "state", None)
+        limiter = getattr(state, "auth_rate_limiter", None)
+        if isinstance(limiter, SlidingWindowRateLimiter):
+            limiter.reset()
+            return
+    _DEFAULT_AUTH_RATE_LIMITER.reset()
+
+
+def _enforce_auth_rate_limit(request: Request, *, action: str, username: str) -> None:
+    limiter = getattr(getattr(request, "app", None), "state", None)
+    active_limiter = getattr(limiter, "auth_rate_limiter", None)
+    if not isinstance(active_limiter, SlidingWindowRateLimiter):
+        active_limiter = _DEFAULT_AUTH_RATE_LIMITER
+    client_ip = request.client.host if request.client and request.client.host else "unknown"
+    norm_user = (username or "").strip().lower()
+    keys = [f"{action}:ip:{client_ip}"]
+    if norm_user:
+        keys.append(f"{action}:user:{norm_user}")
+    allowed, retry_after = active_limiter.check_and_record(keys)
+    if not allowed:
+        raise HTTPException(
+            status_code=429,
+            detail="请求过于频繁，请稍后再试",
+            headers={"Retry-After": str(retry_after)},
+        )
 
 
 class LoginRequest(BaseModel):
@@ -62,8 +95,16 @@ class AdminUpdateUserRequest(BaseModel):
     reset_password: str | None = Field(default=None, max_length=128)
 
 
-def _set_session_cookie(response: Response, user_id: str, settings: WorkbenchSettings) -> None:
-    token = create_session_token(user_id, resolve_auth_secret(settings))
+def _set_session_cookie(
+    response: Response,
+    user_id: str,
+    settings: WorkbenchSettings,
+    *,
+    token_version: int = 1,
+) -> None:
+    token = create_session_token(
+        user_id, resolve_auth_secret(settings), token_version=token_version
+    )
     response.set_cookie(
         key=SESSION_COOKIE_NAME,
         value=token,
@@ -127,12 +168,14 @@ def get_auth_me(
 
 @router.post("/login")
 def login(
+    request: Request,
     body: LoginRequest,
     response: Response,
     settings: WorkbenchSettings = Depends(get_settings),
 ) -> dict[str, Any]:
     if not settings.auth_enabled:
         raise HTTPException(status_code=400, detail="当前未启用团队认证模式")
+    _enforce_auth_rate_limit(request, action="login", username=body.username)
     user = authenticate_user(
         settings.data_dir,
         username=body.username,
@@ -140,18 +183,20 @@ def login(
     )
     if user is None:
         raise HTTPException(status_code=401, detail="用户名或密码错误，或账号已停用")
-    _set_session_cookie(response, user.user_id, settings)
+    _set_session_cookie(response, user.user_id, settings, token_version=user.token_version)
     return {"ok": True, "user": user.to_public_dict()}
 
 
 @router.post("/register")
 def register(
+    request: Request,
     body: RegisterRequest,
     response: Response,
     settings: WorkbenchSettings = Depends(get_settings),
 ) -> dict[str, Any]:
     if not settings.auth_enabled:
         raise HTTPException(status_code=400, detail="当前未启用团队认证模式")
+    _enforce_auth_rate_limit(request, action="register", username=body.username)
     total_users = count_users(settings.data_dir)
     is_first_user = total_users == 0
     expected_code = settings.invite_code.strip()
@@ -170,12 +215,20 @@ def register(
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    _set_session_cookie(response, user.user_id, settings)
+    _set_session_cookie(response, user.user_id, settings, token_version=user.token_version)
     return {"ok": True, "user": user.to_public_dict()}
 
 
 @router.post("/logout")
-def logout(response: Response) -> dict[str, Any]:
+def logout(
+    request: Request,
+    response: Response,
+    settings: WorkbenchSettings = Depends(get_settings),
+) -> dict[str, Any]:
+    if settings.auth_enabled:
+        actor = resolve_optional_actor(request, settings)
+        if actor is not None and actor.user_id:
+            bump_user_token_version(settings.data_dir, actor.user_id)
     response.delete_cookie(key=SESSION_COOKIE_NAME, path="/")
     return {"ok": True}
 
@@ -183,13 +236,14 @@ def logout(response: Response) -> dict[str, Any]:
 @router.post("/password")
 def update_my_password(
     body: ChangePasswordRequest,
+    response: Response,
     actor: ActorContext = Depends(get_actor_context),
     settings: WorkbenchSettings = Depends(get_settings),
 ) -> dict[str, Any]:
     if not settings.auth_enabled or not actor.user_id:
         raise HTTPException(status_code=400, detail="本地免登录模式下无需修改密码")
     try:
-        change_own_password(
+        new_tv = change_own_password(
             settings.data_dir,
             user_id=actor.user_id,
             old_password=body.old_password,
@@ -197,6 +251,7 @@ def update_my_password(
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    _set_session_cookie(response, actor.user_id, settings, token_version=new_tv)
     return {"ok": True}
 
 
