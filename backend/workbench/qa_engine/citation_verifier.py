@@ -486,24 +486,24 @@ def _verify_web_item(
     except (SSRFBlockedError, ValueError):
         return None
 
-    # Anti-tamper metadata lock: always prefer verified bridge metadata over LLM-provided text.
+    # Anti-tamper metadata lock: never let empty/None recorded fields fall back to LLM-supplied text.
     rec_title = str(recorded.get("title") or "").strip()
-    title = (
-        rec_title
-        or str(item.get("title") or item.get("name") or "").strip()
-        or norm_url
+    title = (rec_title or norm_url) if "title" in recorded else (
+        str(item.get("title") or item.get("name") or "").strip() or norm_url
     )
     rec_snip = str(recorded.get("snippet") or "").strip()
     llm_snip = str(item.get("snippet") or item.get("summary") or item.get("quote") or "").strip()
-    if rec_snip:
+    if "snippet" in recorded:
         norm_rec = " ".join(rec_snip.lower().split())
         norm_llm = " ".join(llm_snip.lower().split())
-        snippet = llm_snip if (norm_llm and norm_llm in norm_rec) else rec_snip
+        snippet = (llm_snip if (norm_llm and norm_llm in norm_rec) else rec_snip) if rec_snip else ""
     else:
         snippet = llm_snip
     host_label = (urlparse(norm_url).hostname or "Web").removeprefix("www.")
     rec_label = str(recorded.get("source_label") or "").strip()
     source_label = rec_label or host_label
+    rec_doi = recorded.get("doi") if "doi" in recorded else None
+    rec_year = recorded.get("year") if "year" in recorded else None
 
     return {
         "ref": ref_num,
@@ -517,8 +517,8 @@ def _verify_web_item(
         "domain_id": "",
         "version": "",
         "url": norm_url,
-        "doi": recorded.get("doi"),
-        "year": recorded.get("year"),
+        "doi": rec_doi,
+        "year": rec_year,
         "snippet": snippet[:420],
         "quote": snippet[:420],
         "quote_kind": "source_summary",

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 import threading
 import time
@@ -10,6 +11,7 @@ from typing import Any
 from workbench.qa_engine.offline_bash import approx_tokens, compute_turn_metrics
 from workbench.qa_engine.sessions import save_session_turn
 
+logger = logging.getLogger(__name__)
 _CANCEL_LOCK = threading.Lock()
 _ACTIVE_QA_CANCEL_ENTRIES: dict[tuple[str, str], tuple[threading.Event, list[Any]]] = {}
 
@@ -46,7 +48,7 @@ def attach_active_qa_agent(
                 try:
                     agent.cancel()
                 except Exception:  # noqa: BLE001
-                    pass
+                    logger.warning("Failed to cancel active QA agent for session %s", session_id, exc_info=True)
 
 
 def unregister_active_qa_turn(
@@ -76,7 +78,7 @@ def request_cancel_qa_session(data_dir: Path, session_id: str) -> bool:
         try:
             agent.cancel()
         except Exception:  # noqa: BLE001
-            pass
+            logger.warning("Failed to cancel active QA agent for session %s", session_id, exc_info=True)
     return True
 
 

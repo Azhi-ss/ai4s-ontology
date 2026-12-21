@@ -322,6 +322,13 @@ export const LiteratureReaderDrawer: React.FC<LiteratureReaderDrawerProps> = ({
     request.sourceId;
   const doiText = detail?.doi ?? unalignedInfo?.doi ?? request.fallbackDoi ?? null;
   const locationDisplay = detail?.matched_location || request.location || null;
+  const physicalPageLabel = effectivePdfPage ? `物理第 ${effectivePdfPage} 页` : null;
+  const normLocToken = (val: string): string => val.replace(/[\s()（）]+/g, '');
+  const isDuplicatePhysicalPage = Boolean(
+    locationDisplay &&
+      physicalPageLabel &&
+      normLocToken(locationDisplay) === normLocToken(physicalPageLabel),
+  );
   const pdfUnavailableMessage =
     detail && !detail.has_pdf
       ? resolvePdfUnavailableMessage({
@@ -390,8 +397,10 @@ export const LiteratureReaderDrawer: React.FC<LiteratureReaderDrawerProps> = ({
               <div className="row-wrap" style={{ minWidth: 0 }}>
                 <span className="meta-text wrap-anywhere">
                   引用定位：
-                  <strong style={{ color: 'var(--text-primary)' }}>{locationDisplay}</strong>
-                  {effectivePdfPage ? `（物理第 ${effectivePdfPage} 页）` : ''}
+                  <strong style={{ color: 'var(--text-primary)' }}>
+                    {isDuplicatePhysicalPage && physicalPageLabel ? physicalPageLabel : locationDisplay}
+                  </strong>
+                  {!isDuplicatePhysicalPage && physicalPageLabel ? `（${physicalPageLabel}）` : ''}
                 </span>
                 {detail?.page_summary_only && (
                   <span

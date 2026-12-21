@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 from pathlib import Path
 import queue
@@ -57,6 +58,7 @@ from workbench.qa_engine.web_search_bridge import (
 VENDORED_PROMPT_PATH = Path(__file__).resolve().parent / "freehand_runtime" / "prompt.md"
 DEFAULT_QA_MAX_TURNS = 12
 _SENTINEL = object()
+logger = logging.getLogger(__name__)
 
 
 def build_domain_context_block(
@@ -557,29 +559,8 @@ def stream_freehand_agent_chat(
         worker.start()
 
         stream_aborted = False
-        client_disconnected = False
         saw_sentinel = False
-
-        def _finalize_aborted_turn() -> tuple[str, dict[str, Any]]:
-            nonlocal turn_persisted
-            res = finalize_aborted_qa_turn(
-                data_dir=data_dir,
-                session_id=sid,
-                persisted_scopes=persisted_scopes,
-                user_text=user_text,
-                submit_text=submit_text,
-                emitted_chunks=emitted_chunks,
-                tool_steps=tool_steps,
-                trace_steps=trace_steps,
-                active_tool=active_tool,
-                runtime_llm=runtime_llm,
-                started=started,
-                turn_num=int(agent.meta.get("turn") or 0),
-                web_search_enabled=web_search_enabled,
-                persist=not turn_persisted,
-            )
-            turn_persisted = True
-            return res
+        aborted_turn: tuple[str, dict[str, Any]] | None = None
 
         try:
             while True:
@@ -599,37 +580,48 @@ def stream_freehand_agent_chat(
                     break
                 yield str(item)
         except GeneratorExit:
-            client_disconnected = True
             stream_aborted = True
             cancel_ev.set()
             raise
         finally:
-            if stream_aborted or (not saw_sentinel):
+            is_aborted = stream_aborted or (not saw_sentinel)
+            if is_aborted:
                 cancel_ev.set()
             if worker.is_alive():
                 agent.cancel()
                 worker.join(timeout=3.0)
-            if (stream_aborted or client_disconnected) and not turn_persisted:
-                _finalize_aborted_turn()
+            if (is_aborted or str(result_box.get("status") or "") == "cancelled") and not turn_persisted:
+                try:
+                    aborted_turn = finalize_aborted_qa_turn(
+                        data_dir=data_dir, session_id=sid, persisted_scopes=persisted_scopes,
+                        user_text=user_text, submit_text=submit_text, emitted_chunks=emitted_chunks,
+                        tool_steps=tool_steps, trace_steps=trace_steps, active_tool=active_tool,
+                        runtime_llm=runtime_llm, started=started, turn_num=int(agent.meta.get("turn") or 0),
+                        web_search_enabled=web_search_enabled, persist=True,
+                    )
+                    turn_persisted = True
+                except Exception:  # noqa: BLE001
+                    logger.warning("Failed to persist aborted QA turn for %s", sid, exc_info=True)
 
-        if stream_aborted or str(result_box.get("status") or "") == "cancelled":
-            ab_answer, ab_metrics = _finalize_aborted_turn()
+        if aborted_turn is not None or stream_aborted or str(result_box.get("status") or "") == "cancelled":
+            if aborted_turn is not None:
+                ab_answer, ab_metrics = aborted_turn
+            else:
+                ab_answer = "本轮知识问答已停止生成。"
+                ab_metrics = compute_turn_metrics(
+                    tokens_in=max(approx_tokens(submit_text), 1), tokens_out=approx_tokens(ab_answer),
+                    context_tokens=approx_tokens(submit_text) + approx_tokens(ab_answer),
+                    runtime_llm=runtime_llm, elapsed_sec=time.monotonic() - started,
+                    bash_calls=sum(1 for s in tool_steps if s.get("tool") == "bash"),
+                )
             yield sse_frame("citations", {"citations": [], "draft_files": []})
             yield sse_frame("metrics", ab_metrics)
-            yield sse_frame(
-                "done",
-                {
-                    "session_id": sid,
-                    "scopes": persisted_scopes,
-                    "scope_locked": True,
-                    "web_search_enabled": bool(web_search_enabled),
-                    "mode": "aborted",
-                    "refused": False,
-                    "model": runtime_llm.model,
-                    "trace_steps": trace_steps,
-                    "aborted_message": ab_answer,
-                },
-            )
+            yield sse_frame("done", {
+                "session_id": sid, "scopes": persisted_scopes, "scope_locked": True,
+                "web_search_enabled": bool(web_search_enabled), "mode": "aborted",
+                "refused": False, "model": runtime_llm.model,
+                "trace_steps": trace_steps, "aborted_message": ab_answer,
+            })
             return
 
         status = str(result_box.get("status") or "error")

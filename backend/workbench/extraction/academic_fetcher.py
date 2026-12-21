@@ -351,7 +351,7 @@ def fetch_academic_fulltext(
             "ok": True,
             "source_id": sid_stub,
             "code_number": norm_pmc or norm_doi or sid_stub,
-            "doi": norm_doi or "10.3390/stub.2026.0101",
+            "doi": norm_doi,
             "pmcid": norm_pmc,
             "arxiv_id": norm_arxiv,
             "title": title_stub,

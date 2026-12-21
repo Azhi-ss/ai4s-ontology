@@ -229,6 +229,8 @@ def update_proposal(
     status: str | None = None,
     review_comment: str | None = None,
     actor: ActorContext | None = None,
+    *,
+    replace_review_comment: bool = False,
 ) -> ChangeProposal:
     """Update a ChangeProposal's status or review comment."""
     sqlite_path = init_sqlite_db(data_dir)
@@ -240,7 +242,11 @@ def update_proposal(
         if row is None:
             raise FileNotFoundError(f"Proposal {proposal_id!r} not found in {domain_id!r}")
         next_status = status or row["status"]
-        next_comment = review_comment if review_comment is not None else row["review_comment"]
+        next_comment = (
+            review_comment
+            if (replace_review_comment or review_comment is not None)
+            else row["review_comment"]
+        )
         conn.execute(
             "UPDATE proposals SET status = ?, review_comment = ? WHERE domain_id = ? AND proposal_id = ?",
             (next_status, next_comment, domain_id, proposal_id),

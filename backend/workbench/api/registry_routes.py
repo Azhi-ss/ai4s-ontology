@@ -67,6 +67,11 @@ def get_context(
                 "head_version": d.get("head_version") or "",
                 "release_versions": list_release_versions(settings.data_dir, did),
                 "suggested_questions": d.get("suggested_questions") or [],
+                "module_suggested_questions": (
+                    d.get("module_suggested_questions")
+                    if isinstance(d.get("module_suggested_questions"), dict)
+                    else {}
+                ),
             }
         )
     return {

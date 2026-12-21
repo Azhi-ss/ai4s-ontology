@@ -173,20 +173,23 @@ def plan_offline_queries(
         if allowed_codes is not None and term.code not in allowed_codes:
             continue
         pos = -1
+        matched_len = 0
         if len(term.code) >= 3 and term.code.lower() in q_low:
             pos = q_low.find(term.code.lower())
+            matched_len = len(term.code)
         elif len(term.name) >= 2 and term.name.lower() in q_low:
             pos = q_low.find(term.name.lower())
+            matched_len = len(term.name)
         if pos >= 0 and term.code not in seen_codes:
-            # Skip generic sub-terms already fully covered inside a longer matched name at the exact same span
+            # Skip generic sub-terms already fully covered inside a longer matched needle span
             if any(
-                other_pos <= pos and other_pos + other_len >= pos + len(term.name)
+                other_pos <= pos and other_pos + other_len >= pos + matched_len
                 for other_pos, other_len, _, other_kind in matched_hits
                 if other_kind == kind
             ):
                 continue
             seen_codes.add(term.code)
-            matched_hits.append((pos, len(term.name), term.code, kind))
+            matched_hits.append((pos, matched_len, term.code, kind))
 
     matched_hits.sort(key=lambda item: (0 if item[3] == "entity" else 1, item[0], -item[1]))
     entity_codes = [code for _, _, code, kind in matched_hits if kind == "entity"]

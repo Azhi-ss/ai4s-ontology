@@ -96,7 +96,11 @@ def _format_relevance_reason(raw_item: dict[str, Any], query_label: str) -> str:
     return f"由 {sources_str} 召回相关元数据；无白名单开放全文直链，默认不勾选自动拉取（可上传本地 PDF/XML）。"
 
 
-def _raw_hit_to_candidate(raw_item: dict[str, Any], query_label: str) -> dict[str, Any]:
+def _raw_hit_to_candidate(
+    raw_item: dict[str, Any],
+    query_label: str,
+    manifest_by_sid: dict[str, dict[str, Any]] | None = None,
+) -> dict[str, Any]:
     dedup_key = _cand_dedup_key(raw_item) or "untitled"
     cid_hash = hashlib.sha256(dedup_key.encode("utf-8")).hexdigest()[:8]
     in_domain = bool(
@@ -116,7 +120,8 @@ def _raw_hit_to_candidate(raw_item: dict[str, Any], query_label: str) -> dict[st
     authors = list(raw_item.get("authors") or [])[:6]
     venue = str(raw_item.get("journal") or raw_item.get("venue") or "").strip()
     if in_domain and manifest_sid:
-        manifest_ent = _load_manifest_by_sid().get(manifest_sid)
+        sid_map = manifest_by_sid if manifest_by_sid is not None else _load_manifest_by_sid()
+        manifest_ent = sid_map.get(manifest_sid)
         if manifest_ent:
             if manifest_ent.get("title"):
                 title = str(manifest_ent["title"]).strip()
@@ -293,6 +298,7 @@ def cmd_search(args: argparse.Namespace) -> int:
 
     fresh: list[dict[str, Any]] = []
     query_summaries: list[dict[str, Any]] = []
+    manifest_by_sid = _load_manifest_by_sid()
     for q in queries:
         res = _bridge_post("/lit/search", {"query": q, "limit": args.limit}, timeout_s=45.0)
         if not res.get("ok"):
@@ -314,7 +320,7 @@ def cmd_search(args: argparse.Namespace) -> int:
             if not k or k in seen_keys:
                 continue
             seen_keys.add(k)
-            fresh.append(_raw_hit_to_candidate(raw_item, q))
+            fresh.append(_raw_hit_to_candidate(raw_item, q, manifest_by_sid=manifest_by_sid))
 
     fresh.sort(
         key=lambda c: (
@@ -492,7 +498,7 @@ def cmd_fetch(args: argparse.Namespace) -> int:
         cpath.write_text(json.dumps(cands, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
     # Also include any uploaded/mounted papers already in literature-manifest.json
-    manifest_after = _load_manifest_by_sid()
+    manifest_after = _load_manifest_by_sid() if cands_updated else manifest_by_sid
     known_sids = {p["source_id"] for p in fetched_papers if p.get("source_id")}
     for sid, ent in manifest_after.items():
         if sid not in known_sids and ent.get("inclusion_status") == "included":

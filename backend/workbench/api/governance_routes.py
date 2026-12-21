@@ -321,6 +321,7 @@ def patch_gap_state(
             updates["module_id"] = require_valid_module_id(str(updates["module_id"]))
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
+    rollback_proposal: tuple[str, str, str | None] | None = None
     if body.confirmation_state == "dismissed":
         existing_row = existing_states.get(gap_id) or {}
         known_gap = known.get(gap_id)
@@ -346,6 +347,8 @@ def patch_gap_state(
                             "proposal_status": linked_prop.status,
                         },
                     )
+                prev_status = linked_prop.status
+                prev_comment = linked_prop.review_comment
                 update_proposal(
                     settings.data_dir,
                     domain_id,
@@ -354,16 +357,31 @@ def patch_gap_state(
                     review_comment=f"随关联缺口 {gap_id} 忽略而同步关闭",
                     actor=actor,
                 )
-    if gap_id in known and gap_id not in existing_states:
-        g = known[gap_id]
-        updates.setdefault("gap_type", g.gap_type)
-        updates.setdefault("stage", g.stage)
-        updates.setdefault("module_id", g.module_id)
-        updates.setdefault("target_code", g.target_code)
-        updates.setdefault("target_name", g.target_name)
-        updates.setdefault("summary", g.summary)
-        updates.setdefault("evidence_detail", g.evidence_detail)
-    saved = upsert_gap_state(settings.data_dir, domain_id, gap_id, updates, actor)
+                rollback_proposal = (linked_prop.proposal_id, prev_status, prev_comment)
+    try:
+        if gap_id in known and gap_id not in existing_states:
+            g = known[gap_id]
+            updates.setdefault("gap_type", g.gap_type)
+            updates.setdefault("stage", g.stage)
+            updates.setdefault("module_id", g.module_id)
+            updates.setdefault("target_code", g.target_code)
+            updates.setdefault("target_name", g.target_name)
+            updates.setdefault("summary", g.summary)
+            updates.setdefault("evidence_detail", g.evidence_detail)
+        saved = upsert_gap_state(settings.data_dir, domain_id, gap_id, updates, actor)
+    except Exception:
+        if rollback_proposal is not None:
+            rb_pid, rb_status, rb_comment = rollback_proposal
+            update_proposal(
+                settings.data_dir,
+                domain_id,
+                rb_pid,
+                status=rb_status,
+                review_comment=rb_comment,
+                actor=actor,
+                replace_review_comment=True,
+            )
+        raise
     return {"gap": saved}
 
 

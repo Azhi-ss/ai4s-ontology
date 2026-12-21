@@ -9,7 +9,9 @@ import time
 
 from fastapi.testclient import TestClient
 
+from workbench.api import governance_routes
 from workbench.extraction import sandbox_cli
+from workbench.extraction.academic_fetcher import fetch_academic_fulltext
 from workbench.extraction.academic_search import (
     _annotate_manifest_status,
     build_offline_stub_search_results,
@@ -25,7 +27,11 @@ from workbench.meta_schema.models import (
     PropertyDef,
     RelationType,
 )
+from workbench.qa_engine import freehand_adapter
 from workbench.qa_engine.citation_verifier import _verify_web_item
+from workbench.qa_engine.freehand_adapter import stream_freehand_agent_chat
+from workbench.qa_engine.freehand_runtime import agent as fh_agent
+from workbench.qa_engine.freehand_runtime import providers as fh_providers
 from workbench.qa_engine.graph_explorer import find_relation_paths, search_tbox
 from workbench.qa_engine.literature_reader import read_included_paper
 from workbench.qa_engine.llm_config import RuntimeLlmConfig
@@ -38,7 +44,12 @@ from workbench.qa_engine.qa_cancel_registry import (
     request_cancel_qa_session,
     unregister_active_qa_turn,
 )
-from workbench.qa_engine.sessions import create_session, get_session
+from workbench.qa_engine.sessions import (
+    acquire_qa_session_turn_lock,
+    create_session,
+    get_session,
+    release_qa_session_turn_lock,
+)
 from workbench.qa_engine.web_search_bridge import search_general_web
 
 
@@ -183,7 +194,40 @@ def test_finding_1_offline_stubs_and_web_citation_tamper_guard() -> None:
     assert verified["title"] == "Authentic Paper Title"
     assert verified["source_label"] == "Example Journal"
     assert verified["doi"] == "10.1000/real-doi"
+    assert verified["year"] == 2025
     assert verified["snippet"] == recorded["https://example.org/paper-1"]["snippet"]
+
+    empty_recorded = {
+        "https://example.org/empty-meta": {
+            "url": "https://example.org/empty-meta",
+            "title": "",
+            "source_label": "",
+            "doi": None,
+            "year": None,
+            "snippet": "",
+        }
+    }
+    tampered_empty = {
+        "ref": 2,
+        "url": "https://example.org/empty-meta",
+        "title": "Injected Title",
+        "source_label": "Injected Label",
+        "doi": "10.9999/injected",
+        "year": 1999,
+        "snippet": "Injected snippet text",
+    }
+    verified_empty = _verify_web_item(
+        tampered_empty,
+        ref_num=2,
+        web_search_enabled=True,
+        recorded_web_urls=empty_recorded,
+    )
+    assert verified_empty is not None
+    assert verified_empty["title"] == "https://example.org/empty-meta"
+    assert verified_empty["source_label"] == "example.org"
+    assert verified_empty["doi"] is None
+    assert verified_empty["year"] is None
+    assert verified_empty["snippet"] == ""
 
 
 def test_finding_2c_search_tbox_ranks_entity_above_generic_bound_attributes(tmp_path: Path) -> None:
@@ -440,3 +484,185 @@ def test_bonus_13_unbuilt_same_module_redirects_before_web_stub(tmp_path: Path) 
         "[仅检索外部参考资料] 钢材在海洋大气服役下的疲劳失效寿命怎么评估？",
     )
     assert bypass is None
+
+
+def test_academic_fetcher_stub_fallback_doi_has_no_fake_doi(tmp_path: Path) -> None:
+    ws_dir = tmp_path / "ws"
+    ws_dir.mkdir(parents=True, exist_ok=True)
+    res = fetch_academic_fulltext(
+        workspace_dir=ws_dir,
+        domain_id="steel",
+        baseline_version="0.4",
+        pmcid="PMC1234567",
+        doi=None,
+        stub_mode=True,
+    )
+    assert res["ok"] is True
+    assert res["doi"] is None
+    assert "stub.2026.0101" not in json.dumps(res, ensure_ascii=False)
+
+
+def test_cascade_dismiss_gap_failure_rolls_back_proposal(tmp_path: Path, monkeypatch) -> None:
+    data_dir = tmp_path / "data"
+    corpus_dir = tmp_path / "corpus"
+    corpus_dir.mkdir(parents=True, exist_ok=True)
+    _write_domain_fixture(data_dir)
+
+    settings = WorkbenchSettings(
+        data_dir=data_dir,
+        corpus_dir=corpus_dir,
+        repo_root=Path(__file__).resolve().parents[2],
+    )
+    client = TestClient(create_app(settings), raise_server_exceptions=False)
+
+    g_res = client.post(
+        "/api/v1/domains/steel/gaps",
+        json={"summary": "回滚回归测试缺口", "module_id": "M3"},
+    )
+    assert g_res.status_code == 201
+    gap_id = g_res.json()["gap"]["gap_id"]
+
+    p_res = client.post(
+        "/api/v1/domains/steel/proposals",
+        json={
+            "gap_id": gap_id,
+            "module_id": "M3",
+            "title": "关联待回滚提案",
+            "rationale": "验证第二步写失败会回滚",
+        },
+    )
+    assert p_res.status_code == 201
+    prop_id = p_res.json()["proposal"]["proposal_id"]
+    orig_comment = p_res.json()["proposal"]["review_comment"]
+    assert p_res.json()["proposal"]["status"] == "open"
+    assert orig_comment == ""
+
+    def _boom(*_args, **_kwargs):
+        raise RuntimeError("simulated upsert_gap_state failure")
+
+    monkeypatch.setattr(governance_routes, "upsert_gap_state", _boom)
+
+    failed = client.patch(
+        f"/api/v1/domains/steel/gaps/{gap_id}",
+        json={"confirmation_state": "dismissed", "cascade_close_proposal": True},
+    )
+    assert failed.status_code == 500
+
+    props = client.get("/api/v1/domains/steel/proposals").json()["proposals"]
+    linked = next(p for p in props if p["proposal_id"] == prop_id)
+    assert linked["status"] == "open"
+    assert linked["review_comment"] == orig_comment
+
+    gaps = client.get("/api/v1/domains/steel/gaps").json()["gaps"]
+    gap_row = next(g for g in gaps if g["gap_id"] == gap_id)
+    assert gap_row["confirmation_state"] == "linked_proposal"
+
+
+def test_stream_freehand_agent_chat_cancel_and_disconnect_release_turn_lock(
+    tmp_path: Path, monkeypatch
+) -> None:
+    data_dir = tmp_path / "data"
+    corpus_dir = tmp_path / "corpus"
+    corpus_dir.mkdir(parents=True, exist_ok=True)
+    _write_domain_fixture(data_dir)
+    repo_root = Path(__file__).resolve().parents[2]
+    scopes = [{"domain_id": "steel", "display_name": "钢铁", "version": "0.4", "module_id": "M2"}]
+    runtime_llm = RuntimeLlmConfig(
+        online=True,
+        mode="custom",
+        source="test",
+        model="test-cancel-model",
+        base_url="http://127.0.0.1:9",
+        api_key="test-key",
+    )
+
+    class _BlockingCancelChatProvider(fh_providers.Chat):
+        def __init__(self) -> None:
+            self.entered = threading.Event()
+
+        def send(self, agent, token, kind):
+            agent._on_stream("response.output_text.delta", {"delta": "正在检索烧结工艺..."})
+            self.entered.set()
+            agent._cancel.wait(timeout=5.0)
+            raise fh_agent.Cancelled()
+
+    # Sub-case A: explicit /cancel mid-stream persists aborted turn once and releases turn_lock
+    sess_a = create_session(data_dir, scopes=scopes, session_id="chat_cancel_integ_a")
+    sid_a = sess_a["session_id"]
+    prov_a = _BlockingCancelChatProvider()
+    frames_a: list[str] = []
+    errors_a: list[BaseException] = []
+
+    def _consume_a() -> None:
+        tid = acquire_qa_session_turn_lock(data_dir, sid_a)
+        try:
+            for chunk in stream_freehand_agent_chat(
+                data_dir=data_dir,
+                repo_root=repo_root,
+                corpus_dir=corpus_dir,
+                scopes=scopes,
+                messages=[{"role": "user", "content": "烧结温度控制范围是多少？"}],
+                runtime_llm=runtime_llm,
+                session_id=sid_a,
+                web_search_enabled=False,
+                provider_override=prov_a,
+            ):
+                frames_a.append(chunk)
+        except BaseException as exc:  # noqa: BLE001
+            errors_a.append(exc)
+        finally:
+            release_qa_session_turn_lock(data_dir, sid_a, tid)
+
+    consumer = threading.Thread(target=_consume_a, daemon=True)
+    consumer.start()
+    assert prov_a.entered.wait(timeout=3.0)
+    assert request_cancel_qa_session(data_dir, sid_a) is True
+    consumer.join(timeout=5.0)
+    assert not consumer.is_alive()
+    assert not errors_a
+    joined_a = "".join(frames_a)
+    assert '"mode": "aborted"' in joined_a
+    loaded_a = get_session(data_dir, sid_a)
+    assert len(loaded_a["messages"]) == 2
+    assert loaded_a["messages"][1]["mode"] == "aborted"
+    assert "正在检索烧结工艺..." in loaded_a["messages"][1]["content"]
+    reacq_a = acquire_qa_session_turn_lock(data_dir, sid_a)
+    release_qa_session_turn_lock(data_dir, sid_a, reacq_a)
+
+    # Sub-case B: GeneratorExit + finalize persistence error must not mask close or leak turn_lock
+    sess_b = create_session(data_dir, scopes=scopes, session_id="chat_cancel_integ_b")
+    sid_b = sess_b["session_id"]
+    prov_b = _BlockingCancelChatProvider()
+
+    def _guarded_b():
+        tid = acquire_qa_session_turn_lock(data_dir, sid_b)
+        try:
+            yield from stream_freehand_agent_chat(
+                data_dir=data_dir,
+                repo_root=repo_root,
+                corpus_dir=corpus_dir,
+                scopes=scopes,
+                messages=[{"role": "user", "content": "断连测试追问"}],
+                runtime_llm=runtime_llm,
+                session_id=sid_b,
+                web_search_enabled=False,
+                provider_override=prov_b,
+            )
+        finally:
+            release_qa_session_turn_lock(data_dir, sid_b, tid)
+
+    gen_b = _guarded_b()
+    saw_delta_b = False
+    for frame in gen_b:
+        if "event: delta" in frame:
+            saw_delta_b = True
+            break
+    assert saw_delta_b and prov_b.entered.is_set()
+
+    def _fail_persist(**_kwargs):
+        raise RuntimeError("disk write failed")
+
+    monkeypatch.setattr(freehand_adapter, "finalize_aborted_qa_turn", _fail_persist)
+    gen_b.close()
+    reacq_b = acquire_qa_session_turn_lock(data_dir, sid_b)
+    release_qa_session_turn_lock(data_dir, sid_b, reacq_b)

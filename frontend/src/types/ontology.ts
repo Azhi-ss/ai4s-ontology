@@ -14,6 +14,7 @@ export interface DomainInfo {
   head_version: string;
   release_versions: string[];
   suggested_questions?: string[];
+  module_suggested_questions?: Partial<Record<AtlasModuleId, string[]>>;
 }
 
 export interface ActorInfo {

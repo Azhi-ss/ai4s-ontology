@@ -47,7 +47,8 @@ export function buildQaStarterPrompts(opts: {
     primaryScope?.module_id && primaryScope.module_id in ATLAS_V1_MODULE_MAP
       ? ATLAS_V1_MODULE_MAP[primaryScope.module_id as AtlasModuleId]
       : null;
-  const curated = (domains.find((d) => d.id === primaryDid)?.suggested_questions ?? [])
+  const domainMeta = domains.find((d) => d.id === primaryDid);
+  const curated = (domainMeta?.suggested_questions ?? [])
     .map((q) => q.trim())
     .filter(Boolean);
   if (primaryMod) {
@@ -56,8 +57,24 @@ export function buildQaStarterPrompts(opts: {
       `${targetName}${primaryMod.name}的关键约束、典型参数窗口与上下游接口如何界定？`,
       `对比${targetName}${primaryMod.name}中常见异常现象与馆藏文献给出的控制依据`,
     ];
-    if (primaryMod.id !== 'M2') {
-      return modPrompts;
+    const explicitModQuestions = (
+      domainMeta?.module_suggested_questions?.[primaryMod.id] ?? []
+    )
+      .map((q) => q.trim())
+      .filter(Boolean);
+    const modIdRegex = new RegExp(`\\b${primaryMod.id}\\b`, 'i');
+    const matchedCurated = curated.filter(
+      (q) => modIdRegex.test(q) || q.includes(primaryMod.name),
+    );
+    const moduleQuestions =
+      explicitModQuestions.length > 0 ? explicitModQuestions : matchedCurated;
+    if (moduleQuestions.length > 0) {
+      const paddedMod = moduleQuestions.slice(0, 3);
+      for (const mp of modPrompts) {
+        if (paddedMod.length >= 3) break;
+        if (!paddedMod.includes(mp)) paddedMod.push(mp);
+      }
+      return paddedMod;
     }
     if (curated.length >= 3) {
       return curated.slice(0, 3);
