@@ -99,7 +99,7 @@ for (const domainId of ['alu', 'lfp', 'steel']) {
   const spanW = master.bounds.maxX - master.bounds.minX;
   const spanH = master.bounds.maxY - master.bounds.minY;
   assert.ok(
-    spanW <= 900 && spanH <= 680,
+    spanW <= 1400 && spanH <= 1400,
     `${domainId}: celadon bounds (${spanW}x${spanH}) too wide`,
   );
 
@@ -117,6 +117,43 @@ for (const domainId of ['alu', 'lfp', 'steel']) {
       );
     }
   }
+
+  // Adaptive L1 cluster clearance (`repulsion-scaled`): sibling clusters must not overlap even
+  // when every cluster is fully expanded. One bounding circle per root subtree; gap must be >= 0.
+  const rootOf = new Map();
+  for (const rootId of forest.rootIds) {
+    const stack = [rootId];
+    while (stack.length > 0) {
+      const id = stack.pop();
+      rootOf.set(id, rootId);
+      for (const c of forest.nodesById.get(id)?.childIds ?? []) stack.push(c);
+    }
+  }
+  const circles = new Map();
+  for (const [id, rootId] of rootOf) {
+    const p = master.posById.get(id);
+    const c = master.posById.get(rootId);
+    if (!p || !c) continue;
+    const r = Math.max(24, Math.hypot(p.x - c.x, p.y - c.y) + 11);
+    const cur = circles.get(rootId) ?? { x: c.x, y: c.y, r: 0 };
+    cur.r = Math.max(cur.r, r);
+    circles.set(rootId, cur);
+  }
+  const circleList = [...circles.values()];
+  let minClusterGap = Infinity;
+  for (let i = 0; i < circleList.length; i += 1) {
+    for (let j = i + 1; j < circleList.length; j += 1) {
+      const d = Math.hypot(
+        circleList[j].x - circleList[i].x,
+        circleList[j].y - circleList[i].y,
+      );
+      minClusterGap = Math.min(minClusterGap, d - circleList[i].r - circleList[j].r);
+    }
+  }
+  assert.ok(
+    minClusterGap >= 0,
+    `${domainId}: expanded L1 clusters overlap (min gap ${minClusterGap.toFixed(1)}px)`,
+  );
 
   const filteredEntities = activeEntities.map((e) => ({ ...e, kind: 'entity' }));
   const initSet = buildCollapsedSetForPreset(forest, forest.defaultPresetLevel);
@@ -220,6 +257,6 @@ for (const domainId of ['alu', 'lfp', 'steel']) {
   );
 
   console.log(
-    `PASS ${domainId}: treeCards=${treeFocus.cards.length}, capsules=${capsuleGraph.entityNodeCount}n/${capsuleGraph.edgeCount}e, celadon(${spanW}x${spanH}) init=${gInit.data.nodes.length}n(${gInit.edgeCount}e) -> +1=${gExp.data.nodes.length}n -> ALL=${gAll.entityNodeCount}n(${gAll.edgeCount}e, +props=${gWithOverlayAndProps.propertyNodeCount}) [0.00px drift]`,
+    `PASS ${domainId}: treeCards=${treeFocus.cards.length}, capsules=${capsuleGraph.entityNodeCount}n/${capsuleGraph.edgeCount}e, celadon(${spanW}x${spanH}) clusterGap=${minClusterGap.toFixed(1)} init=${gInit.data.nodes.length}n(${gInit.edgeCount}e) -> +1=${gExp.data.nodes.length}n -> ALL=${gAll.entityNodeCount}n(${gAll.edgeCount}e, +props=${gWithOverlayAndProps.propertyNodeCount}) [0.00px drift]`,
   );
 }

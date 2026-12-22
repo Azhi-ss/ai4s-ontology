@@ -224,6 +224,110 @@ export function getPureInheritanceCeladonLayout(
     if (!moved) break;
   }
 
+  // Adaptive L1 cluster clearance (`repulsion-scaled`): adjacent cluster centres must reserve room
+  // proportional to their own expanded footprint, so a large cluster is never crowded by its
+  // neighbour even when both are fully expanded. Every cluster (one root subtree) is translated
+  // rigidly, so intra-cluster shape and the `minDist` node clearance above stay intact and every
+  // fold preset keeps exactly the same coordinates (zero drift).
+  if (roots.length > 1) {
+    const clusterIdx: number[][] = [];
+    const rootIdx: number[] = [];
+    for (const rootId of roots) {
+      const ri = idxById.get(rootId);
+      if (ri === undefined) continue;
+      const members: number[] = [ri];
+      const stack = [...(forest.nodesById.get(rootId)?.childIds ?? [])];
+      while (stack.length > 0) {
+        const id = stack.pop()!;
+        const mi = idxById.get(id);
+        if (mi !== undefined) members.push(mi);
+        for (const cid of forest.nodesById.get(id)?.childIds ?? []) stack.push(cid);
+      }
+      clusterIdx.push(members);
+      rootIdx.push(ri);
+    }
+    const clusterCount = clusterIdx.length;
+
+    // Per-cluster footprint = the cluster's own expanded radius (`footprint`), never its folded one,
+    // so the clearance is independent of which preset is displayed.
+    const footprint = new Float64Array(clusterCount);
+    let centreX = 0;
+    let centreY = 0;
+    for (let k = 0; k < clusterCount; k += 1) {
+      let r = 24; // smallest L1 circle (30px diameter) plus breathing room
+      for (const mi of clusterIdx[k]) {
+        r = Math.max(r, Math.hypot(xs[mi] - xs[rootIdx[k]], ys[mi] - ys[rootIdx[k]]) + 11);
+      }
+      footprint[k] = r;
+      centreX += xs[rootIdx[k]];
+      centreY += ys[rootIdx[k]];
+    }
+    centreX /= clusterCount;
+    centreY /= clusterCount;
+
+    const CLUSTER_GAP = 10;
+    const CLEARANCE_SCALE = 1.03;
+    const CLEARANCE_STEPS = 240;
+    for (let step = 0; step < CLEARANCE_STEPS; step += 1) {
+      const alpha = (1 - step / CLEARANCE_STEPS) * 0.9;
+      const pushX = new Float64Array(clusterCount);
+      const pushY = new Float64Array(clusterCount);
+      for (let i = 0; i < clusterCount; i += 1) {
+        for (let j = i + 1; j < clusterCount; j += 1) {
+          let ux = xs[rootIdx[j]] - xs[rootIdx[i]];
+          let uy = ys[rootIdx[j]] - ys[rootIdx[i]];
+          const d = Math.hypot(ux, uy) || 0.01;
+          const target = (footprint[i] + footprint[j]) * CLEARANCE_SCALE + CLUSTER_GAP;
+          if (d >= target) continue;
+          const push = (target - d) * 0.5;
+          ux /= d;
+          uy /= d;
+          pushX[i] -= ux * push;
+          pushY[i] -= uy * push;
+          pushX[j] += ux * push;
+          pushY[j] += uy * push;
+        }
+      }
+      for (let k = 0; k < clusterCount; k += 1) {
+        pushX[k] -= (xs[rootIdx[k]] - centreX) * 0.05;
+        pushY[k] -= (ys[rootIdx[k]] - centreY) * 0.05;
+        const mx = Math.max(-18, Math.min(18, pushX[k] * alpha));
+        const my = Math.max(-18, Math.min(18, pushY[k] * alpha));
+        if (mx === 0 && my === 0) continue;
+        for (const mi of clusterIdx[k]) {
+          xs[mi] += mx;
+          ys[mi] += my;
+        }
+      }
+    }
+    // Deterministic final pass: the clearance promise has to hold exactly, no jitter/randomness.
+    for (let pass = 0; pass < 60; pass += 1) {
+      let moved = false;
+      for (let i = 0; i < clusterCount; i += 1) {
+        for (let j = i + 1; j < clusterCount; j += 1) {
+          const ddx = xs[rootIdx[j]] - xs[rootIdx[i]];
+          const ddy = ys[rootIdx[j]] - ys[rootIdx[i]];
+          const d = Math.hypot(ddx, ddy) || 0.01;
+          const target = (footprint[i] + footprint[j]) * CLEARANCE_SCALE + CLUSTER_GAP;
+          if (d >= target) continue;
+          const push = (target - d) * 0.5;
+          const ux = ddx / d;
+          const uy = ddy / d;
+          for (const mi of clusterIdx[i]) {
+            xs[mi] -= ux * push;
+            ys[mi] -= uy * push;
+          }
+          for (const mj of clusterIdx[j]) {
+            xs[mj] += ux * push;
+            ys[mj] += uy * push;
+          }
+          moved = true;
+        }
+      }
+      if (!moved) break;
+    }
+  }
+
   let minX = Infinity;
   let maxX = -Infinity;
   let minY = Infinity;
