@@ -79,12 +79,17 @@ export function getPureInheritanceCeladonLayout(
       const pPos = posById.get(parentId)!;
       const count = node.childIds.length;
       const spread = depth === 1 ? Math.PI * 1.15 : Math.PI * 0.82;
-      const stepR = depth === 1 ? 76 : 52;
+      // Intra-cluster radius is what the inter-cluster clearance below has to pay for: a tighter blob
+      // needs less reserved air, and the `minDist = 25` pass right after this one is the real floor, so
+      // these spring targets only set how much slack a cluster keeps around that floor. Large clusters
+      // are already density-bound and barely move; the small ones pull in, which is what removes the
+      // envelope inflation the clearance pass used to add.
+      const stepR = depth === 1 ? 62 : 43;
 
       node.childIds.forEach((cid, cIdx) => {
         const frac = count === 1 ? 0 : cIdx / (count - 1) - 0.5;
         const a = baseAngle + frac * spread + (rand() - 0.5) * 0.24;
-        const r = stepR + (cIdx % 3) * 14;
+        const r = stepR + (cIdx % 3) * 11;
         posById.set(cid, {
           x: pPos.x + Math.cos(a) * r,
           y: pPos.y + Math.sin(a) * r,
@@ -96,10 +101,10 @@ export function getPureInheritanceCeladonLayout(
           idealLen:
             cid.startsWith(VIRTUAL_MODULE_PREFIX) ||
             parentId.startsWith(VIRTUAL_MODULE_PREFIX)
-              ? 56
+              ? 46
               : depth === 1
-                ? 66
-                : 46,
+                ? 54
+                : 38,
         });
         placeChildren(cid, a, depth + 1);
       });
@@ -195,7 +200,13 @@ export function getPureInheritanceCeladonLayout(
   const spanY = Math.max(1, rawMaxY - rawMinY);
   const cx = (rawMinX + rawMaxX) / 2;
   const cy = (rawMinY + rawMaxY) / 2;
-  const targetScale = Math.min(640 / spanX, 475 / spanY, 1.0);
+  // World budget for the celadon view: the relaxed layout is scaled down (never up) to fit this envelope
+  // before the `minDist` and clearance passes below, which then add only the air their own rules need.
+  // This is the knob that sets what `fitGraphToBounds` actually sees: at the old 640x475 the 21-cluster
+  // steel domain settled at 723x651 and lost 16% of the 适应画布 zoom on all three panes that reuse this
+  // layout, while at 450x475 it lands at 656x546, i.e. the same zoom the view had before this feature.
+  // Tuned against those panes: see docs/evidence/graph-cluster-repulsion/METRICS.md.
+  const targetScale = Math.min(450 / spanX, 475 / spanY, 1.0);
   for (let i = 0; i < n; i += 1) {
     xs[i] = (xs[i] - cx) * targetScale;
     ys[i] = (ys[i] - cy) * targetScale;
