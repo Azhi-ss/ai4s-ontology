@@ -147,24 +147,19 @@ for (const domainId of ['alu', 'lfp', 'steel']) {
     return `${pane.id}=${zoom.toFixed(3)}`;
   }).join(' ');
 
-  // Check circle-center separation (>= 18px across all entities)
-  const pts = activeEntities.map((e) => ({
-    code: e.code,
-    ...master.posById.get(e.code),
-  }));
-  for (let i = 0; i < pts.length; i += 1) {
-    for (let j = i + 1; j < pts.length; j += 1) {
-      const d = Math.hypot(pts[j].x - pts[i].x, pts[j].y - pts[i].y);
-      assert.ok(
-        d >= 18,
-        `${domainId}: celadon circles too close (${d.toFixed(1)}px) between ${pts[i].code} and ${pts[j].code}`,
-      );
-    }
-  }
+  // The two distance rules the layout promises, both asserted from the exported coordinates (a pair the
+  // layout kept exactly at a bound can measure up to `sqrt(0.1^2 + 0.1^2) = 0.14px` lower here, because
+  // `posById` rounds to 0.1px; the shared tolerance below keeps only-quantisation cases from failing):
+  //  - nodes of *different* L1 clusters keep `r_i + r_j + CROSS_CLUSTER_CLEARANCE` (asserted further down
+  //    on the built graphs, from the rendered `style.size`);
+  //  - nodes of the *same* cluster keep the layout's `minDist`, the density floor that makes the balls
+  //    readable. Two entities across clusters already need 28px, so these two bounds imply the old,
+  //    weaker ">= 18px between all entities".
+  const CROSS_CLUSTER_CLEARANCE = 6;
+  const MIN_INTRA_CLUSTER_DIST = 25;
+  const COORD_ROUNDING_EPSILON = 0.15;
 
-  // Cross-cluster clearance (`repulsion-scaled`) is asserted below on the *built* graphs, from the
-  // rendered `style.size` of each node, so this check never has to know how the layout reserves room.
-  // Here we only group the nodes by L1 root and measure the plain centre distance for the report.
+  // Group the nodes by L1 root and measure the plain centre distances for the report.
   const rootOf = new Map();
   for (const rootId of forest.rootIds) {
     const stack = [rootId];
@@ -196,6 +191,25 @@ for (const domainId of ['alu', 'lfp', 'steel']) {
       }
     }
   }
+  let intraMin = Infinity;
+  let intraPair = '';
+  for (const members of clusterList) {
+    for (let i = 0; i < members.length; i += 1) {
+      for (let j = i + 1; j < members.length; j += 1) {
+        const d = Math.hypot(members[j].x - members[i].x, members[j].y - members[i].y);
+        if (d < intraMin) {
+          intraMin = d;
+          intraPair = `${members[i].code} x ${members[j].code}`;
+        }
+      }
+    }
+  }
+  assert.ok(
+    intraMin >= MIN_INTRA_CLUSTER_DIST - COORD_ROUNDING_EPSILON,
+    `${domainId}: intra-cluster nodes too close (${intraMin.toFixed(2)}px < ` +
+      `${MIN_INTRA_CLUSTER_DIST}px, ${intraPair})`,
+  );
+
   const filteredEntities = activeEntities.map((e) => ({ ...e, kind: 'entity' }));
   const initSet = buildCollapsedSetForPreset(forest, forest.defaultPresetLevel);
 
@@ -257,12 +271,6 @@ for (const domainId of ['alu', 'lfp', 'steel']) {
   // different L1 clusters keep CROSS_CLUSTER_CLEARANCE px of air between their circles. `style.size` is
   // the diameter the user actually sees (22 entity, 27 collapsed root, 30 virtual module), so a wrong
   // radius assumption inside the layout fails here instead of passing on a shared constant.
-  const CROSS_CLUSTER_CLEARANCE = 6;
-  // `posById` rounds exported coordinates to 0.1px, so a pair the layout kept at exactly 6.00 can measure
-  // as low as 6 - sqrt(0.1^2 + 0.1^2) = 5.86 here. The tolerance keeps such a boundary case from being
-  // reported as a failure that is only quantisation; it is far smaller than the 4.55px the guard has to
-  // catch on the reviewed geometry.
-  const CLEARANCE_ROUNDING_EPSILON = 0.15;
   let minClear = Infinity;
   const assertClusterClearance = (label, graph) => {
     let worstLabel = '';
@@ -282,7 +290,7 @@ for (const domainId of ['alu', 'lfp', 'steel']) {
       }
     }
     assert.ok(
-      minClear >= CROSS_CLUSTER_CLEARANCE - CLEARANCE_ROUNDING_EPSILON,
+      minClear >= CROSS_CLUSTER_CLEARANCE - COORD_ROUNDING_EPSILON,
       `${domainId}: ${label} cross-cluster clearance ${minClear.toFixed(2)}px < ` +
         `${CROSS_CLUSTER_CLEARANCE}px (${worstLabel})`,
     );
@@ -338,7 +346,7 @@ for (const domainId of ['alu', 'lfp', 'steel']) {
   console.log(
     `PASS ${domainId}: treeCards=${treeFocus.cards.length}, capsules=${capsuleGraph.entityNodeCount}n/${capsuleGraph.edgeCount}e, ` +
       `celadon(${spanW.toFixed(1)}x${spanH.toFixed(1)}) clusters=${clusterList.length} minCross=${minCrossDist.toFixed(1)}px ` +
-      `minClear=${minClear.toFixed(2)}px ` +
+      `minClear=${minClear.toFixed(2)}px intraMin=${intraMin.toFixed(2)}px ` +
       `zoom(${zoomText}) init=${gInit.data.nodes.length}n(${gInit.edgeCount}e) -> +1=${gExp.data.nodes.length}n -> ` +
       `ALL=${gAll.entityNodeCount}n(${gAll.edgeCount}e, +props=${gWithOverlayAndProps.propertyNodeCount}) [0.00px drift]`,
   );
