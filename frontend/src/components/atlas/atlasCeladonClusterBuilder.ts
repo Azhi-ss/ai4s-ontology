@@ -224,107 +224,128 @@ export function getPureInheritanceCeladonLayout(
     if (!moved) break;
   }
 
-  // Adaptive L1 cluster clearance (`repulsion-scaled`): adjacent cluster centres must reserve room
-  // proportional to their own expanded footprint, so a large cluster is never crowded by its
-  // neighbour even when both are fully expanded. Every cluster (one root subtree) is translated
-  // rigidly, so intra-cluster shape and the `minDist` node clearance above stay intact and every
-  // fold preset keeps exactly the same coordinates (zero drift).
+  // Adaptive L1 cluster clearance (`repulsion-scaled`): L1 centres start on a fixed ring, so a large
+  // cluster is crowded by its neighbour as soon as both expand. This pass adds inter-cluster air on top
+  // of the `minDist` pass above: whole root subtrees are pushed apart until every pair of nodes that
+  // live in *different* clusters is at least `CROSS_CLUSTER_MIN_DIST` apart. Only rigid translation is
+  // used, so intra-cluster shape stays intact and every fold preset keeps identical coordinates (zero
+  // drift). Spacing follows the real node outline instead of a bounding circle, which keeps the world
+  // (and therefore the fit zoom of all three reused panes) close to the un-cleared layout.
   if (roots.length > 1) {
-    const clusterIdx: number[][] = [];
-    const rootIdx: number[] = [];
+    const clusterMemberIdx: number[][] = [];
+    const clusterCentreIdx: number[] = [];
     for (const rootId of roots) {
-      const ri = idxById.get(rootId);
-      if (ri === undefined) continue;
-      const members: number[] = [ri];
-      const stack = [...(forest.nodesById.get(rootId)?.childIds ?? [])];
+      const centre = idxById.get(rootId);
+      if (centre === undefined) continue;
+      const members: number[] = [];
+      const stack = [rootId];
       while (stack.length > 0) {
         const id = stack.pop()!;
         const mi = idxById.get(id);
         if (mi !== undefined) members.push(mi);
         for (const cid of forest.nodesById.get(id)?.childIds ?? []) stack.push(cid);
       }
-      clusterIdx.push(members);
-      rootIdx.push(ri);
+      clusterMemberIdx.push(members);
+      clusterCentreIdx.push(centre);
     }
-    const clusterCount = clusterIdx.length;
+    // `2 * 13.5 + 6`: 13.5px is the largest *static* celadon radius (11px entity, 13.5px folded root;
+    // the 18px selected ring is a transient highlight, not a layout state), and the 6px is the extra air
+    // on top of the `minDist = 25` packing above, so two neighbouring clusters read as separate groups
+    // instead of one blob.
+    const CROSS_CLUSTER_MIN_DIST = 2 * 13.5 + 6;
 
-    // Per-cluster footprint = the cluster's own expanded radius (`footprint`), never its folded one,
-    // so the clearance is independent of which preset is displayed.
-    const footprint = new Float64Array(clusterCount);
-    let centreX = 0;
-    let centreY = 0;
-    for (let k = 0; k < clusterCount; k += 1) {
-      let r = 24; // smallest L1 circle (30px diameter) plus breathing room
-      for (const mi of clusterIdx[k]) {
-        r = Math.max(r, Math.hypot(xs[mi] - xs[rootIdx[k]], ys[mi] - ys[rootIdx[k]]) + 11);
+    // Bounding radius per cluster (max member distance from its centre). Translations are rigid, so this
+    // is constant: it orders the insertion (biggest first) and prunes the fit test below.
+    const clusterRadius = clusterMemberIdx.map((members, k) => {
+      const centre = clusterCentreIdx[k];
+      let r = 0;
+      for (const mi of members) {
+        r = Math.max(r, Math.hypot(xs[mi] - xs[centre], ys[mi] - ys[centre]));
       }
-      footprint[k] = r;
-      centreX += xs[rootIdx[k]];
-      centreY += ys[rootIdx[k]];
-    }
-    centreX /= clusterCount;
-    centreY /= clusterCount;
+      return r;
+    });
 
-    const CLUSTER_GAP = 10;
-    const CLEARANCE_SCALE = 1.03;
-    const CLEARANCE_STEPS = 240;
-    for (let step = 0; step < CLEARANCE_STEPS; step += 1) {
-      const alpha = (1 - step / CLEARANCE_STEPS) * 0.9;
-      const pushX = new Float64Array(clusterCount);
-      const pushY = new Float64Array(clusterCount);
-      for (let i = 0; i < clusterCount; i += 1) {
-        for (let j = i + 1; j < clusterCount; j += 1) {
-          let ux = xs[rootIdx[j]] - xs[rootIdx[i]];
-          let uy = ys[rootIdx[j]] - ys[rootIdx[i]];
-          const d = Math.hypot(ux, uy) || 0.01;
-          const target = (footprint[i] + footprint[j]) * CLEARANCE_SCALE + CLUSTER_GAP;
-          if (d >= target) continue;
-          const push = (target - d) * 0.5;
-          ux /= d;
-          uy /= d;
-          pushX[i] -= ux * push;
-          pushY[i] -= uy * push;
-          pushX[j] += ux * push;
-          pushY[j] += uy * push;
-        }
-      }
-      for (let k = 0; k < clusterCount; k += 1) {
-        pushX[k] -= (xs[rootIdx[k]] - centreX) * 0.05;
-        pushY[k] -= (ys[rootIdx[k]] - centreY) * 0.05;
-        const mx = Math.max(-18, Math.min(18, pushX[k] * alpha));
-        const my = Math.max(-18, Math.min(18, pushY[k] * alpha));
-        if (mx === 0 && my === 0) continue;
-        for (const mi of clusterIdx[k]) {
-          xs[mi] += mx;
-          ys[mi] += my;
-        }
-      }
-    }
-    // Deterministic final pass: the clearance promise has to hold exactly, no jitter/randomness.
-    for (let pass = 0; pass < 60; pass += 1) {
-      let moved = false;
-      for (let i = 0; i < clusterCount; i += 1) {
-        for (let j = i + 1; j < clusterCount; j += 1) {
-          const ddx = xs[rootIdx[j]] - xs[rootIdx[i]];
-          const ddy = ys[rootIdx[j]] - ys[rootIdx[i]];
-          const d = Math.hypot(ddx, ddy) || 0.01;
-          const target = (footprint[i] + footprint[j]) * CLEARANCE_SCALE + CLUSTER_GAP;
-          if (d >= target) continue;
-          const push = (target - d) * 0.5;
-          const ux = ddx / d;
-          const uy = ddy / d;
-          for (const mi of clusterIdx[i]) {
-            xs[mi] -= ux * push;
-            ys[mi] -= uy * push;
+    // Deterministic insertion instead of relaxation: clusters are placed one by one, biggest first, at the
+    // first free position found on an outward spiral around their ring seed. A placed cluster never moves
+    // again, so the pass cannot oscillate, it keeps most clusters near the ring they started on, and it
+    // ends with the spacing promise holding exactly (no random tie-breaking, no jitter).
+    const order = [...clusterMemberIdx.keys()].sort(
+      (a, b) => clusterRadius[b] - clusterRadius[a] || a - b,
+    );
+    const placedMembers: number[] = [];
+    let placedReach = 0; // max |position| of any placed node, used to bound the spiral
+    const SPIRAL_STEP = 12;
+    // Spiral on an ellipse: the ring seed already compresses y by 0.84 and the panes that reuse this
+    // layout are landscape (main canvas 756x580, release preview 560x260), so a rounder pack would only
+    // waste the shorter side and force 适应画布 to zoom out further.
+    const SPIRAL_Y_SCALE = 0.8;
+    for (const k of order) {
+      const members = clusterMemberIdx[k];
+      const centre = clusterCentreIdx[k];
+      const cx = xs[centre];
+      const cy = ys[centre];
+
+      // A candidate offset is free when every node of this cluster stays
+      // `CROSS_CLUSTER_MIN_DIST` away from every already placed node.
+      const fits = (offsetX: number, offsetY: number): boolean => {
+        for (const placed of placedMembers) {
+          const bx = xs[placed];
+          const by = ys[placed];
+          // Cheap reject: cluster nodes are within `clusterRadius[k]` of the candidate centre.
+          if (
+            Math.hypot(bx - (cx + offsetX), by - (cy + offsetY)) >
+            clusterRadius[k] + CROSS_CLUSTER_MIN_DIST
+          ) {
+            continue;
           }
-          for (const mj of clusterIdx[j]) {
-            xs[mj] += ux * push;
-            ys[mj] += uy * push;
+          for (const mi of members) {
+            if (
+              Math.hypot(xs[mi] + offsetX - bx, ys[mi] + offsetY - by) <
+              CROSS_CLUSTER_MIN_DIST
+            ) {
+              return false;
+            }
           }
-          moved = true;
+        }
+        return true;
+      };
+
+      // Past this offset the candidate centre is further from every placed node than
+      // `clusterRadius[k] + CROSS_CLUSTER_MIN_DIST`, so the first candidate on that ring is free and the
+      // spiral terminates without an arbitrary cap (`|offset| >= SPIRAL_Y_SCALE * radius`).
+      const freeRadius =
+        (Math.hypot(cx, cy) + clusterRadius[k] + placedReach + CROSS_CLUSTER_MIN_DIST) /
+        SPIRAL_Y_SCALE;
+      let offsetX = 0;
+      let offsetY = 0;
+      for (let ring = 0; ; ring += 1) {
+        const radius = ring * SPIRAL_STEP;
+        const samples = ring === 0 ? 1 : Math.min(48, 6 * ring);
+        let found = false;
+        for (let s = 0; s < samples && !found; s += 1) {
+          // Rotate each ring so successive rings do not sample the same directions.
+          const angle = (2 * Math.PI * s) / samples + ring * 0.7;
+          const tryX = radius * Math.cos(angle);
+          const tryY = radius * Math.sin(angle) * SPIRAL_Y_SCALE;
+          if (fits(tryX, tryY)) {
+            offsetX = tryX;
+            offsetY = tryY;
+            found = true;
+          }
+        }
+        if (found || radius >= freeRadius) break;
+      }
+
+      if (offsetX !== 0 || offsetY !== 0) {
+        for (const mi of members) {
+          xs[mi] += offsetX;
+          ys[mi] += offsetY;
         }
       }
-      if (!moved) break;
+      for (const mi of members) {
+        placedMembers.push(mi);
+        placedReach = Math.max(placedReach, Math.hypot(xs[mi], ys[mi]));
+      }
     }
   }
 

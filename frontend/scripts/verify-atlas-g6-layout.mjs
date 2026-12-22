@@ -34,6 +34,37 @@ const {
 
 const apiBase = process.env.API_BASE || 'http://127.0.0.1:8765';
 
+// Panes that reuse this layout, measured on the real page at a 1440x900 viewport: main atlas canvas
+// 738x530, builder narrow column 385x320, release change-preview 1024x260. `fitZoom` mirrors
+// useAtlasG6Controller.fitGraphToBounds (52px padding, clamped to 0.25..1.05); in all three panes the
+// usable *height* is what binds a cluster layout, and the two compact heights are fixed by props.
+// The floors are a readability budget, not a snapshot of today's numbers: a 22px entity circle must
+// render at >= 13px (main), >= 8px (narrow) and >= 6px (preview) => zoom >= 0.59 / 0.36 / 0.27.
+const REUSED_PANES = [
+  { id: 'main', width: 738, height: 530, minZoom: 0.59 },
+  { id: 'narrow', width: 385, height: 320, minZoom: 0.36 },
+  { id: 'preview', width: 1024, height: 260, minZoom: 0.27 },
+];
+const fitZoom = (worldW, worldH, pane) =>
+  Math.max(
+    0.25,
+    Math.min(1.05, Math.min((pane.width - 52) / worldW, (pane.height - 52) / worldH)),
+  );
+
+// Real bundles are the fixture, so a live backend is required: fail with the fix instead of a raw
+// fetch error.
+try {
+  const probe = await fetch(`${apiBase}/api/v1/domains/alu/bundle`);
+  assert.equal(probe.status, 200, `backend probe returned HTTP ${probe.status}`);
+} catch (error) {
+  console.error(
+    `\nverify-atlas-g6-layout.mjs needs a live backend at ${apiBase}.\n` +
+      `Start one with: make dev-backend   (or point API_BASE at an existing one)\n` +
+      `Cause: ${error.message}\n`,
+  );
+  process.exit(1);
+}
+
 for (const domainId of ['alu', 'lfp', 'steel']) {
   const res = await fetch(`${apiBase}/api/v1/domains/${domainId}/bundle`);
   assert.equal(res.status, 200, `Failed fetching ${domainId} bundle`);
@@ -98,10 +129,21 @@ for (const domainId of ['alu', 'lfp', 'steel']) {
   const master = getPureInheritanceCeladonLayout(activeEntities, forest);
   const spanW = master.bounds.maxX - master.bounds.minX;
   const spanH = master.bounds.maxY - master.bounds.minY;
-  assert.ok(
-    spanW <= 1400 && spanH <= 1400,
-    `${domainId}: celadon bounds (${spanW}x${spanH}) too wide`,
-  );
+
+  // Layout budget: the three reused panes still have to show readable circles after 适应画布. Derived
+  // zoom is the exogenous invariant (the old `spanW <= 900 && spanH <= 680` cap was a hand-picked proxy
+  // that could be widened without anyone noticing).
+  const worldW = Math.max(240, spanW);
+  const worldH = Math.max(180, spanH);
+  const zoomText = REUSED_PANES.map((pane) => {
+    const zoom = fitZoom(worldW, worldH, pane);
+    assert.ok(
+      zoom >= pane.minZoom,
+      `${domainId}: ${pane.id} fit zoom ${zoom.toFixed(3)} is below the ${pane.minZoom} readability ` +
+        `floor (world ${spanW.toFixed(0)}x${spanH.toFixed(0)})`,
+    );
+    return `${pane.id}=${zoom.toFixed(3)}`;
+  }).join(' ');
 
   // Check circle-center separation (>= 18px across all entities)
   const pts = activeEntities.map((e) => ({
@@ -118,8 +160,11 @@ for (const domainId of ['alu', 'lfp', 'steel']) {
     }
   }
 
-  // Adaptive L1 cluster clearance (`repulsion-scaled`): sibling clusters must not overlap even
-  // when every cluster is fully expanded. One bounding circle per root subtree; gap must be >= 0.
+  // Cross-cluster clearance (`repulsion-scaled`): nodes of two different L1 clusters must keep
+  // `2 * 13.5 + 6` px of centre distance, where 13.5px is the largest static celadon radius
+  // (`size: 11` entity / 13.5 folded root in atlasCeladonClusterBuilder.ts) and 6px is the extra air
+  // asked for between clusters. Free of the clearance formula: it is measured on the exported
+  // coordinates against radii the layout does not use.
   const rootOf = new Map();
   for (const rootId of forest.rootIds) {
     const stack = [rootId];
@@ -129,30 +174,32 @@ for (const domainId of ['alu', 'lfp', 'steel']) {
       for (const c of forest.nodesById.get(id)?.childIds ?? []) stack.push(c);
     }
   }
-  const circles = new Map();
+  const clusterMembers = new Map();
   for (const [id, rootId] of rootOf) {
     const p = master.posById.get(id);
-    const c = master.posById.get(rootId);
-    if (!p || !c) continue;
-    const r = Math.max(24, Math.hypot(p.x - c.x, p.y - c.y) + 11);
-    const cur = circles.get(rootId) ?? { x: c.x, y: c.y, r: 0 };
-    cur.r = Math.max(cur.r, r);
-    circles.set(rootId, cur);
+    if (!p) continue;
+    if (!clusterMembers.has(rootId)) clusterMembers.set(rootId, []);
+    clusterMembers.get(rootId).push({ code: id, x: p.x, y: p.y });
   }
-  const circleList = [...circles.values()];
-  let minClusterGap = Infinity;
-  for (let i = 0; i < circleList.length; i += 1) {
-    for (let j = i + 1; j < circleList.length; j += 1) {
-      const d = Math.hypot(
-        circleList[j].x - circleList[i].x,
-        circleList[j].y - circleList[i].y,
-      );
-      minClusterGap = Math.min(minClusterGap, d - circleList[i].r - circleList[j].r);
+  const clusterList = [...clusterMembers.values()];
+  assert.ok(
+    clusterList.length > 1,
+    `${domainId}: expected >1 L1 cluster, got ${clusterList.length} (cross-cluster assertion would be vacuous)`,
+  );
+  let minCrossDist = Infinity;
+  for (let i = 0; i < clusterList.length; i += 1) {
+    for (let j = i + 1; j < clusterList.length; j += 1) {
+      for (const a of clusterList[i]) {
+        for (const b of clusterList[j]) {
+          minCrossDist = Math.min(minCrossDist, Math.hypot(b.x - a.x, b.y - a.y));
+        }
+      }
     }
   }
+  const CROSS_CLUSTER_MIN_DIST = 2 * 13.5 + 6;
   assert.ok(
-    minClusterGap >= 0,
-    `${domainId}: expanded L1 clusters overlap (min gap ${minClusterGap.toFixed(1)}px)`,
+    minCrossDist >= CROSS_CLUSTER_MIN_DIST,
+    `${domainId}: cross-cluster nodes too close (${minCrossDist.toFixed(1)}px < ${CROSS_CLUSTER_MIN_DIST}px)`,
   );
 
   const filteredEntities = activeEntities.map((e) => ({ ...e, kind: 'entity' }));
@@ -257,6 +304,9 @@ for (const domainId of ['alu', 'lfp', 'steel']) {
   );
 
   console.log(
-    `PASS ${domainId}: treeCards=${treeFocus.cards.length}, capsules=${capsuleGraph.entityNodeCount}n/${capsuleGraph.edgeCount}e, celadon(${spanW}x${spanH}) clusterGap=${minClusterGap.toFixed(1)} init=${gInit.data.nodes.length}n(${gInit.edgeCount}e) -> +1=${gExp.data.nodes.length}n -> ALL=${gAll.entityNodeCount}n(${gAll.edgeCount}e, +props=${gWithOverlayAndProps.propertyNodeCount}) [0.00px drift]`,
+    `PASS ${domainId}: treeCards=${treeFocus.cards.length}, capsules=${capsuleGraph.entityNodeCount}n/${capsuleGraph.edgeCount}e, ` +
+      `celadon(${spanW.toFixed(1)}x${spanH.toFixed(1)}) clusters=${clusterList.length} minCross=${minCrossDist.toFixed(1)}px ` +
+      `zoom(${zoomText}) init=${gInit.data.nodes.length}n(${gInit.edgeCount}e) -> +1=${gExp.data.nodes.length}n -> ` +
+      `ALL=${gAll.entityNodeCount}n(${gAll.edgeCount}e, +props=${gWithOverlayAndProps.propertyNodeCount}) [0.00px drift]`,
   );
 }

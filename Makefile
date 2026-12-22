@@ -1,4 +1,4 @@
-.PHONY: install bootstrap dev-backend dev-frontend build test e2e
+.PHONY: install bootstrap dev-backend dev-frontend build test e2e verify-layout
 
 PYTHON := backend/.venv/bin/python
 PYTEST := backend/.venv/bin/pytest
@@ -25,6 +25,12 @@ dev-frontend:
 
 test:
 	$(PYTEST) backend/tests -v
+
+# Geometry self-check for the celadon cluster layout: node spacing, zero-drift folding and the derived
+# 适应画布 zoom of the three panes that reuse it. Reads real bundles, so it needs a backend on
+# 127.0.0.1:8765 (`make dev-backend`) or API_BASE=<url>; it fails with that hint when none is up.
+verify-layout:
+	cd frontend && node scripts/verify-atlas-g6-layout.mjs
 
 e2e: build
 	npx --prefix e2e playwright test --config e2e/playwright.config.ts
