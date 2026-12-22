@@ -36,8 +36,10 @@ const apiBase = process.env.API_BASE || 'http://127.0.0.1:8765';
 
 // Panes that reuse this layout, measured on the real page at a 1440x900 viewport: main atlas canvas
 // 738x530, builder narrow column 385x320, release change-preview 1024x260. `fitZoom` mirrors
-// useAtlasG6Controller.fitGraphToBounds (52px padding, clamped to 0.25..1.05); in all three panes the
-// usable *height* is what binds a cluster layout, and the two compact heights are fixed by props.
+// useAtlasG6Controller.fitGraphToBounds (52px padding, clamped to 0.25..1.05). Which axis binds depends
+// on the world ratio: height wins in the main pane up to worldW/worldH = 686/478 = 1.435, so a wide
+// world (about worldW > 934 against a 651-high layout) starts losing zoom to its width instead; the two
+// compact panes are height-bound at every size we have seen. The two compact heights are fixed by props.
 // The floors are a readability budget, not a snapshot of today's numbers: a 22px entity circle must
 // render at >= 13px (main), >= 8px (narrow) and >= 6px (preview) => zoom >= 0.59 / 0.36 / 0.27.
 const REUSED_PANES = [
@@ -256,6 +258,11 @@ for (const domainId of ['alu', 'lfp', 'steel']) {
   // the diameter the user actually sees (22 entity, 27 collapsed root, 30 virtual module), so a wrong
   // radius assumption inside the layout fails here instead of passing on a shared constant.
   const CROSS_CLUSTER_CLEARANCE = 6;
+  // `posById` rounds exported coordinates to 0.1px, so a pair the layout kept at exactly 6.00 can measure
+  // as low as 6 - sqrt(0.1^2 + 0.1^2) = 5.86 here. The tolerance keeps such a boundary case from being
+  // reported as a failure that is only quantisation; it is far smaller than the 4.55px the guard has to
+  // catch on the reviewed geometry.
+  const CLEARANCE_ROUNDING_EPSILON = 0.15;
   let minClear = Infinity;
   const assertClusterClearance = (label, graph) => {
     let worstLabel = '';
@@ -275,7 +282,7 @@ for (const domainId of ['alu', 'lfp', 'steel']) {
       }
     }
     assert.ok(
-      minClear >= CROSS_CLUSTER_CLEARANCE,
+      minClear >= CROSS_CLUSTER_CLEARANCE - CLEARANCE_ROUNDING_EPSILON,
       `${domainId}: ${label} cross-cluster clearance ${minClear.toFixed(2)}px < ` +
         `${CROSS_CLUSTER_CLEARANCE}px (${worstLabel})`,
     );

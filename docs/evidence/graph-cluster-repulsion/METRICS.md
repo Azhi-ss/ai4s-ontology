@@ -9,6 +9,8 @@
    （22 实体 / 27 折叠根 / 30 虚拟模块，见 `buildAtlasCeladonEntityGraph`）。
    规则是 `minClear >= 6px`：两个相邻簇的圆之间至少留 6px 净空。`minClear < 0` 即两圆相交。
    验证脚本从**已构建图谱的 `style.size`** 读半径逐对判定，不引用布局内部公式（见 `assertClusterClearance`）。
+   坐标导出时取整到 0.1px，最坏把未取整的 6.00 量成 `6 − √(0.1² + 0.1²) = 5.86`，因此脚本的判定带
+   `0.15px` 的量化容差（`CLEARANCE_ROUNDING_EPSILON`）；这个容差远小于它要抓的 4.55px（上一版 steel）。
 2. **跨簇中心距 `minCross`**：同上取跨簇节点的圆心距最小值（只有和信息，不参与判定）。
 3. **world**：`getPureInheritanceCeladonLayout` 返回的 bounds 尺寸（含 42/36px 内边距）。
 4. **派生 fit zoom**：`max(0.25, min(1.05, min((paneW-52)/worldW, (paneH-52)/worldH)))`，
@@ -77,3 +79,8 @@ AssertionError [ERR_ASSERTION]: steel: initial preset cross-cluster clearance 4.
   真实语料最大 21 个 L1 簇（冷启动 steel 20ms 量级）；r2 复审在合成森林上测得
   200 簇 / 40 子节点约 4.8s、100×40 约 12s。当前语料没有这个规模，真要支持需要网格剪枝。
 - 单簇域（`clusterList.length <= 1`）不进入该 pass，验证脚本对这种域直接断言失败而不是恒真通过。
+- **选中态是瞬态**：选中节点渲染 36px（r18），而布局按静态半径（11 / 13.5 / 15）预留，所以选中球相对
+  邻居最多外溢 1px 圆（r18 对 22px 实体）或约 3px 的 4px 描边；同一时刻只有一个节点选中，属高亮而非布局
+  状态，未改行为。
+- **属性/指标卫星节点**（`expandProperties`）不在净空规则内：它们挂在所属实体旁，若实体贴着簇边界，
+  卫星可能伸入邻簇留白。与旧 pass 行为一致，不在本票判据内。

@@ -252,6 +252,9 @@ export function getPureInheritanceCeladonLayout(
     // node (36 selected, a transient highlight and not a layout state, / 30 virtual module, / 27
     // collapsed root, / 22 entity). Reading the per-preset size here would tie the master coordinates to
     // the fold preset and break zero drift, so each node reserves its own worst stable case.
+    // The 36px selected state stays out: at the reserved distance it overflows a neighbour by up to 1px
+    // of circle (its r18 against a 22px entity) or ~3px of its 4px selection stroke, and only one node
+    // is selected at a time, so it is a transient highlight rather than a layout state (see METRICS).
     const nodeRadius = allIds.map((id) => {
       const node = forest.nodesById.get(id);
       if (node?.isVirtualModule) return 15;
@@ -261,6 +264,8 @@ export function getPureInheritanceCeladonLayout(
     // The rule: two nodes in different clusters keep 6px of air on top of their own radii, so two
     // neighbouring clusters read as separate groups instead of one blob. Only the 6 is a spec constant
     // here, and `verify-atlas-g6-layout.mjs` asserts the same rule against the rendered `style.size`.
+    // The guarantee holds on these unrounded coordinates; `posById` rounds to 0.1px, so the guard
+    // tolerates 0.15px of quantisation instead of reporting a boundary case as a failure.
     const CROSS_CLUSTER_CLEARANCE = 6;
 
     // Bounding radius per cluster (max member distance from its centre). Translations are rigid, so this
