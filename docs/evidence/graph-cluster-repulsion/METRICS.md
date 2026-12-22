@@ -4,39 +4,41 @@
 
 ## 度量定义
 
-1. **跨簇节点间距** `minCross`：对每个 L1 根簇取全部子树成员（**完全展开**，与当前折叠预设无关），
-   取「属于不同簇的任意两个节点」的圆心距离最小值。静态半径上限 13.5px（11px 实体 / 13.5px 折叠根，
-   `atlasCeladonClusterBuilder.ts` 的 `size`），所以 `minCross >= 2 * 13.5 = 27` 即「0 重叠」；
-   本次实现的目标是 `2 * 13.5 + 6 = 33`（6px 额外的簇间留白）。
-2. **world**：`getPureInheritanceCeladonLayout` 返回的 bounds 尺寸（含 42/36px 内边距）。
-3. **派生 fit zoom**：`max(0.25, min(1.05, min((paneW-52)/worldW, (paneH-52)/worldH)))`，
+1. **逐对净空 `minClear`（主判据）**：对每个 L1 根簇取全部子树成员（**完全展开**，与折叠预设无关），
+   遍历所有**跨簇节点对**，取 `圆心距 - (size_i + size_j) / 2` 的最小值，其中 `size` 是节点实际渲染直径
+   （22 实体 / 27 折叠根 / 30 虚拟模块，见 `buildAtlasCeladonEntityGraph`）。
+   规则是 `minClear >= 6px`：两个相邻簇的圆之间至少留 6px 净空。`minClear < 0` 即两圆相交。
+   验证脚本从**已构建图谱的 `style.size`** 读半径逐对判定，不引用布局内部公式（见 `assertClusterClearance`）。
+2. **跨簇中心距 `minCross`**：同上取跨簇节点的圆心距最小值（只有和信息，不参与判定）。
+3. **world**：`getPureInheritanceCeladonLayout` 返回的 bounds 尺寸（含 42/36px 内边距）。
+4. **派生 fit zoom**：`max(0.25, min(1.05, min((paneW-52)/worldW, (paneH-52)/worldH)))`，
    即 `useAtlasG6Controller.fitGraphToBounds` 的实体分支。三个复用面板的尺寸在真实页面
-   1440×900 视口下**实测**：主画布 738×530、建本体窄栏 385×320、发版变更预览 1024×260
-   （三面都是高度受限，两个紧凑面板的高度由 props 固定）。
+   1440×900 视口下实测：主画布 738×530、建本体窄栏 385×320、发版变更预览 1024×260
+   （三面都是高度受限）。
 
-## 结果
+## 结果（同一脚本、同一面板尺寸下测得）
 
-| 域 | 版本 | world | minCross | 主画布 zoom | 窄栏 zoom | 预览 zoom |
-| --- | --- | --- | --- | --- | --- | --- |
-| steel (21 簇) | 改前 `origin/main` | 600.4×547 | 25.1px | 0.874 | 0.490 | 0.380 |
-| steel | 原 PR `44d284d`（外接圆间距） | 952.4×1043 | 41.1px | 0.458 | 0.257 | **0.250**（触底） |
-| steel | 现在（逐节点 clearance） | **711.7×671.9** | **33.1px** | **0.711** | **0.399** | **0.310** |
-| alu (3 簇) | 改前 | 650.4×547 | 36.7px | 0.874 | 0.490 | 0.380 |
-| alu | 原 PR | 846.8×726.6 | 97.3px | 0.658 | 0.369 | 0.286 |
-| alu | 现在 | 650.4×547 | 36.7px | 0.874 | 0.490 | 0.380 |
-| lfp (3 簇) | 改前 | 666.4×547 | 48.0px | 0.874 | 0.490 | 0.380 |
-| lfp | 原 PR | 849.5×708.2 | 98.2px | 0.675 | 0.378 | 0.294 |
-| lfp | 现在 | 666.4×547 | 48.0px | 0.874 | 0.490 | 0.380 |
+| 域 | 版本 | world | minCross | **minClear** | 主画布 | 窄栏 | 预览 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| steel (21 簇) | 改前 `origin/main` | 600.4×547 | 25.1px | **−0.55px**（圆相交） | 0.874 | 0.490 | 0.380 |
+| steel | 上一版 `965ae44` | 711.7×671.9 | 33.1px | **4.55px**（不达 6px） | 0.711 | 0.399 | 0.310 |
+| steel | **现在** | **723.1×651.1** | 28.4px | **6.43px** | **0.734** | **0.412** | **0.319** |
+| alu (3 簇) | 改前 / 上一版 / 现在 | 650.4×547 | 36.7px | 14.73px | 0.874 | 0.490 | 0.380 |
+| lfp (3 簇) | 改前 / 上一版 / 现在 | 666.4×547 | 48.0px | 26.01px | 0.874 | 0.490 | 0.380 |
 
 读法：
 
-- **steel 是唯一有回归代价的域**（21 个簇同时展开），三个面的缩放相对改前为 −19% / −19% / −18%
-  （原 PR 是 −48% / −48% / 触底 0.25）；`minCross` 从改前的 25.1px 升到 33.1px，
-  即实体圆之间的净空从 3.1px 增到 11.1px（折叠根 6.1px），簇间留白这一功能目的仍然达成。
-- **alu / lfp 完全回到改前数字**（world、zoom 逐位一致）：这两个域的 3 簇本来就满足逐节点间距，
-  插入法一处未动，所以「不需要的地方零影响」。
-- 原 PR 的 `minCross` 更大（41.1/97.3/98.2）不是优点：那是外接圆规则把簇两两按整团半径推开的副作用，
-  代价就是 world 膨胀和缩放回退。逐节点规则只保留真实节点圆需要的距离。
+- **主判据从「中心距 ≥ 33px」换成「逐对净空 ≥ 6px」**。旧式子 `2 × 13.5 + 6` 用了最大的*静态*
+  半径 13.5px，但 steel 的 21 个 L1 簇全是 size 30 的虚拟模块（半径 15px），所以对它只等于 3px
+  净空——`965ae44` 实测最紧的一对 `vmod::质量处置 × vmod::规范来源` 只有 4.55px，
+  由新断言如实报出：`steel: initial preset cross-cluster clearance 4.55px < 6px`。
+  现在按每对节点的真实半径判定（布局侧 `r_i + r_j + 6px`），同一对达到 6.43px。
+- steel 的 world 由 711.7×671.9 变为 **723.1×651.1**（更宽、更矮，面积 0.96×）：逐对规则对
+  实体×实体只要求 28px（旧规则一律 33px），因此部分簇反而可以靠得更近；三面缩放同步回升到
+  **0.734 / 0.412 / 0.319**（相对改前 0.874 / 0.490 / 0.380 仍是 −16% / −16% / −16%）。
+- alu / lfp **逐位不变**：3 簇本来就满足逐对净空，插入循环在 ring 0 即无冲突，一处未移动。
+- 「0 重叠」在改前其实**不成立**（steel `minClear = −0.55px`）：改前的 `minDist = 25` 全局松弛
+  对 size 30 的相邻虚拟模块不足。这也是本 pass 的存在理由。
 
 ## 复现
 
@@ -44,13 +46,16 @@
 cd frontend && node scripts/verify-atlas-g6-layout.mjs   # 或仓库根 `make verify-layout`
 # 需要 127.0.0.1:8765 上的后端（真实 bundle 是 fixture）：API_BASE=<url> 可指向别处，
 # 后端不在时脚本会直接报出 「needs a live backend at ...」 并退出 1。
-# PASS 行打印 clusters / minCross / zoom(main narrow preview)：
-#   PASS steel: ... celadon(711.7x671.9) clusters=21 minCross=33.1px zoom(main=0.711 narrow=0.399 preview=0.310) ... [0.00px drift]
+# PASS 行打印 clusters / minCross / minClear 与三面 zoom：
+#   PASS steel: ... clusters=21 minCross=28.4px minClear=6.43px zoom(main=0.734 narrow=0.412 preview=0.319) ... [0.00px drift]
 ```
 
-改前 / 原 PR 的数字用同一脚本在对应版本的 `atlasCeladonClusterBuilder.ts` 上测得
-（把三处几何断言临时换成 `console.log`，见本文件的提交历史；`make verify-layout` 的断言本身
-在改前版本上会如实失败：`steel: cross-cluster nodes too close (25.1px < 33px)`）。
+改前与上一版的数字用同一脚本在对应提交的 `atlasCeladonClusterBuilder.ts` 上测得（把断言临时换成
+`console.log` 或把阈值放宽）。`make verify-layout` 在 `965ae44` 几何上会如实失败：
+
+```
+AssertionError [ERR_ASSERTION]: steel: initial preset cross-cluster clearance 4.55px < 6px (vmod::质量处置 x vmod::规范来源)
+```
 
 ## 截图（真实页面，1440×900，同一数据同一层级）
 
@@ -60,12 +65,15 @@ cd frontend && node scripts/verify-atlas-g6-layout.mjs   # 或仓库根 `make ve
 | `baseline-full-steel.png` | 主画布 | `origin/main`，steel，全量 | 133 / 112 |
 | `after-l2-steel.png` | 主画布 | 现在，steel，L2 | 105 / 84 |
 | `after-full-steel.png` | 主画布 | 现在，steel，全量 | 133 / 112 |
-| `before-narrow-steel.png` / `after-narrow-steel.png` | 建本体窄栏 385×320 | 原 PR `44d284d` / 现在，steel 增量会话 `bld_d5a65b7a5111` | 89 / 67 |
-| `before-preview-lfp.png` / `after-preview-lfp.png` | 发版变更预览 1024×260 | 原 PR `44d284d` / 现在，lfp 待审草稿 `lfp-powder-process-v0.1` | 68 / 68 |
+| `before-narrow-steel.png` / `after-narrow-steel.png` | 建本体窄栏 385×320 | 上一版 `965ae44` / 现在，steel 增量会话 `bld_d5a65b7a5111` | 89 / 67 |
+| `before-preview-lfp.png` / `after-preview-lfp.png` | 发版变更预览 1024×260 | 上一版 `965ae44` / 现在，lfp 待审草稿 `lfp-powder-process-v0.1` | 68 / 68 |
 
-## 代价（如实说明）
+## 代价与已知边界（如实说明）
 
-- 簇间留白仍然要占面积：21 簇同时展开时 world 由 600×547 增到 711.7×671.9（面积 1.46×），
-  三个面的「适应画布」因此各自缩小约 19%；这是「簇间留白」与「球大」之间的直接取舍，
-  再压回去只能改簇内排布（`stepR`/`spread`）或放大画布/面板，不在本票范围。
-- 单簇域（`clusterList.length <= 1`）不进入该 pass，验证脚本对这种域会直接断言失败而不是恒真通过。
+- 簇间留白仍然占面积：21 簇同时展开时 world 由 600×547 增到 723×651（面积 1.44×），
+  三个面的「适应画布」各自缩小约 16%；这是「簇间留白」与「球大」之间的直接取舍，
+  再压回去只能改簇内排布（`stepR` / `spread`）或放大画布/面板，不在本票范围。
+- 插入 pass 的代价是「候选位置 × 已放置成员 × 簇成员」，最坏情况对节点数二次。
+  真实语料最大 21 个 L1 簇（冷启动 steel 20ms 量级）；r2 复审在合成森林上测得
+  200 簇 / 40 子节点约 4.8s、100×40 约 12s。当前语料没有这个规模，真要支持需要网格剪枝。
+- 单簇域（`clusterList.length <= 1`）不进入该 pass，验证脚本对这种域直接断言失败而不是恒真通过。

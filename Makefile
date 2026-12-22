@@ -26,9 +26,11 @@ dev-frontend:
 test:
 	$(PYTEST) backend/tests -v
 
-# Geometry self-check for the celadon cluster layout: node spacing, zero-drift folding and the derived
-# 适应画布 zoom of the three panes that reuse it. Reads real bundles, so it needs a backend on
-# 127.0.0.1:8765 (`make dev-backend`) or API_BASE=<url>; it fails with that hint when none is up.
+# Geometry self-check for the celadon cluster layout: node spacing, per-pair cross-cluster clearance,
+# zero-drift folding and the derived 适应画布 zoom of the three panes that reuse it. Reads real bundles,
+# so it needs a backend on 127.0.0.1:8765 (`make dev-backend`) or API_BASE=<url>; it fails with that
+# hint when none is up. Deliberately not part of `test` or `e2e`: those stay hermetic, and this repo
+# runs no CI, so run this target by hand after any change to the layout.
 verify-layout:
 	cd frontend && node scripts/verify-atlas-g6-layout.mjs
 

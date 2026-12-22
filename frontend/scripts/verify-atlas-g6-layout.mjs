@@ -160,11 +160,9 @@ for (const domainId of ['alu', 'lfp', 'steel']) {
     }
   }
 
-  // Cross-cluster clearance (`repulsion-scaled`): nodes of two different L1 clusters must keep
-  // `2 * 13.5 + 6` px of centre distance, where 13.5px is the largest static celadon radius
-  // (`size: 11` entity / 13.5 folded root in atlasCeladonClusterBuilder.ts) and 6px is the extra air
-  // asked for between clusters. Free of the clearance formula: it is measured on the exported
-  // coordinates against radii the layout does not use.
+  // Cross-cluster clearance (`repulsion-scaled`) is asserted below on the *built* graphs, from the
+  // rendered `style.size` of each node, so this check never has to know how the layout reserves room.
+  // Here we only group the nodes by L1 root and measure the plain centre distance for the report.
   const rootOf = new Map();
   for (const rootId of forest.rootIds) {
     const stack = [rootId];
@@ -196,12 +194,6 @@ for (const domainId of ['alu', 'lfp', 'steel']) {
       }
     }
   }
-  const CROSS_CLUSTER_MIN_DIST = 2 * 13.5 + 6;
-  assert.ok(
-    minCrossDist >= CROSS_CLUSTER_MIN_DIST,
-    `${domainId}: cross-cluster nodes too close (${minCrossDist.toFixed(1)}px < ${CROSS_CLUSTER_MIN_DIST}px)`,
-  );
-
   const filteredEntities = activeEntities.map((e) => ({ ...e, kind: 'entity' }));
   const initSet = buildCollapsedSetForPreset(forest, forest.defaultPresetLevel);
 
@@ -259,6 +251,39 @@ for (const domainId of ['alu', 'lfp', 'steel']) {
     collapsedIds: new Set(),
   });
 
+  // The clearance rule the layout promises, checked per pair against the rendered radii: two nodes in
+  // different L1 clusters keep CROSS_CLUSTER_CLEARANCE px of air between their circles. `style.size` is
+  // the diameter the user actually sees (22 entity, 27 collapsed root, 30 virtual module), so a wrong
+  // radius assumption inside the layout fails here instead of passing on a shared constant.
+  const CROSS_CLUSTER_CLEARANCE = 6;
+  let minClear = Infinity;
+  const assertClusterClearance = (label, graph) => {
+    let worstLabel = '';
+    for (const a of graph.data.nodes) {
+      for (const b of graph.data.nodes) {
+        if (a.id === b.id) continue;
+        const rootA = rootOf.get(a.id);
+        const rootB = rootOf.get(b.id);
+        if (!rootA || !rootB || rootA === rootB) continue;
+        const clear =
+          Math.hypot(b.style.x - a.style.x, b.style.y - a.style.y) -
+          (a.style.size + b.style.size) / 2;
+        if (clear < minClear) {
+          minClear = clear;
+          worstLabel = `${a.id} x ${b.id}`;
+        }
+      }
+    }
+    assert.ok(
+      minClear >= CROSS_CLUSTER_CLEARANCE,
+      `${domainId}: ${label} cross-cluster clearance ${minClear.toFixed(2)}px < ` +
+        `${CROSS_CLUSTER_CLEARANCE}px (${worstLabel})`,
+    );
+  };
+  assertClusterClearance('initial preset', gInit);
+  assertClusterClearance('+1 expand', gExp);
+  assertClusterClearance('all expanded', gAll);
+
   // Existing real entity coordinates must be 100% invariant (0.00px drift) across L1/L2 -> +1 expand -> ALL
   const allPos = new Map(
     gAll.data.nodes.map((n) => [n.id, [n.style.x, n.style.y]]),
@@ -306,6 +331,7 @@ for (const domainId of ['alu', 'lfp', 'steel']) {
   console.log(
     `PASS ${domainId}: treeCards=${treeFocus.cards.length}, capsules=${capsuleGraph.entityNodeCount}n/${capsuleGraph.edgeCount}e, ` +
       `celadon(${spanW.toFixed(1)}x${spanH.toFixed(1)}) clusters=${clusterList.length} minCross=${minCrossDist.toFixed(1)}px ` +
+      `minClear=${minClear.toFixed(2)}px ` +
       `zoom(${zoomText}) init=${gInit.data.nodes.length}n(${gInit.edgeCount}e) -> +1=${gExp.data.nodes.length}n -> ` +
       `ALL=${gAll.entityNodeCount}n(${gAll.edgeCount}e, +props=${gWithOverlayAndProps.propertyNodeCount}) [0.00px drift]`,
   );

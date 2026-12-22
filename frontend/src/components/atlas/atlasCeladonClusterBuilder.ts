@@ -227,10 +227,10 @@ export function getPureInheritanceCeladonLayout(
   // Adaptive L1 cluster clearance (`repulsion-scaled`): L1 centres start on a fixed ring, so a large
   // cluster is crowded by its neighbour as soon as both expand. This pass adds inter-cluster air on top
   // of the `minDist` pass above: whole root subtrees are pushed apart until every pair of nodes that
-  // live in *different* clusters is at least `CROSS_CLUSTER_MIN_DIST` apart. Only rigid translation is
-  // used, so intra-cluster shape stays intact and every fold preset keeps identical coordinates (zero
-  // drift). Spacing follows the real node outline instead of a bounding circle, which keeps the world
-  // (and therefore the fit zoom of all three reused panes) close to the un-cleared layout.
+  // live in *different* clusters keeps `r_i + r_j + 6px`. Only rigid translation is used, so
+  // intra-cluster shape stays intact and every fold preset keeps identical coordinates (zero drift).
+  // Spacing follows the real node outline instead of a bounding circle, which keeps the world (and
+  // therefore the fit zoom of all three reused panes) close to the un-cleared layout.
   if (roots.length > 1) {
     const clusterMemberIdx: number[][] = [];
     const clusterCentreIdx: number[] = [];
@@ -248,11 +248,20 @@ export function getPureInheritanceCeladonLayout(
       clusterMemberIdx.push(members);
       clusterCentreIdx.push(centre);
     }
-    // `2 * 13.5 + 6`: 13.5px is the largest *static* celadon radius (11px entity, 13.5px folded root;
-    // the 18px selected ring is a transient highlight, not a layout state), and the 6px is the extra air
-    // on top of the `minDist = 25` packing above, so two neighbouring clusters read as separate groups
-    // instead of one blob.
-    const CROSS_CLUSTER_MIN_DIST = 2 * 13.5 + 6;
+    // Per-node *static* radius: half of the largest `size` buildAtlasCeladonEntityGraph can give that
+    // node (36 selected, a transient highlight and not a layout state, / 30 virtual module, / 27
+    // collapsed root, / 22 entity). Reading the per-preset size here would tie the master coordinates to
+    // the fold preset and break zero drift, so each node reserves its own worst stable case.
+    const nodeRadius = allIds.map((id) => {
+      const node = forest.nodesById.get(id);
+      if (node?.isVirtualModule) return 15;
+      return (node?.childIds.length ?? 0) > 0 ? 13.5 : 11;
+    });
+    const maxNodeRadius = nodeRadius.reduce((m, r) => Math.max(m, r), 0);
+    // The rule: two nodes in different clusters keep 6px of air on top of their own radii, so two
+    // neighbouring clusters read as separate groups instead of one blob. Only the 6 is a spec constant
+    // here, and `verify-atlas-g6-layout.mjs` asserts the same rule against the rendered `style.size`.
+    const CROSS_CLUSTER_CLEARANCE = 6;
 
     // Bounding radius per cluster (max member distance from its centre). Translations are rigid, so this
     // is constant: it orders the insertion (biggest first) and prunes the fit test below.
@@ -274,34 +283,44 @@ export function getPureInheritanceCeladonLayout(
     );
     const placedMembers: number[] = [];
     let placedReach = 0; // max |position| of any placed node, used to bound the spiral
+    // 12px per ring: finer rings cost more `fits` calls without separating clusters any further, coarser
+    // ones visibly quantise the clearance.
     const SPIRAL_STEP = 12;
     // Spiral on an ellipse: the ring seed already compresses y by 0.84 and the panes that reuse this
-    // layout are landscape (main canvas 756x580, release preview 560x260), so a rounder pack would only
-    // waste the shorter side and force 适应画布 to zoom out further.
+    // layout are landscape (main canvas 738x530, narrow column 385x320, release preview 1024x260,
+    // measured at a 1440x900 viewport, see docs/evidence/graph-cluster-repulsion/METRICS.md), so a
+    // rounder pack would only waste the shorter side and force 适应画布 to zoom out further.
     const SPIRAL_Y_SCALE = 0.8;
+    // Cost: candidate positions x placed members x cluster members, i.e. quadratic in the node count in
+    // the worst case. The spiral is bounded by `freeRadius`, and the real corpus tops out at 21 L1
+    // clusters; the r2 review measured synthetic forests (200 clusters / 40 children, and 100x40) in
+    // seconds. Nothing that size exists today, and a domain with hundreds of roots would want a grid
+    // prune (PR #1 review r2, R6).
     for (const k of order) {
       const members = clusterMemberIdx[k];
       const centre = clusterCentreIdx[k];
       const cx = xs[centre];
       const cy = ys[centre];
 
-      // A candidate offset is free when every node of this cluster stays
-      // `CROSS_CLUSTER_MIN_DIST` away from every already placed node.
+      // A candidate offset is free when every node of this cluster keeps `r_i + r_j + 6px` from every
+      // already placed node.
       const fits = (offsetX: number, offsetY: number): boolean => {
         for (const placed of placedMembers) {
           const bx = xs[placed];
           const by = ys[placed];
-          // Cheap reject: cluster nodes are within `clusterRadius[k]` of the candidate centre.
+          const placedRadius = nodeRadius[placed];
+          // Cheap reject: cluster members sit within `clusterRadius[k]` of the candidate centre, so past
+          // that plus the largest possible pair of radii nothing can conflict any more.
           if (
             Math.hypot(bx - (cx + offsetX), by - (cy + offsetY)) >
-            clusterRadius[k] + CROSS_CLUSTER_MIN_DIST
+            clusterRadius[k] + maxNodeRadius + placedRadius + CROSS_CLUSTER_CLEARANCE
           ) {
             continue;
           }
           for (const mi of members) {
             if (
               Math.hypot(xs[mi] + offsetX - bx, ys[mi] + offsetY - by) <
-              CROSS_CLUSTER_MIN_DIST
+              nodeRadius[mi] + placedRadius + CROSS_CLUSTER_CLEARANCE
             ) {
               return false;
             }
@@ -311,19 +330,22 @@ export function getPureInheritanceCeladonLayout(
       };
 
       // Past this offset the candidate centre is further from every placed node than
-      // `clusterRadius[k] + CROSS_CLUSTER_MIN_DIST`, so the first candidate on that ring is free and the
-      // spiral terminates without an arbitrary cap (`|offset| >= SPIRAL_Y_SCALE * radius`).
-      const freeRadius =
-        (Math.hypot(cx, cy) + clusterRadius[k] + placedReach + CROSS_CLUSTER_MIN_DIST) /
-        SPIRAL_Y_SCALE;
+      // `clusterRadius[k] + 2 * maxNodeRadius + 6px`, so the first candidate on that ring is free and
+      // the spiral always terminates (`|offset| >= SPIRAL_Y_SCALE * radius`). A non-finite world is the
+      // only input that cannot reach it, and is skipped instead of spinning forever.
+      const reservedReach = clusterRadius[k] + 2 * maxNodeRadius + CROSS_CLUSTER_CLEARANCE;
+      const freeRadius = (Math.hypot(cx, cy) + placedReach + reservedReach) / SPIRAL_Y_SCALE;
+      if (!Number.isFinite(cx) || !Number.isFinite(freeRadius)) continue;
       let offsetX = 0;
       let offsetY = 0;
       for (let ring = 0; ; ring += 1) {
         const radius = ring * SPIRAL_STEP;
+        // 48 samples is about 7.5 degrees apart at the largest radius; the cap keeps a far ring from
+        // costing more `fits` calls than a near one.
         const samples = ring === 0 ? 1 : Math.min(48, 6 * ring);
         let found = false;
         for (let s = 0; s < samples && !found; s += 1) {
-          // Rotate each ring so successive rings do not sample the same directions.
+          // 0.7 rad per ring so successive rings do not sample aligned directions.
           const angle = (2 * Math.PI * s) / samples + ring * 0.7;
           const tryX = radius * Math.cos(angle);
           const tryY = radius * Math.sin(angle) * SPIRAL_Y_SCALE;
@@ -336,6 +358,8 @@ export function getPureInheritanceCeladonLayout(
         if (found || radius >= freeRadius) break;
       }
 
+      // Ring 0 free (the usual case for a domain whose clusters do not touch) keeps the seed and moves
+      // nothing.
       if (offsetX !== 0 || offsetY !== 0) {
         for (const mi of members) {
           xs[mi] += offsetX;
