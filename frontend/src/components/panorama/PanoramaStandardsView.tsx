@@ -260,10 +260,6 @@ export const PanoramaStandardsView: React.FC<PanoramaStandardsViewProps> = ({
           </button>
         </div>
 
-        <span className="pano-std-context-note">
-          材料选择作用于下方领域图谱，八个顶层模块保持通用关系骨架
-        </span>
-
         {standardMode !== 'pure' && (
           <div className="pano-std-legend" aria-label="外部标准图例">
             {STANDARD_LEGEND_GROUPS.map((grp) => (

@@ -113,6 +113,10 @@ export function computePanoramaSvgEdges(
     const b = getRelativeBox(toEl, rootRect);
     const dx = b.cx - a.cx;
     const dy = b.cy - a.cy;
+    const isModuleEdge = /^M\d+$/.test(rel.from) && /^M\d+$/.test(rel.to);
+    const isSameModuleRow = isModuleEdge && Math.abs(dy) < 28;
+    let pathD: string | undefined;
+    let routeChannelY: number | undefined;
 
     let x1: number;
     let y1: number;
@@ -123,7 +127,37 @@ export function computePanoramaSvgEdges(
     let cx2: number;
     let cy2: number;
 
-    if (isNarrowSingleCol && Math.abs(dx) < 60) {
+    if (isModuleEdge && isSameModuleRow) {
+      // Top-level process relations use a centered horizontal channel between cards.
+      x1 = dx >= 0 ? a.right + 1 : a.left - 1;
+      y1 = a.cy;
+      x2 = dx >= 0 ? b.left - 3 : b.right + 3;
+      y2 = b.cy;
+      cx1 = x1 + (x2 - x1) / 3;
+      cy1 = y1;
+      cx2 = x1 + ((x2 - x1) * 2) / 3;
+      cy2 = y2;
+    } else if (isModuleEdge) {
+      // The M3 → M6 bridge is a clean orthogonal route through the row gutter.
+      const betweenBottoms = dy >= 0
+        ? getRects('.pano-module-box', 0)
+            .filter((box) => box.top >= a.top - 4 && box.bottom <= b.top + 4)
+            .reduce((maxBottom, box) => Math.max(maxBottom, box.bottom), a.bottom)
+        : a.top;
+      const channelY = dy >= 0
+        ? Math.min(b.top - 14, Math.max(a.bottom + 14, betweenBottoms + 14))
+        : Math.max(b.bottom + 14, Math.min(a.top - 14, betweenBottoms - 14));
+      x1 = a.cx;
+      y1 = dy >= 0 ? a.bottom + 1 : a.top - 1;
+      x2 = b.cx;
+      y2 = dy >= 0 ? b.top - 3 : b.bottom + 3;
+      routeChannelY = channelY;
+      pathD = `M ${x1} ${y1} L ${x1} ${channelY} L ${x2} ${channelY} L ${x2} ${y2}`;
+      cx1 = x1;
+      cy1 = channelY;
+      cx2 = x2;
+      cy2 = channelY;
+    } else if (isNarrowSingleCol && Math.abs(dx) < 60) {
       if (Math.abs(dy) <= 130) {
         x1 = a.cx;
         y1 = dy > 0 ? a.bottom + 1 : a.top - 1;
@@ -345,6 +379,11 @@ export function computePanoramaSvgEdges(
         }
       }
     }
+    if (isModuleEdge) {
+      const labelY = isSameModuleRow ? a.top - 12 : (routeChannelY ?? (a.bottom + b.top) / 2) - 10;
+      chosen = clampBox({ x: isSameModuleRow ? (x1 + x2) / 2 : (a.cx + b.cx) / 2, y: labelY });
+    }
+
     placedPills.push({
       left: chosen.box.left - 3,
       right: chosen.box.right + 3,
@@ -355,7 +394,7 @@ export function computePanoramaSvgEdges(
     computed.push({
       key: `${rel.from}-${rel.label}-${rel.to}-${idx}`,
       rel,
-      d: `M ${x1} ${y1} C ${cx1} ${cy1}, ${cx2} ${cy2}, ${x2} ${y2}`,
+      d: pathD ?? `M ${x1} ${y1} C ${cx1} ${cy1}, ${cx2} ${cy2}, ${x2} ${y2}`,
       lx: chosen.x,
       ly: chosen.y,
       pillWidth,
