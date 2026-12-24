@@ -218,7 +218,7 @@ export const BuilderMessageStream: React.FC<BuilderMessageStreamProps> = ({
               data-testid="builder-locked-module-boundary"
             >
               <summary>
-                模块边界 · {lockedModMeta.id} {lockedModMeta.name}
+              模块边界 · {lockedModMeta.name}
               </summary>
               <p>
                 {lockedModMeta.boundarySummary}

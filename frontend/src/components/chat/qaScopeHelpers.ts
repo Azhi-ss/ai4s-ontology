@@ -17,7 +17,7 @@ export function isAtlasModuleId(value: string | null | undefined): value is Atla
 export function formatModuleBadgeText(moduleId: AtlasModuleId | '' | undefined): string {
   if (!moduleId || !isAtlasModuleId(moduleId)) return '全部模块';
   const meta = ATLAS_V1_MODULE_MAP[moduleId];
-  return `${meta.id} ${meta.name}`;
+  return meta.name;
 }
 
 export function formatLockedScopeBadge(
@@ -166,7 +166,7 @@ export function formatCompactScopeLabels(
   const labels = scopesList.map((s) => {
     const domName = getDomainDisplayName(s.domain_id);
     if (s.module_id && isAtlasModuleId(s.module_id)) {
-      return `${domName} · ${s.module_id} ${ATLAS_V1_MODULE_MAP[s.module_id].name}`;
+      return `${domName} · ${ATLAS_V1_MODULE_MAP[s.module_id].name}`;
     }
     return domName;
   });

@@ -24,7 +24,7 @@ export function formatBuilderModuleBadge(moduleId?: AtlasModuleId | '' | null): 
     return '历史整域会话';
   }
   const meta = ATLAS_V1_MODULE_MAP[moduleId];
-  return `${meta.id} ${meta.name}`;
+  return meta.name;
 }
 
 export function getMountedTermCount(
@@ -53,16 +53,14 @@ export function buildBuilderStarterPrompts(opts: {
   if (draftMode === 'cold_start') {
     const targetLabel = draftColdDomainName.trim() || '固态电解质';
     return [
-      `从零构建${targetLabel}在「${modMeta.id} ${modMeta.name}」模块的单一边界本体（先检索开放获取候选论文供我确认）`,
-      `梳理${targetLabel}的${modMeta.name}核心概念、关系与带单位参数，严格排除其他模块内容`,
-      `围绕${targetLabel}「${modMeta.id} ${modMeta.name}」，你自己挑开放获取论文直接抽完 V0.1 初稿`,
+      `围绕${targetLabel}的${modMeta.name}，先检索候选论文供我选择`,
+      `梳理${targetLabel}的${modMeta.name}核心概念与参数，严格限定本模块`,
     ];
   }
 
   const dName = selectedDomainInfo?.display_name || '当前领域';
   return [
-    `围绕${dName}「${modMeta.id} ${modMeta.name}」模块补充新文献概念与关系，先检索候选论文供我确认`,
-    `查找${dName}${modMeta.name}细分领域的开放获取论文，增量补齐该模块缺失的属性与参数指标`,
-    `针对${dName}「${modMeta.id} ${modMeta.name}」，你自己挑论文直接增量抽完草稿给我看`,
+    `围绕${dName}的${modMeta.name}补充文献概念与关系，先给我候选论文`,
+    `查找${dName}${modMeta.name}缺失的属性与参数指标`,
   ];
 }

@@ -51,7 +51,7 @@ export function buildQaStarterPrompts(opts: {
     .filter(Boolean);
   if (primaryMod) {
     const modPrompts = [
-      `围绕${targetName}「${primaryMod.id} ${primaryMod.name}」模块的核心概念、边界与关键指标有哪些馆藏依据？`,
+      `围绕${targetName}的${primaryMod.name}模块，核心概念、边界与关键指标有哪些馆藏依据？`,
       `${targetName}${primaryMod.name}的关键约束、典型参数窗口与上下游接口如何界定？`,
       `对比${targetName}${primaryMod.name}中常见异常现象与馆藏文献给出的控制依据`,
     ];

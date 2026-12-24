@@ -68,7 +68,6 @@ export const QaScopeSelectorPanel: React.FC<QaScopeSelectorPanelProps> = ({
         title={m.shortDesc}
         onClick={() => onSelectModule(m.id)}
       >
-        <span className="atlas-mod-pill-id">{m.id}</span>
         <span>{m.name}</span>
         {count !== null && (
           <span
@@ -94,7 +93,7 @@ export const QaScopeSelectorPanel: React.FC<QaScopeSelectorPanelProps> = ({
         <div className="stack-sm qa-scope-heading">
           <strong>选择单一知识图谱坐标（材料/领域 × 模块）</strong>
           <span className="meta-text">
-            发送首问后锁定单一（材料 × M1–M8 模块）范围，跨材料或跨模块不混答
+            发送首问后锁定单一（材料 × 模块）范围，跨材料或跨模块不混答
           </span>
         </div>
       </div>
@@ -151,7 +150,7 @@ export const QaScopeSelectorPanel: React.FC<QaScopeSelectorPanelProps> = ({
       <div className="qa-scope-module-section" aria-label="全景模块范围选择">
         <div className="qa-scope-module-header">
           <span className="field-label">
-            全景模块范围（必选单一模块 M1–M8，严禁整域绕过）
+            全景模块范围（必选单一模块，严禁整域绕过）
           </span>
           <span className="meta-text">发送首问后锁定</span>
         </div>
@@ -159,13 +158,13 @@ export const QaScopeSelectorPanel: React.FC<QaScopeSelectorPanelProps> = ({
         <div className="atlas-mod-picker-rows">
           <div className="atlas-mod-row">
             <span className="atlas-mod-row-label">
-              客观本体域 OnticDomain (C-PSPP) · M1–M5
+              客观本体域 OnticDomain (C-PSPP)
             </span>
             <div className="atlas-mod-pills">{ONTIC_MODULES.map(renderModulePill)}</div>
           </div>
           <div className="atlas-mod-row">
             <span className="atlas-mod-row-label is-epistemic">
-              认知观测域 EpistemicDomain · M6–M8
+              认知观测域 EpistemicDomain
             </span>
             <div className="atlas-mod-pills">{EPISTEMIC_MODULES.map(renderModulePill)}</div>
           </div>
@@ -180,7 +179,7 @@ export const QaScopeSelectorPanel: React.FC<QaScopeSelectorPanelProps> = ({
           >
             <div className="atlas-mod-boundary-title">
               <span>
-                已限定：{selectedModuleMeta.id} {selectedModuleMeta.name}
+                已限定：{selectedModuleMeta.name}
               </span>
               {singleDomainId && panoramaCoverage ? (
                 <span className="meta-text">

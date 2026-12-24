@@ -132,7 +132,7 @@ export const ENTITIES: Record<StandardEntityId, AtlasStandardEntity> = {
   'chebi:ChemicalEntity': {
     id: 'chebi:ChemicalEntity',
     moduleId: 'M1',
-    moduleLabel: 'M1 成分与配方',
+    moduleLabel: '成分与配方',
     std: 'chebi',
     title: '化学实体',
     curie: 'chebi:ChemicalEntity',
@@ -142,7 +142,7 @@ export const ENTITIES: Record<StandardEntityId, AtlasStandardEntity> = {
   'chebi:Role': {
     id: 'chebi:Role',
     moduleId: 'M1',
-    moduleLabel: 'M1 成分与配方',
+    moduleLabel: '成分与配方',
     std: 'chebi',
     title: '化学角色',
     curie: 'chebi:Role',
@@ -153,7 +153,7 @@ export const ENTITIES: Record<StandardEntityId, AtlasStandardEntity> = {
   'iof:ManufacturingProcess': {
     id: 'iof:ManufacturingProcess',
     moduleId: 'M2',
-    moduleLabel: 'M2 制备与工艺',
+    moduleLabel: '制备与工艺',
     std: 'iof',
     title: '制造工序',
     curie: 'iof:ManufacturingProcess',
@@ -164,7 +164,7 @@ export const ENTITIES: Record<StandardEntityId, AtlasStandardEntity> = {
   'cif:CrystalStructure': {
     id: 'cif:CrystalStructure',
     moduleId: 'M3',
-    moduleLabel: 'M3 多尺度结构',
+    moduleLabel: '多尺度结构',
     std: 'cif',
     title: '晶体结构',
     curie: 'cif:CrystalStructure',
@@ -174,7 +174,7 @@ export const ENTITIES: Record<StandardEntityId, AtlasStandardEntity> = {
   'cif:UnitCell': {
     id: 'cif:UnitCell',
     moduleId: 'M3',
-    moduleLabel: 'M3 多尺度结构',
+    moduleLabel: '多尺度结构',
     std: 'cif',
     title: '晶胞参数',
     curie: 'cif:UnitCell',
@@ -184,7 +184,7 @@ export const ENTITIES: Record<StandardEntityId, AtlasStandardEntity> = {
   'cif:SpaceGroup': {
     id: 'cif:SpaceGroup',
     moduleId: 'M3',
-    moduleLabel: 'M3 多尺度结构',
+    moduleLabel: '多尺度结构',
     std: 'cif',
     title: '空间群',
     curie: 'cif:SpaceGroup',
@@ -194,7 +194,7 @@ export const ENTITIES: Record<StandardEntityId, AtlasStandardEntity> = {
   'cif:AtomSite': {
     id: 'cif:AtomSite',
     moduleId: 'M3',
-    moduleLabel: 'M3 多尺度结构',
+    moduleLabel: '多尺度结构',
     std: 'cif',
     title: '原子占位',
     curie: 'cif:AtomSite',
@@ -205,7 +205,7 @@ export const ENTITIES: Record<StandardEntityId, AtlasStandardEntity> = {
   'qudt:QuantityKind': {
     id: 'qudt:QuantityKind',
     moduleId: 'M4',
-    moduleLabel: 'M4 本征性能',
+    moduleLabel: '本征性能',
     std: 'qudt',
     title: '基础物理量类',
     curie: 'qudt:QuantityKind',
@@ -216,7 +216,7 @@ export const ENTITIES: Record<StandardEntityId, AtlasStandardEntity> = {
   'chameo:CharacterizationInstrument': {
     id: 'chameo:CharacterizationInstrument',
     moduleId: 'M6',
-    moduleLabel: 'M6 工具与手段',
+    moduleLabel: '工具与手段',
     std: 'chameo',
     title: '表征仪器',
     curie: 'chameo:CharacterizationInstrument',
@@ -226,7 +226,7 @@ export const ENTITIES: Record<StandardEntityId, AtlasStandardEntity> = {
   'chameo:CharacterizationMethod': {
     id: 'chameo:CharacterizationMethod',
     moduleId: 'M6',
-    moduleLabel: 'M6 工具与手段',
+    moduleLabel: '工具与手段',
     std: 'chameo',
     title: '表征方法规程',
     curie: 'chameo:CharacterizationMethod',
@@ -236,7 +236,7 @@ export const ENTITIES: Record<StandardEntityId, AtlasStandardEntity> = {
   'chameo:Calibration': {
     id: 'chameo:Calibration',
     moduleId: 'M6',
-    moduleLabel: 'M6 工具与手段',
+    moduleLabel: '工具与手段',
     std: 'chameo',
     title: '仪器校准',
     curie: 'chameo:Calibration',
@@ -247,7 +247,7 @@ export const ENTITIES: Record<StandardEntityId, AtlasStandardEntity> = {
   'chameo:Sample': {
     id: 'chameo:Sample',
     moduleId: 'M7',
-    moduleLabel: 'M7 认知活动',
+    moduleLabel: '认知活动',
     std: 'chameo',
     title: '物理试样',
     curie: 'chameo:Sample',
@@ -257,7 +257,7 @@ export const ENTITIES: Record<StandardEntityId, AtlasStandardEntity> = {
   'chameo:SamplePreparation': {
     id: 'chameo:SamplePreparation',
     moduleId: 'M7',
-    moduleLabel: 'M7 认知活动',
+    moduleLabel: '认知活动',
     std: 'chameo',
     title: '制样前处理',
     curie: 'chameo:SamplePreparation',
@@ -267,7 +267,7 @@ export const ENTITIES: Record<StandardEntityId, AtlasStandardEntity> = {
   'chameo:CharacterizationMeasurementProcess': {
     id: 'chameo:CharacterizationMeasurementProcess',
     moduleId: 'M7',
-    moduleLabel: 'M7 认知活动',
+    moduleLabel: '认知活动',
     std: 'chameo',
     title: '表征测量过程',
     curie: 'chameo:CharacterizationMeasurementProcess',
@@ -277,7 +277,7 @@ export const ENTITIES: Record<StandardEntityId, AtlasStandardEntity> = {
   'chameo:DataProcessing': {
     id: 'chameo:DataProcessing',
     moduleId: 'M7',
-    moduleLabel: 'M7 认知活动',
+    moduleLabel: '认知活动',
     std: 'chameo',
     title: '数据处理过程',
     curie: 'chameo:DataProcessing',
@@ -288,7 +288,7 @@ export const ENTITIES: Record<StandardEntityId, AtlasStandardEntity> = {
   'prov:Activity': {
     id: 'prov:Activity',
     moduleId: 'M7',
-    moduleLabel: 'M7 认知活动',
+    moduleLabel: '认知活动',
     std: 'prov',
     title: '通用活动',
     curie: 'prov:Activity',
@@ -299,7 +299,7 @@ export const ENTITIES: Record<StandardEntityId, AtlasStandardEntity> = {
   'qudt:QuantityValue': {
     id: 'qudt:QuantityValue',
     moduleId: 'M8',
-    moduleLabel: 'M8 观测数据',
+    moduleLabel: '观测数据',
     std: 'qudt',
     title: '量值',
     curie: 'qudt:QuantityValue',
@@ -309,7 +309,7 @@ export const ENTITIES: Record<StandardEntityId, AtlasStandardEntity> = {
   'qudt:Unit': {
     id: 'qudt:Unit',
     moduleId: 'M8',
-    moduleLabel: 'M8 观测数据',
+    moduleLabel: '观测数据',
     std: 'qudt',
     title: '计量单位',
     curie: 'qudt:Unit',
@@ -319,7 +319,7 @@ export const ENTITIES: Record<StandardEntityId, AtlasStandardEntity> = {
   'chameo:RawData': {
     id: 'chameo:RawData',
     moduleId: 'M8',
-    moduleLabel: 'M8 观测数据',
+    moduleLabel: '观测数据',
     std: 'chameo',
     title: '原始数据',
     curie: 'chameo:RawData',
@@ -329,7 +329,7 @@ export const ENTITIES: Record<StandardEntityId, AtlasStandardEntity> = {
   'chameo:ProcessedData': {
     id: 'chameo:ProcessedData',
     moduleId: 'M8',
-    moduleLabel: 'M8 观测数据',
+    moduleLabel: '观测数据',
     std: 'chameo',
     title: '处理后数据',
     curie: 'chameo:ProcessedData',
@@ -339,7 +339,7 @@ export const ENTITIES: Record<StandardEntityId, AtlasStandardEntity> = {
   'prov:Entity': {
     id: 'prov:Entity',
     moduleId: 'M8',
-    moduleLabel: 'M8 观测数据',
+    moduleLabel: '观测数据',
     std: 'prov',
     title: '溯源实体',
     curie: 'prov:Entity',
@@ -349,7 +349,7 @@ export const ENTITIES: Record<StandardEntityId, AtlasStandardEntity> = {
   'prov:Agent': {
     id: 'prov:Agent',
     moduleId: 'M8',
-    moduleLabel: 'M8 观测数据',
+    moduleLabel: '观测数据',
     std: 'prov',
     title: '责任主体',
     curie: 'prov:Agent',
@@ -359,7 +359,7 @@ export const ENTITIES: Record<StandardEntityId, AtlasStandardEntity> = {
   'dcat:Dataset': {
     id: 'dcat:Dataset',
     moduleId: 'M8',
-    moduleLabel: 'M8 观测数据',
+    moduleLabel: '观测数据',
     std: 'dcat',
     title: '多模态数据集',
     curie: 'dcat:Dataset',

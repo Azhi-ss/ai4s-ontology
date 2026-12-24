@@ -73,12 +73,11 @@ export const BuilderTargetPicker: React.FC<BuilderTargetPickerProps> = ({
     Boolean(draftTargetModuleId) &&
     (draftMode === 'cold_start' || mountedCountForSelection === 0);
 
-  const effectiveMod: AtlasModuleId = draftTargetModuleId || 'M2';
   const actionKindLabel = isIncrementalModule
     ? `增量扩充既有单模块图谱（当前 ${mountedCountForSelection} 个术语）`
     : isColdStartModule
       ? '冷启动新建单模块图谱（从 V0.1 启动）'
-      : `请先在下方锁定所属模块（默认 ${effectiveMod}）`;
+      : '请先在下方锁定所属模块';
 
   const actionToneClass = isIncrementalModule
     ? 'is-incremental'
@@ -106,7 +105,6 @@ export const BuilderTargetPicker: React.FC<BuilderTargetPickerProps> = ({
         title={m.shortDesc}
         onClick={() => onChangeTargetModuleId(isSelected ? '' : m.id)}
       >
-        <span className="atlas-mod-pill-id">{m.id}</span>
         <span>{m.name}</span>
         {modCount !== null && (
           <span
@@ -225,11 +223,11 @@ export const BuilderTargetPicker: React.FC<BuilderTargetPickerProps> = ({
         <span className="meta-text">发送首句后锁定</span>
       </div>
 
-      <div className="atlas-mod-picker-rows" aria-label="所属模块 M1–M8 单选">
+      <div className="atlas-mod-picker-rows" aria-label="所属模块单选">
         <div className="atlas-mod-row">
           <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
             <span className="atlas-mod-row-label">
-              客观本体域 OnticDomain (C-PSPP) · M1–M5
+              客观本体域 OnticDomain (C-PSPP)
             </span>
           </div>
           <div className="atlas-mod-pills">{ONTIC_MODULES.map(renderModulePill)}</div>
@@ -237,7 +235,7 @@ export const BuilderTargetPicker: React.FC<BuilderTargetPickerProps> = ({
 
         <div className="atlas-mod-row">
           <span className="atlas-mod-row-label is-epistemic">
-            认知观测域 EpistemicDomain · M6–M8
+            认知观测域 EpistemicDomain
           </span>
           <div className="atlas-mod-pills">{EPISTEMIC_MODULES.map(renderModulePill)}</div>
         </div>
@@ -252,7 +250,7 @@ export const BuilderTargetPicker: React.FC<BuilderTargetPickerProps> = ({
         >
           <summary className="atlas-mod-boundary-title">
             <span>
-              模块边界 · {selectedMeta.id} {selectedMeta.name}
+              模块边界 · {selectedMeta.name}
             </span>
           </summary>
           <span>范围边界：{selectedMeta.boundarySummary}</span>

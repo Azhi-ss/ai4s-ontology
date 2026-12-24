@@ -346,7 +346,7 @@ export const PanoramaNarrowInlineFocus: React.FC<PanoramaNarrowInlineFocusProps>
                 <span className="pano-narrow-chip-pred">{item.rel.label}</span>
                 <span aria-hidden="true">·</span>
                 <span className="pano-narrow-chip-target">
-                  {item.partner.title} [{item.partner.moduleId}]
+                  {item.partner.title} · {ATLAS_V1_MODULE_MAP[item.partner.moduleId]?.name || '所属模块'}
                 </span>
               </button>
             ))}

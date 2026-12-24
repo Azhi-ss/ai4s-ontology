@@ -1,5 +1,9 @@
 import React from 'react';
-import type { ChangeProposal, DraftSummary } from '../../types/ontology';
+import {
+  ATLAS_V1_MODULES,
+  type ChangeProposal,
+  type DraftSummary,
+} from '../../types/ontology';
 import { DRAFT_STATUS_LABELS, SOURCE_MODE_LABELS } from '../termHelpers';
 import { getProposalStatusTone, PROPOSAL_STATUS_LABELS } from './ProposalDetailPanel';
 
@@ -107,7 +111,11 @@ export const ReleaseQueueSidebar: React.FC<ReleaseQueueSidebarProps> = ({
           {prop.module_id && (
             <>
               <span>·</span>
-              <span>{prop.module_id}</span>
+              <span>
+                {prop.module_id
+                  ? ATLAS_V1_MODULES.find((mod) => mod.id === prop.module_id)?.name || '所属模块'
+                  : ''}
+              </span>
             </>
           )}
           <span>·</span>

@@ -252,7 +252,7 @@ export const GapDrawer: React.FC<GapDrawerProps> = ({
                 />
               </div>
               <div className="field-group" style={{ flex: '1 1 160px' }}>
-                <label className="field-label">归属全景模块（M1–M8，可选）</label>
+                <label className="field-label">归属全景模块（可选）</label>
                 <select
                   data-testid="gap-module-select"
                   value={newModuleId}
@@ -261,7 +261,7 @@ export const GapDrawer: React.FC<GapDrawerProps> = ({
                   <option value="">不限模块</option>
                   {ATLAS_V1_MODULES.map((mod) => (
                     <option key={mod.id} value={mod.id}>
-                      {mod.id} {mod.name}
+                      {mod.name}
                     </option>
                   ))}
                 </select>
@@ -319,7 +319,9 @@ export const GapDrawer: React.FC<GapDrawerProps> = ({
                       {STATE_LABELS[gap.confirmation_state] ?? gap.confirmation_state}
                     </span>
                     {gap.module_id && (
-                      <span className="tag tag-selected">{gap.module_id}</span>
+                      <span className="tag tag-selected">
+                        {ATLAS_V1_MODULES.find((mod) => mod.id === gap.module_id)?.name || '所属模块'}
+                      </span>
                     )}
                     {gap.stage && <span className="tag">{gap.stage}</span>}
                   </div>

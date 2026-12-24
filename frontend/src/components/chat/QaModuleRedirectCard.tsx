@@ -29,7 +29,7 @@ export const QaModuleRedirectCard: React.FC<QaModuleRedirectCardProps> = ({
     ? ATLAS_V1_MODULE_MAP[spec.current_module_id]
     : undefined;
   const currentLabel = spec.current_module_id
-    ? `${spec.current_module_id} ${spec.current_module_name || currentMeta?.name || ''}`.trim()
+    ? `${spec.current_module_name || currentMeta?.name || '当前模块'}`.trim()
     : '全部模块 / 整域';
   const domainLabel = spec.domain_name || spec.domain_id;
 
@@ -76,7 +76,7 @@ export const QaModuleRedirectCard: React.FC<QaModuleRedirectCardProps> = ({
         <span className="qa-redirect-route-node">
           <span className="qa-redirect-route-label">归属模块：</span>
           <strong>
-            {spec.target_module_id} {targetModuleName}
+            {targetModuleName}
           </strong>
           {spec.target_version ? (
             <span className="meta-text">({spec.target_version})</span>
@@ -102,7 +102,7 @@ export const QaModuleRedirectCard: React.FC<QaModuleRedirectCardProps> = ({
             data-testid="qa-redirect-switch-qa"
             onClick={() => onRedirectToQa?.(spec)}
           >
-            切换到 {domainLabel} · {spec.target_module_id} {targetModuleName} 问答会话 →
+            切换到 {domainLabel} · {targetModuleName} 问答会话 →
           </button>
         ) : (
           <button
@@ -111,7 +111,7 @@ export const QaModuleRedirectCard: React.FC<QaModuleRedirectCardProps> = ({
             data-testid="qa-redirect-goto-builder"
             onClick={() => onRedirectToBuilder?.(spec)}
           >
-            去建 {domainLabel} · {spec.target_module_id} {targetModuleName} 本体 →
+            去建 {domainLabel} · {targetModuleName} 本体 →
           </button>
         )}
 
@@ -135,7 +135,7 @@ export const QaModuleRedirectCard: React.FC<QaModuleRedirectCardProps> = ({
           data-testid="qa-redirect-view-panorama"
           onClick={() => onViewModuleInPanorama?.(spec.target_module_id)}
         >
-          在全景图中查看 {spec.target_module_id}
+          在全景图中查看 {targetModuleName}
         </button>
       </div>
     </section>

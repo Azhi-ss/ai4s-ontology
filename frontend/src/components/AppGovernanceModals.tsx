@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import {
   ATLAS_V1_MODULES,
+  ATLAS_V1_MODULE_MAP,
   type AtlasModuleId,
   type DomainRulesResponse,
   type ProcessStageId,
@@ -153,7 +154,9 @@ export const AppGovernanceModals: React.FC<AppGovernanceModalsProps> = ({
                 <span className="tag code-id">目标：{proposalDraft.target_code}</span>
               )}
               {proposalDraft.module_id && (
-                <span className="tag tag-selected">模块：{proposalDraft.module_id}</span>
+                <span className="tag tag-selected">
+                  模块：{ATLAS_V1_MODULE_MAP[proposalDraft.module_id].name}
+                </span>
               )}
               {proposalDraft.stage && <span className="tag">环节：{proposalDraft.stage}</span>}
               {proposalDraft.gap_id && (
@@ -165,7 +168,7 @@ export const AppGovernanceModals: React.FC<AppGovernanceModalsProps> = ({
 
             <div className="field-group">
               <label className="field-label" htmlFor="proposal-module-select">
-                归属全景模块（M1–M8，可选）
+                归属全景模块（可选）
               </label>
               <select
                 id="proposal-module-select"
@@ -181,7 +184,7 @@ export const AppGovernanceModals: React.FC<AppGovernanceModalsProps> = ({
                 <option value="">不限 / 跨模块</option>
                 {ATLAS_V1_MODULES.map((mod) => (
                   <option key={mod.id} value={mod.id}>
-                    {mod.id} {mod.name}
+                    {mod.name}
                   </option>
                 ))}
               </select>

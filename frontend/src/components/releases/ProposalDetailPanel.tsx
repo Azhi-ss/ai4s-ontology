@@ -73,7 +73,7 @@ export const ProposalDetailPanel: React.FC<ProposalDetailPanelProps> = ({
             </span>
             {proposal.module_id && (
               <span className="tag tag-selected">
-                {modMeta ? `${modMeta.id} ${modMeta.name}` : proposal.module_id}
+                {modMeta?.name || (proposal.module_id ? '所属模块' : '')}
               </span>
             )}
             {proposal.stage && <span className="tag">环节：{proposal.stage}</span>}
