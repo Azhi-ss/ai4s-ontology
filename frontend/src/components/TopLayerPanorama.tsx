@@ -53,16 +53,7 @@ export const TopLayerPanorama: React.FC<TopLayerPanoramaProps> = ({
             role="tablist"
             aria-label="全景视图切换"
           >
-            <button
-              type="button"
-              role="tab"
-              data-testid="panorama-view-mounted"
-              className={`pano-seg-btn${viewMode === 'mounted' ? ' is-active' : ''}`}
-              aria-selected={viewMode === 'mounted'}
-              onClick={() => setViewMode('mounted')}
-            >
-              已接入领域图谱
-            </button>
+
             <button
               type="button"
               role="tab"
@@ -72,6 +63,16 @@ export const TopLayerPanorama: React.FC<TopLayerPanoramaProps> = ({
               onClick={() => setViewMode('standards')}
             >
               顶层标准关系对照
+            </button>
+            <button
+              type="button"
+              role="tab"
+              data-testid="panorama-view-mounted"
+              className={`pano-seg-btn${viewMode === 'mounted' ? ' is-active' : ''}`}
+              aria-selected={viewMode === 'mounted'}
+              onClick={() => setViewMode('mounted')}
+            >
+              已接入领域图谱
             </button>
           </div>
         </div>

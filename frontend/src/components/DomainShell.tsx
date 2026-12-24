@@ -56,7 +56,8 @@ export const DomainShell: React.FC<DomainShellProps> = ({
           >
             {domains.map((d) => (
               <option key={d.id} value={d.id}>
-                {d.display_name} ({d.head_version})
+                {d.id === 'steel' || d.display_name === '钢铁' ? '钢铁制备与工艺' :
+                  d.id === 'alu' || d.display_name === '铝合金' ? '铝合金制备与工艺' : d.display_name} ({d.head_version})
               </option>
             ))}
           </select>

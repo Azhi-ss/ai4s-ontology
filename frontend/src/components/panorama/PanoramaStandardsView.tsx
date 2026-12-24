@@ -214,7 +214,7 @@ export const PanoramaStandardsView: React.FC<PanoramaStandardsViewProps> = ({
           <button
             type="button"
             data-testid="panorama-domain-entities-toggle"
-            className="pano-mode-pill is-active"
+            className={`pano-mode-pill${standardMode === 'chameo' ? ' is-active' : ''}`}
             aria-pressed={standardMode === 'chameo'}
             onClick={() => handleChangeMode(standardMode === 'chameo' ? 'pure' : 'chameo')}
           >
@@ -280,12 +280,13 @@ export const PanoramaStandardsView: React.FC<PanoramaStandardsViewProps> = ({
                 hoveredEntityId &&
                   (edge.rel.from === hoveredEntityId || edge.rel.to === hoveredEntityId),
               );
+              if (!hoveredEntityId) return null;
               const strokeOpacity = hoveredEntityId
                 ? isConnected
                   ? 0.96
                   : 0.12
                 : 0.5;
-              const labelOpacity = hoveredEntityId ? (isConnected ? 1 : 0.1) : 0.9;
+              const labelOpacity = hoveredEntityId ? (isConnected ? 1 : 0) : 0;
               const strokeWidth = isConnected ? 1.9 : 1.15;
 
               return (

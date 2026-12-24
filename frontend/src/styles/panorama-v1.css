@@ -638,7 +638,7 @@
 .pano-std-module-body {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 16px;
   flex: 1 1 auto;
   min-width: 0;
 }
@@ -647,7 +647,7 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  margin-top: 4px;
+  margin-top: 8px;
   min-width: 0;
 }
 
@@ -656,7 +656,7 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   row-gap: 8px;
   column-gap: 10px;
-  margin-top: 4px;
+  margin-top: 8px;
   min-width: 0;
 }
 
@@ -725,9 +725,8 @@
   line-height: 16px;
   font-weight: 600;
   color: var(--text-primary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .pano-entity-curie {
@@ -735,9 +734,8 @@
   font-size: 10px;
   line-height: 14px;
   color: var(--text-tertiary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 @media (max-width: 780px) {
