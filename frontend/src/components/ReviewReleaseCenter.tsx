@@ -22,6 +22,7 @@ import {
 } from './releases/ReleaseDecisionAndModal';
 import { ReleaseQueueSidebar } from './releases/ReleaseQueueSidebar';
 import { parseDependencyConflictError } from './termHelpers';
+import '../styles/release-center-clean.css';
 
 const SAMPLE_SUBGRAPH_JSON = JSON.stringify(
   {
@@ -200,6 +201,7 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
   const [actionError, setActionError] = useState<string | null>(null);
   const [rebaseConflicts, setRebaseConflicts] = useState<RebaseConflict[]>([]);
   const [releaseSuccess, setReleaseSuccess] = useState<ReleaseResponse | null>(null);
+  const [detailTab, setDetailTab] = useState<'diff' | 'graph' | 'source'>('diff');
 
   const [importModalOpen, setImportModalOpen] = useState(false);
   const [importKind, setImportKind] = useState<'json' | 'archive'>('json');
@@ -242,6 +244,7 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
     setReleaseSuccess(null);
     setReviewComment('');
     setReleaseNotes('');
+    setDetailTab('diff');
     if (!effectiveDraftId || !activeDomainId) {
       setDetail(null);
       return;
@@ -534,6 +537,14 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
         : 'import';
 
   const textSamples = detail?.draft?.text_samples ?? [];
+  const changeCounts = useMemo(() => {
+    const entries = detail?.patch.entries ?? [];
+    return {
+      added: entries.filter((entry) => entry.op === 'add').length,
+      modified: entries.filter((entry) => entry.op === 'modify').length,
+      removed: entries.filter((entry) => entry.op === 'delete' || entry.op === 'deprecate').length,
+    };
+  }, [detail]);
   const autoReviewReport =
     detail?.draft?.auto_review ?? detail?.draft?.modeling_notes?.auto_review ?? null;
   const openQuestions = useMemo(() => {
@@ -550,9 +561,7 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
           <h2 className="release-page-title">
             {activeDomainName} · 变更与发版
           </h2>
-          <p className="meta-text">
-            单负责人终审流：队列选定 → 来源说明 → 结构门禁与独立复核 → 词项勾选 Diff → 必填审阅裁决 → 确认版本号发版。
-          </p>
+          <p className="release-page-subtitle">审阅待发布变更，确认无误后发布新版本</p>
         </div>
 
         <div className="row-wrap">
@@ -565,7 +574,7 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
         </div>
       </div>
 
-      <div className="releases-layout">
+      <div className="releases-layout release-center-layout">
         <ReleaseQueueSidebar
           activeDrafts={activeDrafts}
           activeProposals={activeProposals}
@@ -603,22 +612,46 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
             </div>
           ) : detail ? (
             <>
-              <DraftGateAndDiffSection
-                detail={detail}
-                domainId={domainId}
-                activeDomainId={activeDomainId}
-                activeHeadVersion={activeHeadVersion}
-                actionBusy={actionBusy}
-                isReleasedOrRejected={isReleasedOrRejected}
-                isRebasePrimary={activeStepPrimary === 'rebase'}
-                rebaseConflicts={rebaseConflicts}
-                textSamples={textSamples}
-                autoReviewReport={autoReviewReport}
-                openQuestions={openQuestions}
-                addedEntries={addedEntries}
-                selectedAddedCount={selectedAddedCount}
-                excludedCodes={excludedCodes}
-                onToggleTermChecked={(code, checked) => {
+              <section className="release-summary-card" aria-label="变更摘要">
+                <div className="release-summary-copy">
+                  <span className="release-eyebrow">待审变更</span>
+                  <h3>{detail.draft.title}</h3>
+                  <p>{detail.draft.topic_description || '这份草稿准备将一组词项变更加入知识图谱。'}</p>
+                </div>
+                <div className="release-summary-stats" aria-label="变更统计">
+                  <div><strong>{changeCounts.added}</strong><span>新增</span></div>
+                  <div><strong>{changeCounts.modified}</strong><span>修改</span></div>
+                  <div><strong>{changeCounts.removed}</strong><span>删除 / 废弃</span></div>
+                </div>
+                <div className="release-summary-check">
+                  <span className={`release-status-dot ${detail.gate_report.passed ? 'is-ok' : 'is-bad'}`} />
+                  <div><strong>{detail.gate_report.passed ? '结构检查已通过' : '结构检查需要处理'}</strong><span>{detail.gate_report.passed ? '可以继续审阅并准备发版' : `${detail.gate_report.error_count} 项错误需要先处理`}</span></div>
+                </div>
+              </section>
+
+              <div className="release-detail-tabs" role="tablist" aria-label="变更详情">
+                <button type="button" role="tab" aria-selected={detailTab === 'diff'} className={detailTab === 'diff' ? 'is-active' : ''} onClick={() => setDetailTab('diff')}>改动明细 <span>{detail.patch.entries.length}</span></button>
+                <button type="button" role="tab" aria-selected={detailTab === 'graph'} className={detailTab === 'graph' ? 'is-active' : ''} onClick={() => setDetailTab('graph')}>图谱预览</button>
+                <button type="button" role="tab" aria-selected={detailTab === 'source'} className={detailTab === 'source' ? 'is-active' : ''} onClick={() => setDetailTab('source')}>来源与门禁详情</button>
+              </div>
+
+              <div className={`release-detail-panel release-detail-panel-${detailTab}`}>
+                <DraftGateAndDiffSection
+                  detail={detail}
+                  domainId={domainId}
+                  activeDomainId={activeDomainId}
+                  activeHeadVersion={activeHeadVersion}
+                  actionBusy={actionBusy}
+                  isReleasedOrRejected={isReleasedOrRejected}
+                  isRebasePrimary={activeStepPrimary === 'rebase'}
+                  rebaseConflicts={rebaseConflicts}
+                  textSamples={textSamples}
+                  autoReviewReport={autoReviewReport}
+                  openQuestions={openQuestions}
+                  addedEntries={addedEntries}
+                  selectedAddedCount={selectedAddedCount}
+                  excludedCodes={excludedCodes}
+                  onToggleTermChecked={(code, checked) => {
                   setDependencyConflict(null);
                   setExcludedCodes((prev) => {
                     const next = new Set(prev);
@@ -626,20 +659,21 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
                     else next.add(code);
                     return next;
                   });
-                }}
-                onSelectAllAddedTerms={() => {
+                  }}
+                  onSelectAllAddedTerms={() => {
                   setExcludedCodes(new Set());
                   setDependencyConflict(null);
                 }}
-                onRebase={() => void handleRebase()}
-                onDeprecationDecisions={(decisions) =>
+                  onRebase={() => void handleRebase()}
+                  onDeprecationDecisions={(decisions) =>
                   void handleDeprecationDecisions(decisions)
                 }
-                onOpenQaPaths={onOpenQaPaths}
-                onPreviewDiffInAtlas={onPreviewDiffInAtlas}
-                onBackToBuilderSession={onBackToBuilderSession}
-                onOpenLiterature={setLitOpenReq}
-              />
+                  onOpenQaPaths={onOpenQaPaths}
+                  onPreviewDiffInAtlas={onPreviewDiffInAtlas}
+                  onBackToBuilderSession={onBackToBuilderSession}
+                  onOpenLiterature={setLitOpenReq}
+                />
+              </div>
 
               <ReleaseDecisionSection
                 detail={detail}
