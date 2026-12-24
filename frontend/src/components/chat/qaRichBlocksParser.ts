@@ -424,7 +424,7 @@ export function parseQaModuleRedirectBlock(
     reason:
       typeof obj.reason === 'string' && obj.reason.trim()
         ? obj.reason.trim()
-        : `当前问题超出所锁模块边界，应归属于 ${targetMod} ${targetMeta.name} 模块处理。`,
+        : `当前问题超出所锁模块边界，应归属于 ${targetMeta.name} 模块处理。`,
     question:
       typeof obj.question === 'string' ? obj.question.trim() : '',
   };

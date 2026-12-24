@@ -24,7 +24,7 @@ export const QaModuleRedirectCard: React.FC<QaModuleRedirectCardProps> = ({
 }) => {
   const isMounted = spec.target_status === 'mounted';
   const targetMeta = ATLAS_V1_MODULE_MAP[spec.target_module_id];
-  const targetModuleName = spec.target_module_name || targetMeta?.name || spec.target_module_id;
+  const targetModuleName = spec.target_module_name || targetMeta?.name || '目标模块';
   const currentMeta = spec.current_module_id
     ? ATLAS_V1_MODULE_MAP[spec.current_module_id]
     : undefined;
