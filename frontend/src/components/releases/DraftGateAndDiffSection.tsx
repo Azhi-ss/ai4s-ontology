@@ -135,7 +135,7 @@ export const DraftGateAndDiffSection: React.FC<DraftGateAndDiffSectionProps> = (
             {textSamples.length > 0 && (
               <div className="stack-sm">
                 <span className="field-label">
-                  正文到图谱溯源样例 ({textSamples.length})
+                  正文到图谱溯源片段 ({textSamples.length})
                 </span>
                 {textSamples.map((sample, sIdx) => (
                   <div key={`${sample.doi}-${sIdx}`} className="evidence-quote stack-sm">
@@ -530,7 +530,7 @@ export const DraftGateAndDiffSection: React.FC<DraftGateAndDiffSectionProps> = (
 
         {detail.patch.entries.length === 0 ? (
           <p className="meta-text">
-            当前补丁与基线相比无条目字段差异（仅含来源文献或示例）。
+            当前补丁与基线相比无条目字段差异（仅含来源文献或引用）。
           </p>
         ) : (
           <div className="diff-table-wrap">

@@ -710,6 +710,14 @@ export const App: React.FC = () => {
                 setChatInitialPrompt(prompts[0] ?? '');
                 setActiveNav('chat');
               }}
+              onOpenAtlasDomain={(targetDomainId) => {
+                const targetDomain = domains.find((d) => d.id === targetDomainId);
+                if (!targetDomain) return;
+                setSelectedDomainId(targetDomain.id);
+                setSelectedVersion(targetDomain.head_version);
+                setSelectedCode('');
+                setActiveNav('atlas');
+              }}
               onPreviewDiffInAtlas={(title, previewBundle, entries) => {
                 setDiffPreview({
                   domainId: selectedDomainId,

@@ -99,7 +99,7 @@ export const ATLAS_V1_MODULES: readonly AtlasModuleMeta[] = [
     name: '工具与手段',
     en: 'MethodTool',
     shortDesc: '仪器装置（XRD/TEM/万能试验机）与仿真计算/分析方法',
-    boundarySummary: '聚焦用于观测、检测或计算模拟材料的软硬件手段、传感器、谱仪、显微设备与理论模型。',
+    boundarySummary: '聚焦用于观测、检测或计算材料的软硬件手段、传感器、谱仪、显微设备与理论模型。',
     negativeBoundary: '不包含被测材料本身、一次具体的实验执行事件或产出的原始谱图数据。',
     standardAnchors: ['CHAMEO CharacterisationMethod & Hardware'],
     blankSummary: '仪器标定参数、检测极限分辨率与国产检测装备细粒度能力模型需领域自建。',

@@ -21,6 +21,7 @@ import {
   type DependencyConflictState,
 } from './releases/ReleaseDecisionAndModal';
 import { ReleaseQueueSidebar } from './releases/ReleaseQueueSidebar';
+import { LifecycleOverview } from './releases/LifecycleOverview';
 import { parseDependencyConflictError } from './termHelpers';
 import '../styles/release-center-clean.css';
 
@@ -52,6 +53,7 @@ interface ReviewReleaseCenterProps {
   onSelectDraftId: (draftId: string) => void;
   onLocateNode: (code: string) => void;
   onOpenQaPaths: () => void;
+  onOpenAtlasDomain?: (domainId: string) => void;
   onPreviewDiffInAtlas?: (title: string, bundle: OntologyBundle, entries: PatchEntry[]) => void;
   onDraftImported: (detail: DraftDetailResponse) => Promise<void> | void;
   onDraftsChanged: () => Promise<void> | void;
@@ -89,6 +91,7 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
   onSelectDraftId,
   onLocateNode,
   onOpenQaPaths,
+  onOpenAtlasDomain,
   onPreviewDiffInAtlas,
   onDraftImported,
   onDraftsChanged,
@@ -573,6 +576,8 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
           <span className="tag">当前 HEAD：{activeHeadVersion}</span>
         </div>
       </div>
+
+      <LifecycleOverview onOpenAtlasDomain={onOpenAtlasDomain} />
 
       <div className="releases-layout release-center-layout">
         <ReleaseQueueSidebar
