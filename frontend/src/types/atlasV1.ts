@@ -14,11 +14,10 @@ export type AtlasDomainRow = 'ontic' | 'epistemic';
 
 export type PanoramaViewMode = 'mounted' | 'standards';
 
-export type PanoramaStandardMode = 'pure' | 'chameo' | 'sosa';
+export type PanoramaStandardMode = 'pure' | 'chameo';
 
 export type PanoramaStandardKey =
   | 'chameo'
-  | 'sosa'
   | 'qudt'
   | 'prov'
   | 'dcat'
@@ -91,7 +90,7 @@ export const ATLAS_V1_MODULES: readonly AtlasModuleMeta[] = [
     shortDesc: '实际终端服役工况下的耐久、蠕变、循环寿命与失效事件',
     boundarySummary: '聚焦材料进入零件/器件实际服役环境后的寿命衰减、疲劳失效、工况安全边际与服役归因。',
     negativeBoundary: '不包含实验室标准态本征物理常数（M4）、配方（M1）或单纯实验室检测流程（M7/M8）。',
-    standardAnchors: ['L0 纯净留白核心区（行业标准极少覆盖服役因果）'],
+    standardAnchors: ['QUDT Quantity / PROV-O Activity'],
     blankSummary: '真实服役失效机理、C-PSPP 全链路失效归因与可靠性规则全量领域自建。',
   },
   {
@@ -102,7 +101,7 @@ export const ATLAS_V1_MODULES: readonly AtlasModuleMeta[] = [
     shortDesc: '仪器装置（XRD/TEM/万能试验机）与仿真计算/分析方法',
     boundarySummary: '聚焦用于观测、检测或计算模拟材料的软硬件手段、传感器、谱仪、显微设备与理论模型。',
     negativeBoundary: '不包含被测材料本身（M1–M5）、一次具体的实验执行事件（M7）或产出的原始谱图数据（M8）。',
-    standardAnchors: ['CHAMEO CharacterisationMethod & Hardware', 'SOSA Sensor / Procedure'],
+    standardAnchors: ['CHAMEO CharacterisationMethod & Hardware'],
     blankSummary: '仪器标定参数、检测极限分辨率与国产检测装备细粒度能力模型需领域自建。',
   },
   {
@@ -113,7 +112,7 @@ export const ATLAS_V1_MODULES: readonly AtlasModuleMeta[] = [
     shortDesc: '具体的表征测试、仿真计算、测量采样与质检判断活动',
     boundarySummary: '聚焦在特定时间、操作者、样品与仪器参与下实施的测量、表征或数值计算行为（带时空与溯源）。',
     negativeBoundary: '不包含制备加工材料本身的工艺步骤（M2）、仪器设备静态定义（M6）及输出文件/结果（M8）。',
-    standardAnchors: ['CHAMEO CharacterisationProcess', 'SOSA Observation', 'PROV-O Activity'],
+    standardAnchors: ['CHAMEO CharacterisationProcess', 'PROV-O Activity'],
     blankSummary: '跨实验室多步联合表征流转与采样复测策略需领域自建。',
   },
   {

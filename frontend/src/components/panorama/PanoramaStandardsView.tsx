@@ -374,10 +374,6 @@ export const PanoramaStandardsView: React.FC<PanoramaStandardsViewProps> = ({
       </div>
       )}
 
-      <footer className="pano-std-footer">
-        <span>悬停或选中实体卡片可高亮相关实体和关系。</span>
-      </footer>
-
       <PanoramaStandardDrawer
         selection={drawerSelection}
         activeRelations={activeRelations}
