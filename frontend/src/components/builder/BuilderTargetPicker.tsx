@@ -231,7 +231,6 @@ export const BuilderTargetPicker: React.FC<BuilderTargetPickerProps> = ({
             <span className="atlas-mod-row-label">
               客观本体域 OnticDomain (C-PSPP) · M1–M5
             </span>
-            <span className="meta-text">必选单一模块</span>
           </div>
           <div className="atlas-mod-pills">{ONTIC_MODULES.map(renderModulePill)}</div>
         </div>
@@ -245,18 +244,17 @@ export const BuilderTargetPicker: React.FC<BuilderTargetPickerProps> = ({
       </div>
 
       {selectedMeta && (
-        <div
-          className={`atlas-mod-boundary-box ${
+        <details
+          className={`atlas-mod-boundary-box builder-boundary-details ${
             selectedMeta.domain === 'epistemic' ? 'is-epistemic' : ''
           }`}
           data-testid="builder-module-boundary-preview"
         >
-          <div className="atlas-mod-boundary-title">
+          <summary className="atlas-mod-boundary-title">
             <span>
-              已选模块：{selectedMeta.id} {selectedMeta.name}（{selectedMeta.en}）
+              模块边界 · {selectedMeta.id} {selectedMeta.name}
             </span>
-            <span className="meta-text">{selectedMeta.domain === 'ontic' ? 'OnticDomain' : 'EpistemicDomain'}</span>
-          </div>
+          </summary>
           <span>范围边界：{selectedMeta.boundarySummary}</span>
           <span className="atlas-mod-boundary-neg">禁入内容：{selectedMeta.negativeBoundary}</span>
           {selectedMeta.standardAnchors.length > 0 && (
@@ -268,7 +266,7 @@ export const BuilderTargetPicker: React.FC<BuilderTargetPickerProps> = ({
               ))}
             </div>
           )}
-        </div>
+        </details>
       )}
 
       <div className="builder-target-status-strip">

@@ -30,19 +30,9 @@ interface BuilderCanvasPaneProps {
   addedEntries: PatchEntry[];
   selectedAddedCount: number;
   excludedSet: Set<string>;
-  isSubmitPrimary: boolean;
-  submittingDraft: boolean;
-  runningTurn: boolean;
   submitConflict: BuilderSubmitConflictState | null;
   hasOpenLiteratureDrawer?: boolean;
   onChangeCanvasTab: (tab: 'graph' | 'terms' | 'materials') => void;
-  onSubmitForAudit: () => void;
-  onOpenSubmittedDraft: (opts: {
-    domainId: string;
-    domainName: string;
-    headVersion: string;
-    draftId: string;
-  }) => void;
   onToggleExcludedCode: (code: string, includeTerm: boolean) => void;
   onResetExcludedCodes: () => void;
   onOpenLiterature: (req: LiteratureOpenRequest) => void;
@@ -55,14 +45,9 @@ export const BuilderCanvasPane: React.FC<BuilderCanvasPaneProps> = ({
   addedEntries,
   selectedAddedCount,
   excludedSet,
-  isSubmitPrimary,
-  submittingDraft,
-  runningTurn,
   submitConflict,
   hasOpenLiteratureDrawer = false,
   onChangeCanvasTab,
-  onSubmitForAudit,
-  onOpenSubmittedDraft,
   onToggleExcludedCode,
   onResetExcludedCodes,
   onOpenLiterature,
@@ -120,52 +105,22 @@ export const BuilderCanvasPane: React.FC<BuilderCanvasPaneProps> = ({
       aria-label="建本体实时成果工作台"
     >
       <div className="builder-canvas-header">
-        <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
-          <div className="row-wrap">
-            <strong>实时成果工作台</strong>
-            <span
-              className={`tag ${
-                activeSession?.status === 'submitted'
-                  ? 'tag-success'
-                  : privateDraft
-                    ? 'tag-selected'
-                    : ''
-              }`}
-              data-testid="builder-session-status-badge"
-            >
-              {activeSession
-                ? SESSION_STATUS_LABELS[activeSession.status] ?? activeSession.status
-                : '未启动'}
-            </span>
-          </div>
-
-          {activeSession?.status === 'submitted' &&
-          activeSession.submitted_draft_id ? (
-            <button
-              type="button"
-              data-testid="btn-goto-submitted-draft"
-              onClick={() =>
-                onOpenSubmittedDraft({
-                  domainId: activeSession.domain_id,
-                  domainName: activeSession.domain_name || activeSession.domain_id,
-                  headVersion: activeSession.baseline_version || '0.0.0',
-                  draftId: activeSession.submitted_draft_id!,
-                })
-              }
-            >
-              已提交 · 前往变更与发版审定
-            </button>
-          ) : privateDraft ? (
-            <button
-              type="button"
-              className={isSubmitPrimary ? 'btn-primary' : ''}
-              data-testid="btn-submit-session-draft"
-              disabled={submittingDraft || runningTurn || selectedAddedCount === 0}
-              onClick={onSubmitForAudit}
-            >
-              {submittingDraft ? '校验并提交中…' : '提交为待审草稿'}
-            </button>
-          ) : null}
+        <div className="builder-canvas-title-row">
+          <strong>成果概览</strong>
+          <span
+            className={`builder-canvas-status ${
+              activeSession?.status === 'submitted'
+                ? 'is-success'
+                : privateDraft
+                  ? 'is-draft'
+                  : ''
+            }`}
+            data-testid="builder-session-status-badge"
+          >
+            {activeSession
+              ? SESSION_STATUS_LABELS[activeSession.status] ?? activeSession.status
+              : '未启动'}
+          </span>
         </div>
 
         {submitConflict && (
@@ -188,7 +143,7 @@ export const BuilderCanvasPane: React.FC<BuilderCanvasPaneProps> = ({
           </div>
         )}
 
-        <div className="submode-tabs" role="tablist" aria-label="成果工作台视图">
+        <div className="submode-tabs builder-canvas-tabs" role="tablist" aria-label="成果工作台视图">
           <button
             type="button"
             role="tab"
@@ -226,8 +181,8 @@ export const BuilderCanvasPane: React.FC<BuilderCanvasPaneProps> = ({
         {canvasTab === 'graph' && (
           <div className="stack-md">
             {!privateDraft ? (
-              <p className="meta-text">
-                确认选文并执行建本体后，此处将实时渲染会话私有草稿的增量红绿高亮图谱（或冷启动完整类树）与层级统计。
+              <p className="builder-empty-hint">
+                选文并开始构建后，这里会显示图谱预览与层级统计。
               </p>
             ) : (
               <>
@@ -249,15 +204,12 @@ export const BuilderCanvasPane: React.FC<BuilderCanvasPaneProps> = ({
                     style={{ justifyContent: 'space-between' }}
                   >
                     <div className="row-wrap">
-                      <span>根树 {privateDraft.tree_summary.root_count} 棵</span>
+                      <span>根树 {privateDraft.tree_summary.root_count}</span>
                       <span>·</span>
                       <span>均深 {privateDraft.tree_summary.avg_depth}</span>
                       <span>·</span>
                       <span>最大深度 {privateDraft.tree_summary.max_depth}</span>
                     </div>
-                    <span className="summary-click-hint">
-                      点任意层级或类别直达逐层审核表
-                    </span>
                   </div>
 
                   {/* Clickable L1..Ln Depth Capsules -> Jump straight to Terms & Layered Review Table */}
@@ -417,8 +369,8 @@ export const BuilderCanvasPane: React.FC<BuilderCanvasPaneProps> = ({
         {canvasTab === 'terms' && (
           <div className="stack-md">
             {!privateDraft ? (
-              <p className="meta-text">
-                尚未生成草稿词项。确认选文开抽后将在此展示 G01–G10 门禁、G11 独立复核结论、逐层审核表与可点读原文引句。
+              <p className="builder-empty-hint">
+                构建草稿后，这里会显示门禁结果、独立复核结论与逐项审核表。
               </p>
             ) : (
               <>
@@ -652,8 +604,8 @@ export const BuilderCanvasPane: React.FC<BuilderCanvasPaneProps> = ({
         {canvasTab === 'materials' && (
           <div className="stack-sm" data-testid="builder-materials-list">
             {!activeSession || (activeSession.materials?.length ?? 0) === 0 ? (
-              <p className="meta-text">
-                本会话尚无已拉取全文或上传论文。可在左下角上传本地 PDF/XML，或在选文确认后由系统从学术白名单自动拉取开放全文。
+              <p className="builder-empty-hint">
+                本会话还没有挂载文献。可在输入框下方上传本地 PDF / XML，或在选文后自动拉取开放全文。
               </p>
             ) : (
               activeSession.materials.map((mat) => (

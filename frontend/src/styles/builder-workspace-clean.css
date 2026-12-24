@@ -1,0 +1,859 @@
+/* ============================================================================
+ * Builder Workspace — Apple-style calm density pass (OW-18 / OW-20)
+ * Scoped to .builder-clean-root (OntologyBuilderWorkspace only).
+ * Consumes existing Scholarly Atlas tokens: warm paper / celadon / copper.
+ * ========================================================================== */
+
+/* ---------- Top bar: back + title + status + one primary action ---------- */
+.builder-clean-root .builder-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 60px;
+  padding: 10px 24px;
+  background: var(--bg-panel);
+  border-bottom: 1px solid var(--line);
+}
+
+.builder-clean-root .builder-toolbar-left,
+.builder-clean-root .builder-toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.builder-clean-root .builder-toolbar-left {
+  flex: 1 1 auto;
+}
+
+.builder-clean-root .builder-toolbar-right {
+  flex: 0 0 auto;
+}
+
+.builder-clean-root .builder-back-btn {
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  padding: 6px 10px;
+  margin-left: -10px;
+  min-height: 32px;
+  font-size: 13px;
+  border-radius: 8px;
+}
+
+.builder-clean-root .builder-back-btn:hover:not(:disabled) {
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+}
+
+.builder-clean-root .builder-toolbar-title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.builder-clean-root .builder-toolbar-status {
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.builder-clean-root .builder-toolbar-ghost {
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  padding: 6px 10px;
+  min-height: 32px;
+  font-size: 13px;
+  font-weight: 500;
+  border-radius: 8px;
+}
+
+.builder-clean-root .builder-toolbar-ghost:hover:not(:disabled) {
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+}
+
+.builder-clean-root .builder-toolbar-ghost.is-selected {
+  color: var(--accent);
+  background: transparent;
+  box-shadow: none;
+}
+
+.builder-clean-root .builder-toolbar-primary {
+  min-height: 36px;
+  padding: 0 18px;
+  border-radius: 999px;
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* ---------- Left session sidebar: macOS-like quiet list ---------- */
+.builder-clean-root .chat-session-sidebar.builder-sidebar {
+  padding: 16px 12px;
+  gap: 10px;
+  background: var(--bg-subtle);
+  border-right: 1px solid var(--line);
+}
+
+.builder-clean-root .builder-new-session-btn {
+  width: 100%;
+  justify-content: flex-start;
+  gap: 6px;
+  min-height: 36px;
+  padding: 8px 10px;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-size: 13.5px;
+  font-weight: 600;
+  border-radius: 8px;
+}
+
+.builder-clean-root .builder-new-session-btn:hover:not(:disabled) {
+  background: var(--bg-hover);
+}
+
+.builder-clean-root .builder-session-list {
+  gap: 2px;
+  max-height: 620px;
+  padding-right: 2px;
+}
+
+.builder-clean-root .builder-sidebar-empty {
+  font-size: 12.5px;
+  line-height: 19px;
+  color: var(--text-tertiary);
+  padding: 4px 10px;
+}
+
+.builder-clean-root .builder-session-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+}
+
+.builder-clean-root .builder-session-row:hover {
+  background: var(--bg-hover);
+}
+
+.builder-clean-root .builder-session-row.is-selected {
+  background: var(--bg-panel);
+  border-color: transparent;
+  box-shadow: var(--shadow-subtle);
+}
+
+.builder-clean-root .builder-session-row .chat-session-select-btn {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+  min-height: 0;
+  padding: 9px 30px 9px 12px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+}
+
+.builder-clean-root .builder-session-row .chat-session-select-btn:hover:not(:disabled) {
+  background: transparent;
+  border-color: transparent;
+}
+
+.builder-clean-root .builder-session-title {
+  max-width: 100%;
+  font-size: 13.5px;
+  line-height: 19px;
+  font-weight: 500;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.builder-clean-root .builder-session-row.is-selected .builder-session-title {
+  font-weight: 600;
+}
+
+.builder-clean-root .builder-session-sub {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.builder-clean-root .builder-session-sub .builder-module-badge {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: 11.5px;
+  line-height: 16px;
+  font-weight: 500;
+  color: var(--text-tertiary);
+  border-radius: 0;
+}
+
+.builder-clean-root .builder-session-sub .builder-module-badge.is-epistemic {
+  color: var(--copper-ink);
+  background: transparent;
+}
+
+.builder-clean-root .builder-session-status {
+  font-size: 11.5px;
+  line-height: 16px;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.builder-clean-root .builder-session-sub .session-running-pill {
+  border: 0;
+  background: transparent;
+  padding: 0;
+}
+
+.builder-clean-root .builder-session-delete {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  transform: translateY(-50%);
+  min-height: 24px;
+  padding: 2px 6px;
+  border: 0;
+  background: transparent;
+  color: var(--text-tertiary);
+  font-size: 15px;
+  line-height: 1;
+  opacity: 0;
+  transition: opacity var(--motion-fast) ease;
+}
+
+.builder-clean-root .builder-session-row:hover .builder-session-delete,
+.builder-clean-root .builder-session-row:focus-within .builder-session-delete {
+  opacity: 1;
+}
+
+.builder-clean-root .builder-session-delete:hover:not(:disabled) {
+  color: var(--danger);
+  background: transparent;
+}
+
+/* ---------- Center conversation: roomy, one calm column ---------- */
+.builder-clean-root .chat-main-stream {
+  padding: 20px 28px 16px;
+  gap: 14px;
+}
+
+.builder-clean-root .chat-messages-scroll {
+  max-height: min(64vh, 640px);
+  gap: 18px;
+  padding-right: 6px;
+}
+
+.builder-clean-root .builder-welcome {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 24px 0 8px;
+}
+
+.builder-clean-root .builder-welcome h3 {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 17px;
+  line-height: 24px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--text-primary);
+}
+
+.builder-clean-root .builder-welcome p {
+  font-size: 13.5px;
+  line-height: 21px;
+  color: var(--text-secondary);
+}
+
+.builder-clean-root .builder-starter-grid {
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.builder-clean-root .agent-starter-btn {
+  padding: 12px 14px;
+  font-size: 13.5px;
+  line-height: 20px;
+  font-weight: 400;
+  text-align: left;
+  justify-content: flex-start;
+  background: var(--bg-subtle);
+  border: 0;
+  border-radius: 10px;
+  color: var(--text-primary);
+}
+
+.builder-clean-root .agent-starter-btn:hover:not(:disabled) {
+  background: var(--bg-hover);
+  border-color: transparent;
+}
+
+/* Locked target: one quiet row, technical boundary folded away */
+.builder-clean-root .builder-locked-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.builder-clean-root .builder-locked-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--bg-subtle);
+  border: 0;
+  border-radius: 10px;
+}
+
+.builder-clean-root .builder-locked-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.builder-clean-root .builder-locked-scope {
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--text-secondary);
+}
+
+.builder-clean-root .builder-module-badge {
+  border: 0;
+  background: var(--accent-soft);
+  font-size: 11.5px;
+}
+
+.builder-clean-root .builder-module-badge.is-epistemic {
+  border: 0;
+  background: var(--copper-soft);
+}
+
+.builder-clean-root .builder-module-badge.is-legacy {
+  border: 0;
+  background: var(--bg-subtle);
+}
+
+.builder-clean-root .builder-locked-switch {
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  min-height: 28px;
+  padding: 4px 10px;
+}
+
+.builder-clean-root .builder-locked-switch:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.builder-clean-root .builder-boundary-details {
+  padding: 0 4px;
+  font-size: 12px;
+  line-height: 19px;
+  color: var(--text-secondary);
+}
+
+.builder-clean-root .builder-boundary-details > summary,
+.builder-clean-root .builder-boundary-details > .atlas-mod-boundary-title {
+  cursor: pointer;
+  color: var(--text-tertiary);
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.builder-clean-root .builder-boundary-details > summary::-webkit-details-marker {
+  display: none;
+}
+
+.builder-clean-root .builder-boundary-details > summary::before,
+.builder-clean-root .builder-boundary-details > .atlas-mod-boundary-title::before {
+  content: '▸';
+  font-size: 10px;
+}
+
+.builder-clean-root .builder-boundary-details[open] > summary::before,
+.builder-clean-root .builder-boundary-details[open] > .atlas-mod-boundary-title::before {
+  content: '▾';
+}
+
+.builder-clean-root .builder-boundary-details p {
+  margin-top: 6px;
+}
+
+/* Target picker (empty-session start screen) */
+.builder-clean-root .builder-target-picker-v1 {
+  padding: 16px;
+  gap: 14px;
+  background: var(--bg-subtle);
+  border: 0;
+  border-radius: 12px;
+}
+
+.builder-clean-root .builder-target-pill {
+  padding: 6px 12px;
+  font-size: 13px;
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+}
+
+.builder-clean-root .builder-target-pill.is-selected {
+  background: var(--bg-panel);
+  border-color: transparent;
+  color: var(--text-primary);
+  box-shadow: var(--shadow-subtle);
+}
+
+.builder-clean-root .builder-target-status-strip {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.builder-clean-root .builder-mode-status-badge {
+  border: 0;
+}
+
+.builder-clean-root .atlas-mod-boundary-box.builder-boundary-details {
+  padding: 0 4px;
+  background: transparent;
+  border: 0;
+}
+
+/* G12 diagnostics: single soft callout */
+.builder-clean-root .builder-g12-diagnostics {
+  padding: 12px 14px;
+  border: 0;
+  border-radius: 10px;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+/* Candidate papers: quiet cards, no box-in-box */
+.builder-clean-root .builder-candidate-cards {
+  margin-top: 2px;
+  padding: 0;
+  gap: 10px;
+  background: transparent;
+  border: 0;
+}
+
+.builder-clean-root .builder-cards-label {
+  font-size: 13px;
+  line-height: 19px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.builder-clean-root .builder-candidate-card {
+  gap: 10px;
+  padding: 12px 14px;
+  background: var(--bg-subtle);
+  border: 1px solid transparent;
+  border-radius: 10px;
+}
+
+.builder-clean-root .builder-candidate-card:hover {
+  background: var(--bg-hover);
+}
+
+.builder-clean-root .builder-candidate-card.is-selected {
+  background: var(--bg-selected);
+  border-color: var(--accent-border);
+}
+
+.builder-clean-root .builder-candidate-card strong {
+  font-size: 13.5px;
+  line-height: 20px;
+  font-weight: 600;
+}
+
+.builder-clean-root .builder-candidate-card .meta-text {
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.builder-clean-root .builder-confirm-row {
+  padding-top: 4px;
+}
+
+/* Conversation bubbles & technical details */
+.builder-clean-root .agent-bubble-user {
+  max-width: 78%;
+  padding: 10px 14px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--accent-soft);
+  font-size: 14px;
+  line-height: 22px;
+}
+
+.builder-clean-root .agent-bubble-assistant {
+  gap: 12px;
+  padding: 4px 0 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.builder-clean-root .agent-answer-body {
+  gap: 10px;
+  font-size: 14px;
+  line-height: 24px;
+}
+
+.builder-clean-root .agent-tool-trace {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: 12.5px;
+  color: var(--text-tertiary);
+}
+
+.builder-clean-root .agent-tool-trace summary {
+  color: var(--text-tertiary);
+}
+
+.builder-clean-root .builder-metrics-details {
+  width: fit-content;
+  max-width: 100%;
+  font-size: 12.5px;
+  color: var(--text-tertiary);
+}
+
+.builder-clean-root .builder-metrics-details > summary {
+  cursor: pointer;
+  list-style: none;
+  width: fit-content;
+  color: var(--text-tertiary);
+}
+
+.builder-clean-root .builder-metrics-details > summary::-webkit-details-marker {
+  display: none;
+}
+
+.builder-clean-root .builder-metrics-details > summary::before {
+  content: '▸ ';
+  font-size: 10px;
+}
+
+.builder-clean-root .builder-metrics-details[open] > summary::before {
+  content: '▾ ';
+}
+
+.builder-clean-root .builder-metrics-details .agent-metrics-bar {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+
+/* Composer */
+.builder-clean-root .chat-composer-form {
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.builder-clean-root .chat-composer-form textarea {
+  min-height: 76px;
+  padding: 12px 14px;
+  font-size: 14px;
+  line-height: 22px;
+  background: var(--bg-panel);
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+}
+
+.builder-clean-root .chat-composer-form textarea:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+  outline: none;
+}
+
+.builder-clean-root .builder-slash-pill {
+  min-height: 30px;
+  padding: 4px 10px;
+  font-size: 12.5px;
+  border-color: transparent;
+  background: var(--bg-subtle);
+}
+
+.builder-clean-root .builder-composer-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.builder-clean-root .builder-composer-footer > .row-wrap {
+  gap: 8px;
+}
+
+.builder-clean-root .builder-composer-footer button {
+  min-height: 34px;
+  padding: 6px 14px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+
+.builder-clean-root .builder-composer-footer .btn-primary {
+  min-height: 36px;
+  padding: 0 20px;
+  border-radius: 999px;
+}
+
+/* ---------- Right outcome workbench: one calm surface, underline tabs ---------- */
+.builder-clean-root .builder-canvas-pane {
+  background: var(--bg-panel);
+  border-left: 1px solid var(--line);
+}
+
+.builder-clean-root .builder-canvas-header {
+  gap: 14px;
+  padding: 24px 22px 0;
+  border-bottom: 0;
+}
+
+.builder-clean-root .builder-canvas-title-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+
+.builder-clean-root .builder-canvas-title-row strong {
+  font-size: 15px;
+  line-height: 21px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--text-primary);
+}
+
+.builder-clean-root .builder-canvas-status {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--text-tertiary);
+}
+
+.builder-clean-root .builder-canvas-status.is-success {
+  color: var(--success);
+}
+
+.builder-clean-root .builder-canvas-status.is-draft {
+  color: var(--accent);
+}
+
+.builder-clean-root .builder-canvas-tabs {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: 22px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  overflow-x: auto;
+}
+
+.builder-clean-root .builder-canvas-tabs button {
+  min-height: 0;
+  padding: 10px 0;
+  margin-bottom: -1px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.builder-clean-root .builder-canvas-tabs button:hover:not(:disabled) {
+  background: transparent;
+  border-color: transparent;
+  border-bottom-color: transparent;
+  color: var(--text-primary);
+}
+
+.builder-clean-root .builder-canvas-tabs button.is-selected {
+  background: transparent;
+  border-color: transparent;
+  border-bottom-color: var(--accent);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.builder-clean-root .builder-canvas-body {
+  gap: 18px;
+  padding: 18px 22px 24px;
+  max-height: min(78vh, 760px);
+}
+
+/* Flatten nested boxes inside the canvas (<= 2 border layers) */
+.builder-clean-root .builder-canvas-body .subtle-region {
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+
+.builder-clean-root .builder-empty-hint {
+  max-width: 46ch;
+  padding: 8px 0;
+  font-size: 13px;
+  line-height: 21px;
+  color: var(--text-tertiary);
+}
+
+.builder-clean-root .summary-jump-pill {
+  min-height: 30px;
+  padding: 4px 11px;
+  font-size: 12.5px;
+  font-weight: 500;
+  border-radius: 999px;
+  border-color: var(--line);
+  background: var(--bg-panel);
+  color: var(--text-secondary);
+}
+
+.builder-clean-root .summary-jump-pill:hover:not(:disabled) {
+  background: var(--bg-hover);
+  border-color: transparent;
+}
+
+.builder-clean-root .summary-jump-pill.is-selected,
+.builder-clean-root .summary-jump-pill.is-selected:hover:not(:disabled) {
+  background: var(--accent-soft);
+  border-color: transparent;
+  color: var(--accent);
+}
+
+.builder-clean-root .builder-view-segment {
+  padding: 2px;
+  gap: 2px;
+  background: var(--bg-subtle);
+  border: 0;
+  border-radius: 8px;
+}
+
+.builder-clean-root .builder-view-segment button {
+  min-height: 28px;
+  padding: 4px 12px;
+  font-size: 12.5px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+}
+
+.builder-clean-root .builder-view-segment button.is-selected {
+  background: var(--bg-panel);
+  border-color: transparent;
+  color: var(--text-primary);
+  box-shadow: var(--shadow-subtle);
+}
+
+.builder-clean-root .builder-canvas-body .tag {
+  border-color: transparent;
+  font-size: 12px;
+}
+
+.builder-clean-root .builder-canvas-body .banner {
+  border-radius: 10px;
+}
+
+/* Materials list: plain divided rows instead of stacked cards */
+.builder-clean-root .builder-canvas-body [data-testid='builder-materials-list'] > .subtle-region {
+  padding: 14px 0;
+  border-radius: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+}
+
+.builder-clean-root .builder-canvas-body [data-testid='builder-materials-list'] > .subtle-region:last-child {
+  border-bottom: 0;
+}
+
+.builder-clean-root .builder-canvas-body [data-testid='builder-materials-list'] > .subtle-region > div:nth-of-type(1) > strong {
+  font-size: 13.5px;
+  line-height: 20px;
+  font-weight: 600;
+}
+
+/* ---------- Responsive ---------- */
+@media (max-width: 960px) {
+  .builder-clean-root .builder-toolbar {
+    padding: 10px 16px;
+  }
+
+  .builder-clean-root .chat-main-stream {
+    padding: 16px 18px;
+  }
+
+  .builder-clean-root .builder-canvas-header {
+    padding: 18px 18px 0;
+  }
+
+  .builder-clean-root .builder-canvas-body {
+    padding: 16px 18px 20px;
+  }
+}
+
+@media (max-width: 640px) {
+  .builder-clean-root .builder-toolbar {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 10px 12px;
+  }
+
+  .builder-clean-root .builder-toolbar-left {
+    flex: 1 1 100%;
+  }
+
+  .builder-clean-root .builder-toolbar-status {
+    display: none;
+  }
+
+  .builder-clean-root .builder-toolbar-right {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+}

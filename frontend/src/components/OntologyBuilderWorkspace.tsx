@@ -34,6 +34,7 @@ import {
   type LegacyBuilderBridgeRequest,
 } from './builder/builderTargetHelpers';
 import { useBuilderDraftActions } from './builder/useBuilderDraftActions';
+import '../styles/builder-workspace-clean.css';
 
 export type { BuilderPrefillRequest, LegacyBuilderBridgeRequest };
 
@@ -64,7 +65,6 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
   onConsumePrefillRequest,
   legacyPrefillRequest,
   onConsumeLegacyPrefillRequest,
-  onSwitchAgentMode,
   onBackToAgents,
   onLocateInAtlas,
   onOpenSubmittedDraft,
@@ -536,9 +536,7 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
   const isAwaitingConfirmCta =
     effectiveSession?.status === 'awaiting_selection' && !privateDraft;
   const isSubmitDraftPrimary =
-    Boolean(privateDraft) &&
-    effectiveSession?.status !== 'submitted' &&
-    showCanvas;
+    Boolean(privateDraft) && effectiveSession?.status !== 'submitted';
   const primarySlot: 'confirm_papers' | 'submit_draft' | 'send' = isAwaitingConfirmCta
     ? 'confirm_papers'
     : isSubmitDraftPrimary
@@ -577,7 +575,7 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
 
   return (
     <section
-      className="page-surface agent-hub-shell"
+      className="page-surface agent-hub-shell builder-clean-root"
       data-testid="ontology-builder-workspace"
       aria-label="建本体智能体工作区"
     >
@@ -589,7 +587,28 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
             ? (SESSION_STATUS_LABELS[effectiveSession.status] ?? effectiveSession.status)
             : null
         }
-        onSwitchAgentMode={onSwitchAgentMode}
+        submitDraft={
+          isSubmitDraftPrimary
+            ? {
+                disabled: submittingDraft || runningTurn || selectedAddedCount === 0,
+                busy: submittingDraft,
+                onClick: () => void handleSubmitForAudit(),
+              }
+            : null
+        }
+        submittedDraft={
+          effectiveSession?.status === 'submitted' && effectiveSession.submitted_draft_id
+            ? {
+                onClick: () =>
+                  onOpenSubmittedDraft({
+                    domainId: effectiveSession.domain_id,
+                    domainName: effectiveSession.domain_name || effectiveSession.domain_id,
+                    headVersion: effectiveSession.baseline_version || '0.0.0',
+                    draftId: effectiveSession.submitted_draft_id!,
+                  }),
+              }
+            : null
+        }
         onBackToAgents={onBackToAgents}
         onStartNewSessionDraft={handleStartNewSessionDraft}
         onToggleSessionCol={() =>
@@ -657,7 +676,6 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
             sessions={sessions}
             activeSessionId={effectiveSession?.session_id ?? null}
             runningSessionIds={runningSessionIds}
-            onSwitchAgentMode={onSwitchAgentMode}
             onStartNewSessionDraft={handleStartNewSessionDraft}
             onSelectSession={(sid) => void handleSelectSession(sid)}
             onDeleteSession={(sid) => void handleDeleteSession(sid)}
@@ -741,14 +759,9 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
             addedEntries={addedEntries}
             selectedAddedCount={selectedAddedCount}
             excludedSet={excludedSet}
-            isSubmitPrimary={primarySlot === 'submit_draft'}
-            submittingDraft={submittingDraft}
-            runningTurn={runningTurn}
             submitConflict={submitConflict}
             hasOpenLiteratureDrawer={Boolean(litRequest)}
             onChangeCanvasTab={setCanvasTab}
-            onSubmitForAudit={() => void handleSubmitForAudit()}
-            onOpenSubmittedDraft={onOpenSubmittedDraft}
             onToggleExcludedCode={(code, includeTerm) =>
               void handleToggleExcludedCode(code, includeTerm)
             }

@@ -175,15 +175,14 @@ export const BuilderMessageStream: React.FC<BuilderMessageStreamProps> = ({
       aria-label="建本体对话主区"
     >
       {isTargetLocked && activeSession ? (
-        <div className="stack-sm">
+        <div className="builder-locked-wrap">
           <div
-            className="qa-scope-locked-bar"
+            className="qa-scope-locked-bar builder-locked-bar"
             data-testid="builder-target-locked-bar"
             role="region"
             aria-label="已锁定建模目标"
           >
-            <div className="row-wrap" style={{ minWidth: 0, flex: '1 1 auto' }}>
-              <span className="field-label">已锁定目标：</span>
+            <div className="builder-locked-main">
               <span
                 className={`builder-module-badge ${
                   lockedModMeta?.domain === 'epistemic'
@@ -196,35 +195,37 @@ export const BuilderMessageStream: React.FC<BuilderMessageStreamProps> = ({
               >
                 {formatBuilderModuleBadge(lockedModId)}
               </span>
-              <span className="tag tag-selected">
+              <span className="builder-locked-scope">
                 {activeSession.mode === 'cold_start'
-                  ? `从零建新领域 · ${activeSession.domain_name || activeSession.domain_id} (V0.1 冷启动)`
+                  ? `从零建新领域 · ${activeSession.domain_name || activeSession.domain_id}`
                   : `已有领域增量 · ${activeSession.domain_name || activeSession.domain_id} @ ${activeSession.baseline_version}`}
               </span>
             </div>
             <button
               type="button"
+              className="btn-ghost builder-locked-switch"
               data-testid="btn-builder-switch-target-new"
               onClick={onStartNewSessionDraft}
             >
-              新建会话切换目标
+              切换目标
             </button>
           </div>
           {lockedModMeta && (
-            <div
-              className={`builder-locked-boundary-banner ${
+            <details
+              className={`builder-boundary-details ${
                 lockedModMeta.domain === 'epistemic' ? 'is-epistemic' : ''
               }`}
               data-testid="builder-locked-module-boundary"
             >
-              <span>
-                <strong>单模块边界锁定（{lockedModMeta.id} {lockedModMeta.name}）：</strong>
+              <summary>
+                模块边界 · {lockedModMeta.id} {lockedModMeta.name}
+              </summary>
+              <p>
                 {lockedModMeta.boundarySummary}
-              </span>
-              <span className="atlas-mod-boundary-neg">
+                <br />
                 禁入内容：{lockedModMeta.negativeBoundary}
-              </span>
-            </div>
+              </p>
+            </details>
           )}
         </div>
       ) : (
@@ -283,19 +284,10 @@ export const BuilderMessageStream: React.FC<BuilderMessageStreamProps> = ({
 
       <div className="chat-messages-scroll" data-testid="builder-message-list">
         {!activeSession || (activeSession.messages?.length ?? 0) === 0 ? (
-          <div className="stack-md">
-            <div className="subtle-region stack-sm">
-              <strong>对话式建本体（选文确认 · 只读探讨 · 按令改稿）</strong>
-              <p className="meta-text prose-measure">
-                1. 输入建模议题（或用 <code className="code-id">/search</code>）检索四源开放学术文献，也可直接上传本地 PDF/XML；默认先返回候选文献卡供勾选确认；
-                <br />
-                2. 勾选确认后点击「确认选文并开始建本体」（或输入 <code className="code-id">/build</code>），在受控沙箱内读取全文、构建草稿并通过确定性结构与逐字引句校验；
-                <br />
-                3. 已有草稿后普通对话默认为<strong>只读探讨</strong>（核查依据、商讨方案而不误改草稿）；回复确认或用 <code className="code-id">/refine</code> 才落刀修改，满意后点右侧「提交为待审草稿」。
-              </p>
-            </div>
-
-            <div className="chat-starter-grid">
+          <div className="builder-welcome">
+            <h3>想建哪一块本体？</h3>
+            <p>输入议题搜文献，或直接上传 PDF / XML；勾选确认后在沙箱内生成草稿。</p>
+            <div className="chat-starter-grid builder-starter-grid">
               {starterPrompts.map((pText, idx) => (
                 <button
                   key={idx}
@@ -382,16 +374,11 @@ export const BuilderMessageStream: React.FC<BuilderMessageStreamProps> = ({
                     data-testid="builder-candidate-cards"
                   >
                     <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
-                      <span className="field-label">
-                        候选文献清单（共 {cardsToRender.length} 篇 ·{' '}
+                      <span className="builder-cards-label">
+                        候选文献 {cardsToRender.length} 篇 ·{' '}
                         {isInteractiveSelection ? '已选' : '实际采用'}{' '}
-                        {displayedSelectedCount} 篇）
+                        {displayedSelectedCount} 篇
                       </span>
-                      {isInteractiveSelection && (
-                        <span className="meta-text">
-                          优先勾选含 JATS XML 或白名单 OA PDF 的文献
-                        </span>
-                      )}
                     </div>
 
                     {cardsToRender.map((cand, cIdx) => {
@@ -451,12 +438,9 @@ export const BuilderMessageStream: React.FC<BuilderMessageStreamProps> = ({
 
                     {isInteractiveSelection && (
                       <div
-                        className="row-wrap"
-                        style={{ justifyContent: 'space-between', paddingTop: '4px' }}
+                        className="row-wrap builder-confirm-row"
+                        style={{ justifyContent: 'flex-end', paddingTop: '4px' }}
                       >
-                        <span className="meta-text">
-                          也可直接在下方输入框回复自然语言增删论文或补搜新关键词
-                        </span>
                         <button
                           type="button"
                           className={
@@ -494,24 +478,27 @@ export const BuilderMessageStream: React.FC<BuilderMessageStreamProps> = ({
                 )}
 
                 {msg.metrics && (
-                  <div
-                    className="agent-metrics-bar"
-                    data-testid="builder-turn-metrics"
-                  >
-                    <span>轮数 {msg.metrics.turns}</span>
-                    <span>·</span>
-                    <span>bash {msg.metrics.bash_calls} 次</span>
-                    <span>·</span>
-                    <span>
-                      tokens {msg.metrics.input_tokens} / {msg.metrics.output_tokens}
-                    </span>
-                    <span>·</span>
-                    <span>前缀缓存 {msg.metrics.cache_hit_rate_pct}%</span>
-                    <span>·</span>
-                    <span>耗时 {msg.metrics.elapsed_sec}s</span>
-                    <span>·</span>
-                    <span>费用 ${msg.metrics.cost_usd.toFixed(4)}</span>
-                  </div>
+                  <details className="builder-metrics-details">
+                    <summary>运行指标</summary>
+                    <div
+                      className="agent-metrics-bar"
+                      data-testid="builder-turn-metrics"
+                    >
+                      <span>轮数 {msg.metrics.turns}</span>
+                      <span>·</span>
+                      <span>bash {msg.metrics.bash_calls} 次</span>
+                      <span>·</span>
+                      <span>
+                        tokens {msg.metrics.input_tokens} / {msg.metrics.output_tokens}
+                      </span>
+                      <span>·</span>
+                      <span>前缀缓存 {msg.metrics.cache_hit_rate_pct}%</span>
+                      <span>·</span>
+                      <span>耗时 {msg.metrics.elapsed_sec}s</span>
+                      <span>·</span>
+                      <span>费用 ${msg.metrics.cost_usd.toFixed(4)}</span>
+                    </div>
+                  </details>
                 )}
               </div>
             );
@@ -647,14 +634,14 @@ export const BuilderMessageStream: React.FC<BuilderMessageStreamProps> = ({
           }}
           placeholder={
             privateDraft
-              ? '输入提问或修改探讨（默认只读不改稿）；确认方案后回复“好，按你刚说的改”或用 /refine 直接改稿…'
+              ? '继续提问或讨论；用 /refine 直接改稿…'
               : activeSession?.status === 'awaiting_selection'
-                ? '用 /search 补搜关键词、在上方勾选文献，或输入 /build 开始构建草稿…'
-                : '输入建模议题（或输入 / 呼出 /search · /build · /refine 命令；支持拖拽上传本地 PDF/XML）…'
+                ? '用 /search 补搜，勾选文献后输入 /build 开始构建…'
+                : '输入建模议题，或拖拽上传 PDF / XML…'
           }
         />
 
-        <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
+        <div className="builder-composer-footer">
           <div className="row-wrap">
             <button
               type="button"
@@ -662,11 +649,8 @@ export const BuilderMessageStream: React.FC<BuilderMessageStreamProps> = ({
               disabled={uploadingFile || runningTurn}
               onClick={() => fileInputRef.current?.click()}
             >
-              {uploadingFile ? '解析上传中…' : '上传 PDF/XML'}
+              {uploadingFile ? '解析上传中…' : '上传 PDF / XML'}
             </button>
-            <span className="meta-text">
-              草稿打磨期间仅存于本会话私有空间，点右侧「提交为待审草稿」后才进入变更与发版
-            </span>
           </div>
 
           <div className="row-wrap">
