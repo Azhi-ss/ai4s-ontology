@@ -181,7 +181,7 @@
 .pano-row-epistemic {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 20px;
+  gap: 12px;
   min-width: 0;
 }
 
@@ -582,15 +582,63 @@
 
 /* Pure L0 View Sizing */
 .pano-canvas-shell.is-pure-l0 .pano-module-box {
-  min-height: 150px;
+  min-height: 0;
   justify-content: flex-start;
+}
+
+.pano-top-level-relations {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 16px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg-subtle);
+}
+
+.pano-top-level-relation {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  background: var(--bg-panel);
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+
+.pano-top-level-relation strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.pano-top-level-relation small {
+  color: var(--text-tertiary);
+}
+
+.pano-standard-anchor-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.pano-standard-anchor {
+  padding: 3px 6px;
+  border: 1px solid var(--accent-border);
+  border-radius: 999px;
+  color: var(--accent);
+  background: var(--accent-soft);
+  font-size: 10px;
+  line-height: 14px;
 }
 
 /* Standards Module Body & Entity Grid */
 .pano-std-module-body {
   display: flex;
   flex-direction: column;
-  gap: 26px;
+  gap: 10px;
   flex: 1 1 auto;
   min-width: 0;
 }
@@ -598,17 +646,17 @@
 .pano-entity-list {
   display: flex;
   flex-direction: column;
-  gap: 32px;
-  margin-top: 20px;
+  gap: 8px;
+  margin-top: 4px;
   min-width: 0;
 }
 
 .pano-entity-grid-2 {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  row-gap: 34px;
-  column-gap: 20px;
-  margin-top: 20px;
+  row-gap: 8px;
+  column-gap: 10px;
+  margin-top: 4px;
   min-width: 0;
 }
 

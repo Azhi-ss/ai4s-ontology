@@ -24,7 +24,7 @@ export const TopLayerPanorama: React.FC<TopLayerPanoramaProps> = ({
   onOpenBuilderForModule,
   onClearHighlight,
 }) => {
-  const [viewMode, setViewMode] = useState<PanoramaViewMode>('mounted');
+  const [viewMode, setViewMode] = useState<PanoramaViewMode>('standards');
 
   const highlightedMeta = highlightModuleId
     ? ATLAS_V1_MODULE_MAP[highlightModuleId]
@@ -34,18 +34,16 @@ export const TopLayerPanorama: React.FC<TopLayerPanoramaProps> = ({
     <section
       className="pano-v1-view"
       data-testid="panorama-view"
-      aria-label="材料学顶层全景本体 V1.0"
+      aria-label="AI for Science Ontology"
     >
       <header className="pano-v1-header">
         <div className="pano-v1-header-meta">
-          <span className="pano-v1-eyebrow">ONTOLOGY ATLAS / V1.0</span>
+          <span className="pano-v1-eyebrow">SCHOLARLY ATLAS</span>
           <h1 className="pano-v1-title" data-testid="panorama-title">
-            材料学顶层全景本体 V1.0
+            AI for Science Ontology
           </h1>
           <p className="pano-v1-subtitle">
-            客观本体域 OnticDomain (C-PSPP)
-            <span className="pano-v1-ortho-chip">⊥</span>
-            认知观测域 EpistemicDomain
+            本体关系图 v0.1
           </p>
         </div>
 
@@ -63,7 +61,7 @@ export const TopLayerPanorama: React.FC<TopLayerPanoramaProps> = ({
               aria-selected={viewMode === 'mounted'}
               onClick={() => setViewMode('mounted')}
             >
-              已挂接领域图谱
+              已接入领域图谱
             </button>
             <button
               type="button"
@@ -88,7 +86,7 @@ export const TopLayerPanorama: React.FC<TopLayerPanoramaProps> = ({
           <span>
             已定位模块：
             <strong>
-              {highlightedMeta.id} {highlightedMeta.name} ({highlightedMeta.en})
+              {highlightedMeta.name} ({highlightedMeta.en})
             </strong>
             {' — '}
             {highlightedMeta.shortDesc}

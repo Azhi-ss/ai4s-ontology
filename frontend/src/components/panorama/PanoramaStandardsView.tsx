@@ -5,9 +5,9 @@ import {
   STANDARD_LEGEND_GROUPS,
   STANDARD_META,
   STANDARD_SVG_MARKERS,
-  getModuleBlankZone,
   getModuleSlotEntities,
   getVisibleRelations,
+  TOP_LEVEL_MODULE_RELATIONS,
   type AtlasStandardEntity,
 } from '../../panorama/ontologyAtlasV1Model';
 import {
@@ -29,28 +29,10 @@ interface PanoramaStandardsViewProps {
   highlightModuleId?: AtlasModuleId | null;
 }
 
-const MODE_OPTIONS: ReadonlyArray<{
-  mode: PanoramaStandardMode;
-  label: string;
-  testId: string;
-}> = [
-  { mode: 'pure', label: '仅 Pure L0', testId: 'panorama-std-mode-pure' },
-  {
-    mode: 'chameo',
-    label: '完全复用填充（CHAMEO 主干）',
-    testId: 'panorama-std-mode-chameo',
-  },
-  {
-    mode: 'sosa',
-    label: '对比：SOSA 轻量化主干',
-    testId: 'panorama-std-mode-sosa',
-  },
-];
-
 export const PanoramaStandardsView: React.FC<PanoramaStandardsViewProps> = ({
   highlightModuleId = null,
 }) => {
-  const [standardMode, setStandardMode] = useState<PanoramaStandardMode>('chameo');
+  const [standardMode, setStandardMode] = useState<PanoramaStandardMode>('pure');
   const [isNarrowStage, setIsNarrowStage] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth <= 960 : false,
   );
@@ -179,7 +161,6 @@ export const PanoramaStandardsView: React.FC<PanoramaStandardsViewProps> = ({
     const meta = ATLAS_V1_MODULE_MAP[moduleId];
     const isOntic = meta.domain === 'ontic';
     const entities = getModuleSlotEntities(moduleId, standardMode);
-    const blankZone = getModuleBlankZone(moduleId);
     const isTwoCol = moduleId === 'M3' || moduleId === 'M7' || moduleId === 'M8';
     const isHighlightedModule = highlightModuleId === moduleId;
 
@@ -198,43 +179,26 @@ export const PanoramaStandardsView: React.FC<PanoramaStandardsViewProps> = ({
         <div className="pano-module-head">
           <div className="pano-module-title-row">
             <div className="pano-module-name-group">
-              <span className={`pano-module-badge ${isOntic ? 'is-ontic' : 'is-epistemic'}`}>
-                {moduleId}
-              </span>
               <h3 className="pano-module-title">{meta.name}</h3>
             </div>
             <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              {moduleId === 'M8' && (
-                <span className="pano-reuse-badge">基本完全复用</span>
-              )}
               <span className="pano-module-en">{meta.en}</span>
             </div>
           </div>
         </div>
 
-        {standardMode !== 'pure' && (
-          <div className="pano-std-module-body">
-            {entities.length > 0 && (
-              <div className={isTwoCol ? 'pano-entity-grid-2' : 'pano-entity-list'}>
-                {entities.map(renderEntityCard)}
-              </div>
-            )}
-            {blankZone && (
-              <button
-                type="button"
-                data-blank={blankZone.id}
-                data-testid={`panorama-std-blank-${moduleId}`}
-                className={`pano-blank-zone${blankZone.isFullBlank ? ' is-full-blank' : ''}${
-                  hoveredEntityId ? ' is-dimmed' : ''
-                }`}
-                onClick={() => setDrawerSelection({ kind: 'blank', blank: blankZone })}
-              >
-                <span className="pano-blank-zone-title">{blankZone.slotTitle}</span>
-                <span className="pano-blank-zone-sub">{blankZone.slotSubtitle}</span>
-              </button>
-            )}
+        <div className="pano-std-module-body">
+          <div className="pano-standard-anchor-list" aria-label={`${meta.name} 标准关联`}>
+            {meta.standardAnchors.map((anchor) => (
+              <span key={anchor} className="pano-standard-anchor">{anchor}</span>
+            ))}
           </div>
-        )}
+          {entities.length > 0 && (
+            <div className={isTwoCol ? 'pano-entity-grid-2' : 'pano-entity-list'}>
+              {entities.map(renderEntityCard)}
+            </div>
+          )}
+        </div>
       </div>
     );
   };
@@ -247,21 +211,15 @@ export const PanoramaStandardsView: React.FC<PanoramaStandardsViewProps> = ({
           role="group"
           aria-label="顶层标准复用模式"
         >
-          {MODE_OPTIONS.map((opt) => {
-            const isActive = standardMode === opt.mode;
-            return (
-              <button
-                key={opt.mode}
-                type="button"
-                data-testid={opt.testId}
-                className={`pano-mode-pill${isActive ? ' is-active' : ''}`}
-                aria-pressed={isActive}
-                onClick={() => handleChangeMode(opt.mode)}
-              >
-                {opt.label}
-              </button>
-            );
-          })}
+          <button
+            type="button"
+            data-testid="panorama-domain-entities-toggle"
+            className="pano-mode-pill is-active"
+            aria-pressed={standardMode === 'chameo'}
+            onClick={() => handleChangeMode(standardMode === 'chameo' ? 'pure' : 'chameo')}
+          >
+            {standardMode === 'chameo' ? '收起领域实体' : '展示领域内实体'}
+          </button>
         </div>
 
         <div className="pano-std-legend" aria-label="外部标准图例">
@@ -275,10 +233,6 @@ export const PanoramaStandardsView: React.FC<PanoramaStandardsViewProps> = ({
               <span>{grp.label}</span>
             </div>
           ))}
-          <div className="pano-legend-item pano-legend-blank-item">
-            <span className="pano-legend-blank-swatch" aria-hidden="true" />
-            <span>无法复用 · 留白待自建</span>
-          </div>
         </div>
       </div>
 
@@ -376,13 +330,22 @@ export const PanoramaStandardsView: React.FC<PanoramaStandardsViewProps> = ({
           </svg>
         )}
 
+        <div className="pano-top-level-relations" aria-label="八个顶层模块关系">
+          {TOP_LEVEL_MODULE_RELATIONS.map((relation) => (
+            <div key={`${relation.from}-${relation.to}`} className="pano-top-level-relation">
+              <strong>{ATLAS_V1_MODULE_MAP[relation.from].name}</strong>
+              <span aria-hidden="true">→</span>
+              <strong>{ATLAS_V1_MODULE_MAP[relation.to].name}</strong>
+              <small>{relation.label}</small>
+            </div>
+          ))}
+        </div>
+
         <div className="pano-band-head">
           <h2 className="pano-band-title is-ontic">
             客观本体域 · OnticDomain (C-PSPP)
           </h2>
-          <span className="pano-band-meta">
-            纯粹标准复用与自建留白对照（不包含具体材料业务知识）
-          </span>
+          <span className="pano-band-meta">顶层模块与标准关联</span>
         </div>
 
         <section className="pano-row-ontic" aria-label="客观本体域标准对照">
@@ -402,13 +365,7 @@ export const PanoramaStandardsView: React.FC<PanoramaStandardsViewProps> = ({
           <h2 className="pano-band-title is-epistemic">
             认知观测域 · EpistemicDomain
           </h2>
-          <span className="pano-band-meta">
-            {standardMode === 'sosa'
-              ? '当前主干：W3C SOSA / SSN 轻量化模型'
-              : standardMode === 'chameo'
-                ? '当前主干：CHAMEO (EMMO) 细粒度表征模型'
-                : '当前模式：仅 Pure L0 空骨架'}
-          </span>
+          <span className="pano-band-meta">CHAMEO 标准关联</span>
         </div>
 
         <section className="pano-row-epistemic" aria-label="认知观测域标准对照">
@@ -418,10 +375,7 @@ export const PanoramaStandardsView: React.FC<PanoramaStandardsViewProps> = ({
       )}
 
       <footer className="pano-std-footer">
-        <span>
-          提示：悬停任意实体卡片可高亮其标准关联关系；点击卡片或虚线留白区可在右侧查看标准定义与自建说明。
-        </span>
-        <span className="code-id">CHAMEO (EMMO) vs. W3C SOSA · 互不混用对照视图</span>
+        <span>悬停或选中实体卡片可高亮相关实体和关系。</span>
       </footer>
 
       <PanoramaStandardDrawer

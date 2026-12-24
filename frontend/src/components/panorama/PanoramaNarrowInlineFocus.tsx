@@ -5,7 +5,6 @@ import {
   ONTIC_MODULE_IDS,
   STANDARD_META,
   STANDARD_SVG_MARKERS,
-  getModuleBlankZone,
   getModuleSlotEntities,
   type AtlasStandardEntity,
   type AtlasStandardRelation,
@@ -137,7 +136,7 @@ export const PanoramaNarrowInlineFocus: React.FC<PanoramaNarrowInlineFocusProps>
 
     const obs = Array.from(
       canvasEl.querySelectorAll(
-        '[data-std-entity], .pano-blank-zone, .pano-module-head, .pano-band-head, .pano-ortho-pill',
+        '[data-std-entity], .pano-module-head, .pano-band-head, .pano-ortho-pill',
       ),
     ).map((el) => {
       const r = el.getBoundingClientRect();
@@ -361,7 +360,6 @@ export const PanoramaNarrowInlineFocus: React.FC<PanoramaNarrowInlineFocusProps>
     const meta = ATLAS_V1_MODULE_MAP[moduleId];
     const isOntic = meta.domain === 'ontic';
     const entities = getModuleSlotEntities(moduleId, standardMode);
-    const blankZone = getModuleBlankZone(moduleId);
 
     return (
       <div
@@ -375,13 +373,9 @@ export const PanoramaNarrowInlineFocus: React.FC<PanoramaNarrowInlineFocusProps>
         <div className="pano-module-head">
           <div className="pano-module-title-row">
             <div className="pano-module-name-group">
-              <span className={`pano-module-badge ${isOntic ? 'is-ontic' : 'is-epistemic'}`}>
-                {moduleId}
-              </span>
               <h3 className="pano-module-title">{meta.name}</h3>
             </div>
             <div className="pano-narrow-module-meta">
-              {moduleId === 'M8' && <span className="pano-reuse-badge">基本完全复用</span>}
               <span className="pano-module-en">{meta.en}</span>
             </div>
           </div>
@@ -390,20 +384,6 @@ export const PanoramaNarrowInlineFocus: React.FC<PanoramaNarrowInlineFocusProps>
         <div className="pano-std-module-body">
           {entities.length > 0 && (
             <div className="pano-narrow-entity-list">{entities.map(renderEntityCard)}</div>
-          )}
-          {blankZone && (
-            <button
-              type="button"
-              data-blank={blankZone.id}
-              data-testid={`panorama-std-blank-${moduleId}`}
-              className={`pano-blank-zone${blankZone.isFullBlank ? ' is-full-blank' : ''}${
-                activeFocusId ? ' is-dimmed' : ''
-              }`}
-              onClick={() => onOpenDrawer({ kind: 'blank', blank: blankZone })}
-            >
-              <span className="pano-blank-zone-title">{blankZone.slotTitle}</span>
-              <span className="pano-blank-zone-sub">{blankZone.slotSubtitle}</span>
-            </button>
           )}
         </div>
       </div>
@@ -538,9 +518,7 @@ export const PanoramaNarrowInlineFocus: React.FC<PanoramaNarrowInlineFocusProps>
       <div className="pano-band-head">
         <h2 className="pano-band-title is-epistemic">认知观测域 · EpistemicDomain</h2>
         <span className="pano-band-meta">
-          {standardMode === 'sosa'
-            ? '当前主干：W3C SOSA / SSN 轻量化模型'
-            : '当前主干：CHAMEO (EMMO) 细粒度表征模型'}
+          CHAMEO 标准关联
         </span>
       </div>
       <section className="pano-narrow-single-col">

@@ -66,7 +66,7 @@ export const PanoramaMountedDomainsView: React.FC<PanoramaMountedDomainsViewProp
         data-testid="panorama-mounted-loading"
         aria-busy="true"
       >
-        <p className="meta-text">正在加载已挂接材料领域图谱覆盖信息…</p>
+        <p className="meta-text">正在加载已接入材料领域图谱覆盖信息…</p>
       </div>
     );
   }
@@ -129,11 +129,6 @@ export const PanoramaMountedDomainsView: React.FC<PanoramaMountedDomainsViewProp
         <header className="pano-module-head">
           <div className="pano-module-title-row">
             <div className="pano-module-name-group">
-              <span
-                className={`pano-module-badge ${isOntic ? 'is-ontic' : 'is-epistemic'}`}
-              >
-                {moduleId}
-              </span>
               <h3 className="pano-module-title">{mod.module_name}</h3>
             </div>
             <span
@@ -143,8 +138,8 @@ export const PanoramaMountedDomainsView: React.FC<PanoramaMountedDomainsViewProp
               data-testid={`panorama-module-count-${moduleId}`}
             >
               {mod.mounted_count > 0
-                ? `已挂接 ${mod.mounted_count} 个领域`
-                : '未建空白'}
+                ? `已接入 ${mod.mounted_count} 个领域`
+                : '暂无领域图谱'}
             </span>
           </div>
           <span className="pano-module-en">{mod.module_en}</span>
@@ -152,15 +147,7 @@ export const PanoramaMountedDomainsView: React.FC<PanoramaMountedDomainsViewProp
         </header>
 
         <div className="pano-mounted-list">
-          {mod.is_unbuilt || mod.cards.length === 0 ? (
-            <div
-              className="pano-unbuilt-box"
-              data-testid={`panorama-module-empty-${moduleId}`}
-            >
-              <span className="pano-unbuilt-title">未建空白 · 待挂接领域图谱</span>
-              <span className="pano-unbuilt-desc">{meta.blankSummary}</span>
-            </div>
-          ) : (
+          {!(mod.is_unbuilt || mod.cards.length === 0) && (
             mod.cards.map((card) => {
               const isCurrentDomain = Boolean(
                 activeDomainId && card.domain_id === activeDomainId,
@@ -178,7 +165,10 @@ export const PanoramaMountedDomainsView: React.FC<PanoramaMountedDomainsViewProp
                   }
                 >
                   <div className="pano-card-head">
-                    <strong className="pano-card-title">{card.domain_name}</strong>
+                    <strong className="pano-card-title">
+                      {card.domain_name === '钢铁' ? '钢铁制备与工艺' :
+                        card.domain_name === '铝合金' ? '铝合金制备与工艺' : card.domain_name}
+                    </strong>
                     <span className="pano-card-version" title="绑定发布版本">
                       {card.version}
                     </span>
@@ -264,11 +254,11 @@ export const PanoramaMountedDomainsView: React.FC<PanoramaMountedDomainsViewProp
           客观本体域 · OnticDomain (C-PSPP)
         </h2>
         <span className="pano-band-meta">
-          材料客观演化的五个独立坐标（唯一坐标键 = 材料/领域 × 模块）
+          已接入领域图谱
         </span>
       </div>
 
-      <section className="pano-row-ontic" aria-label="客观本体域已挂接图谱">
+      <section className="pano-row-ontic" aria-label="客观本体域已接入图谱">
         {ONTIC_MODULE_IDS.map(renderModuleFrame)}
       </section>
 
@@ -291,7 +281,7 @@ export const PanoramaMountedDomainsView: React.FC<PanoramaMountedDomainsViewProp
         </span>
       </div>
 
-      <section className="pano-row-epistemic" aria-label="认知观测域已挂接图谱">
+      <section className="pano-row-epistemic" aria-label="认知观测域已接入图谱">
         {EPISTEMIC_MODULE_IDS.map(renderModuleFrame)}
       </section>
     </div>

@@ -1,15 +1,13 @@
 import React, { useEffect } from 'react';
 import {
   STANDARD_META,
-  type AtlasBlankZone,
   type AtlasStandardEntity,
   type AtlasStandardRelation,
 } from '../../panorama/ontologyAtlasV1Model';
 import { ATLAS_V1_MODULE_MAP } from '../../types/atlasV1';
 
 export type PanoramaDrawerSelection =
-  | { kind: 'entity'; entity: AtlasStandardEntity }
-  | { kind: 'blank'; blank: AtlasBlankZone };
+  | { kind: 'entity'; entity: AtlasStandardEntity };
 
 interface PanoramaStandardDrawerProps {
   selection: PanoramaDrawerSelection | null;
@@ -36,9 +34,7 @@ export const PanoramaStandardDrawer: React.FC<PanoramaStandardDrawerProps> = ({
   if (!selection) return null;
 
   const isEntity = selection.kind === 'entity';
-  const moduleMeta = isEntity
-    ? ATLAS_V1_MODULE_MAP[selection.entity.moduleId]
-    : ATLAS_V1_MODULE_MAP[selection.blank.moduleId];
+  const moduleMeta = ATLAS_V1_MODULE_MAP[selection.entity.moduleId];
   const domainLabel =
     moduleMeta?.domain === 'epistemic'
       ? '认知观测域 EpistemicDomain'
@@ -63,7 +59,7 @@ export const PanoramaStandardDrawer: React.FC<PanoramaStandardDrawerProps> = ({
         data-testid="panorama-std-drawer"
         role="dialog"
         aria-modal="true"
-        aria-label={isEntity ? selection.entity.title : selection.blank.title}
+        aria-label={selection.entity.title}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="pano-drawer-head">
@@ -79,16 +75,12 @@ export const PanoramaStandardDrawer: React.FC<PanoramaStandardDrawerProps> = ({
               >
                 标准复用 · {stdMeta.label}
               </span>
-            ) : (
-              <span className="pano-drawer-tag is-blank">无法复用 · 留白待自建</span>
-            )}
+            ) : null}
             <h3 className="pano-drawer-title">
-              {isEntity ? selection.entity.title : selection.blank.title}
+              {selection.entity.title}
             </h3>
             <p className="pano-drawer-curie">
-              {isEntity
-                ? selection.entity.curie
-                : 'Self-Build Required (No 100% Aligned Standard)'}
+              {selection.entity.curie}
             </p>
           </div>
           <button
@@ -106,21 +98,17 @@ export const PanoramaStandardDrawer: React.FC<PanoramaStandardDrawerProps> = ({
           <div className="pano-drawer-card">
             <span className="pano-drawer-card-label">标准来源 / 归属模块与域</span>
             <p className="pano-drawer-card-text">
-              {selection.kind === 'entity' && stdMeta
-                ? `${stdMeta.fullLabel} · ${selection.entity.moduleLabel}`
-                : selection.kind === 'blank'
-                  ? `归属模块：${selection.blank.moduleDisplay}`
-                  : ''}
+              {stdMeta ? `${stdMeta.fullLabel} · ${selection.entity.moduleLabel}` : ''}
             </p>
             <span className="meta-text">{domainLabel}</span>
           </div>
 
           <div className="pano-drawer-card">
             <span className="pano-drawer-card-label">
-              {isEntity ? '在 8 大模块骨架中的定位' : '为什么留白 & 需要自建什么'}
+              在 8 大模块骨架中的定位
             </span>
             <p className="pano-drawer-card-text">
-              {isEntity ? selection.entity.desc : selection.blank.desc}
+              {selection.entity.desc}
             </p>
           </div>
 

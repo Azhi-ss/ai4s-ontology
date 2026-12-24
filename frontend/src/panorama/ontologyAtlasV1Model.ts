@@ -101,7 +101,7 @@ export interface StandardLegendGroup {
 }
 
 export const STANDARD_LEGEND_GROUPS: readonly StandardLegendGroup[] = [
-  { id: 'chameo-sosa', label: 'CHAMEO / SOSA (湿实验表征)', colorVar: 'var(--atlas-std-chameo)' },
+  { id: 'chameo', label: 'CHAMEO (表征方法与仪器)', colorVar: 'var(--atlas-std-chameo)' },
   { id: 'qudt', label: 'QUDT (量值单位)', colorVar: 'var(--atlas-std-qudt)' },
   { id: 'prov-dcat', label: 'PROV-O / DCAT (溯源数据)', colorVar: 'var(--atlas-std-prov)' },
   { id: 'cif', label: 'CIF (晶体结构)', colorVar: 'var(--atlas-std-cif)' },
@@ -646,56 +646,21 @@ export const RELATIONS_CHAMEO: readonly AtlasStandardRelation[] = [
   },
 ];
 
-export const RELATIONS_SOSA: readonly AtlasStandardRelation[] = [
-  ...RELATIONS_COMMON,
-  {
-    from: 'sosa:Sampling',
-    to: 'sosa:Sample',
-    label: 'hasResult',
-    stdKey: 'sosa',
-    colorVar: STANDARD_META.sosa.colorVar,
-    markerId: STANDARD_META.sosa.markerId,
-  },
-  {
-    from: 'sosa:Observation',
-    to: 'sosa:Sample',
-    label: 'hasFeatureOfInterest',
-    stdKey: 'sosa',
-    colorVar: STANDARD_META.sosa.colorVar,
-    markerId: STANDARD_META.sosa.markerId,
-  },
-  {
-    from: 'sosa:Observation',
-    to: 'sosa:Sensor',
-    label: 'madeBySensor',
-    stdKey: 'sosa',
-    colorVar: STANDARD_META.sosa.colorVar,
-    markerId: STANDARD_META.sosa.markerId,
-  },
-  {
-    from: 'sosa:Observation',
-    to: 'sosa:Procedure',
-    label: 'usedProcedure',
-    stdKey: 'sosa',
-    colorVar: STANDARD_META.sosa.colorVar,
-    markerId: STANDARD_META.sosa.markerId,
-  },
-  {
-    from: 'sosa:Observation',
-    to: 'sosa:Result',
-    label: 'hasResult',
-    stdKey: 'sosa',
-    colorVar: STANDARD_META.sosa.colorVar,
-    markerId: STANDARD_META.sosa.markerId,
-  },
-  {
-    from: 'sosa:Observation',
-    to: 'qudt:QuantityKind',
-    label: 'observedProperty',
-    stdKey: 'sosa',
-    colorVar: STANDARD_META.sosa.colorVar,
-    markerId: STANDARD_META.sosa.markerId,
-  },
+export interface AtlasModuleRelation {
+  from: AtlasModuleId;
+  to: AtlasModuleId;
+  label: string;
+}
+
+/** The compact L0 panorama keeps the eight top-level modules connected. */
+export const TOP_LEVEL_MODULE_RELATIONS: readonly AtlasModuleRelation[] = [
+  { from: 'M1', to: 'M2', label: '进入制备' },
+  { from: 'M2', to: 'M3', label: '形成结构' },
+  { from: 'M3', to: 'M4', label: '决定性能' },
+  { from: 'M4', to: 'M5', label: '支撑服役' },
+  { from: 'M3', to: 'M6', label: '通过方法观测' },
+  { from: 'M6', to: 'M7', label: '执行活动' },
+  { from: 'M7', to: 'M8', label: '产出数据' },
 ];
 
 const MODULE_SLOT_ORDER: Record<
