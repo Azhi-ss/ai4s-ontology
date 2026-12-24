@@ -90,6 +90,7 @@ export function useAtlasG6Controller({
 
     const graph = new Graph({
       container: host,
+      devicePixelRatio: typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1,
       animation: false,
       zoomRange: [0.18, 4.2],
       padding: [24, 24, 24, 24],

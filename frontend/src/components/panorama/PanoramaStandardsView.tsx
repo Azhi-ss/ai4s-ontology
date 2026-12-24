@@ -70,6 +70,17 @@ export const PanoramaStandardsView: React.FC<PanoramaStandardsViewProps> = ({
     return set;
   }, [activeRelations, hoveredEntityId]);
 
+  const connectedModuleIds = useMemo(() => {
+    const set = new Set<AtlasModuleId>();
+    if (!focusedModuleId) return set;
+    set.add(focusedModuleId);
+    for (const relation of TOP_LEVEL_MODULE_RELATIONS) {
+      if (relation.from === focusedModuleId) set.add(relation.to);
+      if (relation.to === focusedModuleId) set.add(relation.from);
+    }
+    return set;
+  }, [focusedModuleId]);
+
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const handleResize = () => setIsNarrowStage(window.innerWidth <= 960);
@@ -183,6 +194,8 @@ export const PanoramaStandardsView: React.FC<PanoramaStandardsViewProps> = ({
     const entities = getModuleSlotEntities(moduleId, standardMode);
     const isTwoCol = moduleId === 'M3' || moduleId === 'M7' || moduleId === 'M8';
     const isHighlightedModule = highlightModuleId === moduleId;
+    const isFocusDimmed = Boolean(focusedModuleId && !connectedModuleIds.has(moduleId));
+    const isFocusLinked = Boolean(focusedModuleId && connectedModuleIds.has(moduleId));
 
     return (
       <div
@@ -192,6 +205,8 @@ export const PanoramaStandardsView: React.FC<PanoramaStandardsViewProps> = ({
         }}
         className={`pano-module-box ${isOntic ? 'is-ontic' : 'is-epistemic'}${
           isHighlightedModule ? ' is-highlighted' : ''
+        }${isFocusDimmed ? ' is-focus-dimmed' : ''}${
+          isFocusLinked ? ' is-focus-linked' : ''
         }`}
         tabIndex={0}
         role="group"
@@ -245,10 +260,15 @@ export const PanoramaStandardsView: React.FC<PanoramaStandardsViewProps> = ({
           </button>
         </div>
 
+        <span className="pano-std-context-note">
+          材料选择作用于下方领域图谱，八个顶层模块保持通用关系骨架
+        </span>
+
         {standardMode !== 'pure' && (
           <div className="pano-std-legend" aria-label="外部标准图例">
             {STANDARD_LEGEND_GROUPS.map((grp) => (
-              <div key={grp.id} className="pano-legend-item">
+              <div key={grp.id} className="pano-legend-item" style={{ '--legend-color': grp.colorVar } as React.CSSProperties}>
+                <span className="pano-legend-swatch" aria-hidden="true" />
                 <span>{grp.label}</span>
               </div>
             ))}
@@ -298,22 +318,33 @@ export const PanoramaStandardsView: React.FC<PanoramaStandardsViewProps> = ({
             </defs>
 
             {moduleSvgMetrics.edges.map((edge) => {
-              if (
+              const isEdgeLinked = Boolean(
                 !focusedModuleId ||
-                (edge.rel.from !== focusedModuleId && edge.rel.to !== focusedModuleId)
-              ) return null;
+                  edge.rel.from === focusedModuleId ||
+                  edge.rel.to === focusedModuleId,
+              );
+              const edgeOpacity = focusedModuleId
+                ? isEdgeLinked
+                  ? 0.96
+                  : 0.12
+                : 0.34;
+              const labelOpacity = focusedModuleId
+                ? isEdgeLinked
+                  ? 1
+                  : 0
+                : 0.72;
               return (
                 <g key={edge.key} data-testid="panorama-std-module-edge">
                   <path
                     d={edge.d}
                     fill="none"
                     stroke={edge.rel.colorVar}
-                    strokeWidth={2}
-                    strokeOpacity={0.96}
+                    strokeWidth={isEdgeLinked ? 2.3 : 1.1}
+                    strokeOpacity={edgeOpacity}
                     markerEnd={`url(#${edge.rel.markerId})`}
-                    className="pano-conn-path is-highlighted"
+                    className={`pano-conn-path${isEdgeLinked ? ' is-highlighted' : ''}`}
                   />
-                  <g className="pano-conn-label" style={{ opacity: 1 }}>
+                  <g className="pano-conn-label pano-module-conn-label" style={{ opacity: labelOpacity }}>
                     <rect
                       x={edge.lx - edge.pillWidth / 2}
                       y={edge.ly - 8}
@@ -331,8 +362,8 @@ export const PanoramaStandardsView: React.FC<PanoramaStandardsViewProps> = ({
                       y={edge.ly + 3.2}
                       textAnchor="middle"
                       fill={edge.rel.colorVar}
-                      fontSize="9"
-                      fontWeight="600"
+                      fontSize={isEdgeLinked ? '11.5' : '10.5'}
+                      fontWeight={isEdgeLinked ? '700' : '500'}
                       fontFamily="inherit"
                     >
                       {edge.rel.label}
@@ -387,7 +418,7 @@ export const PanoramaStandardsView: React.FC<PanoramaStandardsViewProps> = ({
                       fill={edge.rel.colorVar}
                       fontSize="9"
                       fontWeight={isConnected ? '600' : '500'}
-                      fontFamily="var(--font-mono)"
+                      fontFamily="inherit"
                     >
                       {edge.rel.label}
                     </text>

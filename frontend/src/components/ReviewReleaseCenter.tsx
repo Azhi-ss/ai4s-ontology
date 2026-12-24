@@ -547,7 +547,7 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
     <section className="page-surface" aria-label="变更与发版">
       <div className="surface-toolbar">
         <div>
-          <h2 style={{ fontSize: '16px', fontWeight: 700 }}>
+          <h2 className="release-page-title">
             {activeDomainName} · 变更与发版
           </h2>
           <p className="meta-text">

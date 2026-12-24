@@ -232,6 +232,13 @@ textarea::placeholder {
   gap: var(--space-2);
 }
 
+.header-scope-hint {
+  color: var(--text-tertiary);
+  font-size: 11px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
 .header-select {
   width: auto;
   min-width: 120px;
@@ -283,6 +290,45 @@ textarea::placeholder {
   font-size: 12px;
   white-space: nowrap;
   flex-shrink: 0;
+}
+
+@media (min-width: 781px) and (max-width: 1150px) {
+  .shell-header {
+    flex-wrap: nowrap;
+    padding-left: var(--space-3);
+    padding-right: var(--space-3);
+    gap: var(--space-2);
+  }
+
+  .shell-left {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .brand-title {
+    font-size: 15px;
+  }
+
+  .header-select {
+    min-width: 96px;
+    max-width: 156px;
+    font-size: 12px;
+  }
+
+  .header-scope-hint,
+  .shell-right {
+    display: none;
+  }
+
+  .nav-tabs {
+    flex: 0 0 auto;
+  }
+
+  .nav-tab {
+    padding-left: 8px;
+    padding-right: 8px;
+    font-size: 13px;
+  }
 }
 
 /* Main Viewport Wrapper */

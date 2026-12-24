@@ -122,7 +122,7 @@ export const PanoramaMountedDomainsView: React.FC<PanoramaMountedDomainsViewProp
         }}
         className={`pano-module-box ${isOntic ? 'is-ontic' : 'is-epistemic'}${
           isHighlighted ? ' is-highlighted' : ''
-        }`}
+        }${mod.is_unbuilt ? ' is-unbuilt' : ''}`}
         data-module={moduleId}
         data-testid={`panorama-module-${moduleId}`}
       >
@@ -248,7 +248,7 @@ export const PanoramaMountedDomainsView: React.FC<PanoramaMountedDomainsViewProp
   };
 
   return (
-    <div className="pano-canvas-shell" data-testid="panorama-mounted-view">
+    <div className="pano-canvas-shell pano-mounted-view" data-testid="panorama-mounted-view">
       <div className="pano-band-head">
         <h2 className="pano-band-title is-ontic">
           客观本体域 · OnticDomain (C-PSPP)

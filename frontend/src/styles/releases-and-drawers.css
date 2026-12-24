@@ -2,7 +2,32 @@
 .releases-layout {
   display: grid;
   grid-template-columns: 320px minmax(0, 1fr);
-  min-height: 620px;
+  min-height: 460px;
+}
+
+.release-page-title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: var(--text-primary);
+}
+
+.releases-flow-pane > .meta-text,
+.releases-flow-pane > .banner {
+  margin: auto 0;
+  min-height: 112px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 24px;
+  background: var(--bg-canvas);
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-inner);
+  color: var(--text-secondary);
 }
 
 .releases-queue-pane {

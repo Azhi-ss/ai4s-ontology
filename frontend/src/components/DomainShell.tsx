@@ -61,6 +61,9 @@ export const DomainShell: React.FC<DomainShellProps> = ({
               </option>
             ))}
           </select>
+          <span className="header-scope-hint" aria-hidden="true">
+            作用于下方领域图谱
+          </span>
 
           <select
             id="version-selector"

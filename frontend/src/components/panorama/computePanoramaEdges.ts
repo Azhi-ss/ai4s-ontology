@@ -186,7 +186,10 @@ export function computePanoramaSvgEdges(
         cy2 = dy < 0 ? y2 + curveY : y2 - curveY;
       }
     } else if (Math.abs(dx) > Math.abs(dy) * 1.1) {
-      const sameModRow = Math.abs(dy) < 20 && Math.abs(dx) < 240;
+      // Top-level module relations stay on a straight horizontal channel above
+      // the cards. The cards are intentionally wider than the old 240px limit,
+      // so row membership is determined by the y alignment alone.
+      const sameModRow = Math.abs(dy) < 20;
       if (dx > 0) {
         x1 = a.right + 1;
         y1 = sameModRow ? a.top + (a.bottom - a.top) * 0.35 : a.cy;
@@ -199,7 +202,7 @@ export function computePanoramaSvgEdges(
         y2 = sameModRow ? b.top + (b.bottom - b.top) * 0.35 : b.cy;
       }
       const span = Math.max(Math.abs(x2 - x1) * 0.42, 26);
-      const arch = sameModRow ? -28 : ((idx % 3) - 1) * 18;
+      const arch = sameModRow ? -58 : ((idx % 3) - 1) * 18;
       cx1 = dx > 0 ? x1 + span : x1 - span;
       cy1 = y1 + arch;
       cx2 = dx > 0 ? x2 - span : x2 + span;
