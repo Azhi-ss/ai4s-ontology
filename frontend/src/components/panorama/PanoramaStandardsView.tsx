@@ -194,13 +194,19 @@ export const PanoramaStandardsView: React.FC<PanoramaStandardsViewProps> = ({
           isHighlightedModule ? ' is-highlighted' : ''
         }`}
         tabIndex={0}
+        role="group"
         aria-label={`${meta.name} ${meta.en}`}
         data-module={moduleId}
         data-testid={`panorama-std-module-${moduleId}`}
         onMouseEnter={() => setFocusedModuleId(moduleId)}
         onMouseLeave={() => setFocusedModuleId(null)}
         onFocus={() => setFocusedModuleId(moduleId)}
-        onBlur={() => setFocusedModuleId(null)}
+        onBlur={(event) => {
+          const next = event.relatedTarget;
+          if (!(next instanceof Node) || !event.currentTarget.contains(next)) {
+            setFocusedModuleId(null);
+          }
+        }}
       >
         <div className="pano-module-head">
           <div className="pano-module-title-row">
@@ -327,7 +333,7 @@ export const PanoramaStandardsView: React.FC<PanoramaStandardsViewProps> = ({
                       fill={edge.rel.colorVar}
                       fontSize="9"
                       fontWeight="600"
-                      fontFamily="var(--font-mono)"
+                      fontFamily="inherit"
                     >
                       {edge.rel.label}
                     </text>
