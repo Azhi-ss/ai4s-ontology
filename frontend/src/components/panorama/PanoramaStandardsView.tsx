@@ -209,13 +209,9 @@ export const PanoramaStandardsView: React.FC<PanoramaStandardsViewProps> = ({
         }}
       >
         <div className="pano-module-head">
-          <div className="pano-module-title-row">
-            <div className="pano-module-name-group">
-              <h3 className="pano-module-title">{meta.name}</h3>
-            </div>
-            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              <span className="pano-module-en">{meta.en}</span>
-            </div>
+          <div className="pano-module-heading">
+            <h3 className="pano-module-title">{meta.name}</h3>
+            <span className="pano-module-en">{meta.en}</span>
           </div>
         </div>
 
@@ -249,13 +245,15 @@ export const PanoramaStandardsView: React.FC<PanoramaStandardsViewProps> = ({
           </button>
         </div>
 
-        <div className="pano-std-legend" aria-label="外部标准图例">
-          {STANDARD_LEGEND_GROUPS.map((grp) => (
-            <div key={grp.id} className="pano-legend-item">
-              <span>{grp.label}</span>
-            </div>
-          ))}
-        </div>
+        {standardMode !== 'pure' && (
+          <div className="pano-std-legend" aria-label="外部标准图例">
+            {STANDARD_LEGEND_GROUPS.map((grp) => (
+              <div key={grp.id} className="pano-legend-item">
+                <span>{grp.label}</span>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       {isNarrowStage && standardMode !== 'pure' ? (
@@ -268,7 +266,9 @@ export const PanoramaStandardsView: React.FC<PanoramaStandardsViewProps> = ({
       ) : (
         <div
           ref={canvasRef}
-          className={`pano-canvas-shell${standardMode === 'pure' ? ' is-pure-l0' : ''}`}
+          className={`pano-canvas-shell pano-standards-architecture${
+            standardMode === 'pure' ? ' is-pure-l0' : ''
+          }`}
           data-mode={standardMode}
         >
         {(moduleSvgMetrics.width > 0 || (svgMetrics.width > 0 && svgMetrics.height > 0)) && (
@@ -398,31 +398,16 @@ export const PanoramaStandardsView: React.FC<PanoramaStandardsViewProps> = ({
           </svg>
         )}
 
-        <div className="pano-band-head">
-          <h2 className="pano-band-title is-ontic">
-            客观本体域 · OnticDomain (C-PSPP)
-          </h2>
-          <span className="pano-band-meta">顶层模块与标准关联</span>
+        <div className="pano-band-head pano-standards-band-head">
+          <h2 className="pano-band-title is-ontic">客观本体域 · OnticDomain</h2>
         </div>
 
         <section className="pano-row-ontic" aria-label="客观本体域标准对照">
           {ONTIC_MODULE_IDS.map(renderModuleBox)}
         </section>
 
-        <div className="pano-ortho-divider" role="separator">
-          <div className="pano-ortho-line" />
-          <div className="pano-ortho-pill">
-            <span className="pano-ortho-pill-ontic">客观本体域 OnticDomain (C-PSPP)</span>
-            <span className="pano-ortho-symbol">⊥</span>
-            <span className="pano-ortho-pill-epistemic">认知观测域 EpistemicDomain</span>
-          </div>
-        </div>
-
-        <div className="pano-band-head">
-          <h2 className="pano-band-title is-epistemic">
-            认知观测域 · EpistemicDomain
-          </h2>
-          <span className="pano-band-meta">CHAMEO 标准关联</span>
+        <div className="pano-band-head pano-standards-band-head">
+          <h2 className="pano-band-title is-epistemic">认知观测域 · EpistemicDomain</h2>
         </div>
 
         <section className="pano-row-epistemic" aria-label="认知观测域标准对照">

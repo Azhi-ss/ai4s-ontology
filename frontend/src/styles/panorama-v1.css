@@ -307,6 +307,14 @@
   min-width: 0;
 }
 
+.pano-module-heading {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  min-width: 0;
+}
+
 .pano-module-title-row {
   display: flex;
   flex-wrap: wrap;
@@ -704,6 +712,94 @@
   color: var(--text-tertiary);
   overflow-wrap: anywhere;
   white-space: normal;
+}
+
+/* Standards architecture view: a compact 5-over-3 process map. */
+.pano-standards-architecture {
+  gap: 0;
+  padding: 20px;
+}
+
+.pano-standards-architecture .pano-standards-band-head {
+  justify-content: flex-start;
+  margin: 0 0 10px;
+}
+
+.pano-standards-architecture .pano-standards-band-head .pano-band-title {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 18px;
+  letter-spacing: 0.02em;
+  font-weight: 700;
+}
+
+.pano-standards-architecture .pano-row-ontic {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: clamp(20px, 2.4vw, 34px);
+  align-items: stretch;
+}
+
+.pano-standards-architecture .pano-row-epistemic {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: min(100%, 930px);
+  margin: 0 auto;
+  gap: clamp(28px, 3vw, 44px);
+  align-items: stretch;
+}
+
+.pano-standards-architecture .pano-row-ontic + .pano-standards-band-head {
+  margin-top: 58px;
+}
+
+.pano-standards-architecture .pano-module-box {
+  min-height: 96px;
+  padding: 13px 12px;
+  gap: 8px;
+}
+
+.pano-standards-architecture.is-pure-l0 .pano-module-box {
+  align-items: center;
+  justify-content: flex-start;
+}
+
+.pano-standards-architecture.is-pure-l0 .pano-module-heading {
+  align-items: center;
+  text-align: center;
+}
+
+.pano-standards-architecture .pano-module-title {
+  line-height: 18px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.pano-standards-architecture .pano-module-en {
+  font-family: var(--font-sans);
+  font-size: 10.5px;
+  line-height: 16px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.pano-standards-architecture[data-mode='chameo'] .pano-row-ontic {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px 24px;
+}
+
+.pano-standards-architecture[data-mode='chameo'] .pano-row-epistemic {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: min(100%, 920px);
+  gap: 20px 28px;
+}
+
+@media (max-width: 1080px) {
+  .pano-standards-architecture .pano-row-ontic {
+    gap: 16px;
+  }
+
+  .pano-standards-architecture[data-mode='chameo'] .pano-row-ontic {
+    gap: 16px;
+  }
 }
 
 @media (max-width: 780px) {
