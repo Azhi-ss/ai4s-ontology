@@ -6,6 +6,9 @@ export async function runPanoramaV1ModularE2E(page: Page) {
 
   // 1. Panorama View 1: Mounted Domain Graphs (default view)
   await expect(page.getByTestId('nav-panorama')).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByTestId('domain-selector')).toHaveCount(0);
+  await expect(page.getByTestId('version-selector')).toHaveCount(0);
+  await expect(page.locator('.header-scope-hint')).toHaveCount(0);
   await expect(page.getByRole('button', { name: '成熟度' })).toHaveCount(0);
   await expect(page.getByTestId('panorama-title')).toHaveText('材料学顶层全景本体 V1.0');
   await expect(page.getByTestId('panorama-view-mounted')).toHaveAttribute('aria-selected', 'true');
@@ -69,9 +72,15 @@ export async function runPanoramaV1ModularE2E(page: Page) {
   await expect(page.getByTestId('domain-selector')).toHaveValue('steel');
   await expect(page.getByTestId('atlas-m-filter-M2')).toHaveAttribute('aria-pressed', 'true');
   for (const mod of ['M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7', 'M8']) {
-    await expect(page.getByTestId(`atlas-m-filter-${mod}`)).toBeVisible();
+    const pill = page.getByTestId(`atlas-m-filter-${mod}`);
+    await expect(pill).toBeVisible();
+    await expect(pill).not.toContainText(mod);
   }
-  await expect(page.getByTestId('atlas-inspector-module-badge')).toBeVisible();
+  await expect(page.getByTestId('atlas-m-filter-M1')).toContainText('成分与配方');
+  await expect(page.getByTestId('atlas-m-filter-M2')).toContainText('制备与工艺');
+  const inspectorBadge = page.getByTestId('atlas-inspector-module-badge');
+  await expect(inspectorBadge).toBeVisible();
+  await expect(inspectorBadge).not.toContainText(/^M[1-8]\b/);
   await expect(page.getByTestId('atlas-module-select')).toBeVisible();
   await page.getByTestId('atlas-m-filter-all').click();
   await expect(page.getByTestId('atlas-m-filter-all')).toHaveAttribute('aria-pressed', 'true');

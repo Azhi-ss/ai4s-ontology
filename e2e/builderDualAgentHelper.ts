@@ -3,10 +3,9 @@ import { expect, type Page } from '@playwright/test';
 export async function runDualAgentBuilderE2E(page: Page) {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
-  await page.getByTestId('domain-selector').selectOption('lfp');
-
   // 1. Verify 变更与发版 has ZERO embedded extraction form/tab
   await page.getByTestId('nav-releases').click();
+  await page.getByTestId('domain-selector').selectOption('lfp');
   await expect(page.getByTestId('tab-online-extraction')).toHaveCount(0);
   await expect(page.getByTestId('online-extraction-workspace')).toHaveCount(0);
 

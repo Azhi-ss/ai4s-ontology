@@ -101,9 +101,9 @@ export async function runEvidenceQuoteKindAndG09E2E(page: Page) {
 
 export async function runLiteratureCitationDrawerE2E(page: Page) {
   await page.goto('/');
+  await page.getByTestId('nav-chat').click();
   await page.getByTestId('domain-selector').selectOption('lfp');
   await page.getByTestId('version-selector').selectOption('1.0.0+import.13');
-  await page.getByTestId('nav-chat').click();
   await page.getByTestId('btn-new-session').click();
 
   await page.getByTestId('agent-chat-input').fill('喷雾干燥的定义与制备参数原文依据是什么？');

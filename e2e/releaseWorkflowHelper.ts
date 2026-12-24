@@ -11,10 +11,9 @@ export async function runReleaseAndGateWorkflowE2E(
   e2eDataDir: string,
 ) {
   await page.goto('/');
+  await page.getByTestId('nav-releases').click();
   await page.getByTestId('domain-selector').selectOption('lfp');
   await expect(page.getByTestId('version-selector')).toHaveValue('1.0.0+import.13');
-
-  await page.getByTestId('nav-releases').click();
 
   // 1. Open Import Modal -> bad inheritance cycle draft -> StructuralGate blocks
   await page.getByTestId('btn-open-import-modal').click();

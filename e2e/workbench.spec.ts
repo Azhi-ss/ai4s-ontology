@@ -38,6 +38,9 @@ test.describe.serial('Ontology Workbench End-to-End Verification (E2E-01 to E2E-
   }) => {
     await page.goto('/');
     await expect(page.getByTestId('nav-panorama')).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByTestId('domain-selector')).toHaveCount(0);
+    await expect(page.getByTestId('version-selector')).toHaveCount(0);
+    await expect(page.locator('.header-scope-hint')).toHaveCount(0);
     await expect(page.getByRole('button', { name: '成熟度' })).toHaveCount(0);
     await expect(page.getByTestId('nav-chat')).toHaveText('智能体');
     await expect(page.getByTestId('panorama-title')).toHaveText('材料学顶层全景本体 V1.0');
@@ -215,11 +218,10 @@ test.describe.serial('Ontology Workbench End-to-End Verification (E2E-01 to E2E-
     page,
   }) => {
     await page.goto('/');
-    await page.getByTestId('domain-selector').selectOption('lfp');
-    await expect(page.getByTestId('version-selector')).toHaveValue('1.0.0+import.13');
-
     // Verify LFP V0.1 demo topic is integrated inside 变更与发版 queue
     await page.getByTestId('nav-releases').click();
+    await page.getByTestId('domain-selector').selectOption('lfp');
+    await expect(page.getByTestId('version-selector')).toHaveValue('1.0.0+import.13');
     const demoBanner = page.getByTestId('lfp-demo-banner');
     await expect(demoBanner).toBeVisible();
     await expect(demoBanner).toContainText('V0.1');
@@ -349,8 +351,8 @@ test.describe.serial('Ontology Workbench End-to-End Verification (E2E-01 to E2E-
     page,
   }) => {
     await page.goto('/');
-    await page.getByTestId('domain-selector').selectOption('lfp');
     await page.getByTestId('nav-chat').click();
+    await page.getByTestId('domain-selector').selectOption('lfp');
 
     // 1. Existing LFP sessions from E2E-04 remain visible even after switching global top-bar domain to steel/alu
     const sessionList = page.getByTestId('chat-session-list');
@@ -507,8 +509,8 @@ test.describe.serial('Ontology Workbench End-to-End Verification (E2E-01 to E2E-
       fs.writeFileSync(steelDomainJsonPath, JSON.stringify(parsedMeta, null, 2), 'utf-8');
 
       await page.reload();
-      await page.getByTestId('domain-selector').selectOption('steel');
       await page.getByTestId('nav-chat').click();
+      await page.getByTestId('domain-selector').selectOption('steel');
       await page.getByTestId('btn-new-session').click();
 
       const curatedBtns = page.getByTestId('agent-starter-prompt');

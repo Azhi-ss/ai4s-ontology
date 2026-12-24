@@ -109,7 +109,7 @@ export const AtlasTopToolbar: React.FC<AtlasTopToolbarProps> = ({
           <div
             className="atlas-m-filter-group"
             role="group"
-            aria-label="顶层全景模块筛选 (M1–M8)"
+            aria-label="顶层全景模块筛选"
           >
             {[ONTIC_FILTER_OPTIONS, EPISTEMIC_FILTER_OPTIONS].map((group, gIdx) => (
               <div

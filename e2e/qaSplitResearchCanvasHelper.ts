@@ -3,8 +3,8 @@ import { expect, type Page } from '@playwright/test';
 export async function runSplitResearchCanvasVariantBE2E(page: Page) {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
-  await page.getByTestId('domain-selector').selectOption('steel');
   await page.getByTestId('nav-chat').click();
+  await page.getByTestId('domain-selector').selectOption('steel');
   await page.getByTestId('btn-new-session').click();
 
   // 1. Empty Home Screen: centered guided welcome screen, no empty right canvas void

@@ -66,14 +66,14 @@ export const STAGE_LABELS: Record<StageFilterId, string> = {
 
 export const ATLAS_MODULE_FILTER_LABELS: Record<AtlasModuleFilterId, string> = {
   all: '全部',
-  M1: 'M1 成分与配方',
-  M2: 'M2 制备与工艺',
-  M3: 'M3 多尺度结构',
-  M4: 'M4 本征性能',
-  M5: 'M5 服役表现',
-  M6: 'M6 工具与手段',
-  M7: 'M7 认知活动',
-  M8: 'M8 观测数据',
+  M1: '成分与配方',
+  M2: '制备与工艺',
+  M3: '多尺度结构',
+  M4: '本征性能',
+  M5: '服役表现',
+  M6: '工具与手段',
+  M7: '认知活动',
+  M8: '观测数据',
 };
 
 export function getAtlasModuleMeta(moduleId: AtlasModuleId): AtlasModuleMeta {
@@ -82,12 +82,12 @@ export function getAtlasModuleMeta(moduleId: AtlasModuleId): AtlasModuleMeta {
 
 export function formatAtlasModuleLabel(moduleId: AtlasModuleId): string {
   const meta = ATLAS_V1_MODULE_MAP[moduleId];
-  return meta ? `${meta.id} ${meta.name}` : moduleId;
+  return meta ? meta.name : moduleId;
 }
 
 export function formatAtlasModuleTag(moduleId: AtlasModuleId): string {
   const meta = ATLAS_V1_MODULE_MAP[moduleId];
-  return meta ? `[${meta.id} ${meta.name}]` : `[${moduleId}]`;
+  return meta ? `[${meta.name}]` : `[${moduleId}]`;
 }
 
 export function listAtlasModuleIds(): AtlasModuleId[] {
