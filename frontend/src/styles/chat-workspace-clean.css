@@ -1,0 +1,269 @@
+/* Knowledge Q&A workspace refinement. Scoped to avoid changing Builder or shared settings. */
+.qa-atlas-surface.agent-hub-shell {
+  border-radius: 16px;
+  box-shadow: 0 8px 24px rgba(56, 53, 46, 0.07);
+}
+
+.qa-atlas-surface .agent-hub-toolbar {
+  min-height: 60px;
+  height: auto;
+  padding: 10px 18px;
+  gap: 16px;
+  background: var(--sa-surface);
+  border-bottom-color: rgba(53, 78, 73, 0.14);
+}
+
+.qa-atlas-surface .agent-hub-toolbar-left,
+.qa-atlas-surface .agent-hub-toolbar-right {
+  gap: 8px;
+}
+
+.qa-atlas-surface .agent-hub-toolbar-left {
+  align-items: center;
+}
+
+.qa-atlas-surface .agent-hub-toolbar-title {
+  font-size: 17px;
+  letter-spacing: -0.01em;
+}
+
+.qa-atlas-surface .agent-hub-back-btn,
+.qa-atlas-surface .agent-hub-toolbar-btn,
+.qa-atlas-surface .qa-sessions-drawer-btn,
+.qa-atlas-surface .qa-toolbar-new-btn {
+  min-height: 34px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  box-shadow: none;
+  font-size: 12px;
+  font-weight: 600;
+  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+
+.qa-atlas-surface .agent-hub-back-btn {
+  padding: 5px 8px;
+  color: var(--sa-muted);
+  font-weight: 500;
+}
+
+.qa-atlas-surface .agent-hub-back-btn:hover:not(:disabled) {
+  background: var(--sa-hover);
+  border-color: transparent;
+  color: var(--sa-accent);
+}
+
+.qa-atlas-surface .qa-toolbar-scope-summary,
+.qa-atlas-surface .agent-hub-tag-primary {
+  max-width: 300px;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: var(--sa-muted);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+/* Runtime details remain available while technical state reads as quiet status text. */
+.qa-atlas-surface .agent-hub-tag-sandbox,
+.qa-atlas-surface .agent-hub-tag-secondary {
+  padding: 1px 0;
+  border: 0;
+  background: transparent;
+  color: var(--sa-muted);
+  font-size: 10.5px;
+  font-weight: 400;
+}
+
+.qa-atlas-surface .qa-runtime-details {
+  margin: 0;
+}
+
+.qa-atlas-surface .qa-runtime-summary {
+  cursor: pointer;
+  padding: 3px 6px;
+  border-radius: 7px;
+}
+
+.qa-atlas-surface .qa-runtime-summary:hover {
+  background: var(--sa-hover);
+}
+
+.qa-atlas-surface .qa-sessions-drawer-btn {
+  padding: 5px 9px;
+  background: transparent;
+  color: var(--sa-muted);
+}
+
+.qa-atlas-surface .qa-sessions-drawer-btn:hover:not(:disabled),
+.qa-atlas-surface .qa-sessions-drawer-btn.is-open {
+  background: var(--sa-selected-bg);
+  border-color: transparent;
+  color: var(--sa-accent);
+}
+
+.qa-atlas-surface .qa-sessions-count-pill {
+  min-width: 18px;
+  padding: 0 5px;
+  background: rgba(41, 107, 104, 0.1);
+  color: var(--sa-accent);
+}
+
+.qa-atlas-surface .agent-hub-toolbar-right > .agent-hub-toolbar-btn {
+  padding: 5px 10px;
+  background: var(--sa-canvas);
+  border-color: rgba(53, 78, 73, 0.16);
+  color: var(--sa-ink);
+}
+
+.qa-atlas-surface .agent-hub-toolbar-right > .agent-hub-toolbar-btn:hover:not(:disabled),
+.qa-atlas-surface .agent-hub-toolbar-right > .agent-hub-toolbar-btn.is-selected {
+  background: var(--sa-accent-soft);
+  border-color: rgba(41, 107, 104, 0.24);
+  color: var(--sa-accent);
+}
+
+.qa-atlas-surface .chat-session-sidebar {
+  padding: 16px 12px 14px;
+  gap: 12px;
+  background: var(--sa-surface);
+  border-right-color: rgba(53, 78, 73, 0.14);
+}
+
+.qa-atlas-surface .chat-session-sidebar > [data-testid='btn-new-session'] {
+  min-height: 38px;
+  padding: 8px 12px;
+  border: 1px solid rgba(41, 107, 104, 0.18);
+  border-radius: 10px;
+  background: rgba(244, 241, 234, 0.72);
+  color: var(--sa-accent);
+  font-size: 13px;
+  font-weight: 650;
+  box-shadow: none;
+}
+
+.qa-atlas-surface .chat-session-sidebar > [data-testid='btn-new-session']::first-letter {
+  font-size: 16px;
+}
+
+.qa-atlas-surface .chat-session-sidebar > [data-testid='btn-new-session']:hover {
+  background: var(--sa-accent-soft);
+  border-color: rgba(41, 107, 104, 0.3);
+}
+
+.qa-atlas-surface .chat-session-list {
+  gap: 3px;
+  max-height: none;
+  overflow-y: auto;
+}
+
+.qa-atlas-surface .chat-session-item {
+  position: relative;
+  align-items: stretch;
+  gap: 2px;
+  padding: 2px 3px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  transition: background-color 140ms ease;
+}
+
+.qa-atlas-surface .chat-session-item:hover,
+.qa-atlas-surface .chat-session-item:focus-within {
+  background: rgba(150, 92, 57, 0.07);
+}
+
+.qa-atlas-surface .chat-session-item.is-selected {
+  background: rgba(41, 107, 104, 0.11);
+  border-color: transparent;
+}
+
+.qa-atlas-surface .chat-session-select-btn {
+  min-height: 44px;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 7px;
+  color: var(--sa-ink);
+}
+
+.qa-atlas-surface .chat-session-select-btn:hover {
+  background: transparent;
+}
+
+.qa-atlas-surface .chat-session-btn-body {
+  gap: 3px;
+}
+
+.qa-atlas-surface .chat-session-title-row {
+  width: 100%;
+  min-width: 0;
+  line-height: 18px;
+}
+
+.qa-atlas-surface .chat-session-title-row > span:first-child {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  font-size: 12.5px;
+  line-height: 17px;
+}
+
+.qa-atlas-surface .chat-session-scope-badge {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--sa-muted);
+  font-size: 10px;
+  line-height: 14px;
+}
+
+.qa-atlas-surface .chat-session-item > .btn-ghost {
+  align-self: center;
+  flex: 0 0 auto;
+  width: 24px;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--sa-muted);
+  opacity: 0;
+  transition: opacity 140ms ease, background-color 140ms ease;
+}
+
+.qa-atlas-surface .chat-session-item:hover > .btn-ghost,
+.qa-atlas-surface .chat-session-item:focus-within > .btn-ghost {
+  opacity: 0.72;
+}
+
+.qa-atlas-surface .chat-session-item > .btn-ghost:hover,
+.qa-atlas-surface .chat-session-item > .btn-ghost:focus-visible {
+  opacity: 1;
+  background: rgba(150, 92, 57, 0.12);
+  color: var(--sa-copper-ink);
+}
+
+@media (max-width: 760px) {
+  .qa-atlas-surface .agent-hub-toolbar {
+    align-items: flex-start;
+    flex-wrap: wrap;
+    padding: 10px 12px;
+  }
+
+  .qa-atlas-surface .agent-hub-toolbar-left {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+  }
+
+  .qa-atlas-surface .agent-hub-toolbar-right {
+    margin-left: auto;
+  }
+
+  .qa-atlas-surface .agent-hub-tag-sandbox,
+  .qa-atlas-surface .agent-hub-tag-secondary {
+    display: none;
+  }
+}

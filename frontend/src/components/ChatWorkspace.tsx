@@ -8,6 +8,7 @@ import type {
   QaPrefillRequest,
 } from '../types/ontology';
 import { LiteratureReaderDrawer } from './LiteratureReaderDrawer';
+import '../styles/chat-workspace-clean.css';
 import { ChatMessageStream } from './chat/ChatMessageStream';
 import {
   ChatModelSettingsForm,
@@ -49,7 +50,6 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
   qaPrefill,
   onConsumeQaPrefill,
   onLocateInAtlas,
-  onSwitchAgentMode,
   onBackToAgents,
   onRedirectToQa,
   onRedirectToBuilder,
@@ -103,7 +103,6 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
         webSearchEnabled={qa.webSearchEnabled}
         toolbarScopeSummary={toolbarScopeSummary}
         agentConfig={cfg.agentConfig}
-        onSwitchAgentMode={onSwitchAgentMode}
         onBackToAgents={onBackToAgents}
         onToggleSessionCol={() => qa.setShowSessionCol((prev) => !prev)}
         onStartNewDraft={qa.handleStartNewDraft}
@@ -136,7 +135,6 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
             sessions={qa.sessions}
             activeSessionId={qa.activeSessionId}
             streamingSessionIds={qa.streamingSessionIds}
-            onSwitchAgentMode={onSwitchAgentMode}
             onStartNewDraft={qa.handleStartNewDraft}
             onSelectSession={(sid) => void qa.handleSelectSession(sid)}
             onDeleteSession={(sid) => void qa.handleDeleteSession(sid)}

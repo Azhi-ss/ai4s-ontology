@@ -3,13 +3,11 @@ import { apiClient } from '../../api/client';
 import {
   ATLAS_V1_MODULE_MAP,
   type AgentConfigStatus,
-  type AgentModeId,
   type AgentScope,
   type AgentSessionSummary,
   type AtlasModuleId,
   type DomainInfo,
 } from '../../types/ontology';
-import { AgentModeSwitcher } from '../AgentModeSwitcher';
 
 export function buildQaStarterPrompts(opts: {
   selectedScopes: AgentScope[];
@@ -406,7 +404,6 @@ interface ChatSessionSidebarProps {
   sessions: AgentSessionSummary[];
   activeSessionId: string | null;
   streamingSessionIds?: Set<string>;
-  onSwitchAgentMode?: (mode: AgentModeId) => void;
   onStartNewDraft: () => void;
   onSelectSession: (sessionId: string) => void;
   onDeleteSession: (sessionId: string) => void;
@@ -417,7 +414,6 @@ export const ChatSessionSidebar: React.FC<ChatSessionSidebarProps> = ({
   sessions,
   activeSessionId,
   streamingSessionIds,
-  onSwitchAgentMode,
   onStartNewDraft,
   onSelectSession,
   onDeleteSession,
@@ -430,18 +426,12 @@ export const ChatSessionSidebar: React.FC<ChatSessionSidebarProps> = ({
       data-agent-sidebar="true"
       aria-label="会话列表"
     >
-      {onSwitchAgentMode && (
-        <AgentModeSwitcher
-          activeMode="qa"
-          onChangeMode={onSwitchAgentMode}
-        />
-      )}
       <button
         type="button"
         data-testid="btn-new-session"
         onClick={onStartNewDraft}
       >
-        新建对话
+        ＋ 新建对话
       </button>
 
       <div className="chat-session-list" data-testid="chat-session-list">
@@ -522,7 +512,6 @@ export interface ChatWorkspaceHeaderProps {
   webSearchEnabled: boolean;
   toolbarScopeSummary: string;
   agentConfig: AgentConfigStatus | null;
-  onSwitchAgentMode?: (mode: AgentModeId) => void;
   onBackToAgents?: () => void;
   onToggleSessionCol: () => void;
   onStartNewDraft: () => void;
@@ -536,7 +525,6 @@ export const ChatWorkspaceHeader: React.FC<ChatWorkspaceHeaderProps> = ({
   webSearchEnabled,
   toolbarScopeSummary,
   agentConfig,
-  onSwitchAgentMode,
   onBackToAgents,
   onToggleSessionCol,
   onStartNewDraft,
@@ -557,13 +545,6 @@ export const ChatWorkspaceHeader: React.FC<ChatWorkspaceHeaderProps> = ({
           ← 返回智能体
         </button>
       )}
-      {!showSessionCol && onSwitchAgentMode && (
-        <AgentModeSwitcher
-          activeMode="qa"
-          onChangeMode={onSwitchAgentMode}
-          compact
-        />
-      )}
       {!showSessionCol && (
         <button
           type="button"
@@ -571,7 +552,7 @@ export const ChatWorkspaceHeader: React.FC<ChatWorkspaceHeaderProps> = ({
           data-testid="btn-new-session"
           onClick={onStartNewDraft}
         >
-          新建对话
+          ＋ 新建对话
         </button>
       )}
       <h2 className="qa-toolbar-title agent-hub-toolbar-title">知识问答</h2>
