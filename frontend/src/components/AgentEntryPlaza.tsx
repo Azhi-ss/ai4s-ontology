@@ -50,22 +50,22 @@ interface ReadyAgentSpec {
 
 const READY_AGENTS: ReadyAgentSpec[] = [
   {
-    mode: 'qa',
-    index: 'AGENT 01',
-    title: '知识问答',
-    description:
-      '基于当前领域已发布本体与文献证据，开展循证问答、机理推演与图谱联动。',
-    chips: ['循证问答', '机理推演', '图谱联动'],
-    tone: 'celadon',
-  },
-  {
     mode: 'builder',
-    index: 'AGENT 02',
+    index: 'AGENT 01',
     title: '建本体',
     description:
       '通过自然语言协同抽取、修订与演化领域本体草稿，支持结构化出图与审阅入库。',
     chips: ['本体抽取', '修订演化', '出图入库'],
     tone: 'copper',
+  },
+  {
+    mode: 'qa',
+    index: 'AGENT 02',
+    title: '知识问答',
+    description:
+      '基于当前领域已发布本体与文献证据，开展循证问答、机理推演与图谱联动。',
+    chips: ['循证问答', '机理推演', '图谱联动'],
+    tone: 'celadon',
   },
 ];
 
