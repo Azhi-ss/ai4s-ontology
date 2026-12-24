@@ -462,14 +462,41 @@ export function useAtlasStageModel({
 
   const activeTerm = useMemo<UnifiedTermItem | null>(() => {
     if (!bundle || filteredTerms.length === 0) return null;
-    if (selectedCode && filteredTermByCode.has(selectedCode)) {
-      return filteredTermByCode.get(selectedCode)!;
+    if (selectedCode) {
+      const selected = termByCode.get(selectedCode);
+      if (selected && filteredTermByCode.has(selectedCode)) {
+        return selected;
+      }
+
+      // The inheritance tree keeps matching entities' ancestors visible even
+      // when a module/search filter excludes the ancestor from filteredTerms.
+      // Preserve selection for those visible cross-module cards so the card,
+      // left entity list and inspector stay in sync.
+      if (
+        selected?.kind === 'entity' &&
+        (filteredEntityCodeSet?.has(selectedCode) ||
+          filteredEntities.some((entity) =>
+            (yongxinIndex.ancestorsByCode.get(entity.code) ?? []).includes(selectedCode),
+          ))
+      ) {
+        return selected;
+      }
     }
     if (!hasActiveFilter && bundle.root_code && filteredTermByCode.has(bundle.root_code)) {
       return filteredTermByCode.get(bundle.root_code)!;
     }
     return filteredEntities[0] ?? filteredTerms[0] ?? null;
-  }, [bundle, filteredEntities, filteredTermByCode, filteredTerms, hasActiveFilter, selectedCode]);
+  }, [
+    bundle,
+    filteredEntities,
+    filteredEntityCodeSet,
+    filteredTermByCode,
+    filteredTerms,
+    hasActiveFilter,
+    selectedCode,
+    termByCode,
+    yongxinIndex.ancestorsByCode,
+  ]);
 
   const activeOwnerEntityCode = useMemo<string | null>(() => {
     if (filteredTerms.length === 0) return null;
