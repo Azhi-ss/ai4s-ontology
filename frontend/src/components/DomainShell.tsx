@@ -9,33 +9,26 @@ interface DomainShellProps {
   authUser?: AuthUser | null;
   onOpenAccountModal?: () => void;
   dataDirName: string;
-  domains: DomainInfo[];
-  selectedDomainId: string;
-  selectedVersion: string;
   activeNav: NavTabId;
   pendingReleaseCount: number;
-  onSelectDomain: (domainId: string) => void;
-  onSelectVersion: (version: string) => void;
   onChangeNav: (nav: NavTabId) => void;
 }
 
-export const DomainShell: React.FC<DomainShellProps> = ({
-  actor,
-  authEnabled = false,
-  authUser = null,
-  onOpenAccountModal,
-  dataDirName,
+interface DomainContextBarProps {
+  domains: DomainInfo[];
+  selectedDomainId: string;
+  selectedVersion: string;
+  onSelectDomain: (domainId: string) => void;
+  onSelectVersion: (version: string) => void;
+}
+
+export const DomainContextBar: React.FC<DomainContextBarProps> = ({
   domains,
   selectedDomainId,
   selectedVersion,
-  activeNav,
-  pendingReleaseCount,
   onSelectDomain,
   onSelectVersion,
-  onChangeNav,
 }) => {
-  const actorName = typeof actor === 'string' ? actor : actor?.name || '领域负责人';
-  const showDomainControls = activeNav !== 'panorama';
   const currentDomain = domains.find((d) => d.id === selectedDomainId);
   const versions = currentDomain?.release_versions?.length
     ? currentDomain.release_versions
@@ -44,45 +37,59 @@ export const DomainShell: React.FC<DomainShellProps> = ({
       : [];
 
   return (
+    <div className="page-context-bar" aria-label="当前本体上下文">
+      <span className="page-context-label">本体上下文</span>
+      <div className="header-selects">
+        <select
+          aria-label="选择材料领域"
+          data-testid="domain-selector"
+          className="header-select"
+          value={selectedDomainId}
+          onChange={(e) => onSelectDomain(e.target.value)}
+        >
+          {domains.map((d) => (
+            <option key={d.id} value={d.id}>
+              {d.id === 'steel' || d.display_name === '钢铁' ? '钢铁制备与工艺' :
+                d.id === 'alu' || d.display_name === '铝合金' ? '铝合金制备与工艺' : d.display_name} ({d.head_version})
+            </option>
+          ))}
+        </select>
+        <select
+          id="version-selector"
+          aria-label="选择发布版本"
+          data-testid="version-selector"
+          className="header-select"
+          value={selectedVersion}
+          onChange={(e) => onSelectVersion(e.target.value)}
+        >
+          {versions.map((ver) => (
+            <option key={ver} value={ver}>
+              {ver}
+            </option>
+          ))}
+        </select>
+      </div>
+      <span className="page-context-hint">作用于当前页面的数据与图谱</span>
+    </div>
+  );
+};
+
+export const DomainShell: React.FC<DomainShellProps> = ({
+  actor,
+  authEnabled = false,
+  authUser = null,
+  onOpenAccountModal,
+  dataDirName,
+  activeNav,
+  pendingReleaseCount,
+  onChangeNav,
+}) => {
+  const actorName = typeof actor === 'string' ? actor : actor?.name || '领域负责人';
+
+  return (
     <header className="shell-header">
       <div className="shell-left">
         <span className="brand-title">行业本体工作台</span>
-        {showDomainControls && (
-          <div className="header-selects">
-            <select
-              aria-label="选择材料领域"
-              data-testid="domain-selector"
-              className="header-select"
-              value={selectedDomainId}
-              onChange={(e) => onSelectDomain(e.target.value)}
-            >
-              {domains.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.id === 'steel' || d.display_name === '钢铁' ? '钢铁制备与工艺' :
-                    d.id === 'alu' || d.display_name === '铝合金' ? '铝合金制备与工艺' : d.display_name} ({d.head_version})
-                </option>
-              ))}
-            </select>
-            <span className="header-scope-hint" aria-hidden="true">
-              作用于下方领域图谱
-            </span>
-
-            <select
-              id="version-selector"
-              aria-label="选择发布版本"
-              data-testid="version-selector"
-              className="header-select"
-              value={selectedVersion}
-              onChange={(e) => onSelectVersion(e.target.value)}
-            >
-              {versions.map((ver) => (
-                <option key={ver} value={ver}>
-                  {ver}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
       </div>
 
       <nav className="nav-tabs" aria-label="工作台视图">

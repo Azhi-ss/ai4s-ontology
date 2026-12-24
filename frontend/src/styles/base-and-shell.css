@@ -232,6 +232,31 @@ textarea::placeholder {
   gap: var(--space-2);
 }
 
+.page-context-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 40px;
+  padding: 6px var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-inner);
+  background: color-mix(in srgb, var(--bg-panel) 88%, var(--bg-canvas));
+}
+
+.page-context-label {
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.page-context-hint {
+  margin-left: auto;
+  color: var(--text-tertiary);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
 .header-scope-hint {
   color: var(--text-tertiary);
   font-size: 11px;
@@ -328,6 +353,27 @@ textarea::placeholder {
     padding-left: 8px;
     padding-right: 8px;
     font-size: 13px;
+  }
+}
+
+@media (max-width: 780px) {
+  .page-context-bar {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .page-context-bar .header-selects {
+    width: 100%;
+  }
+
+  .page-context-bar .header-select {
+    flex: 1 1 0;
+    max-width: none;
+  }
+
+  .page-context-hint {
+    margin-left: 0;
   }
 }
 

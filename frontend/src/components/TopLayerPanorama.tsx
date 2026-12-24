@@ -42,9 +42,6 @@ export const TopLayerPanorama: React.FC<TopLayerPanoramaProps> = ({
           <h1 className="pano-v1-title" data-testid="panorama-title">
             AI for Science Ontology
           </h1>
-          <p className="pano-v1-subtitle">
-            本体关系图 v0.1
-          </p>
         </div>
 
         <div className="pano-v1-header-actions">

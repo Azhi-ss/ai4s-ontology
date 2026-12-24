@@ -4,7 +4,7 @@ import { AgentHubWorkspace } from './components/AgentHubWorkspace';
 import { AppGovernanceModals, type ProposalDraftState } from './components/AppGovernanceModals';
 import { AtlasCanvas } from './components/AtlasCanvas';
 import { AccountAndTeamModal, AuthGateScreen } from './components/AuthGateAndModals';
-import { DomainShell, type NavTabId } from './components/DomainShell';
+import { DomainContextBar, DomainShell, type NavTabId } from './components/DomainShell';
 import { GapDrawer, isActionableGap } from './components/GapDrawer';
 import type { LegacyBuilderBridgeRequest } from './components/OntologyBuilderWorkspace';
 import { ReviewReleaseCenter } from './components/ReviewReleaseCenter';
@@ -502,13 +502,8 @@ export const App: React.FC = () => {
         authUser={authState?.user ?? null}
         onOpenAccountModal={() => setAccountModalOpen(true)}
         dataDirName={dataDirName}
-        domains={domains}
-        selectedDomainId={selectedDomainId}
-        selectedVersion={selectedVersion}
         activeNav={activeNav}
         pendingReleaseCount={pendingDraftCount + openProposalCount}
-        onSelectDomain={handleSelectDomain}
-        onSelectVersion={(ver) => setSelectedVersion(ver)}
         onChangeNav={setActiveNav}
       />
 
@@ -543,60 +538,69 @@ export const App: React.FC = () => {
         )}
 
         {activeNav === 'atlas' && (
-          <AtlasCanvas
-            bundle={
-              diffPreview && diffPreview.domainId === selectedDomainId
-                ? diffPreview.bundle
-                : bundleData?.bundle ?? null
-            }
-            domainId={selectedDomainId}
-            selectedVersion={selectedVersion}
-            gapCount={actionableGapCount}
-            stageAssignments={bundleData?.stage_assignments ?? {}}
-            stageCounts={bundleData?.stage_counts ?? {}}
-            stageFilter={stageFilter}
-            onStageFilterChange={setStageFilter}
-            atlasModuleAssignments={bundleData?.atlas_module_assignments}
-            atlasPrimaryModule={bundleData?.atlas_primary_module}
-            atlasModuleCounts={bundleData?.atlas_module_counts}
-            atlasModuleFilter={atlasModuleFilter}
-            onAtlasModuleFilterChange={setAtlasModuleFilter}
-            selectedCode={selectedCode}
-            onSelectCode={(code) => setSelectedCode(code)}
-            onProposeFromNode={handleProposeFromNode}
-            onAskFromNode={(term) => {
-              const assignedMods = bundleData?.atlas_module_assignments?.[term.code] ?? [];
-              const targetMod: AtlasModuleId =
-                bundleData?.atlas_primary_module?.[term.code] ??
-                assignedMods[0] ??
-                (atlasModuleFilter !== 'all' ? atlasModuleFilter : 'M2');
-              setQaPrefill({
-                request_id: makeReqId('qa-atlas'),
-                domain_id: selectedDomainId,
-                module_id: targetMod,
-                question: `${domainName}领域的「${term.name}」是什么？有哪些关键约束、典型工艺或性能参数以及文献依据？`,
-                prefer_existing_session: false,
-                source: 'atlas',
-              });
-              setAgentMode('qa');
-              setActiveNav('chat');
-            }}
-            onOpenGapDrawer={() => setGapDrawerOpen(true)}
-            onOpenDomainRules={handleOpenDomainRules}
-            diffEntries={
-              diffPreview && diffPreview.domainId === selectedDomainId
-                ? diffPreview.entries
-                : []
-            }
-            diffTitle={
-              diffPreview && diffPreview.domainId === selectedDomainId
-                ? diffPreview.title
-                : null
-            }
-            onClearDiffPreview={() => setDiffPreview(null)}
-            loading={bundleLoading}
-            error={bundleError}
-          />
+          <>
+            <DomainContextBar
+              domains={domains}
+              selectedDomainId={selectedDomainId}
+              selectedVersion={selectedVersion}
+              onSelectDomain={handleSelectDomain}
+              onSelectVersion={setSelectedVersion}
+            />
+            <AtlasCanvas
+              bundle={
+                diffPreview && diffPreview.domainId === selectedDomainId
+                  ? diffPreview.bundle
+                  : bundleData?.bundle ?? null
+              }
+              domainId={selectedDomainId}
+              selectedVersion={selectedVersion}
+              gapCount={actionableGapCount}
+              stageAssignments={bundleData?.stage_assignments ?? {}}
+              stageCounts={bundleData?.stage_counts ?? {}}
+              stageFilter={stageFilter}
+              onStageFilterChange={setStageFilter}
+              atlasModuleAssignments={bundleData?.atlas_module_assignments}
+              atlasPrimaryModule={bundleData?.atlas_primary_module}
+              atlasModuleCounts={bundleData?.atlas_module_counts}
+              atlasModuleFilter={atlasModuleFilter}
+              onAtlasModuleFilterChange={setAtlasModuleFilter}
+              selectedCode={selectedCode}
+              onSelectCode={(code) => setSelectedCode(code)}
+              onProposeFromNode={handleProposeFromNode}
+              onAskFromNode={(term) => {
+                const assignedMods = bundleData?.atlas_module_assignments?.[term.code] ?? [];
+                const targetMod: AtlasModuleId =
+                  bundleData?.atlas_primary_module?.[term.code] ??
+                  assignedMods[0] ??
+                  (atlasModuleFilter !== 'all' ? atlasModuleFilter : 'M2');
+                setQaPrefill({
+                  request_id: makeReqId('qa-atlas'),
+                  domain_id: selectedDomainId,
+                  module_id: targetMod,
+                  question: `${domainName}领域的「${term.name}」是什么？有哪些关键约束、典型工艺或性能参数以及文献依据？`,
+                  prefer_existing_session: false,
+                  source: 'atlas',
+                });
+                setAgentMode('qa');
+                setActiveNav('chat');
+              }}
+              onOpenGapDrawer={() => setGapDrawerOpen(true)}
+              onOpenDomainRules={handleOpenDomainRules}
+              diffEntries={
+                diffPreview && diffPreview.domainId === selectedDomainId
+                  ? diffPreview.entries
+                  : []
+              }
+              diffTitle={
+                diffPreview && diffPreview.domainId === selectedDomainId
+                  ? diffPreview.title
+                  : null
+              }
+              onClearDiffPreview={() => setDiffPreview(null)}
+              loading={bundleLoading}
+              error={bundleError}
+            />
+          </>
         )}
 
         {activeNav === 'chat' && (
@@ -671,55 +675,64 @@ export const App: React.FC = () => {
         )}
 
         {activeNav === 'releases' && (
-          <ReviewReleaseCenter
-            domainId={selectedDomainId}
-            domainName={domainName}
-            headVersion={headVersion}
-            selectedVersion={selectedVersion}
-            drafts={drafts}
-            proposals={proposals}
-            releasesData={releasesData}
-            selectedDraftId={selectedDraftId}
-            onSelectDraftId={(id) => setSelectedDraftId(id)}
-            onLocateNode={(code) => {
-              setSelectedCode(code);
-              setActiveNav('atlas');
-            }}
-            onOpenQaPaths={() => {
-              const prompts = buildQaStarterPrompts({
-                selectedScopes: selectedDomainId
-                  ? [{ domain_id: selectedDomainId, version: selectedVersion }]
-                  : [],
-                domains,
-                domainId: selectedDomainId,
-                fallbackDomainName: domainName,
-              });
-              setAgentMode('qa');
-              setChatInitialPrompt(prompts[0] ?? '');
-              setActiveNav('chat');
-            }}
-            onPreviewDiffInAtlas={(title, previewBundle, entries) => {
-              setDiffPreview({
-                domainId: selectedDomainId,
-                title,
-                bundle: previewBundle,
-                entries,
-              });
-              if (entries[0]?.code) setSelectedCode(entries[0].code);
-              setActiveNav('atlas');
-            }}
-            onDraftImported={handleDraftImported}
-            onDraftsChanged={() => refreshDomainCollections(selectedDomainId)}
-            onReleaseSucceeded={handleReleaseSucceeded}
-            externalDraftTarget={externalDraftTarget}
-            onConsumeExternalDraftTarget={() => setExternalDraftTarget(null)}
-            onBackToBuilderSession={(sessionId) => {
-              setLegacyBuilderPrefill({ openSessionId: sessionId });
-              setAgentMode('builder');
-              setActiveNav('chat');
-            }}
-            onOpenBuilderFromProposal={handleOpenBuilderFromProposal}
-          />
+          <>
+            <DomainContextBar
+              domains={domains}
+              selectedDomainId={selectedDomainId}
+              selectedVersion={selectedVersion}
+              onSelectDomain={handleSelectDomain}
+              onSelectVersion={setSelectedVersion}
+            />
+            <ReviewReleaseCenter
+              domainId={selectedDomainId}
+              domainName={domainName}
+              headVersion={headVersion}
+              selectedVersion={selectedVersion}
+              drafts={drafts}
+              proposals={proposals}
+              releasesData={releasesData}
+              selectedDraftId={selectedDraftId}
+              onSelectDraftId={(id) => setSelectedDraftId(id)}
+              onLocateNode={(code) => {
+                setSelectedCode(code);
+                setActiveNav('atlas');
+              }}
+              onOpenQaPaths={() => {
+                const prompts = buildQaStarterPrompts({
+                  selectedScopes: selectedDomainId
+                    ? [{ domain_id: selectedDomainId, version: selectedVersion }]
+                    : [],
+                  domains,
+                  domainId: selectedDomainId,
+                  fallbackDomainName: domainName,
+                });
+                setAgentMode('qa');
+                setChatInitialPrompt(prompts[0] ?? '');
+                setActiveNav('chat');
+              }}
+              onPreviewDiffInAtlas={(title, previewBundle, entries) => {
+                setDiffPreview({
+                  domainId: selectedDomainId,
+                  title,
+                  bundle: previewBundle,
+                  entries,
+                });
+                if (entries[0]?.code) setSelectedCode(entries[0].code);
+                setActiveNav('atlas');
+              }}
+              onDraftImported={handleDraftImported}
+              onDraftsChanged={() => refreshDomainCollections(selectedDomainId)}
+              onReleaseSucceeded={handleReleaseSucceeded}
+              externalDraftTarget={externalDraftTarget}
+              onConsumeExternalDraftTarget={() => setExternalDraftTarget(null)}
+              onBackToBuilderSession={(sessionId) => {
+                setLegacyBuilderPrefill({ openSessionId: sessionId });
+                setAgentMode('builder');
+                setActiveNav('chat');
+              }}
+              onOpenBuilderFromProposal={handleOpenBuilderFromProposal}
+            />
+          </>
         )}
       </main>
 
