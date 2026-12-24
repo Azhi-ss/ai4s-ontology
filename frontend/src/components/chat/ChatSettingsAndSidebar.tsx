@@ -523,6 +523,7 @@ export interface ChatWorkspaceHeaderProps {
   toolbarScopeSummary: string;
   agentConfig: AgentConfigStatus | null;
   onSwitchAgentMode?: (mode: AgentModeId) => void;
+  onBackToAgents?: () => void;
   onToggleSessionCol: () => void;
   onStartNewDraft: () => void;
   onToggleSettings: () => void;
@@ -536,6 +537,7 @@ export const ChatWorkspaceHeader: React.FC<ChatWorkspaceHeaderProps> = ({
   toolbarScopeSummary,
   agentConfig,
   onSwitchAgentMode,
+  onBackToAgents,
   onToggleSessionCol,
   onStartNewDraft,
   onToggleSettings,
@@ -545,6 +547,16 @@ export const ChatWorkspaceHeader: React.FC<ChatWorkspaceHeaderProps> = ({
     data-testid="agent-hub-toolbar"
   >
     <div className="agent-hub-toolbar-left">
+      {onBackToAgents && (
+        <button
+          type="button"
+          className="agent-hub-toolbar-btn agent-hub-back-btn"
+          data-testid="btn-back-to-agents"
+          onClick={onBackToAgents}
+        >
+          ← 返回智能体
+        </button>
+      )}
       {!showSessionCol && onSwitchAgentMode && (
         <AgentModeSwitcher
           activeMode="qa"

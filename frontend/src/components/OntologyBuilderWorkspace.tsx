@@ -46,6 +46,7 @@ interface OntologyBuilderWorkspaceProps {
   legacyPrefillRequest?: LegacyBuilderBridgeRequest | null;
   onConsumeLegacyPrefillRequest?: () => void;
   onSwitchAgentMode: (mode: AgentModeId) => void;
+  onBackToAgents?: () => void;
   onLocateInAtlas: (code: string, targetDomainId?: string, targetVersion?: string) => void;
   onOpenSubmittedDraft: (opts: {
     domainId: string;
@@ -64,6 +65,7 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
   legacyPrefillRequest,
   onConsumeLegacyPrefillRequest,
   onSwitchAgentMode,
+  onBackToAgents,
   onLocateInAtlas,
   onOpenSubmittedDraft,
 }) => {
@@ -588,6 +590,7 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
             : null
         }
         onSwitchAgentMode={onSwitchAgentMode}
+        onBackToAgents={onBackToAgents}
         onStartNewSessionDraft={handleStartNewSessionDraft}
         onToggleSessionCol={() =>
           setShowSessionCol((prev) => {

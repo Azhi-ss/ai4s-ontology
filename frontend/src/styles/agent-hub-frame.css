@@ -84,6 +84,15 @@
   flex-shrink: 0;
 }
 
+.agent-hub-back-btn {
+  color: var(--text-secondary);
+}
+
+.agent-hub-back-btn:hover:not(:disabled) {
+  color: var(--accent);
+  border-color: var(--accent-border);
+}
+
 /* Unified 2-Column Body: 256px Session Sidebar | Fluid Right Main Stage */
 .agent-hub-body,
 .qa-split-layout.agent-hub-body {

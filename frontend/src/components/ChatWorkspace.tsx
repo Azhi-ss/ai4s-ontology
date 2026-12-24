@@ -32,6 +32,7 @@ interface ChatWorkspaceProps {
   onConsumeQaPrefill?: () => void;
   onLocateInAtlas: (code: string, targetDomainId?: string, targetVersion?: string) => void;
   onSwitchAgentMode?: (mode: AgentModeId) => void;
+  onBackToAgents?: () => void;
   onRedirectToQa?: (spec: QaModuleRedirectSpec) => void;
   onRedirectToBuilder?: (spec: QaModuleRedirectSpec) => void;
   onViewModuleInPanorama?: (moduleId: AtlasModuleId) => void;
@@ -49,6 +50,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
   onConsumeQaPrefill,
   onLocateInAtlas,
   onSwitchAgentMode,
+  onBackToAgents,
   onRedirectToQa,
   onRedirectToBuilder,
   onViewModuleInPanorama,
@@ -102,6 +104,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
         toolbarScopeSummary={toolbarScopeSummary}
         agentConfig={cfg.agentConfig}
         onSwitchAgentMode={onSwitchAgentMode}
+        onBackToAgents={onBackToAgents}
         onToggleSessionCol={() => qa.setShowSessionCol((prev) => !prev)}
         onStartNewDraft={qa.handleStartNewDraft}
         onToggleSettings={() => cfg.setShowSettings((prev) => !prev)}

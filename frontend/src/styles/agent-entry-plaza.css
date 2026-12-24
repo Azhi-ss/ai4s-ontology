@@ -1,0 +1,253 @@
+/* ============================================================================
+ * OW-11 Agent Entry Plaza — Scholarly Atlas warm-paper two-tier agent entry
+ * ========================================================================== */
+
+.agent-plaza {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  width: 100%;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 24px 8px 40px;
+  background-color: transparent;
+}
+
+.agent-plaza-header {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-bottom: 14px;
+  border-bottom: var(--border-1);
+}
+
+.agent-plaza-eyebrow {
+  font-size: 11.5px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  color: var(--copper-ink);
+}
+
+.agent-plaza-title {
+  font-family: var(--font-serif);
+  font-size: 26px;
+  line-height: 34px;
+  font-weight: 600;
+  color: var(--text-primary);
+  letter-spacing: 0.01em;
+}
+
+.agent-plaza-subtitle {
+  font-size: 13.5px;
+  line-height: 22px;
+  color: var(--text-secondary);
+}
+
+.agent-plaza-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.agent-plaza-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.agent-plaza-section-title {
+  font-family: var(--font-serif);
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.agent-plaza-section-meta {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--text-tertiary);
+}
+
+.agent-plaza-grid {
+  display: grid;
+  gap: 16px;
+}
+
+.agent-plaza-grid.is-ready {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.agent-plaza-grid.is-planned {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.agent-plaza-grid button.agent-plaza-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 10px;
+  min-height: 0;
+  padding: 20px 22px 18px;
+  text-align: left;
+  font-family: var(--font-sans);
+  background-color: var(--bg-panel);
+  border: var(--border-1);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-subtle);
+}
+
+.agent-plaza-grid button.agent-plaza-card.is-ready:hover:not(:disabled) {
+  background-color: var(--bg-raised);
+  border-color: var(--accent-border);
+  box-shadow: 0 2px 10px rgba(38, 59, 58, 0.08);
+}
+
+.agent-plaza-grid button.agent-plaza-card.is-ready.is-copper:hover:not(:disabled) {
+  border-color: var(--copper-border);
+  box-shadow: 0 2px 10px rgba(150, 92, 57, 0.1);
+}
+
+.agent-plaza-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.agent-plaza-card-index {
+  font-family: var(--font-num);
+  font-size: 11px;
+  line-height: 16px;
+  letter-spacing: 0.12em;
+  color: var(--text-tertiary);
+}
+
+.agent-plaza-card-icon {
+  width: 38px;
+  height: 38px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-inner);
+  border: var(--border-1);
+}
+
+.agent-plaza-card-icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.agent-plaza-card-icon.is-celadon {
+  background-color: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
+
+.agent-plaza-card-icon.is-copper {
+  background-color: var(--copper-soft);
+  border-color: var(--copper-border);
+  color: var(--copper-ink);
+}
+
+.agent-plaza-card-title {
+  font-family: var(--font-serif);
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.agent-plaza-card-title.is-planned {
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--text-secondary);
+}
+
+.agent-plaza-card-desc {
+  font-size: 13.5px;
+  line-height: 22px;
+  color: var(--text-secondary);
+  font-weight: 400;
+}
+
+.agent-plaza-card.is-planned .agent-plaza-card-desc {
+  font-size: 12.5px;
+  line-height: 20px;
+  color: var(--text-tertiary);
+}
+
+.agent-plaza-card-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.agent-plaza-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 8px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--text-secondary);
+  background-color: var(--bg-subtle);
+  border: var(--border-1);
+  border-radius: var(--radius-control);
+}
+
+.agent-plaza-card-action {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  padding-top: 12px;
+  border-top: var(--border-1);
+  font-size: 13.5px;
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.agent-plaza-card.is-copper .agent-plaza-card-action {
+  color: var(--copper-ink);
+}
+
+.agent-plaza-card-arrow {
+  transition: transform var(--motion-fast) ease;
+}
+
+.agent-plaza-grid button.agent-plaza-card:hover .agent-plaza-card-arrow {
+  transform: translateX(3px);
+}
+
+.agent-plaza-card.is-planned {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 16px;
+  background-color: rgba(255, 252, 246, 0.55);
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-inner);
+  cursor: default;
+  user-select: none;
+}
+
+@media (max-width: 900px) {
+  .agent-plaza-grid.is-planned {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 760px) {
+  .agent-plaza {
+    padding: 16px 0 28px;
+  }
+
+  .agent-plaza-grid.is-ready {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

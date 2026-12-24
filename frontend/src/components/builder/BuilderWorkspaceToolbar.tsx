@@ -7,6 +7,7 @@ interface BuilderWorkspaceToolbarProps {
   showCanvas: boolean;
   statusLabel: string | null;
   onSwitchAgentMode: (mode: AgentModeId) => void;
+  onBackToAgents?: () => void;
   onStartNewSessionDraft: () => void;
   onToggleSessionCol: () => void;
   onToggleCanvas: () => void;
@@ -17,6 +18,7 @@ export const BuilderWorkspaceToolbar: React.FC<BuilderWorkspaceToolbarProps> = (
   showCanvas,
   statusLabel,
   onSwitchAgentMode,
+  onBackToAgents,
   onStartNewSessionDraft,
   onToggleSessionCol,
   onToggleCanvas,
@@ -26,6 +28,16 @@ export const BuilderWorkspaceToolbar: React.FC<BuilderWorkspaceToolbarProps> = (
     data-testid="agent-hub-toolbar"
   >
     <div className="agent-hub-toolbar-left">
+      {onBackToAgents && (
+        <button
+          type="button"
+          className="agent-hub-toolbar-btn agent-hub-back-btn"
+          data-testid="btn-back-to-agents"
+          onClick={onBackToAgents}
+        >
+          ← 返回智能体
+        </button>
+      )}
       {!showSessionCol && (
         <AgentModeSwitcher
           activeMode="builder"

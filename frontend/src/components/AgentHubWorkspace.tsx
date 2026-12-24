@@ -1,4 +1,4 @@
-import React, { useCallback } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   getAgentRunSnapshot,
   setBuilderViewState,
@@ -13,6 +13,7 @@ import type {
   QaModuleRedirectSpec,
   QaPrefillRequest,
 } from '../types/ontology';
+import { AgentEntryPlaza } from './AgentEntryPlaza';
 import { ChatWorkspace } from './ChatWorkspace';
 import {
   OntologyBuilderWorkspace,
@@ -75,6 +76,19 @@ export const AgentHubWorkspace: React.FC<AgentHubWorkspaceProps> = ({
   onViewModuleInPanorama,
   onOpenSubmittedDraft,
 }) => {
+  // Deep links from panorama / atlas / releases carry a prefill or initial prompt and
+  // must land directly in the matching workspace, bypassing the entry plaza.
+  const hasDirectEntryRequest =
+    Boolean(qaPrefill) ||
+    Boolean(builderPrefill) ||
+    Boolean(legacyBuilderPrefill) ||
+    Boolean(chatInitialPrompt);
+  const [showPlaza, setShowPlaza] = useState(() => !hasDirectEntryRequest);
+
+  useEffect(() => {
+    if (hasDirectEntryRequest) setShowPlaza(false);
+  }, [hasDirectEntryRequest]);
+
   const handleSwitchAgentMode = useCallback(
     (nextMode: AgentModeId) => {
       if (nextMode === agentMode) return;
@@ -89,6 +103,20 @@ export const AgentHubWorkspace: React.FC<AgentHubWorkspaceProps> = ({
     [agentMode, onChangeAgentMode],
   );
 
+  const handleEnterAgent = useCallback(
+    (mode: AgentModeId) => {
+      handleSwitchAgentMode(mode);
+      setShowPlaza(false);
+    },
+    [handleSwitchAgentMode],
+  );
+
+  const handleBackToAgents = useCallback(() => setShowPlaza(true), []);
+
+  if (showPlaza) {
+    return <AgentEntryPlaza onEnterAgent={handleEnterAgent} />;
+  }
+
   if (agentMode === 'builder') {
     return (
       <OntologyBuilderWorkspace
@@ -100,6 +128,7 @@ export const AgentHubWorkspace: React.FC<AgentHubWorkspaceProps> = ({
         legacyPrefillRequest={legacyBuilderPrefill}
         onConsumeLegacyPrefillRequest={onConsumeLegacyBuilderPrefill}
         onSwitchAgentMode={handleSwitchAgentMode}
+        onBackToAgents={handleBackToAgents}
         onLocateInAtlas={onLocateInAtlas}
         onOpenSubmittedDraft={onOpenSubmittedDraft}
       />
@@ -119,6 +148,7 @@ export const AgentHubWorkspace: React.FC<AgentHubWorkspaceProps> = ({
       onConsumeQaPrefill={onConsumeQaPrefill}
       onLocateInAtlas={onLocateInAtlas}
       onSwitchAgentMode={handleSwitchAgentMode}
+      onBackToAgents={handleBackToAgents}
       onRedirectToQa={onRedirectToQa}
       onRedirectToBuilder={onRedirectToBuilder}
       onViewModuleInPanorama={onViewModuleInPanorama}
