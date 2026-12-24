@@ -186,23 +186,23 @@
 }
 
 .lifecycle-status-draft {
-  background: #eee9df;
-  color: #6c6257;
+  background: var(--bg-subtle);
+  color: var(--text-tertiary);
 }
 
 .lifecycle-status-reviewed {
-  background: #f1dfcc;
-  color: #8a5434;
+  background: var(--warning-soft);
+  color: var(--warning);
 }
 
 .lifecycle-status-published {
-  background: #dce9e4;
-  color: #296b68;
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 
 .lifecycle-status-landed {
-  background: #d5e6e6;
-  color: #1f5c5b;
+  background: var(--success-soft);
+  color: var(--success);
 }
 
 .lifecycle-detail {
