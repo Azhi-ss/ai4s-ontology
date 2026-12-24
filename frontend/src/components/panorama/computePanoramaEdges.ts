@@ -1,8 +1,10 @@
 import type { AtlasStandardRelation } from '../../panorama/ontologyAtlasV1Model';
 
+export type PanoramaEdgeRelation = Pick<AtlasStandardRelation, 'from' | 'to' | 'label' | 'colorVar' | 'markerId'>;
+
 export interface ComputedSvgEdge {
   key: string;
-  rel: AtlasStandardRelation;
+  rel: PanoramaEdgeRelation;
   d: string;
   lx: number;
   ly: number;
@@ -67,7 +69,8 @@ function overlapsAny(box: PlainRect, obstacles: PlainRect[]): boolean {
 
 export function computePanoramaSvgEdges(
   canvasEl: HTMLDivElement,
-  activeRelations: AtlasStandardRelation[],
+  activeRelations: PanoramaEdgeRelation[],
+  getNodeSelector: (id: string) => string = (id) => `[data-std-entity="${id}"]`,
 ): { width: number; height: number; edges: ComputedSvgEdge[] } {
   const rootRect = canvasEl.getBoundingClientRect();
   if (rootRect.width <= 0 || rootRect.height <= 0) {
@@ -102,8 +105,8 @@ export function computePanoramaSvgEdges(
 
   const computed: ComputedSvgEdge[] = [];
   activeRelations.forEach((rel, idx) => {
-    const fromEl = canvasEl.querySelector(`[data-std-entity="${rel.from}"]`);
-    const toEl = canvasEl.querySelector(`[data-std-entity="${rel.to}"]`);
+    const fromEl = canvasEl.querySelector(getNodeSelector(rel.from));
+    const toEl = canvasEl.querySelector(getNodeSelector(rel.to));
     if (!fromEl || !toEl) return;
 
     const a = getRelativeBox(fromEl, rootRect);

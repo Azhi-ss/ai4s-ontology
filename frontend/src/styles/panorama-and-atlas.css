@@ -321,13 +321,6 @@
   white-space: nowrap;
 }
 
-.pano-legend-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  flex-shrink: 0;
-}
-
 .pano-legend-blank-item {
   padding-left: 10px;
   border-left: var(--border-1);

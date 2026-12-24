@@ -37,9 +37,15 @@ export const PanoramaStandardsView: React.FC<PanoramaStandardsViewProps> = ({
     typeof window !== 'undefined' ? window.innerWidth <= 960 : false,
   );
   const [hoveredEntityId, setHoveredEntityId] = useState<string | null>(null);
+  const [focusedModuleId, setFocusedModuleId] = useState<AtlasModuleId | null>(null);
   const [drawerSelection, setDrawerSelection] =
     useState<PanoramaDrawerSelection | null>(null);
   const [svgMetrics, setSvgMetrics] = useState<{
+    width: number;
+    height: number;
+    edges: ComputedSvgEdge[];
+  }>({ width: 0, height: 0, edges: [] });
+  const [moduleSvgMetrics, setModuleSvgMetrics] = useState<{
     width: number;
     height: number;
     edges: ComputedSvgEdge[];
@@ -74,7 +80,20 @@ export const PanoramaStandardsView: React.FC<PanoramaStandardsViewProps> = ({
 
   const recomputeConnections = useCallback(() => {
     const canvasEl = canvasRef.current;
-    if (!canvasEl || standardMode === 'pure' || isNarrowStage) {
+    if (!canvasEl) {
+      setModuleSvgMetrics({ width: 0, height: 0, edges: [] });
+      setSvgMetrics({ width: 0, height: 0, edges: [] });
+      return;
+    }
+    const moduleRelations = TOP_LEVEL_MODULE_RELATIONS.map((relation) => ({
+      ...relation,
+      colorVar: 'var(--accent)',
+      markerId: 'pano-mk-chameo',
+    }));
+    setModuleSvgMetrics(
+      computePanoramaSvgEdges(canvasEl, moduleRelations, (id) => `[data-module="${id}"]`),
+    );
+    if (standardMode === 'pure' || isNarrowStage) {
       setSvgMetrics({ width: 0, height: 0, edges: [] });
       return;
     }
@@ -120,6 +139,7 @@ export const PanoramaStandardsView: React.FC<PanoramaStandardsViewProps> = ({
   const handleChangeMode = (nextMode: PanoramaStandardMode) => {
     setStandardMode(nextMode);
     setHoveredEntityId(null);
+    setFocusedModuleId(null);
     setDrawerSelection(null);
   };
 
@@ -173,8 +193,14 @@ export const PanoramaStandardsView: React.FC<PanoramaStandardsViewProps> = ({
         className={`pano-module-box ${isOntic ? 'is-ontic' : 'is-epistemic'}${
           isHighlightedModule ? ' is-highlighted' : ''
         }`}
+        tabIndex={0}
+        aria-label={`${meta.name} ${meta.en}`}
         data-module={moduleId}
         data-testid={`panorama-std-module-${moduleId}`}
+        onMouseEnter={() => setFocusedModuleId(moduleId)}
+        onMouseLeave={() => setFocusedModuleId(null)}
+        onFocus={() => setFocusedModuleId(moduleId)}
+        onBlur={() => setFocusedModuleId(null)}
       >
         <div className="pano-module-head">
           <div className="pano-module-title-row">
@@ -188,11 +214,6 @@ export const PanoramaStandardsView: React.FC<PanoramaStandardsViewProps> = ({
         </div>
 
         <div className="pano-std-module-body">
-          <div className="pano-standard-anchor-list" aria-label={`${meta.name} 标准关联`}>
-            {meta.standardAnchors.map((anchor) => (
-              <span key={anchor} className="pano-standard-anchor">{anchor}</span>
-            ))}
-          </div>
           {entities.length > 0 && (
             <div className={isTwoCol ? 'pano-entity-grid-2' : 'pano-entity-list'}>
               {entities.map(renderEntityCard)}
@@ -225,11 +246,6 @@ export const PanoramaStandardsView: React.FC<PanoramaStandardsViewProps> = ({
         <div className="pano-std-legend" aria-label="外部标准图例">
           {STANDARD_LEGEND_GROUPS.map((grp) => (
             <div key={grp.id} className="pano-legend-item">
-              <span
-                className="pano-legend-dot"
-                style={{ backgroundColor: grp.colorVar }}
-                aria-hidden="true"
-              />
               <span>{grp.label}</span>
             </div>
           ))}
@@ -249,12 +265,12 @@ export const PanoramaStandardsView: React.FC<PanoramaStandardsViewProps> = ({
           className={`pano-canvas-shell${standardMode === 'pure' ? ' is-pure-l0' : ''}`}
           data-mode={standardMode}
         >
-        {standardMode !== 'pure' && svgMetrics.width > 0 && svgMetrics.height > 0 && (
+        {(moduleSvgMetrics.width > 0 || (svgMetrics.width > 0 && svgMetrics.height > 0)) && (
           <svg
             className="pano-connections-svg"
-            width={svgMetrics.width}
-            height={svgMetrics.height}
-            viewBox={`0 0 ${svgMetrics.width} ${svgMetrics.height}`}
+            width={moduleSvgMetrics.width || svgMetrics.width}
+            height={moduleSvgMetrics.height || svgMetrics.height}
+            viewBox={`0 0 ${moduleSvgMetrics.width || svgMetrics.width} ${moduleSvgMetrics.height || svgMetrics.height}`}
             aria-hidden="true"
             data-testid="panorama-std-svg"
           >
@@ -274,6 +290,51 @@ export const PanoramaStandardsView: React.FC<PanoramaStandardsViewProps> = ({
                 </marker>
               ))}
             </defs>
+
+            {moduleSvgMetrics.edges.map((edge) => {
+              if (
+                !focusedModuleId ||
+                (edge.rel.from !== focusedModuleId && edge.rel.to !== focusedModuleId)
+              ) return null;
+              return (
+                <g key={edge.key} data-testid="panorama-std-module-edge">
+                  <path
+                    d={edge.d}
+                    fill="none"
+                    stroke={edge.rel.colorVar}
+                    strokeWidth={2}
+                    strokeOpacity={0.96}
+                    markerEnd={`url(#${edge.rel.markerId})`}
+                    className="pano-conn-path is-highlighted"
+                  />
+                  <g className="pano-conn-label" style={{ opacity: 1 }}>
+                    <rect
+                      x={edge.lx - edge.pillWidth / 2}
+                      y={edge.ly - 8}
+                      width={edge.pillWidth}
+                      height={16}
+                      rx={8}
+                      fill="var(--bg-panel)"
+                      fillOpacity={0.94}
+                      stroke={edge.rel.colorVar}
+                      strokeOpacity={0.8}
+                      strokeWidth={0.9}
+                    />
+                    <text
+                      x={edge.lx}
+                      y={edge.ly + 3.2}
+                      textAnchor="middle"
+                      fill={edge.rel.colorVar}
+                      fontSize="9"
+                      fontWeight="600"
+                      fontFamily="var(--font-mono)"
+                    >
+                      {edge.rel.label}
+                    </text>
+                  </g>
+                </g>
+              );
+            })}
 
             {svgMetrics.edges.map((edge) => {
               const isConnected = Boolean(
@@ -330,17 +391,6 @@ export const PanoramaStandardsView: React.FC<PanoramaStandardsViewProps> = ({
             })}
           </svg>
         )}
-
-        <div className="pano-top-level-relations" aria-label="八个顶层模块关系">
-          {TOP_LEVEL_MODULE_RELATIONS.map((relation) => (
-            <div key={`${relation.from}-${relation.to}`} className="pano-top-level-relation">
-              <strong>{ATLAS_V1_MODULE_MAP[relation.from].name}</strong>
-              <span aria-hidden="true">→</span>
-              <strong>{ATLAS_V1_MODULE_MAP[relation.to].name}</strong>
-              <small>{relation.label}</small>
-            </div>
-          ))}
-        </div>
 
         <div className="pano-band-head">
           <h2 className="pano-band-title is-ontic">
