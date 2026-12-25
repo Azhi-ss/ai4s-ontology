@@ -460,8 +460,6 @@ export const App: React.FC = () => {
   if (authState?.auth_enabled && !authState.authenticated) {
     return (
       <AuthGateScreen
-        hasUsers={authState.has_users}
-        inviteRequired={authState.invite_required}
         onAuthenticated={(user) => {
           setAuthState({
             auth_enabled: true,

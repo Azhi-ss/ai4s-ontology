@@ -28,8 +28,6 @@ const AlertIcon: React.FC = () => (
 );
 
 interface AuthGateScreenProps {
-  hasUsers?: boolean;
-  inviteRequired?: boolean;
   onAuthenticated: (user: AuthUser) => void;
 }
 
