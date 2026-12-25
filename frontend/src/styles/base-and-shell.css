@@ -317,6 +317,29 @@ textarea::placeholder {
   flex-shrink: 0;
 }
 
+.shell-github-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--radius-control);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  transition: color var(--motion-fast), background-color var(--motion-fast);
+}
+
+.shell-github-link:hover {
+  color: var(--accent);
+  background: var(--bg-hover);
+}
+
+.shell-github-link svg {
+  width: 18px;
+  height: 18px;
+}
+
 @media (min-width: 781px) and (max-width: 1150px) {
   .shell-header {
     flex-wrap: nowrap;
