@@ -320,11 +320,13 @@ textarea::placeholder {
 .shell-github-link {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  width: 28px;
+  gap: 6px;
   height: 28px;
+  padding: 0 10px;
   border-radius: var(--radius-control);
   color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
   transition: color var(--motion-fast), background-color var(--motion-fast);
 }
 

@@ -147,6 +147,7 @@ export const DomainShell: React.FC<DomainShellProps> = ({
           data-testid="header-github-link"
         >
           <GitHubIcon />
+          <span>GitHub</span>
         </a>
         {authEnabled && authUser && (
           <button
