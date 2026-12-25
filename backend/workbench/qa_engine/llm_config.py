@@ -82,11 +82,17 @@ def _truthy(val: str | None) -> bool:
 
 
 def resolve_workbench_config_dir() -> Path:
-    """Resolve dedicated workbench config dir (`ONTOLOGY_CONFIG_DIR` or `~/.ontology-workbench`)."""
+    """Resolve dedicated config dir (`ONTOLOGY_CONFIG_DIR`, `~/.ai4s-ontology`, or legacy `~/.ontology-workbench`)."""
     raw = (os.environ.get("ONTOLOGY_CONFIG_DIR") or "").strip()
     if raw:
         return Path(raw).expanduser()
-    return Path.home() / ".ontology-workbench"
+    primary = Path.home() / ".ai4s-ontology"
+    legacy = Path.home() / ".ontology-workbench"
+    if primary.exists():
+        return primary
+    if legacy.exists():
+        return legacy
+    return primary
 
 
 def _workbench_config_path(data_dir: Path) -> Path:
@@ -391,7 +397,7 @@ def resolve_runtime_llm(
                     meta=prov["model_meta"].get(chosen_model),
                 )
 
-    # Priority 3: Dedicated workbench config (~/.ontology-workbench/models.json) or ~/.pi/agent/ fallback
+    # Priority 3: Dedicated config (~/.ai4s-ontology/models.json or legacy ~/.ontology-workbench/) or ~/.pi/agent/ fallback
     if providers:
         chosen_pid = (
             default_pid if default_pid in providers else next(iter(providers.keys()))

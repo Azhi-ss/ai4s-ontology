@@ -36,7 +36,7 @@ from workbench.meta_schema.verbatim_matcher import (
     parse_structured_markdown,
 )
 
-USER_AGENT = "OntologyWorkbench/1.0 (mailto:owner@ontology-workbench.local)"
+USER_AGENT = "AI4SOntology/1.0 (mailto:owner@ai4s-ontology.local)"
 MAX_ACADEMIC_FETCH_BYTES = 50 * 1024 * 1024  # 50 MB
 _ARXIV_ID_RE = re.compile(
     r"^(?:\d{4}\.\d{4,5}|[A-Za-z-]+(?:\.[A-Z]{2})?/\d{7})(?:v\d+)?$"

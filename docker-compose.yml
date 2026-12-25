@@ -3,7 +3,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: ontology-workbench
+    container_name: ai4s-ontology
     restart: unless-stopped
     env_file:
       - path: .env
@@ -39,7 +39,7 @@ services:
 
   caddy:
     image: caddy:2-alpine
-    container_name: ontology-workbench-caddy
+    container_name: ai4s-ontology-caddy
     restart: unless-stopped
     depends_on:
       workbench:

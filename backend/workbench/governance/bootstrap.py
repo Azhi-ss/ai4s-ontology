@@ -323,7 +323,7 @@ def bootstrap_data_repo(
     actor: ActorContext,
     echarts_bundle_path: Path | None = None,
 ) -> dict[str, Any]:
-    """Idempotently synthesize and initialize the ontology-workbench-data Git repository."""
+    """Idempotently synthesize and initialize the ai4s-ontology-data Git repository."""
     if not materials_dir.exists():
         raise FileNotFoundError(f"Materials directory not found: {materials_dir}")
 

@@ -1,4 +1,4 @@
-# 行业本体工作台（Ontology Workbench）工程实施蓝图
+# AI4S Ontology 工程实施蓝图
 
 > 状态：**架构已定稿（ADR 0001–0010 全部锁死），授权直接全栈实现＋Playwright E2E 验收＋推送 GitHub**  
 > 领域词汇唯一真源：[`../GLOSSARY.md`](../GLOSSARY.md)  
@@ -10,18 +10,18 @@
 
 ## 1. 双仓物理边界（ADR 0001, 0009）
 
-系统严格拆分为**通用平台代码仓**与**本体资产数据仓**，通过环境变量 `ONTOLOGY_DATA_DIR`（默认指向同级目录 `/Users/dp/Projects/ontology-workbench-data`）解耦：
+系统严格拆分为**通用平台代码仓**与**本体资产数据仓**，通过环境变量 `ONTOLOGY_DATA_DIR`（默认指向同级目录 `../ai4s-ontology-data`，兼容旧路径 `../ontology-workbench-data`）解耦：
 
-1. **通用平台代码仓（本仓 `/Users/dp/Projects/ontology-workbench`）**
+1. **通用平台代码仓（本仓 `ai4s-ontology`）**
    - 跨行业通用的软件工程代码（不写死只支持三域，新增任意第 4 个材料领域只需在数据仓新增域目录即可自动加载）。
    - **禁止**在平台代码仓内混入行业专属抽取规则（`domain-rules.txt`）、大体积领域本体数据或企业敏感文本；单元测试仅使用极小合成 fixture（`tests/fixtures/synthetic_domain/`）。
-   - 全套单元测试与 Playwright E2E 测试通过后，将**本代码仓**推送至船长 GitHub 仓库（`Azhi-ss/ontology-workbench`，默认创建为 `--private`，绝不把本体资产数据仓推上公共 GitHub）。
+   - 全套单元测试与 Playwright E2E 测试通过后，将**本代码仓**推送至 GitHub 仓库（`https://github.com/Azhi-ss/ai4s-ontology.git`，绝不把本体资产数据仓推上代码仓）。
 
-2. **本体资产数据仓（`/Users/dp/Projects/ontology-workbench-data`，独立 Git 仓）**
-   - 由平台提供的幂等种子初始化脚本（`python -m workbench.cli bootstrap-data --materials-dir /Users/dp/.orca/bots/ontology-workbench/materials/ --data-dir /Users/dp/Projects/ontology-workbench-data`）从只读材料目录无损合成初始化，**严禁修改 `/Users/dp/.orca/bots/ontology-workbench/materials/` 下的任何原文件**。
+2. **本体资产数据仓（`ai4s-ontology-data`，独立 Git 仓）**
+   - 由平台提供的幂等种子初始化脚本（`python -m workbench.cli bootstrap-data --materials-dir /path/to/materials --data-dir /path/to/ai4s-ontology-data`）从只读材料目录无损合成初始化，**严禁修改原始材料目录下的任何原文件**。
    - 数据仓目录结构：
      ```text
-     ontology-workbench-data/                 # 独立 Git 仓（main 分支 + <domain>/<version> tags）
+     ai4s-ontology-data/                      # 独立 Git 仓（main 分支 + <domain>/<version> tags）
      ├── registry.json                        # 已注册领域列表（steel, alu, lfp ...）与当前 HEAD release 指针
      ├── domains/
      │   └── <domain_id>/                     # steel | alu | lfp | <future_domain>
@@ -43,14 +43,14 @@
          └── state.sqlite3                    # 单文件 SQLite（WAL + FTS5，写入数据仓 .gitignore，不污染纯资产 Git 历史；可从文件快照重建索引，同时持久化 proposals / review_events / gap_states）
      ```
    - **Git 留痕**：每次单 Owner 执行「批准并发版（Release）」，后端原子写入 `domains/<domain>/releases/<new_version>/` 并更新 `domain.json` / `registry.json`，随后在数据仓自动执行 `git add`、`git commit`（Author 取 `ActorContext`）及 `git tag <domain>/<new_version>`。
-   - **Git 外共享论文库（[`./adr/0012`](./adr/0012-external-paper-corpus-and-included-literature-alignment.md)）**：原始论文与标准原件独立存放于 Git 外只读目录 `/Users/dp/.orca/bots/ontology-workbench/corpus`（保留旧路径 `/Users/dp/Projects/ontology-workbench-corpus` 软链兼容）；数据仓只收录各域文献对齐清单与正式计入文献的解析文本，详见 [`./EXTRACTION-SPEC.md`](./EXTRACTION-SPEC.md) 第 3 节。
+   - **Git 外共享论文库（[`./adr/0012`](./adr/0012-external-paper-corpus-and-included-literature-alignment.md)）**：原始论文与标准原件独立存放于 Git 外只读目录（默认同级 `../ai4s-ontology-corpus`，通过 `ONTOLOGY_CORPUS_DIR` 指定，并平滑兼容旧路径）；数据仓只收录各域文献对齐清单与正式计入文献的解析文本，详见 [`./EXTRACTION-SPEC.md`](./EXTRACTION-SPEC.md) 第 3 节。
 
 ---
 
 ## 2. 平台代码仓四大通用模块与目录结构（ADR 0002–0010）
 
 ```text
-ontology-workbench/
+ai4s-ontology/
 ├── GLOSSARY.md
 ├── docs/
 │   ├── ARCHITECTURE.md
@@ -163,4 +163,4 @@ ontology-workbench/
      - 导入一份合法的 `subgraph_upsert` 增量草稿包（例如在测试数据仓副本中为 LFP 拆分颗粒层级或补充候选转正式条目），验证未提及的其余 150+ 实体未被误删、红绿 Diff 正确展示；
      - 执行一次「驳回」（验证状态与意见留痕），再对另一条合法草稿执行「批准并发版」（例如发版为 `1.0.0+import.14`），验证数据仓自动生成新 release 目录与 Git Tag `lfp/1.0.0+import.14`、主界面版本切换生效、且导出的单文件离线 `atlas.html` 在无外网请求下可独立打开渲染新节点。
 3. **GitHub 上传门禁**：
-   - 仅当 `pytest` 与 `npx playwright test` 全部 100% 绿灯，且 `git status` 确认代码仓干净、未混入 `ontology-workbench-data` 或大体积敏感资产后，使用 `gh repo create Azhi-ss/ontology-workbench --private --source=/Users/dp/Projects/ontology-workbench --remote=origin --push`（若远端已建则 `git push -u origin main`）推送到船长 GitHub 仓库。
+   - 仅当 `pytest` 与 `npx playwright test` 全部 100% 绿灯，且 `git status` 确认代码仓干净、未混入 `ai4s-ontology-data` 或大体积敏感资产后，推送到 GitHub 仓库（`https://github.com/Azhi-ss/ai4s-ontology.git`）。

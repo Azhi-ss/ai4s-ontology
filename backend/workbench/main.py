@@ -17,7 +17,7 @@ from workbench.governance.store import get_db_connection, init_sqlite_db, sync_a
 
 
 def create_app(settings: WorkbenchSettings | None = None) -> FastAPI:
-    """Create and configure the Ontology Workbench FastAPI application."""
+    """Create and configure the AI4S Ontology FastAPI application."""
     cfg = settings or get_settings()
 
     @asynccontextmanager
@@ -38,7 +38,7 @@ def create_app(settings: WorkbenchSettings | None = None) -> FastAPI:
         ensure_bootstrap_admin(cfg)
 
     app = FastAPI(
-        title="Ontology Workbench",
+        title="AI4S Ontology",
         version="0.1.0",
         description="Cross-industry Ontology Registry, Governance, Plugin Host & QA Engine",
         lifespan=_lifespan,

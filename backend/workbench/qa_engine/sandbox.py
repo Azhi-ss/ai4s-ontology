@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from workbench.qa_engine.sandbox_linux import (
+    AI4S_CORPUS_SYMLINK,
     BWRAP_QA_BRIDGE_SOCKET,
     LEGACY_CORPUS_SYMLINK,
     _build_docker_scope_args,

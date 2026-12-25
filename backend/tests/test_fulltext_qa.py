@@ -728,14 +728,12 @@ def test_literature_detail_and_pdf_preview_api_security_boundaries(tmp_path: Pat
 def test_default_corpus_dir_and_symlink_alias_resolution(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Verify default corpus_dir points to ~/.orca/bots/ontology-workbench/corpus, honors env overrides, and supports symlink aliases."""
-    from workbench.config import DEFAULT_CORPUS_DIR
-
-    assert DEFAULT_CORPUS_DIR == Path.home() / ".orca" / "bots" / "ontology-workbench" / "corpus"
+    """Verify default corpus_dir prefers ai4s-ontology-corpus with legacy fallback, honors env overrides, and supports symlink aliases."""
+    from workbench.config import _resolve_default_corpus_dir
 
     monkeypatch.delenv("ONTOLOGY_CORPUS_DIR", raising=False)
     monkeypatch.delenv("WORKBENCH_CORPUS_DIR", raising=False)
-    assert WorkbenchSettings.from_env().corpus_dir == DEFAULT_CORPUS_DIR
+    assert WorkbenchSettings.from_env().corpus_dir == _resolve_default_corpus_dir()
 
     override_dir = tmp_path / "override_corpus"
     monkeypatch.setenv("ONTOLOGY_CORPUS_DIR", str(override_dir))

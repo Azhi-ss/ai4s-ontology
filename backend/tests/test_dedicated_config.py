@@ -1,4 +1,4 @@
-"""Tests for dedicated `~/.ontology-workbench/` (`ONTOLOGY_CONFIG_DIR`) LLM and search config."""
+"""Tests for dedicated `~/.ai4s-ontology/` (with `~/.ontology-workbench/` fallback & `ONTOLOGY_CONFIG_DIR`) config."""
 
 from __future__ import annotations
 
@@ -72,10 +72,52 @@ def test_resolve_workbench_config_dir_default_and_expanduser(
 ) -> None:
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.delenv("ONTOLOGY_CONFIG_DIR", raising=False)
-    assert resolve_workbench_config_dir() == tmp_path / ".ontology-workbench"
+    # 1. Neither exists -> defaults to ~/.ai4s-ontology
+    assert resolve_workbench_config_dir() == tmp_path / ".ai4s-ontology"
 
+    # 2. Only legacy ~/.ontology-workbench exists -> automatic fallback
+    legacy_dir = tmp_path / ".ontology-workbench"
+    legacy_dir.mkdir()
+    assert resolve_workbench_config_dir() == legacy_dir
+
+    # 3. Both exist -> prefers ~/.ai4s-ontology
+    primary_dir = tmp_path / ".ai4s-ontology"
+    primary_dir.mkdir()
+    assert resolve_workbench_config_dir() == primary_dir
+
+    # 4. Explicit ONTOLOGY_CONFIG_DIR always takes highest priority
     monkeypatch.setenv("ONTOLOGY_CONFIG_DIR", "~/custom-wb-cfg")
     assert resolve_workbench_config_dir() == tmp_path / "custom-wb-cfg"
+
+
+def test_default_data_and_corpus_dir_fallback_resolution(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from workbench.config import _resolve_default_corpus_dir, _resolve_default_data_dir
+
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    fake_repo = tmp_path / "projects" / "ai4s-ontology"
+    fake_repo.mkdir(parents=True)
+
+    # Neither exists -> prefers ai4s-ontology-*
+    assert _resolve_default_data_dir(fake_repo) == tmp_path / "projects" / "ai4s-ontology-data"
+    assert _resolve_default_corpus_dir(fake_repo) == tmp_path / "projects" / "ai4s-ontology-corpus"
+
+    # Only legacy directories exist -> seamless fallback
+    legacy_data = tmp_path / "projects" / "ontology-workbench-data"
+    legacy_corpus = tmp_path / "projects" / "ontology-workbench-corpus"
+    legacy_data.mkdir()
+    legacy_corpus.mkdir()
+    assert _resolve_default_data_dir(fake_repo) == legacy_data
+    assert _resolve_default_corpus_dir(fake_repo) == legacy_corpus
+
+    # Primary ai4s-ontology-* directories exist -> preferred over legacy
+    primary_data = tmp_path / "projects" / "ai4s-ontology-data"
+    primary_corpus = tmp_path / "projects" / "ai4s-ontology-corpus"
+    primary_data.mkdir()
+    primary_corpus.mkdir()
+    assert _resolve_default_data_dir(fake_repo) == primary_data
+    assert _resolve_default_corpus_dir(fake_repo) == primary_corpus
 
 
 def test_workbench_models_json_isolates_pi_agent_and_masks_secrets(

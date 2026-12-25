@@ -11,6 +11,7 @@ from typing import Any
 
 from workbench.config import DEFAULT_CORPUS_DIR, DEFAULT_DATA_DIR
 from workbench.qa_engine.sandbox import (
+    AI4S_CORPUS_SYMLINK,
     LEGACY_CORPUS_SYMLINK,
     SandboxExecResult,
     bwrap_os_ro_args,
@@ -94,6 +95,7 @@ def build_extraction_seatbelt_profile(
     deny_candidates: list[Path] = [
         DEFAULT_DATA_DIR,
         DEFAULT_CORPUS_DIR,
+        AI4S_CORPUS_SYMLINK,
         LEGACY_CORPUS_SYMLINK,
         repo_real / ".env",
         real_home / ".pi",

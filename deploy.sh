@@ -31,18 +31,16 @@ if [[ ! -f .env ]]; then
   cp .env.example .env
   chmod 600 .env
   AUTH_SECRET="$(gen_secret 32)"
-  INVITE_CODE="ONT-$(gen_secret 4 | tr '[:lower:]' '[:upper:]')"
   ADMIN_PASS="$(gen_secret 9)"
 
-  python3 - "$AUTH_SECRET" "$INVITE_CODE" "$ADMIN_PASS" <<'PY'
+  python3 - "$AUTH_SECRET" "$ADMIN_PASS" <<'PY'
 import sys
 from pathlib import Path
 
-secret, invite, password = sys.argv[1:4]
+secret, password = sys.argv[1:3]
 p = Path(".env")
 text = p.read_text(encoding="utf-8")
 text = text.replace("WORKBENCH_AUTH_SECRET=", f"WORKBENCH_AUTH_SECRET={secret}", 1)
-text = text.replace("WORKBENCH_INVITE_CODE=", f"WORKBENCH_INVITE_CODE={invite}", 1)
 text = text.replace("WORKBENCH_ADMIN_PASSWORD=", f"WORKBENCH_ADMIN_PASSWORD={password}", 1)
 p.write_text(text, encoding="utf-8")
 PY
@@ -51,7 +49,7 @@ PY
   echo "已首次生成 .env（请妥善保存以下初始凭据）："
   echo "  初始管理员账号 : admin"
   echo "  初始管理员密码 : ${ADMIN_PASS}"
-  echo "  团队注册邀请码 : ${INVITE_CODE}"
+  echo "  注：WORKBENCH_INVITE_CODE 默认留空，已关闭自助注册，成员账号由管理员后台开通"
   echo "============================================================"
   echo "请编辑 .env 填入 WORKBENCH_LLM_BASE_URL / WORKBENCH_LLM_API_KEY"
   echo "以及宿主机数据目录 HOST_DATA_DIR / HOST_CORPUS_DIR，然后再次运行："
@@ -107,7 +105,7 @@ WORKBENCH_HTTP_PORT="${WORKBENCH_HTTP_PORT:-8080}"
 
 mkdir -p "$HOST_DATA_DIR" "$HOST_CORPUS_DIR"
 
-echo "[1/3] 构建并启动 Ontology Workbench + Caddy..."
+echo "[1/3] 构建并启动 AI4S Ontology + Caddy..."
 docker compose up -d --build
 
 echo "[2/3] 等待服务健康检查通过..."

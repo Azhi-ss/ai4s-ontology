@@ -1,5 +1,6 @@
 /* Unified Scholarly Atlas stylesheet entry — preserves exact original cascade order */
 @import "./base-and-shell.css";
+@import "./auth-gate.css";
 @import "./panorama-and-atlas.css";
 @import "./atlas-scholarly-studio.css";
 @import "./agent-qa.css";

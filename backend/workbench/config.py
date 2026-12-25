@@ -12,10 +12,36 @@ def _compute_repo_root() -> Path:
     return Path(__file__).resolve().parents[2]
 
 
-DEFAULT_DATA_DIR = _compute_repo_root().parent / "ontology-workbench-data"
-DEFAULT_CORPUS_DIR = Path.home() / ".orca" / "bots" / "ontology-workbench" / "corpus"
+def _resolve_default_data_dir(repo_root: Path | None = None) -> Path:
+    """Prefer sibling `ai4s-ontology-data`, falling back to legacy `ontology-workbench-data`."""
+    parent = (repo_root or _compute_repo_root()).parent
+    primary = parent / "ai4s-ontology-data"
+    legacy = parent / "ontology-workbench-data"
+    if primary.exists():
+        return primary
+    if legacy.exists():
+        return legacy
+    return primary
+
+
+def _resolve_default_corpus_dir(repo_root: Path | None = None) -> Path:
+    """Prefer sibling `ai4s-ontology-corpus`, falling back to legacy corpus paths if present."""
+    parent = (repo_root or _compute_repo_root()).parent
+    candidates = (
+        parent / "ai4s-ontology-corpus",
+        parent / "ontology-workbench-corpus",
+        Path.home() / ".orca" / "bots" / "ontology-workbench" / "corpus",
+    )
+    for candidate in candidates:
+        if candidate.exists():
+            return candidate
+    return candidates[0]
+
+
+DEFAULT_DATA_DIR = _resolve_default_data_dir()
+DEFAULT_CORPUS_DIR = _resolve_default_corpus_dir()
 DEFAULT_OWNER_NAME = "dp"
-DEFAULT_OWNER_EMAIL = "owner@ontology-workbench.local"
+DEFAULT_OWNER_EMAIL = "owner@ai4s-ontology.local"
 DEFAULT_LLM_MODEL = "gpt-4o-mini"
 
 
@@ -27,7 +53,7 @@ def _env_bool(name: str, default: bool = False) -> bool:
 
 
 class WorkbenchSettings(BaseModel):
-    """Runtime settings for Ontology Workbench (ADR 0009, 0010, 0012)."""
+    """Runtime settings for AI4S Ontology (ADR 0009, 0010, 0012)."""
 
     data_dir: Path = DEFAULT_DATA_DIR
     corpus_dir: Path = DEFAULT_CORPUS_DIR
@@ -65,13 +91,17 @@ class WorkbenchSettings(BaseModel):
         """Load settings from process environment variables with safe defaults."""
         repo_root = _compute_repo_root()
         raw_data_dir = os.environ.get("ONTOLOGY_DATA_DIR", "").strip()
-        data_dir = Path(raw_data_dir) if raw_data_dir else DEFAULT_DATA_DIR
+        data_dir = Path(raw_data_dir) if raw_data_dir else _resolve_default_data_dir(repo_root)
 
         raw_corpus_dir = (
             os.environ.get("ONTOLOGY_CORPUS_DIR", "").strip()
             or os.environ.get("WORKBENCH_CORPUS_DIR", "").strip()
         )
-        corpus_dir = Path(raw_corpus_dir) if raw_corpus_dir else DEFAULT_CORPUS_DIR
+        corpus_dir = (
+            Path(raw_corpus_dir)
+            if raw_corpus_dir
+            else _resolve_default_corpus_dir(repo_root)
+        )
 
         owner_name = os.environ.get("WORKBENCH_OWNER", "").strip() or DEFAULT_OWNER_NAME
         owner_email = (

@@ -133,10 +133,10 @@ def register_query_subparser(
 
 def main(argv: list[str] | None = None) -> int:
     settings = get_settings()
-    parser = argparse.ArgumentParser(prog="workbench.cli", description="Ontology Workbench CLI")
+    parser = argparse.ArgumentParser(prog="workbench.cli", description="AI4S Ontology CLI")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p_boot = sub.add_parser("bootstrap-data", help="Bootstrap ontology-workbench-data from materials")
+    p_boot = sub.add_parser("bootstrap-data", help="Bootstrap ai4s-ontology-data from materials")
     p_boot.add_argument(
         "--materials-dir",
         type=Path,

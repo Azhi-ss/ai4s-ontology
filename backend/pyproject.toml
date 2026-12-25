@@ -3,9 +3,9 @@ requires = ["setuptools>=69.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "ontology-workbench"
+name = "ai4s-ontology"
 version = "0.1.0"
-description = "Cross-industry Ontology Workbench platform (Meta-Schema, Governance, Plugin Host, QA Engine)"
+description = "AI4S Ontology platform (Panorama V1.0, Meta-Schema, Governance, Dual-Agent Harness)"
 requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.115.0",
@@ -21,6 +21,7 @@ dev = [
 ]
 
 [project.scripts]
+ai4s-ontology = "workbench.cli:main"
 ontology-workbench = "workbench.cli:main"
 
 [tool.setuptools.packages.find]

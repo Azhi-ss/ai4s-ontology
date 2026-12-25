@@ -169,7 +169,7 @@ def ontology_graph_tool_spec() -> dict[str, Any]:
         "type": "function",
         "name": GRAPH_TOOL_NAME,
         "description": (
-            "Query session-locked Ontology Workbench graphs directly in memory (<5ms, read-only, inheritance-aware). "
+            "Query session-locked AI4S Ontology graphs directly in memory (<5ms, read-only, inheritance-aware). "
             "Prefer this over spawning bash CLI subprocesses for ontology lookup, neighborhood inspection, multi-hop paths, "
             "relation types, paper samples, maturity/gaps, and domain rules. Supports single action or `queries` batching. "
             "Full JSON output is persisted to log/outputs/ in your session workspace."
