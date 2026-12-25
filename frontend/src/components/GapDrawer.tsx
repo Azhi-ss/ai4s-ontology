@@ -8,21 +8,8 @@ import {
   type GapType,
 } from '../types/ontology';
 
-export function isActionableGap(gap: GapCandidate): boolean {
-  if (
-    gap.gap_type === 'missing_source_file' ||
-    gap.gap_type === 'in_graph_missing_anchor'
-  ) {
-    return false;
-  }
-  if (gap.gap_type === 'owner_registered') {
-    return (
-      gap.confirmation_state !== 'dismissed' &&
-      gap.confirmation_state !== 'linked_proposal'
-    );
-  }
-  return gap.confirmation_state === 'unconfirmed';
-}
+export { isActionableGap } from './gapHelpers';
+import { isActionableGap } from './gapHelpers';
 
 const GAP_TYPE_LABELS: Record<'all' | GapType, string> = {
   all: '全部缺口',

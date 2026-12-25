@@ -8,21 +8,30 @@ from typing import AsyncIterator
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
-from fastapi.staticfiles import StaticFiles
 
 from workbench.api.routes import router as api_router
 from workbench.auth import SlidingWindowRateLimiter, ensure_bootstrap_admin
 from workbench.config import WorkbenchSettings, get_settings
 from workbench.governance.store import get_db_connection, init_sqlite_db, sync_all_fts
+from workbench.http_middleware import (
+    AuthBoundaryMiddleware,
+    ImmutableStaticFiles,
+    SSEAwareGZipMiddleware,
+)
+
+_NON_SPA_EXACT_PATHS = frozenset({"api", "docs", "redoc", "openapi.json"})
+_NON_SPA_PREFIXES = ("api/", "docs/", "redoc/")
+_ICON_STATIC_FILENAMES = frozenset({"favicon.svg", "logo.svg"})
 
 
 def create_app(settings: WorkbenchSettings | None = None) -> FastAPI:
     """Create and configure the AI4S Ontology FastAPI application."""
     cfg = settings or get_settings()
+    settings_provider = (lambda: cfg) if settings is not None else get_settings
 
     @asynccontextmanager
     async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
-        active_cfg = settings or get_settings()
+        active_cfg = settings_provider()
         if active_cfg.auth_enabled:
             ensure_bootstrap_admin(active_cfg)
         if active_cfg.data_dir.exists() and (active_cfg.data_dir / "domains").exists():
@@ -42,10 +51,17 @@ def create_app(settings: WorkbenchSettings | None = None) -> FastAPI:
         version="0.1.0",
         description="Cross-industry Ontology Registry, Governance, Plugin Host & QA Engine",
         lifespan=_lifespan,
+        docs_url=None if cfg.auth_enabled else "/docs",
+        redoc_url=None if cfg.auth_enabled else "/redoc",
+        openapi_url=None if cfg.auth_enabled else "/openapi.json",
     )
     app.state.auth_rate_limiter = SlidingWindowRateLimiter(max_attempts=10, window_seconds=60.0)
     if settings is not None:
         app.dependency_overrides[get_settings] = lambda: cfg
+
+    # Middleware order (inner -> outer): AuthBoundary -> SSEAwareGZip -> CORS
+    app.add_middleware(AuthBoundaryMiddleware, settings_provider=settings_provider)
+    app.add_middleware(SSEAwareGZipMiddleware, minimum_size=500)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=[
@@ -64,24 +80,40 @@ def create_app(settings: WorkbenchSettings | None = None) -> FastAPI:
     if dist_dir is not None and dist_dir.exists():
         assets_dir = dist_dir / "assets"
         if assets_dir.exists():
-            app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="spa-assets")
+            app.mount(
+                "/assets",
+                ImmutableStaticFiles(directory=str(assets_dir)),
+                name="spa-assets",
+            )
 
         index_html = dist_dir / "index.html"
         dist_resolved = dist_dir.resolve()
+        index_resolved = index_html.resolve()
 
         @app.get("/{full_path:path}", include_in_schema=False)
         def serve_spa(full_path: str) -> FileResponse:
-            if full_path.startswith("api/"):
-                raise HTTPException(status_code=404, detail="API endpoint not found")
-            if full_path:
-                candidate = (dist_resolved / full_path).resolve()
-                if (
-                    str(candidate).startswith(str(dist_resolved))
-                    and candidate.is_file()
-                ):
+            clean_path = full_path.strip("/")
+            if clean_path in _NON_SPA_EXACT_PATHS or clean_path.startswith(_NON_SPA_PREFIXES):
+                raise HTTPException(status_code=404, detail="Endpoint not found")
+            if clean_path:
+                candidate = (dist_resolved / clean_path).resolve()
+                if candidate.is_relative_to(dist_resolved) and candidate.is_file():
+                    if candidate == index_resolved or candidate.suffix.lower() == ".html":
+                        return FileResponse(
+                            str(candidate),
+                            headers={"Cache-Control": "no-cache"},
+                        )
+                    if candidate.name in _ICON_STATIC_FILENAMES:
+                        return FileResponse(
+                            str(candidate),
+                            headers={"Cache-Control": "public, max-age=86400"},
+                        )
                     return FileResponse(str(candidate))
             if index_html.exists():
-                return FileResponse(str(index_html))
+                return FileResponse(
+                    str(index_html),
+                    headers={"Cache-Control": "no-cache"},
+                )
             raise HTTPException(status_code=404, detail="Frontend build index.html not found")
 
     return app
