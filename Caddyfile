@@ -5,6 +5,11 @@
 	# wb_session HttpOnly cookie) so reverse proxies / CDNs (e.g. Cloudflare) can directly
 	# cache hashed static assets with Cache-Status: HIT instead of BYPASS.
 	#
+	# Cache-Control headers are emitted status-aware by the FastAPI backend
+	# (ImmutableStaticFiles sets "public, max-age=31536000, immutable" on 200/304 /assets/*;
+	# serve_spa sets "public, max-age=86400" on 200 /favicon.svg & /logo.svg and "no-cache"
+	# on SPA HTML), avoiding duplicate headers or caching 404/502 error responses as immutable.
+	#
 	# If an extra gateway HTTP Basic Auth layer is ever required, scope it ONLY to
 	# non-static routes so /assets/*, /favicon.svg, and /logo.svg stay edge-cacheable:
 	#
@@ -14,13 +19,6 @@
 	# basic_auth @non_static {
 	# 	<username> <bcrypt-hash>
 	# }
-
-	# Immutable long-term cache for content-hashed Vite assets; always revalidate SPA HTML
-	header /assets/* Cache-Control "public, max-age=31536000, immutable"
-	header / Cache-Control "no-cache"
-	header /index.html Cache-Control "no-cache"
-	header /favicon.svg Cache-Control "public, max-age=86400"
-	header /logo.svg Cache-Control "public, max-age=86400"
 
 	# Allow PDF/literature uploads up to 100 MB
 	request_body {

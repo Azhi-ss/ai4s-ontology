@@ -15,7 +15,7 @@
 - **单层内置网页认证与安全边界**：
   - 公网/团队部署统一采用单层内置网页认证（`WORKBENCH_AUTH_ENABLED=true`）：密码使用 Python 标准库 `scrypt` 加盐哈希存储在 `state.sqlite3` 的 `users` 表中；登录态采用 `HttpOnly` + `SameSite=Lax` 的 HMAC 签名 Cookie（`wb_session`，14 天有效），内置 `token_version` 会话撤销机制（登出、改密、重置密码、角色变更或停用账号时旧 Cookie 立即失效返回 `401`），并对认证接口启用滑动窗口限流。
   - 开启认证后，服务端默认关闭 `/docs`、`/redoc`、`/openapi.json` 的匿名/公开暴露，匿名访问白名单严格限定为前端静态壳与图标（`/`、`/index.html`、`/favicon.svg`、`/logo.svg`、`/assets/*`）、最小探活 `/api/v1/health`（仅返回 `{"status":"ok","auth_enabled":true}`，不泄露路径或密钥）以及认证接口（`/api/v1/auth/me`、`/login`、`/logout`，以及仅在配置 `WORKBENCH_INVITE_CODE` 时开放的 `/register`）；其余全部 `/api/*` 业务、语料、配置与导出接口在未登录时一律返回 `401`。
-  - **边缘静态缓存协同**：默认 `Caddyfile` 不再叠加外层 HTTP `basic_auth` 弹窗，避免浏览器在静态资源请求上附带 `Authorization` 头导致 CDN / Cloudflare 边缘缓存持续 `BYPASS`。FastAPI 与 Caddy 均对带内容哈希的 `/assets/*` 下发 `Cache-Control: public, max-age=31536000, immutable`（允许边缘与浏览器长期 `HIT`），对 `/` 与 `/index.html` 下发 `Cache-Control: no-cache`（确保每次发版即时生效、避免缓存旧入口白屏），对 `/favicon.svg` 与 `/logo.svg` 下发 `Cache-Control: public, max-age=86400`。如需额外网关层口令保护，请参考 `Caddyfile` 注释，仅对非静态路径应用匹配器。
+  - **边缘静态缓存协同**：默认 `Caddyfile` 不再叠加外层 HTTP `basic_auth` 弹窗，避免浏览器在静态资源请求上附带 `Authorization` 头导致 CDN / Cloudflare 边缘缓存持续 `BYPASS`。缓存策略由 FastAPI 按响应状态码精确下发（对 `200`/`304` 的带内容哈希 `/assets/*` 下发 `Cache-Control: public, max-age=31536000, immutable`，对 `200` 的 `/` 与 `/index.html` 下发 `Cache-Control: no-cache`，对 `200` 的 `/favicon.svg` 与 `/logo.svg` 下发 `Cache-Control: public, max-age=86400`），避免反代层无条件前置写头导致重复头或将 `404`/`502` 异常响应永久缓存。如需额外网关层口令保护，请参考 `Caddyfile` 注释，仅对非静态路径应用匹配器。
   - **领域负责人 (`admin`)**：配置全局大模型与密钥、治理缺口/成熟度与审批发版、管理团队成员（建号/启停/改角色）、可查看全部会话。
   - **成员 (`member`)**：由领域负责人开通账号；可浏览全景与本体图谱、开展 QA 问答与在线建本体、提交变更提案/草案；QA 与建本体会话按账号隔离，不可修改全局大模型配置或审批发版。
 

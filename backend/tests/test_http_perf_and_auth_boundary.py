@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 
 from test_governance_and_qa import _setup_temp_data_repo
 from workbench.config import WorkbenchSettings
-from workbench.http_middleware import SSEAwareGZipMiddleware
+from workbench.http_middleware import SSEAwareGZipMiddleware, _FallbackSSEAwareGZipApp
 from workbench.main import create_app
 
 
@@ -120,6 +120,36 @@ def test_gzip_compresses_large_json_and_skips_sse_streams(tmp_path: Path):
             assert "event: chunk" in full_text
             assert "event: done" in full_text
 
+    # 5. Legacy fallback middleware also compresses JSON and skips text/event-stream
+    legacy_app = FastAPI()
+    legacy_app.add_middleware(_FallbackSSEAwareGZipApp, minimum_size=500)
+
+    @legacy_app.get("/big-json")
+    async def _big_json() -> dict[str, str]:
+        return {"payload": "z" * 1200}
+
+    @legacy_app.get("/legacy-sse")
+    async def _legacy_sse() -> StreamingResponse:
+        async def _gen():
+            yield "event: msg\ndata: " + ("y" * 700) + "\n\n"
+
+        return StreamingResponse(_gen(), media_type="text/event-stream")
+
+    with TestClient(legacy_app) as legacy_client:
+        json_res = legacy_client.get("/big-json", headers={"Accept-Encoding": "gzip"})
+        assert json_res.status_code == 200
+        assert json_res.headers.get("content-encoding") == "gzip"
+        assert len(json_res.json()["payload"]) == 1200
+
+        with legacy_client.stream(
+            "GET",
+            "/legacy-sse",
+            headers={"Accept-Encoding": "gzip"},
+        ) as legacy_sse:
+            assert legacy_sse.status_code == 200
+            assert legacy_sse.headers.get("content-encoding") is None
+            assert "event: msg" in "".join(legacy_sse.iter_text())
+
 
 def test_static_assets_and_spa_html_cache_control_headers(tmp_path: Path):
     settings = _make_settings(tmp_path, auth_enabled=False)
@@ -131,11 +161,15 @@ def test_static_assets_and_spa_html_cache_control_headers(tmp_path: Path):
         assert asset_resp.status_code == 200
         assert asset_resp.headers.get("cache-control") == "public, max-age=31536000, immutable"
 
-        # SPA HTML entrypoints: always revalidate (no-cache)
+        # SPA HTML entrypoints: always revalidate (no-cache) for both GET and HEAD
         for html_path in ("/", "/index.html", "/some/client/route"):
             resp = client.get(html_path)
             assert resp.status_code == 200, html_path
             assert resp.headers.get("cache-control") == "no-cache", html_path
+
+        head_root = client.head("/")
+        assert head_root.status_code == 200
+        assert head_root.headers.get("cache-control") == "no-cache"
 
         # Static brand icons: 1-day public cache
         for icon_path in ("/favicon.svg", "/logo.svg"):
@@ -155,14 +189,27 @@ def test_auth_enabled_strict_single_layer_security_boundary(tmp_path: Path):
     app = create_app(settings)
 
     with TestClient(app) as anon:
-        # 1. Anonymous allowlist: static shell/assets, minimal health probe, auth/me & auth/logout
+        # 1. Anonymous allowlist: static shell/assets (GET & HEAD), minimal health probe, auth/me & auth/logout
         assert anon.get("/").status_code == 200
         assert anon.get("/").headers.get("cache-control") == "no-cache"
+        head_resp = anon.head("/")
+        assert head_resp.status_code == 200
+        assert head_resp.headers.get("cache-control") == "no-cache"
         assert anon.get("/favicon.svg").status_code == 200
         assert anon.get("/logo.svg").status_code == 200
         asset_resp = anon.get("/assets/index-abc12345.js")
         assert asset_resp.status_code == 200
         assert asset_resp.headers.get("cache-control") == "public, max-age=31536000, immutable"
+
+        # Path traversal or backslash attempts under /assets/ must be rejected with 401 by AuthBoundaryMiddleware
+        for traversal_path in (
+            "/assets/%2e%2e/api/v1/domains",
+            "/assets/%2e%2e%2fapi/v1/domains",
+            "/assets/..%5cindex.html",
+            "/assets/foo\\bar",
+        ):
+            trav_resp = anon.get(traversal_path)
+            assert trav_resp.status_code == 401, f"Expected 401 for {traversal_path}, got {trav_resp.status_code}"
 
         health_resp = anon.get("/api/v1/health")
         assert health_resp.status_code == 200
@@ -174,7 +221,7 @@ def test_auth_enabled_strict_single_layer_security_boundary(tmp_path: Path):
         assert me_resp.json()["authenticated"] is False
         assert me_resp.json()["user"] is None
 
-        # Self-registration must be rejected (403) when WORKBENCH_INVITE_CODE is unset
+        # Self-registration must be blocked at the auth boundary (401) when WORKBENCH_INVITE_CODE is unset
         reg_resp = anon.post(
             "/api/v1/auth/register",
             json={
@@ -184,7 +231,7 @@ def test_auth_enabled_strict_single_layer_security_boundary(tmp_path: Path):
                 "invite_code": "",
             },
         )
-        assert reg_resp.status_code == 403
+        assert reg_resp.status_code == 401
 
         # 2. FastAPI OpenAPI / Swagger / ReDoc must NEVER be exposed anonymously
         for doc_path in ("/docs", "/docs/oauth2-redirect", "/redoc", "/openapi.json"):
@@ -228,7 +275,26 @@ def test_auth_enabled_strict_single_layer_security_boundary(tmp_path: Path):
             json={"username": "admin", "password": "AdminPassword123!"},
         )
         assert login_resp.status_code == 200
-        assert anon.get("/api/v1/context").status_code == 200
+        ctx_resp = anon.get("/api/v1/context")
+        assert ctx_resp.status_code == 200
+        lfp_ctx = next(d for d in ctx_resp.json()["domains"] if d["id"] == "lfp")
+        assert isinstance(lfp_ctx["pending_release_count"], int)
+        initial_pending = lfp_ctx["pending_release_count"]
+
+        # Creating a proposal increments lightweight pending_release_count in /api/v1/context
+        prop_res = anon.post(
+            "/api/v1/domains/lfp/proposals",
+            json={
+                "title": "校验顶栏轻量待审计数",
+                "rationale": "context 轻量计数验证",
+                "proposed_change": {},
+            },
+        )
+        assert prop_res.status_code == 201
+        ctx_after = anon.get("/api/v1/context")
+        lfp_after = next(d for d in ctx_after.json()["domains"] if d["id"] == "lfp")
+        assert lfp_after["pending_release_count"] == initial_pending + 1
+
         assert anon.get("/api/v1/domains/lfp/bundle").status_code == 200
         for doc_path in ("/docs", "/redoc", "/openapi.json"):
             doc_resp = anon.get(doc_path)

@@ -8,7 +8,6 @@ import {
   type GapType,
 } from '../types/ontology';
 
-export { isActionableGap } from './gapHelpers';
 import { isActionableGap } from './gapHelpers';
 
 const GAP_TYPE_LABELS: Record<'all' | GapType, string> = {

@@ -478,3 +478,31 @@ textarea::placeholder {
   }
 }
 
+.lazy-view-error {
+  min-height: 220px;
+  padding: var(--space-6);
+  background-color: var(--bg-panel);
+  border: var(--border-1);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-subtle);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  text-align: center;
+}
+
+.lazy-view-error-title {
+  color: var(--text-primary);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.lazy-view-error-desc {
+  max-width: 44ch;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 20px;
+}
+

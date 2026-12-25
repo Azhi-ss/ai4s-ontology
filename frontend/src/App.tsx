@@ -1,4 +1,4 @@
-import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { apiClient, setUnauthorizedHandler } from './api/client';
 import { AppGovernanceModals, type ProposalDraftState } from './components/AppGovernanceModals';
 import { AccountAndTeamModal, AuthGateScreen } from './components/AuthGateAndModals';
@@ -8,7 +8,7 @@ import {
   LazyAtlasCanvas,
   LazyGapDrawer,
   LazyReviewReleaseCenter,
-  LazyViewFallback,
+  LazyWorkspaceBoundary,
 } from './components/LazyWorkspaces';
 import type { LegacyBuilderBridgeRequest } from './components/OntologyBuilderWorkspace';
 import { TopLayerPanorama } from './components/TopLayerPanorama';
@@ -114,8 +114,10 @@ export const App: React.FC = () => {
     proposals,
     drafts,
     releasesData,
+    releasesLoading,
+    pendingReleaseCount,
     refreshContext,
-    refreshGaps,
+    refreshAfterGapChange,
     refreshReleasesCollections,
     refreshDomainCollections,
     refreshBundle,
@@ -408,12 +410,6 @@ export const App: React.FC = () => {
   const domainName = currentDomain?.display_name ?? selectedDomainId;
   const headVersion = currentDomain?.head_version ?? selectedVersion;
 
-  const pendingDraftCount = drafts.filter(
-    (d) => d.status === 'draft_for_audit' || d.status === 'needs_rebase',
-  ).length;
-  const openProposalCount = proposals.filter(
-    (p) => p.status === 'open' || p.status === 'linked_draft',
-  ).length;
   const actionableGapCount = gaps.filter(isActionableGap).length;
 
   if (authChecking) {
@@ -452,7 +448,7 @@ export const App: React.FC = () => {
         authUser={authState?.user ?? null}
         onOpenAccountModal={() => setAccountModalOpen(true)}
         activeNav={activeNav}
-        pendingReleaseCount={pendingDraftCount + openProposalCount}
+        pendingReleaseCount={pendingReleaseCount}
         onChangeNav={setActiveNav}
       />
 
@@ -495,7 +491,10 @@ export const App: React.FC = () => {
               onSelectDomain={handleSelectDomain}
               onSelectVersion={setSelectedVersion}
             />
-            <Suspense fallback={<LazyViewFallback label="正在加载本体图谱画布…" />}>
+            <LazyWorkspaceBoundary
+              label="正在加载本体图谱画布…"
+              resetKey={`atlas-${selectedDomainId}`}
+            >
               <LazyAtlasCanvas
                 bundle={
                   diffPreview && diffPreview.domainId === selectedDomainId
@@ -551,12 +550,15 @@ export const App: React.FC = () => {
                 loading={bundleLoading}
                 error={bundleError}
               />
-            </Suspense>
+            </LazyWorkspaceBoundary>
           </>
         )}
 
         {activeNav === 'chat' && (
-          <Suspense fallback={<LazyViewFallback label="正在加载智能体工作区…" />}>
+          <LazyWorkspaceBoundary
+            label="正在加载智能体工作区…"
+            resetKey={`chat-${selectedDomainId}`}
+          >
             <LazyAgentHubWorkspace
               agentMode={agentMode}
               onChangeAgentMode={setAgentMode}
@@ -625,7 +627,7 @@ export const App: React.FC = () => {
                 setActiveNav('releases');
               }}
             />
-          </Suspense>
+          </LazyWorkspaceBoundary>
         )}
 
         {activeNav === 'releases' && (
@@ -637,7 +639,10 @@ export const App: React.FC = () => {
               onSelectDomain={handleSelectDomain}
               onSelectVersion={setSelectedVersion}
             />
-            <Suspense fallback={<LazyViewFallback label="正在加载变更与发版中心…" />}>
+            <LazyWorkspaceBoundary
+              label="正在加载变更与发版中心…"
+              resetKey={`releases-${selectedDomainId}`}
+            >
               <LazyReviewReleaseCenter
                 domainId={selectedDomainId}
                 domainName={domainName}
@@ -646,6 +651,7 @@ export const App: React.FC = () => {
                 drafts={drafts}
                 proposals={proposals}
                 releasesData={releasesData}
+                loading={releasesLoading}
                 selectedDraftId={selectedDraftId}
                 onSelectDraftId={(id) => setSelectedDraftId(id)}
                 onLocateNode={(code) => {
@@ -695,14 +701,14 @@ export const App: React.FC = () => {
                 }}
                 onOpenBuilderFromProposal={handleOpenBuilderFromProposal}
               />
-            </Suspense>
+            </LazyWorkspaceBoundary>
           </>
         )}
       </main>
 
       {/* Slide-over Drawers from Atlas Toolbar */}
       {gapDrawerOpen && (
-        <Suspense fallback={null}>
+        <LazyWorkspaceBoundary fallback={null} resetKey={`gap-${selectedDomainId}`}>
           <LazyGapDrawer
             open={gapDrawerOpen}
             domainId={selectedDomainId}
@@ -715,9 +721,9 @@ export const App: React.FC = () => {
               setActiveNav('atlas');
             }}
             onConvertGapToProposal={handleConvertGapToProposal}
-            onGapsChanged={() => refreshGaps(selectedDomainId)}
+            onGapsChanged={() => refreshAfterGapChange(selectedDomainId)}
           />
-        </Suspense>
+        </LazyWorkspaceBoundary>
       )}
 
       <AppGovernanceModals

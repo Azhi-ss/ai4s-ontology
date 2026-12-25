@@ -14,6 +14,7 @@ interface ReleaseQueueSidebarProps {
   effectiveDraftId: string | null;
   selectedProposalId: string | null;
   isImportPrimary: boolean;
+  loading?: boolean;
   onOpenImportModal: () => void;
   onSelectDraftId: (draftId: string) => void;
   onSelectProposalId: (proposalId: string) => void;
@@ -31,6 +32,7 @@ export const ReleaseQueueSidebar: React.FC<ReleaseQueueSidebarProps> = ({
   effectiveDraftId,
   selectedProposalId,
   isImportPrimary,
+  loading = false,
   onOpenImportModal,
   onSelectDraftId,
   onSelectProposalId,
@@ -125,11 +127,14 @@ export const ReleaseQueueSidebar: React.FC<ReleaseQueueSidebarProps> = ({
     );
   };
 
+  const isInitialLoading =
+    loading && activeDrafts.length === 0 && activeProposals.length === 0;
+
   return (
     <aside className="releases-queue-pane" aria-label="待处理队列">
       <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
         <strong data-testid="release-pending-queue-title">
-          待处理队列 ({pendingCount})
+          {isInitialLoading ? '待处理队列' : `待处理队列 (${pendingCount})`}
         </strong>
         <button
           type="button"
@@ -141,40 +146,48 @@ export const ReleaseQueueSidebar: React.FC<ReleaseQueueSidebarProps> = ({
         </button>
       </div>
 
-      <div className="queue-list">
-        <span className="field-label">议题与草稿 ({pendingDrafts.length})</span>
-        {pendingDrafts.length === 0 ? (
-          <p className="meta-text">
-            暂无待审草稿，可点击上方「导入草稿」，或前往「智能体 · 建本体」提交草稿。
-          </p>
-        ) : (
-          pendingDrafts.map(renderDraftItem)
-        )}
-      </div>
-
-      <div className="queue-list" data-testid="proposal-list">
-        <span className="field-label">变更提案 ({pendingProposals.length})</span>
-        {pendingProposals.length === 0 ? (
-          <p className="meta-text">暂无待处理提案，可从图谱节点或事实缺口抽屉发起。</p>
-        ) : (
-          pendingProposals.map(renderProposalItem)
-        )}
-      </div>
-
-      {terminalCount > 0 && (
-        <details
-          className="queue-terminal-details"
-          data-testid="release-terminal-history"
-          open={pendingCount === 0 || terminalSelected}
-        >
-          <summary className="field-label">
-            历史与已处理记录 ({terminalCount})
-          </summary>
+      {isInitialLoading ? (
+        <p className="meta-text" data-testid="release-queue-loading" role="status">
+          正在加载待处理草稿与提案队列…
+        </p>
+      ) : (
+        <>
           <div className="queue-list">
-            {terminalDrafts.map(renderDraftItem)}
-            {terminalProposals.map(renderProposalItem)}
+            <span className="field-label">议题与草稿 ({pendingDrafts.length})</span>
+            {pendingDrafts.length === 0 ? (
+              <p className="meta-text">
+                暂无待审草稿，可点击上方「导入草稿」，或前往「智能体 · 建本体」提交草稿。
+              </p>
+            ) : (
+              pendingDrafts.map(renderDraftItem)
+            )}
           </div>
-        </details>
+
+          <div className="queue-list" data-testid="proposal-list">
+            <span className="field-label">变更提案 ({pendingProposals.length})</span>
+            {pendingProposals.length === 0 ? (
+              <p className="meta-text">暂无待处理提案，可从图谱节点或事实缺口抽屉发起。</p>
+            ) : (
+              pendingProposals.map(renderProposalItem)
+            )}
+          </div>
+
+          {terminalCount > 0 && (
+            <details
+              className="queue-terminal-details"
+              data-testid="release-terminal-history"
+              open={pendingCount === 0 || terminalSelected}
+            >
+              <summary className="field-label">
+                历史与已处理记录 ({terminalCount})
+              </summary>
+              <div className="queue-list">
+                {terminalDrafts.map(renderDraftItem)}
+                {terminalProposals.map(renderProposalItem)}
+              </div>
+            </details>
+          )}
+        </>
       )}
     </aside>
   );

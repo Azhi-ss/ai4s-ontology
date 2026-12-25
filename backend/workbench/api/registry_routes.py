@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
@@ -14,6 +16,8 @@ from workbench.governance.git_repo import list_domain_git_history
 from workbench.governance.maturity_gaps import resolve_term_stages
 from workbench.governance.release_service import recommend_next_version
 from workbench.governance.store import (
+    get_db_connection,
+    init_sqlite_db,
     list_domains,
     list_release_versions,
     list_review_events,
@@ -54,12 +58,56 @@ def health(
     }
 
 
+_PENDING_DRAFT_STATUSES = frozenset({"draft_for_audit", "needs_rebase"})
+
+
+def _count_pending_releases_by_domain(
+    data_dir: Path, domain_ids: list[str]
+) -> dict[str, int]:
+    """Compute lightweight open-proposal + pending-draft counts per domain without running git."""
+    counts: dict[str, int] = {did: 0 for did in domain_ids}
+    if not domain_ids or not data_dir.exists():
+        return counts
+
+    sqlite_path = data_dir / ".workbench" / "state.sqlite3"
+    if sqlite_path.is_file():
+        init_sqlite_db(data_dir)
+        with get_db_connection(sqlite_path) as conn:
+            rows = conn.execute(
+                "SELECT domain_id, COUNT(*) AS cnt FROM proposals "
+                "WHERE status IN ('open', 'linked_draft') GROUP BY domain_id"
+            ).fetchall()
+        for row in rows:
+            did = str(row["domain_id"])
+            if did in counts:
+                counts[did] += int(row["cnt"])
+
+    for did in domain_ids:
+        drafts_root = data_dir / "domains" / did / "drafts"
+        if not drafts_root.is_dir():
+            continue
+        for entry in drafts_root.iterdir():
+            dfile = entry / "draft.json"
+            if not (entry.is_dir() and dfile.is_file()):
+                continue
+            try:
+                raw = json.loads(dfile.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            if isinstance(raw, dict) and raw.get("status") in _PENDING_DRAFT_STATUSES:
+                counts[did] += 1
+
+    return counts
+
+
 @router.get("/context")
 def get_context(
     settings: WorkbenchSettings = Depends(get_settings),
     actor: ActorContext = Depends(get_actor_context),
 ) -> dict[str, Any]:
     domains = list_domains(settings.data_dir)
+    domain_ids = [d["id"] for d in domains]
+    pending_counts = _count_pending_releases_by_domain(settings.data_dir, domain_ids)
     enriched_domains = []
     for d in domains:
         did = d["id"]
@@ -70,6 +118,7 @@ def get_context(
                 "owner": d.get("owner") or actor.name,
                 "head_version": d.get("head_version") or "",
                 "release_versions": list_release_versions(settings.data_dir, did),
+                "pending_release_count": pending_counts.get(did, 0),
                 "suggested_questions": d.get("suggested_questions") or [],
                 "module_suggested_questions": (
                     d.get("module_suggested_questions")

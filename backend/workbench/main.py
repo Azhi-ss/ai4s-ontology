@@ -90,7 +90,7 @@ def create_app(settings: WorkbenchSettings | None = None) -> FastAPI:
         dist_resolved = dist_dir.resolve()
         index_resolved = index_html.resolve()
 
-        @app.get("/{full_path:path}", include_in_schema=False)
+        @app.api_route("/{full_path:path}", methods=["GET", "HEAD"], include_in_schema=False)
         def serve_spa(full_path: str) -> FileResponse:
             clean_path = full_path.strip("/")
             if clean_path in _NON_SPA_EXACT_PATHS or clean_path.startswith(_NON_SPA_PREFIXES):

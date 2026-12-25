@@ -1,4 +1,4 @@
-import React, { Suspense, useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   getAgentRunSnapshot,
   setBuilderViewState,
@@ -14,7 +14,7 @@ import type {
   QaPrefillRequest,
 } from '../types/ontology';
 import { AgentEntryPlaza } from './AgentEntryPlaza';
-import { LazyViewFallback } from './LazyWorkspaces';
+import { LazyWorkspaceBoundary } from './LazyWorkspaces';
 import type { LegacyBuilderBridgeRequest } from './OntologyBuilderWorkspace';
 
 const LazyChatWorkspace = React.lazy(() =>
@@ -126,7 +126,10 @@ export const AgentHubWorkspace: React.FC<AgentHubWorkspaceProps> = ({
 
   if (agentMode === 'builder') {
     return (
-      <Suspense fallback={<LazyViewFallback label="正在加载本体构建智能体…" />}>
+      <LazyWorkspaceBoundary
+        label="正在加载本体构建智能体…"
+        resetKey={`agent-${agentMode}`}
+      >
         <LazyOntologyBuilderWorkspace
           domains={domains}
           currentDomainId={domainId}
@@ -140,12 +143,15 @@ export const AgentHubWorkspace: React.FC<AgentHubWorkspaceProps> = ({
           onLocateInAtlas={onLocateInAtlas}
           onOpenSubmittedDraft={onOpenSubmittedDraft}
         />
-      </Suspense>
+      </LazyWorkspaceBoundary>
     );
   }
 
   return (
-    <Suspense fallback={<LazyViewFallback label="正在加载知识问答工作区…" />}>
+    <LazyWorkspaceBoundary
+      label="正在加载知识问答工作区…"
+      resetKey={`agent-${agentMode}`}
+    >
       <LazyChatWorkspace
         domains={domains}
         domainId={domainId}
@@ -163,6 +169,6 @@ export const AgentHubWorkspace: React.FC<AgentHubWorkspaceProps> = ({
         onRedirectToBuilder={onRedirectToBuilder}
         onViewModuleInPanorama={onViewModuleInPanorama}
       />
-    </Suspense>
+    </LazyWorkspaceBoundary>
   );
 };

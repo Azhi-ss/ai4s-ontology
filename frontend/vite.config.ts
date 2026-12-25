@@ -7,6 +7,9 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
+          if (id.includes('node_modules/tslib')) {
+            return 'tslib-vendor';
+          }
           if (id.includes('node_modules/@antv')) {
             return 'antv-g6';
           }
