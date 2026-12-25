@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ast
 import json
+import platform
 import re
 import subprocess
 from pathlib import Path
@@ -1088,7 +1089,8 @@ def test_agent_config_masking_and_streaming_tool_loop(tmp_path: Path, monkeypatc
     assert put_json["mode"] == "custom"
     assert put_json["model"] == "mock-gpt-tool"
     assert put_json["has_api_key"] is True
-    assert put_json["sandbox"]["backend"] == "seatbelt"
+    expected_sandbox = "seatbelt" if platform.system().lower() == "darwin" else "bwrap"
+    assert put_json["sandbox"]["backend"] == expected_sandbox
     assert "api_key" not in put_json
 
     cfg_file = data_dir / ".workbench" / "llm_config.json"

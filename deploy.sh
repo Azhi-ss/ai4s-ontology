@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# 按 Git 标签部署（tag-based deploy）：
+#   ./deploy.sh            部署最新 v* 标签
+#   ./deploy.sh v1.0.0     部署指定标签
+#   回滚 = ./deploy.sh 上一个标签（构建后自动回到原分支）
+
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT_DIR"
 
@@ -59,6 +64,42 @@ set -a
 # shellcheck disable=SC1091
 source .env
 set +a
+
+# ---- 按 Git 标签部署：检出标签后再构建镜像 ----
+TAG="${1:-}"
+
+if ! git diff --quiet || ! git diff --cached --quiet; then
+  echo "[error] 工作区有未提交的改动，为避免覆盖请先处理：" >&2
+  git status --short >&2
+  exit 1
+fi
+
+echo "[tag] 拉取远端标签..."
+git fetch --tags --prune origin >/dev/null 2>&1 || \
+  echo "[warn] 拉取远端标签失败，使用本地已有标签。"
+
+if [[ -z "$TAG" ]]; then
+  TAG="$(git tag -l 'v*' --sort=-v:refname | head -n 1)"
+fi
+
+if [[ -z "$TAG" ]] || ! git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+  echo "[error] 未找到可部署标签: ${TAG:-<latest>}" >&2
+  echo "        可用标签：" >&2
+  git tag -l 'v*' --sort=-v:refname | sed 's/^/          /' >&2
+  exit 1
+fi
+
+# 构建基于标签源码，但保留在分支上，避免下次运行时用到标签里的旧版 deploy.sh。
+PREV_BRANCH="$(git symbolic-ref --short -q HEAD || true)"
+restore_head() {
+  [[ -n "$PREV_BRANCH" ]] || return 0
+  git checkout "$PREV_BRANCH" >/dev/null 2>&1 || true
+}
+trap restore_head EXIT
+
+git checkout --detach "refs/tags/$TAG"
+echo "[tag] 部署标签: $TAG ($(git rev-parse --short HEAD))"
+echo "[tag] 回滚方式: ./deploy.sh <上一个标签>；构建后自动回到 ${PREV_BRANCH:-detached HEAD}"
 
 HOST_DATA_DIR="${HOST_DATA_DIR:-./runtime-data}"
 HOST_CORPUS_DIR="${HOST_CORPUS_DIR:-./runtime-corpus}"

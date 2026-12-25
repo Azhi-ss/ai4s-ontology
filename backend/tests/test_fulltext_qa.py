@@ -731,7 +731,7 @@ def test_default_corpus_dir_and_symlink_alias_resolution(
     """Verify default corpus_dir points to ~/.orca/bots/ontology-workbench/corpus, honors env overrides, and supports symlink aliases."""
     from workbench.config import DEFAULT_CORPUS_DIR
 
-    assert DEFAULT_CORPUS_DIR == Path("/Users/dp/.orca/bots/ontology-workbench/corpus")
+    assert DEFAULT_CORPUS_DIR == Path.home() / ".orca" / "bots" / "ontology-workbench" / "corpus"
 
     monkeypatch.delenv("ONTOLOGY_CORPUS_DIR", raising=False)
     monkeypatch.delenv("WORKBENCH_CORPUS_DIR", raising=False)
