@@ -1,4 +1,4 @@
-"""Thin adapter bridging vendored microsoft/FreeHand runtime to Ontology Workbench SSE API."""
+"""Thin adapter bridging vendored microsoft/FreeHand runtime to AI4S Ontology SSE API."""
 
 from __future__ import annotations
 

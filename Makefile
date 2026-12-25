@@ -2,8 +2,8 @@
 
 PYTHON := backend/.venv/bin/python
 PYTEST := backend/.venv/bin/pytest
-MATERIALS_DIR ?= /Users/dp/.orca/bots/ontology-workbench/materials
-DATA_DIR ?= /Users/dp/Projects/ontology-workbench-data
+MATERIALS_DIR ?= ./materials
+DATA_DIR ?= ../ai4s-ontology-data
 
 install:
 	uv venv --python 3.12 backend/.venv

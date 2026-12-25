@@ -218,10 +218,23 @@ textarea::placeholder {
   flex-shrink: 0;
 }
 
+.brand-lockup {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.brand-logo {
+  flex-shrink: 0;
+  display: block;
+}
+
 .brand-title {
   font-size: 16px;
   line-height: 22px;
   font-weight: 700;
+  letter-spacing: -0.01em;
   color: var(--text-primary);
   white-space: nowrap;
 }
@@ -338,6 +351,21 @@ textarea::placeholder {
 .shell-github-link svg {
   width: 18px;
   height: 18px;
+}
+
+.shell-account-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 3px 10px;
+  font-size: 12px;
+  border-radius: 999px;
+}
+
+.shell-account-role {
+  font-size: 10px;
+  padding: 0 5px;
 }
 
 @media (min-width: 781px) and (max-width: 1150px) {

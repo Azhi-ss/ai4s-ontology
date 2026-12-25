@@ -1,5 +1,6 @@
 import React from 'react';
 import type { AuthUser, DomainInfo } from '../types/ontology';
+import { BrandLogo } from './BrandLogo';
 
 const GitHubIcon = () => (
   <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -89,7 +90,10 @@ export const DomainShell: React.FC<DomainShellProps> = ({
   return (
     <header className="shell-header">
       <div className="shell-left">
-        <span className="brand-title">行业本体工作台</span>
+        <div className="brand-lockup" data-testid="brand-lockup">
+          <BrandLogo size={24} className="brand-logo" />
+          <span className="brand-title">AI4S Ontology</span>
+        </div>
       </div>
 
       <nav className="nav-tabs" aria-label="工作台视图">
@@ -139,7 +143,7 @@ export const DomainShell: React.FC<DomainShellProps> = ({
       <div className="shell-right">
         <a
           className="shell-github-link"
-          href="https://github.com/Azhi-ss/ontology-workbench"
+          href="https://github.com/Azhi-ss/ai4s-ontology"
           target="_blank"
           rel="noopener noreferrer"
           aria-label="GitHub"
@@ -152,19 +156,12 @@ export const DomainShell: React.FC<DomainShellProps> = ({
         {authEnabled && authUser && (
           <button
             type="button"
+            className="shell-account-btn"
             onClick={onOpenAccountModal}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '6px',
-              padding: '3px 10px',
-              fontSize: '12px',
-              borderRadius: '999px',
-            }}
             title="账号设置与成员管理"
           >
             <span>{authUser.display_name}</span>
-            <span className="tag" style={{ fontSize: '10px', padding: '0 5px' }}>
+            <span className="tag shell-account-role">
               {authUser.role === 'admin' ? '领域负责人' : '成员'}
             </span>
           </button>

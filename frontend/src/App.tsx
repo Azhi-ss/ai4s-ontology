@@ -131,7 +131,7 @@ export const App: React.FC = () => {
           });
         }
       } catch (err) {
-        setContextError(err instanceof Error ? err.message : '无法连接本体工作台后端服务');
+        setContextError(err instanceof Error ? err.message : '无法连接 AI4S Ontology 后端服务');
       }
     },
     [selectedDomainId],
@@ -451,17 +451,8 @@ export const App: React.FC = () => {
 
   if (authChecking) {
     return (
-      <div
-        style={{
-          minHeight: '100vh',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          color: 'var(--text-secondary)',
-          fontSize: '14px',
-        }}
-      >
-        正在加载行业本体工作台…
+      <div className="app-loading-screen">
+        正在加载 AI4S Ontology…
       </div>
     );
   }

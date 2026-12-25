@@ -1,1 +1,1 @@
-"""FastAPI REST API router for Ontology Workbench."""
+"""FastAPI REST API router for AI4S Ontology."""

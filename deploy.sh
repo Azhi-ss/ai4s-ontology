@@ -107,7 +107,7 @@ WORKBENCH_HTTP_PORT="${WORKBENCH_HTTP_PORT:-8080}"
 
 mkdir -p "$HOST_DATA_DIR" "$HOST_CORPUS_DIR"
 
-echo "[1/3] 构建并启动 Ontology Workbench + Caddy..."
+echo "[1/3] 构建并启动 AI4S Ontology + Caddy..."
 docker compose up -d --build
 
 echo "[2/3] 等待服务健康检查通过..."

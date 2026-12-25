@@ -1,3 +1,3 @@
-"""Ontology Workbench backend package."""
+"""AI4S Ontology backend package."""
 
 __version__ = "0.1.0"

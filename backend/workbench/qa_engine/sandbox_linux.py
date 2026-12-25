@@ -11,6 +11,7 @@ from pathlib import Path
 
 from workbench.config import DEFAULT_CORPUS_DIR
 
+AI4S_CORPUS_SYMLINK = Path(__file__).resolve().parents[3].parent / "ai4s-ontology-corpus"
 LEGACY_CORPUS_SYMLINK = Path(__file__).resolve().parents[3].parent / "ontology-workbench-corpus"
 BWRAP_QA_BRIDGE_SOCKET = "/run/wb-qa-bridge.sock"
 
@@ -40,7 +41,7 @@ def _resolve_corpus_deny_paths(
     corpus_dir: Path | None = None,
 ) -> list[Path]:
     """Return raw corpus root paths to explicitly deny inside QA bash sandbox (protects excluded_pending_review)."""
-    candidates: list[Path] = [DEFAULT_CORPUS_DIR, LEGACY_CORPUS_SYMLINK]
+    candidates: list[Path] = [DEFAULT_CORPUS_DIR, AI4S_CORPUS_SYMLINK, LEGACY_CORPUS_SYMLINK]
     if corpus_dir is not None:
         candidates.append(corpus_dir)
     for env_key in ("ONTOLOGY_CORPUS_DIR", "WORKBENCH_CORPUS_DIR"):

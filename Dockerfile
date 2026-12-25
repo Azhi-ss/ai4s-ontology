@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-# Multi-arch (linux/amd64 & linux/arm64) image for Ontology Workbench.
+# Multi-arch (linux/amd64 & linux/arm64) image for AI4S Ontology.
 # Runs FastAPI + built Vite frontend + Linux bubblewrap (bwrap) sandbox.
 
 FROM node:22-slim AS frontend-builder

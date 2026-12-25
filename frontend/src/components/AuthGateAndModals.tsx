@@ -1,185 +1,150 @@
 import React, { useEffect, useState } from 'react';
 import { apiClient } from '../api/client';
 import type { AuthUser } from '../types/ontology';
+import { BrandLogo } from './BrandLogo';
+
+const EyeIcon: React.FC = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M2.25 12s3.75-6.75 9.75-6.75S21.75 12 21.75 12s-3.75 6.75-9.75 6.75S2.25 12 2.25 12Z" />
+    <circle cx="12" cy="12" r="3" />
+  </svg>
+);
+
+const EyeOffIcon: React.FC = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M3 3l18 18" />
+    <path d="M10.58 10.58a2.5 2.5 0 0 0 3.54 3.54" />
+    <path d="M9.88 5.09A9.77 9.77 0 0 1 12 4.88c6 0 9.75 7.12 9.75 7.12a16.8 16.8 0 0 1-3.19 4.22" />
+    <path d="M6.61 6.61A16.7 16.7 0 0 0 2.25 12s3.75 7.12 9.75 7.12a9.6 9.6 0 0 0 4.39-1.05" />
+  </svg>
+);
+
+const AlertIcon: React.FC = () => (
+  <svg className="auth-error-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <circle cx="10" cy="10" r="8" />
+    <line x1="10" y1="6.5" x2="10" y2="10.5" />
+    <circle cx="10" cy="13.5" r="0.6" fill="currentColor" stroke="none" />
+  </svg>
+);
 
 interface AuthGateScreenProps {
-  hasUsers: boolean;
-  inviteRequired: boolean;
+  hasUsers?: boolean;
+  inviteRequired?: boolean;
   onAuthenticated: (user: AuthUser) => void;
 }
 
 export const AuthGateScreen: React.FC<AuthGateScreenProps> = ({
-  hasUsers,
-  inviteRequired,
   onAuthenticated,
 }) => {
-  const [mode, setMode] = useState<'login' | 'register'>(hasUsers ? 'login' : 'register');
   const [username, setUsername] = useState('');
-  const [displayName, setDisplayName] = useState('');
   const [password, setPassword] = useState('');
-  const [inviteCode, setInviteCode] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (busy) return;
     setError(null);
     setBusy(true);
     try {
-      if (mode === 'login') {
-        const res = await apiClient.login({ username: username.trim(), password });
-        onAuthenticated(res.user);
-      } else {
-        const res = await apiClient.register({
-          username: username.trim(),
-          display_name: displayName.trim() || username.trim(),
-          password,
-          invite_code: inviteCode.trim(),
-        });
-        onAuthenticated(res.user);
-      }
+      const res = await apiClient.login({ username: username.trim(), password });
+      onAuthenticated(res.user);
     } catch (err) {
-      setError(err instanceof Error ? err.message : '操作失败，请重试');
+      setError(err instanceof Error ? err.message : '登录失败，请检查用户名与密码后重试');
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <div
-      style={{
-        minHeight: '100vh',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: '24px',
-        background: 'var(--bg-canvas)',
-      }}
-    >
-      <div
-        className="modal-card"
-        style={{
-          width: '100%',
-          maxWidth: '420px',
-          padding: '28px 28px 24px',
-        }}
-      >
-        <div style={{ marginBottom: '18px' }}>
-          <div style={{ fontSize: '18px', fontWeight: 700, color: 'var(--text-primary)' }}>
-            行业本体工作台
-          </div>
-          <div style={{ fontSize: '13px', color: 'var(--text-secondary)', marginTop: '4px' }}>
-            {mode === 'login' ? '团队内部账号登录' : '使用团队邀请码注册账号'}
-          </div>
-        </div>
+    <main className="auth-gate-page" data-testid="auth-gate-screen">
+      <div className="auth-gate-frame">
+        <section className="auth-card" aria-labelledby="auth-brand-heading">
+          <header className="auth-brand-header">
+            <div className="auth-logo-badge">
+              <BrandLogo size={46} decorative />
+            </div>
+            <h1 id="auth-brand-heading" className="auth-brand-title">
+              AI4S Ontology
+            </h1>
+            <p className="auth-brand-subtitle">科学智能领域本体构建与演进平台</p>
+            <div className="auth-divider" aria-hidden="true" />
+          </header>
 
-        {!hasUsers && (
-          <div className="banner banner-success" style={{ marginBottom: '14px', fontSize: '12px' }}>
-            <span>首次部署：第一个注册的账号将自动成为领域负责人（无需邀请码）。</span>
-          </div>
-        )}
-
-        <div style={{ display: 'flex', gap: '8px', marginBottom: '16px' }}>
-          <button
-            type="button"
-            className={mode === 'login' ? 'btn-primary' : ''}
-            style={{ flex: 1 }}
-            onClick={() => {
-              setMode('login');
-              setError(null);
-            }}
-          >
-            登录
-          </button>
-          <button
-            type="button"
-            className={mode === 'register' ? 'btn-primary' : ''}
-            style={{ flex: 1 }}
-            onClick={() => {
-              setMode('register');
-              setError(null);
-            }}
-          >
-            邀请码注册
-          </button>
-        </div>
-
-        <form className="form-grid" onSubmit={(e) => void handleSubmit(e)}>
-          <div className="field-group">
-            <label className="field-label" htmlFor="auth-username">
-              用户名
-            </label>
-            <input
-              id="auth-username"
-              type="text"
-              autoComplete="username"
-              placeholder="英文、数字、下划线或连字符（如 zhangsan）"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              required
-            />
-          </div>
-
-          {mode === 'register' && (
-            <div className="field-group">
-              <label className="field-label" htmlFor="auth-display-name">
-                姓名 / 显示名
+          <form className="auth-form" onSubmit={(e) => void handleSubmit(e)}>
+            <div className="auth-field">
+              <label className="auth-field-label" htmlFor="auth-username">
+                用户名
               </label>
               <input
-                id="auth-display-name"
+                id="auth-username"
+                className="auth-input"
                 type="text"
-                placeholder="例如：张三（将记录在提案与审校人中）"
-                value={displayName}
-                onChange={(e) => setDisplayName(e.target.value)}
+                autoComplete="username"
+                autoFocus
+                placeholder="请输入团队账号用户名"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                disabled={busy}
                 required
               />
             </div>
-          )}
 
-          <div className="field-group">
-            <label className="field-label" htmlFor="auth-password">
-              密码
-            </label>
-            <input
-              id="auth-password"
-              type="password"
-              autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-              placeholder={mode === 'register' ? '至少 8 位' : '请输入密码'}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              minLength={mode === 'register' ? 8 : 1}
-            />
-          </div>
-
-          {mode === 'register' && hasUsers && inviteRequired && (
-            <div className="field-group">
-              <label className="field-label" htmlFor="auth-invite-code">
-                团队邀请码
+            <div className="auth-field">
+              <label className="auth-field-label" htmlFor="auth-password">
+                密码
               </label>
-              <input
-                id="auth-invite-code"
-                type="password"
-                placeholder="向领域负责人获取团队邀请码"
-                value={inviteCode}
-                onChange={(e) => setInviteCode(e.target.value)}
-                required
-              />
+              <div className="auth-password-wrap">
+                <input
+                  id="auth-password"
+                  className="auth-input"
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete="current-password"
+                  placeholder="请输入密码"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  disabled={busy}
+                  required
+                  minLength={1}
+                />
+                <button
+                  type="button"
+                  className="auth-password-toggle"
+                  aria-label={showPassword ? '隐藏密码' : '显示密码'}
+                  aria-pressed={showPassword}
+                  title={showPassword ? '隐藏密码' : '显示密码'}
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  disabled={busy}
+                >
+                  {showPassword ? <EyeOffIcon /> : <EyeIcon />}
+                </button>
+              </div>
             </div>
-          )}
 
-          {error && (
-            <div className="banner banner-error" style={{ fontSize: '12px' }}>
-              <span>{error}</span>
-            </div>
-          )}
+            {error && (
+              <div className="auth-error-banner" role="alert">
+                <AlertIcon />
+                <span>{error}</span>
+              </div>
+            )}
 
-          <button type="submit" className="btn-primary" disabled={busy} style={{ marginTop: '4px' }}>
-            {busy ? '提交中…' : mode === 'login' ? '登录进入工作台' : '注册并登录'}
-          </button>
-        </form>
+            <button
+              type="submit"
+              className="btn-primary auth-submit-btn"
+              data-testid="auth-login-submit"
+              disabled={busy}
+            >
+              {busy ? '正在登录…' : '登录'}
+            </button>
+          </form>
+
+          <footer className="auth-card-footer">
+            受控访问 · 请使用已授权的团队账号登录
+          </footer>
+        </section>
       </div>
-    </div>
+    </main>
   );
 };
 
@@ -314,17 +279,14 @@ export const AccountAndTeamModal: React.FC<AccountAndTeamModalProps> = ({
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div
-        className="modal-card"
-        style={{ width: '100%', maxWidth: isAdmin && tab === 'team' ? '680px' : '440px' }}
+        className={`modal-card account-modal-card ${isAdmin && tab === 'team' ? 'is-wide' : ''}`}
         onClick={(e) => e.stopPropagation()}
       >
-        <div
-          className="modal-header"
-          style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
-        >
+        <div className="account-modal-header">
           <div>
-            <h3 style={{ margin: 0 }}>{user.display_name}</h3>
-            <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '2px' }}>
+            <div className="account-modal-eyebrow">AI4S Ontology · 账号与团队</div>
+            <h3>{user.display_name}</h3>
+            <div className="account-modal-meta">
               @{user.username} · {isAdmin ? '领域负责人（可配全局模型/发版/管成员）' : '团队成员'}
             </div>
           </div>
@@ -334,7 +296,7 @@ export const AccountAndTeamModal: React.FC<AccountAndTeamModalProps> = ({
         </div>
 
         {isAdmin && (
-          <div style={{ display: 'flex', gap: '8px', margin: '12px 0 16px' }}>
+          <div className="account-modal-tabs">
             <button
               type="button"
               className={tab === 'account' ? 'btn-primary' : ''}
@@ -353,7 +315,7 @@ export const AccountAndTeamModal: React.FC<AccountAndTeamModalProps> = ({
         )}
 
         {tab === 'account' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', marginTop: '12px' }}>
+          <div className="account-modal-section">
             <form className="form-grid" onSubmit={(e) => void handleChangePassword(e)}>
               <div className="field-group">
                 <label className="field-label" htmlFor="old-pw">
@@ -381,16 +343,16 @@ export const AccountAndTeamModal: React.FC<AccountAndTeamModalProps> = ({
                 />
               </div>
               {pwErr && (
-                <div className="banner banner-error" style={{ fontSize: '12px' }}>
+                <div className="banner banner-error">
                   <span>{pwErr}</span>
                 </div>
               )}
               {pwMsg && (
-                <div className="banner banner-success" style={{ fontSize: '12px' }}>
+                <div className="banner banner-success">
                   <span>{pwMsg}</span>
                 </div>
               )}
-              <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
+              <div className="account-modal-actions">
                 <button type="submit" className="btn-primary" disabled={pwBusy}>
                   {pwBusy ? '保存中…' : '修改密码'}
                 </button>
@@ -403,55 +365,55 @@ export const AccountAndTeamModal: React.FC<AccountAndTeamModalProps> = ({
         )}
 
         {tab === 'team' && isAdmin && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+          <div className="account-modal-section">
             {teamErr && (
-              <div className="banner banner-error" style={{ fontSize: '12px' }}>
+              <div className="banner banner-error">
                 <span>{teamErr}</span>
               </div>
             )}
             {teamMsg && (
-              <div className="banner banner-success" style={{ fontSize: '12px' }}>
+              <div className="banner banner-success">
                 <span>{teamMsg}</span>
               </div>
             )}
 
-            <div style={{ maxHeight: '240px', overflowY: 'auto', border: '1px solid var(--line)', borderRadius: '6px' }}>
+            <div className="account-team-table-wrap">
               {teamLoading ? (
-                <div style={{ padding: '12px', fontSize: '12px', color: 'var(--text-secondary)' }}>
+                <div className="meta-text" style={{ padding: '12px' }}>
                   加载成员列表中…
                 </div>
               ) : (
-                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px' }}>
+                <table className="account-team-table">
                   <thead>
-                    <tr style={{ textAlign: 'left', borderBottom: '1px solid var(--line)' }}>
-                      <th style={{ padding: '8px' }}>成员</th>
-                      <th style={{ padding: '8px' }}>角色</th>
-                      <th style={{ padding: '8px' }}>状态</th>
-                      <th style={{ padding: '8px', textAlign: 'right' }}>操作</th>
+                    <tr>
+                      <th>成员</th>
+                      <th>角色</th>
+                      <th>状态</th>
+                      <th className="is-actions">操作</th>
                     </tr>
                   </thead>
                   <tbody>
                     {users.map((u) => (
-                      <tr key={u.user_id} style={{ borderBottom: '1px solid var(--line)' }}>
-                        <td style={{ padding: '8px' }}>
+                      <tr key={u.user_id}>
+                        <td>
                           <strong>{u.display_name}</strong>{' '}
-                          <span style={{ color: 'var(--text-secondary)' }}>@{u.username}</span>
+                          <span className="meta-text">@{u.username}</span>
                         </td>
-                        <td style={{ padding: '8px' }}>
+                        <td>
                           <span className="tag">{u.role === 'admin' ? '领域负责人' : '成员'}</span>
                         </td>
-                        <td style={{ padding: '8px' }}>{u.is_active ? '正常' : '已停用'}</td>
-                        <td style={{ padding: '8px', textAlign: 'right', whiteSpace: 'nowrap' }}>
+                        <td>{u.is_active ? '正常' : '已停用'}</td>
+                        <td className="is-actions">
                           <button
                             type="button"
-                            style={{ marginRight: '6px', fontSize: '11px', padding: '2px 8px' }}
+                            className="account-inline-btn"
                             onClick={() => void handleToggleRole(u)}
                           >
                             {u.role === 'admin' ? '设为成员' : '设为领域负责人'}
                           </button>
                           <button
                             type="button"
-                            style={{ fontSize: '11px', padding: '2px 8px' }}
+                            className="account-inline-btn"
                             onClick={() => void handleToggleActive(u)}
                           >
                             {u.is_active ? '停用' : '启用'}
@@ -465,15 +427,11 @@ export const AccountAndTeamModal: React.FC<AccountAndTeamModalProps> = ({
             </div>
 
             <form
-              className="form-grid"
+              className="form-grid account-create-form"
               onSubmit={(e) => void handleCreateUser(e)}
-              style={{
-                borderTop: '1px solid var(--line)',
-                paddingTop: '12px',
-              }}
             >
-              <div style={{ fontSize: '12px', fontWeight: 600 }}>手动新建成员账号</div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+              <div className="field-label">手动新建成员账号</div>
+              <div className="account-create-grid">
                 <input
                   type="text"
                   placeholder="用户名（如 lisi）"

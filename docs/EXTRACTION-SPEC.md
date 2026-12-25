@@ -35,7 +35,7 @@
 | 数值处理 | 声明指标名称、操作定义与允许单位目录 | 提取精确十进制值、上下限、比较符与角色 |
 | 契约出处 | `domain-ontology-design` / `domain-ontology-studio` | `domain-ontology-studio/scripts/build_bundle.py` `prompt()` |
 
-> 出处：`/Users/dp/Projects/ontology-workbench-corpus/raw/02/domain-ontology-design安装包/domain-ontology-design/SKILL.md`（目标与 `## 设计步骤` 第 2–6 步）；`/Users/dp/Projects/ontology-workbench-corpus/raw/02/domain-ontology-studio安装包/domain-ontology-studio/references/modeling-method.md`（`## 自然语言`、`## 设计与来源`）。单次出现的样品专名、炉批号或某次实验具体测量值属于实例事实，建本体阶段严禁将其建为同名实体类。
+> 出处：`<CORPUS_DIR>/raw/02/domain-ontology-design安装包/domain-ontology-design/SKILL.md`（目标与 `## 设计步骤` 第 2–6 步）；`<CORPUS_DIR>/raw/02/domain-ontology-studio安装包/domain-ontology-studio/references/modeling-method.md`（`## 自然语言`、`## 设计与来源`）。单次出现的样品专名、炉批号或某次实验具体测量值属于实例事实，建本体阶段严禁将其建为同名实体类。
 
 ---
 
@@ -44,8 +44,8 @@
 所有提交到平台的本体草稿包以咏欣定义的 `workbench-contract.md` 及配套校验脚本 `build_bundle.py` 为准。平台内建本体与本地 Codex 建模产出同一种草稿包，过同一道结构门禁。
 
 > 出处：  
-> - `/Users/dp/Projects/ontology-workbench-corpus/raw/02/domain-ontology-studio安装包/domain-ontology-studio/references/workbench-contract.md`（`## design.json`、`## modeling-notes.json`）  
-> - `/Users/dp/Projects/ontology-workbench-corpus/raw/02/domain-ontology-studio安装包/domain-ontology-studio/scripts/build_bundle.py`（`validate()` 第 26–91 行、`notes_for()` 第 94–125 行）
+> - `<CORPUS_DIR>/raw/02/domain-ontology-studio安装包/domain-ontology-studio/references/workbench-contract.md`（`## design.json`、`## modeling-notes.json`）
+> - `<CORPUS_DIR>/raw/02/domain-ontology-studio安装包/domain-ontology-studio/scripts/build_bundle.py`（`validate()` 第 26–91 行、`notes_for()` 第 94–125 行）
 
 ### 2.1 `design.json` / `ontology.json`（`kg-ontology-1`）字段与限制
 
@@ -143,9 +143,9 @@ urn:kg:import:<sha256(UTF8(domain))前16位十六进制>:<code>
 
 | 存储位置 | 路径 | 存放内容 | 禁止存放 |
 |---|---|---|---|
-| 平台代码仓 | `/Users/dp/Projects/ontology-workbench` | 通用前后端代码、vendor 的三套建本体 Skill、极小合成测试数据 | 任何行业本体数据、`domain-rules.txt`、论文全文 |
-| 本体资产数据仓 | `/Users/dp/Projects/ontology-workbench-data` | 各域发布版与草稿快照、`domain-rules.txt`、**文献对齐清单**、**正式计入文献的解析文本** | 原始 PDF/XML 大文件、「候选排除待复核」文献的解析文本 |
-| 论文库（git 外） | `/Users/dp/.orca/bots/ontology-workbench/corpus` | 跨领域共享的原始论文 PDF、JATS XML、标准页 HTML、手册原件及原始压缩包 | 运行时临时状态或可变数据库 |
+| 平台代码仓 | `<REPO_ROOT>` (`ai4s-ontology`) | 通用前后端代码、vendor 的三套建本体 Skill、极小合成测试数据 | 任何行业本体数据、`domain-rules.txt`、论文全文 |
+| 本体资产数据仓 | `$ONTOLOGY_DATA_DIR` (`ai4s-ontology-data`) | 各域发布版与草稿快照、`domain-rules.txt`、**文献对齐清单**、**正式计入文献的解析文本** | 原始 PDF/XML 大文件、「候选排除待复核」文献的解析文本 |
+| 论文库（git 外） | `$ONTOLOGY_CORPUS_DIR` (`ai4s-ontology-corpus`) | 跨领域共享的原始论文 PDF、JATS XML、标准页 HTML、手册原件及原始压缩包 | 运行时临时状态或可变数据库 |
 
 - **排除项不入库**：处于「候选排除待复核」状态的文献（如铝域以复合材料为主对象或纯数值模拟的文献、LFP 域纯老化机理或分析消解文献）原件留在论文库备查，**一律不得转入数据仓解析文本目录，也不得作为正式或候选本体词项的取证来源**。
 - **解析文本标准化**：正式计入文献在入数据仓时预先生成只读结构化解析文本——JATS XML 按章节树转为带标准标题与段落序号（`¶1, ¶2...`）的 Markdown；PDF 按物理页提取带页码与段落序号的分段文本，供问答沙箱与逐字校验门禁共用。
@@ -166,14 +166,14 @@ urn:kg:import:<sha256(UTF8(domain))前16位十六进制>:<code>
 | `inclusion_status` | `string` | 是 | 受控枚举：`included`（正式计入）或 `excluded_pending_review`（候选排除待复核） |
 | `exclusion_reason` | `string \| null` | 条件 | 当 `inclusion_status == "excluded_pending_review"` 时必填排除理由 |
 | `sha256` | `string` | 是 | 论文库原始文件的完整 64 位小写十六进制 SHA-256 |
-| `corpus_rel_path` | `string` | 是 | 相对 `/Users/dp/.orca/bots/ontology-workbench/corpus/` 的原件路径 |
+| `corpus_rel_path` | `string` | 是 | 相对 `$ONTOLOGY_CORPUS_DIR/` 的原件路径 |
 | `pdf_rel_path` | `string \| null` | 否 | 若主解析源为 JATS XML 且论文库同时存有同篇原版 PDF，记录对应 PDF 相对路径 |
 | `parsed_rel_path` | `string \| null` | 条件 | `included` 文献在数据仓内的解析文本相对路径；排除项固定为 `null` |
 | `title` | `string` | 是 | 文献或标准正式标题 |
 | `kind` | `string` | 是 | `research_article` / `standard` / `handbook` / `industrial_doc` / `interview` / `project_design` |
 | `reading_status` | `string` | 是 | 实际已读范围（如具体章节/条款），严禁用“全文已下载”冒充“已读全文” |
 
-> 出处：文件头核验、SHA-256 登记、DOI 去重与阅读状态记录遵循 `/Users/dp/Projects/ontology-workbench-corpus/raw/02/materials-kg-method安装包/materials-kg-method/references/fulltext-acquisition.md`（`## 核验文件`、`## 阅读与转发`）与 `references/literature-search.md`（`## 去重与字段冲突`）。
+> 出处：文件头核验、SHA-256 登记、DOI 去重与阅读状态记录遵循 `<CORPUS_DIR>/raw/02/materials-kg-method安装包/materials-kg-method/references/fulltext-acquisition.md`（`## 核验文件`、`## 阅读与转发`）与 `references/literature-search.md`（`## 去重与字段冲突`）。
 
 ---
 
@@ -191,7 +191,7 @@ urn:kg:import:<sha256(UTF8(domain))前16位十六进制>:<code>
 | `modeling_reason` | `string` | 是 | 该对象/工序在原文中的角色及建模为该词项的理由（兼容别名 `role`） |
 | `quote_kind` | `string` | 是 | `"verbatim_quote"`（原文引句，新草稿唯一允许值）或 `"source_summary"`（仅限历史已发版兼容） |
 
-> 出处：引句保真要求出自 `/Users/dp/Projects/ontology-workbench-corpus/raw/02/domain-ontology-design安装包/domain-ontology-design/SKILL.md` 第 7 步与 `kg-project-adapter/assets/reference-project/steelkg/evidence_alignment.py` `QUOTE_RULES`（`evidence-quote-format-v1`）：不拼接、不用省略号、不修约数字、不把中文解释混进 `quote`。
+> 出处：引句保真要求出自 `<CORPUS_DIR>/raw/02/domain-ontology-design安装包/domain-ontology-design/SKILL.md` 第 7 步与 `kg-project-adapter/assets/reference-project/steelkg/evidence_alignment.py` `QUOTE_RULES`（`evidence-quote-format-v1`）：不拼接、不用省略号、不修约数字、不把中文解释混进 `quote`。
 
 ### 4.2 四种现有证据格式到统一结构的映射
 
@@ -260,7 +260,7 @@ urn:kg:import:<sha256(UTF8(domain))前16位十六进制>:<code>
 | **禁止自动发布** | **任何脚本、管线或 Skill 步骤均不得自动发布新本体版本**；程序门禁与模型复核通过后，一律停在 `draft_for_audit` 等领域负责人批准 |
 
 > **对 `domain-ontology-design` 第 8 步的唯一行为改动说明**：  
-> 原 Skill（`/Users/dp/Projects/ontology-workbench-corpus/raw/02/domain-ontology-design安装包/domain-ontology-design/SKILL.md` `## 设计步骤` 第 8 步「建议审核、版本化后再抽取」，以及参考实现 `steelkg/ontology_design.py` 第 153–175 行）在结构校验与建议性大模型审核完成后会自动写入新 `ontology_versions` 发布记录并继续抽实例。平台引入该 Skill 时，**保留全部结构校验、引文定位与独立大模型语义建议审核（未过项标「待人工复核」），唯一改动是去掉自动发布动作**——产出物一律转为 `V0.x / draft_for_audit` 议题草稿包送交咏欣审阅，并将此项差异正式写入 vendor 改动记录。
+> 原 Skill（`<CORPUS_DIR>/raw/02/domain-ontology-design安装包/domain-ontology-design/SKILL.md` `## 设计步骤` 第 8 步「建议审核、版本化后再抽取」，以及参考实现 `steelkg/ontology_design.py` 第 153–175 行）在结构校验与建议性大模型审核完成后会自动写入新 `ontology_versions` 发布记录并继续抽实例。平台引入该 Skill 时，**保留全部结构校验、引文定位与独立大模型语义建议审核（未过项标「待人工复核」），唯一改动是去掉自动发布动作**——产出物一律转为 `V0.x / draft_for_audit` 议题草稿包送交领域负责人审阅，并将此项差异正式写入 vendor 改动记录。
 
 ---
 
@@ -322,7 +322,7 @@ urn:kg:import:<sha256(UTF8(domain))前16位十六进制>:<code>
 |---|---|---|
 | 并发度 | 多会话只读并行 | 全局单实例互斥锁（同一时间只跑 1 个抽取任务） |
 | 数据仓权限 | 只读（仅限会话锁定的 `domain@version` 及正式计入解析文本） | 基线发布版只读；输出仅写入会话草稿暂存目录，经导入器落 `drafts/` |
-| 论文库权限 | 只读挂载 `/Users/dp/.orca/bots/ontology-workbench/corpus`（问答沙箱内阻断直读原件，仅后端经清单门禁提供只读预览） | 已有原件只读；新获取开放原件经文件头与 SHA-256 核验后登记入库 |
+| 论文库权限 | 只读挂载 `$ONTOLOGY_CORPUS_DIR`（问答沙箱内阻断直读原件，仅后端经清单门禁提供只读预览） | 已有原件只读；新获取开放原件经文件头与 SHA-256 核验后登记入库 |
 | 网络策略 | **完全断网** | **仅放行学术源域名白名单**，其余公网与内网一律阻断 |
 
 **抽取模式学术源白名单与受限即停红线**：

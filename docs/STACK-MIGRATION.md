@@ -1,7 +1,7 @@
 # 老工作台换栈对照与排期缺口（STACK-MIGRATION）
 
 > 状态：**定稿（基于 `kg-project-adapter` 附带 `reference-project` 全量源码核对）**  
-> 对照底本：`/Users/dp/Projects/ontology-workbench-corpus/raw/02/kg-project-adapter安装包/kg-project-adapter/assets/reference-project/`  
+> 对照底本：`<CORPUS_DIR>/raw/02/kg-project-adapter安装包/kg-project-adapter/assets/reference-project/`
 > 代码索引出处：同包 `references/code-map.md`、`references/module-index.json`、`references/snapshot.json`、`references/contracts.md`  
 > 配套规范：[`./EXTRACTION-SPEC.md`](./EXTRACTION-SPEC.md) ｜ 架构蓝图：[`./ARCHITECTURE.md`](./ARCHITECTURE.md)
 

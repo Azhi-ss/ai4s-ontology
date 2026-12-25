@@ -54,7 +54,7 @@ def compile_offline_atlas_html(
 <body>
 <header>
   <div class="brand">
-    <div class="eyebrow">行业本体工作台 · 离线图谱快照</div>
+    <div class="eyebrow">AI4S Ontology · 离线图谱快照</div>
     <h1>{escaped_domain}</h1>
     <div class="meta-pills">
       <span class="pill">版本 <strong>{escaped_version}</strong></span>

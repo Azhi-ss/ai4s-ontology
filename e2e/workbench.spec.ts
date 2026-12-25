@@ -31,7 +31,7 @@ async function assertZeroOverflowAllTabs(page: Page, width: number, height: numb
   }
 }
 
-test.describe.serial('Ontology Workbench End-to-End Verification (E2E-01 to E2E-06)', () => {
+test.describe.serial('AI4S Ontology End-to-End Verification (E2E-01 to E2E-06)', () => {
   test('E2E-01: Three domains load, UI-SPEC v1 theme active, legacy HTML removed & 1440/768/390 zero overflow', async ({
     page,
     request,
@@ -43,7 +43,12 @@ test.describe.serial('Ontology Workbench End-to-End Verification (E2E-01 to E2E-
     await expect(page.locator('.header-scope-hint')).toHaveCount(0);
     await expect(page.getByRole('button', { name: '成熟度' })).toHaveCount(0);
     await expect(page.getByTestId('nav-chat')).toHaveText('智能体');
-    await expect(page.getByTestId('panorama-title')).toHaveText('材料学顶层全景本体 V1.0');
+    await expect(page.getByTestId('brand-lockup')).toContainText('AI4S Ontology');
+    await expect(page.getByTestId('header-github-link')).toHaveAttribute(
+      'href',
+      'https://github.com/Azhi-ss/ai4s-ontology',
+    );
+    await expect(page.getByTestId('panorama-title')).toHaveText('AI for Science Ontology');
     await page.getByTestId('nav-atlas').click();
 
     // Domain & version switching via top-bar dropdowns (UI-SPEC v1 §5)
@@ -418,7 +423,7 @@ test.describe.serial('Ontology Workbench End-to-End Verification (E2E-01 to E2E-
     await expect(lockedBar).toBeVisible();
     await expect(lockedBar).toContainText('已锁定知识库');
     await expect(lockedBar).toContainText('0.4');
-    await expect(lockedBar).toContainText('M2');
+    await expect(lockedBar).toContainText('制备与工艺');
 
     // 4b. Seed a pre-existing historical locked multi-graph session (steel + lfp) -> verifies legacy compat & cross-graph citations
     const legacyDir = path.join(E2E_DATA_DIR, '.workbench/sessions/legacy_cross_steel_lfp');

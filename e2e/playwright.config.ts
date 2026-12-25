@@ -48,7 +48,7 @@ export default defineConfig({
       ONTOLOGY_CORPUS_DIR: e2eCorpusDir,
       ONTOLOGY_LLM_OFFLINE: '1',
       WORKBENCH_OWNER: 'dp',
-      WORKBENCH_OWNER_EMAIL: 'dp@dpdeMacBook-Pro-5.local',
+      WORKBENCH_OWNER_EMAIL: 'owner@ai4s-ontology.local',
     },
   },
 });
