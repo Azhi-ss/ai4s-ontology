@@ -81,7 +81,7 @@ def test_build_bwrap_argv_masks_secrets_scopes_and_mounts_socket(tmp_path: Path)
     assert f"--ro-bind /dev/null {(repo_root / '.env').resolve()}" in joined
     # External corpus_dir must NOT be mounted into bwrap at all
     assert str(ext_corpus.resolve()) not in joined
-    # .workbench and .git masked via tmpfs before session rw bind
+    # .workbench masked via a mode-0111 tmpfs (unlistable) and .git via a mode-000 tmpfs, before session rw bind
     wb_idx = argv.index(str((data_dir / ".workbench").resolve()))
     sess_bind_idx = len(argv) - 1 - argv[::-1].index(str(sess_dir.resolve()))
     assert wb_idx < sess_bind_idx

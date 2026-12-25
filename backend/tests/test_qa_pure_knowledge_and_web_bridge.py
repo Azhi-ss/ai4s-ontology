@@ -400,6 +400,7 @@ def test_ssrf_defense_and_controlled_web_search_loopback_bridge(tmp_path: Path) 
             allowed_scopes=scopes,
             bridge_port=port,
             bridge_token=bridge.token,
+            bridge_socket_path=bridge.socket_path,
         )
         ok_tmp = agent_on.tool_bash(
             {"command": 'echo "tmp-ok" > "$TMPDIR/probe.txt" && cat "$TMPDIR/probe.txt"'}, 1
