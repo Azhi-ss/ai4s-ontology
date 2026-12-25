@@ -1,34 +1,35 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { apiClient, setUnauthorizedHandler } from './api/client';
-import { AgentHubWorkspace } from './components/AgentHubWorkspace';
 import { AppGovernanceModals, type ProposalDraftState } from './components/AppGovernanceModals';
-import { AtlasCanvas } from './components/AtlasCanvas';
 import { AccountAndTeamModal, AuthGateScreen } from './components/AuthGateAndModals';
 import { DomainContextBar, DomainShell, type NavTabId } from './components/DomainShell';
-import { GapDrawer, isActionableGap } from './components/GapDrawer';
+import {
+  LazyAgentHubWorkspace,
+  LazyAtlasCanvas,
+  LazyGapDrawer,
+  LazyReviewReleaseCenter,
+  LazyWorkspaceBoundary,
+} from './components/LazyWorkspaces';
 import type { LegacyBuilderBridgeRequest } from './components/OntologyBuilderWorkspace';
-import { ReviewReleaseCenter } from './components/ReviewReleaseCenter';
 import { TopLayerPanorama } from './components/TopLayerPanorama';
-import { buildQaStarterPrompts } from './components/chat/ChatSettingsAndSidebar';
+import { buildQaStarterPrompts } from './components/chat/qaStarterPrompts';
+import { isActionableGap } from './components/gapHelpers';
+import { useDomainWorkspaceData } from './hooks/useDomainWorkspaceData';
 import type {
   AgentModeId,
   AtlasModuleFilterId,
   AtlasModuleId,
   AuthMeResponse,
   BuilderPrefillRequest,
-  BundleResponse,
   ChangeProposal,
-  DomainInfo,
   DomainRulesResponse,
   DraftDetailResponse,
-  DraftSummary,
   GapCandidate,
   OntologyBundle,
   PatchEntry,
   ProcessStageId,
   QaModuleRedirectSpec,
   QaPrefillRequest,
-  ReleasesResponse,
   StageFilterId,
   UnifiedTermItem,
 } from './types/ontology';
@@ -41,14 +42,6 @@ export const App: React.FC = () => {
   const [authState, setAuthState] = useState<AuthMeResponse | null>(null);
   const [accountModalOpen, setAccountModalOpen] = useState(false);
 
-  const [domains, setDomains] = useState<DomainInfo[]>([]);
-  const [selectedDomainId, setSelectedDomainId] = useState<string>(() => {
-    if (typeof window === 'undefined') return '';
-    return (new URLSearchParams(window.location.search).get('domain') || '').trim();
-  });
-  const [selectedVersion, setSelectedVersion] = useState<string>('');
-  const [contextError, setContextError] = useState<string | null>(null);
-
   const [activeNav, setActiveNav] = useState<NavTabId>(() => {
     if (typeof window === 'undefined') return 'panorama';
     const params = new URLSearchParams(window.location.search);
@@ -56,10 +49,13 @@ export const App: React.FC = () => {
   });
   const [agentMode, setAgentMode] = useState<AgentModeId>('qa');
   const [builderPrefill, setBuilderPrefill] = useState<BuilderPrefillRequest | null>(null);
-  const [legacyBuilderPrefill, setLegacyBuilderPrefill] = useState<LegacyBuilderBridgeRequest | null>(null);
+  const [legacyBuilderPrefill, setLegacyBuilderPrefill] =
+    useState<LegacyBuilderBridgeRequest | null>(null);
   const [qaPrefill, setQaPrefill] = useState<QaPrefillRequest | null>(null);
-  const [panoramaHighlightModule, setPanoramaHighlightModule] = useState<AtlasModuleId | null>(null);
-  const [atlasModuleFilter, setAtlasModuleFilter] = useState<AtlasModuleFilterId>('all');
+  const [panoramaHighlightModule, setPanoramaHighlightModule] =
+    useState<AtlasModuleId | null>(null);
+  const [atlasModuleFilter, setAtlasModuleFilter] =
+    useState<AtlasModuleFilterId>('all');
   const [externalDraftTarget, setExternalDraftTarget] = useState<{
     domainId: string;
     domainName: string;
@@ -69,18 +65,6 @@ export const App: React.FC = () => {
 
   const [stageFilter, setStageFilter] = useState<StageFilterId>('all');
   const [selectedCode, setSelectedCode] = useState<string | null>(null);
-
-  // Domain Bundle
-  const [bundleData, setBundleData] = useState<BundleResponse | null>(null);
-  const [bundleLoading, setBundleLoading] = useState(false);
-  const [bundleError, setBundleError] = useState<string | null>(null);
-
-  // Domain Governance Collections
-  const [gaps, setGaps] = useState<GapCandidate[]>([]);
-  const [gapsLoading, setGapsLoading] = useState(false);
-  const [proposals, setProposals] = useState<ChangeProposal[]>([]);
-  const [drafts, setDrafts] = useState<DraftSummary[]>([]);
-  const [releasesData, setReleasesData] = useState<ReleasesResponse | null>(null);
   const [selectedDraftId, setSelectedDraftId] = useState<string | null>(null);
   const [diffPreview, setDiffPreview] = useState<{
     domainId: string;
@@ -104,77 +88,51 @@ export const App: React.FC = () => {
   const [proposalError, setProposalError] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  const refreshContext = useCallback(
-    async (preferDomainId?: string, preferVersion?: string) => {
-      try {
-        const ctx = await apiClient.getContext();
-        setDomains(ctx.domains);
-        setContextError(null);
+  const canLoadData =
+    !authChecking && (!authState?.auth_enabled || Boolean(authState?.authenticated));
 
-        if (ctx.domains.length > 0) {
-          const targetDom =
-            ctx.domains.find((d) => d.id === (preferDomainId || selectedDomainId)) ??
-            ctx.domains[0];
-          setSelectedDomainId(targetDom.id);
-          setSelectedVersion((prevVer) => {
-            if (preferVersion && targetDom.release_versions.includes(preferVersion)) {
-              return preferVersion;
-            }
-            if (
-              preferDomainId === undefined &&
-              prevVer &&
-              targetDom.release_versions.includes(prevVer)
-            ) {
-              return prevVer;
-            }
-            return targetDom.head_version;
-          });
-        }
-      } catch (err) {
-        setContextError(err instanceof Error ? err.message : '无法连接 AI4S Ontology 后端服务');
-      }
-    },
-    [selectedDomainId],
-  );
-
-  const refreshDomainCollections = useCallback(async (domainId: string) => {
-    if (!domainId) return;
-    setGapsLoading(true);
-    try {
-      const [gapsRes, proposalsRes, draftsRes, releasesRes] = await Promise.all([
-        apiClient.getGaps(domainId),
-        apiClient.getProposals(domainId),
-        apiClient.getDrafts(domainId),
-        apiClient.getReleases(domainId),
-      ]);
-      setGaps(gapsRes.gaps ?? []);
-      setProposals(proposalsRes.proposals ?? []);
-      setDrafts(draftsRes.drafts ?? []);
-      setReleasesData(releasesRes);
-    } catch {
-      // Keep individual view resilient
-    } finally {
-      setGapsLoading(false);
-    }
+  const handleDomainReset = useCallback(() => {
+    const preservedCode = pendingSelectedCodeRef.current;
+    pendingSelectedCodeRef.current = null;
+    setSelectedCode(preservedCode);
+    setSelectedDraftId(null);
+    setDiffPreview(null);
   }, []);
 
-  const refreshBundle = useCallback(async (domainId: string, version: string) => {
-    if (!domainId || !version) return;
-    setBundleLoading(true);
-    setBundleError(null);
-    try {
-      const res = await apiClient.getDomainBundle(domainId, version);
-      setBundleData(res);
-    } catch (err) {
-      setBundleError(err instanceof Error ? err.message : '加载本体包失败');
-    } finally {
-      setBundleLoading(false);
-    }
-  }, []);
+  const {
+    domains,
+    selectedDomainId,
+    setSelectedDomainId,
+    selectedVersion,
+    setSelectedVersion,
+    contextError,
+    bundleData,
+    bundleLoading,
+    bundleError,
+    gaps,
+    gapsLoading,
+    proposals,
+    drafts,
+    releasesData,
+    releasesLoading,
+    pendingReleaseCount,
+    refreshContext,
+    refreshAfterGapChange,
+    refreshReleasesCollections,
+    refreshDomainCollections,
+    refreshBundle,
+    resetWorkspaceData,
+  } = useDomainWorkspaceData({
+    canLoad: canLoadData,
+    activeNav,
+    gapDrawerOpen,
+    onDomainReset: handleDomainReset,
+  });
 
   useEffect(() => {
     setUnauthorizedHandler(() => {
       setAccountModalOpen(false);
+      resetWorkspaceData();
       setAuthState((prev) =>
         prev
           ? { ...prev, auth_enabled: true, authenticated: false, user: null }
@@ -188,7 +146,7 @@ export const App: React.FC = () => {
       );
     });
     return () => setUnauthorizedHandler(null);
-  }, []);
+  }, [resetWorkspaceData]);
 
   useEffect(() => {
     const preferDomain =
@@ -218,21 +176,6 @@ export const App: React.FC = () => {
       cancelled = true;
     };
   }, []);
-
-  useEffect(() => {
-    if (!selectedDomainId) return;
-    const preservedCode = pendingSelectedCodeRef.current;
-    pendingSelectedCodeRef.current = null;
-    setSelectedCode(preservedCode);
-    setSelectedDraftId(null);
-    setDiffPreview(null);
-    void refreshDomainCollections(selectedDomainId);
-  }, [selectedDomainId, refreshDomainCollections]);
-
-  useEffect(() => {
-    if (!selectedDomainId || !selectedVersion) return;
-    void refreshBundle(selectedDomainId, selectedVersion);
-  }, [selectedDomainId, selectedVersion, refreshBundle]);
 
   const handleSelectDomain = (domainId: string) => {
     const dom = domains.find((d) => d.id === domainId);
@@ -264,7 +207,13 @@ export const App: React.FC = () => {
     const dom = domains.find((d) => d.id === domainId);
     setSelectedDomainId(domainId);
     if (dom) setSelectedVersion(dom.head_version);
-    setQaPrefill({ request_id: makeReqId('qa-pano'), domain_id: domainId, module_id: moduleId, prefer_existing_session: true, source: 'panorama' });
+    setQaPrefill({
+      request_id: makeReqId('qa-pano'),
+      domain_id: domainId,
+      module_id: moduleId,
+      prefer_existing_session: true,
+      source: 'panorama',
+    });
     setAgentMode('qa');
     setActiveNav('chat');
   };
@@ -277,7 +226,12 @@ export const App: React.FC = () => {
         setSelectedVersion(dom.head_version);
       }
     }
-    setBuilderPrefill({ request_id: makeReqId('bld-pano'), target_module_id: moduleId, domain_id: domainId || undefined, source: 'panorama' });
+    setBuilderPrefill({
+      request_id: makeReqId('bld-pano'),
+      target_module_id: moduleId,
+      domain_id: domainId || undefined,
+      source: 'panorama',
+    });
     setAgentMode('builder');
     setActiveNav('chat');
   };
@@ -292,13 +246,27 @@ export const App: React.FC = () => {
           : dom.head_version,
       );
     }
-    setQaPrefill({ request_id: makeReqId('qa-redir'), domain_id: spec.domain_id, module_id: spec.target_module_id, question: spec.question, prefer_existing_session: true, source: 'qa-redirect' });
+    setQaPrefill({
+      request_id: makeReqId('qa-redir'),
+      domain_id: spec.domain_id,
+      module_id: spec.target_module_id,
+      question: spec.question,
+      prefer_existing_session: true,
+      source: 'qa-redirect',
+    });
     setAgentMode('qa');
     setActiveNav('chat');
   };
 
   const handleRedirectToBuilder = (spec: QaModuleRedirectSpec) => {
-    setBuilderPrefill({ request_id: makeReqId('bld-redir'), domain_id: spec.domain_id, domain_name: spec.domain_name, target_module_id: spec.target_module_id, topic: spec.question, source: 'qa-redirect' });
+    setBuilderPrefill({
+      request_id: makeReqId('bld-redir'),
+      domain_id: spec.domain_id,
+      domain_name: spec.domain_name,
+      target_module_id: spec.target_module_id,
+      topic: spec.question,
+      source: 'qa-redirect',
+    });
     setAgentMode('builder');
     setActiveNav('chat');
   };
@@ -370,7 +338,8 @@ export const App: React.FC = () => {
   };
 
   const handleOpenBuilderFromProposal = (prop: ChangeProposal) => {
-    const modId: AtlasModuleId = (prop.module_id as AtlasModuleId | null | undefined) || 'M2';
+    const modId: AtlasModuleId =
+      (prop.module_id as AtlasModuleId | null | undefined) || 'M2';
     setBuilderPrefill({
       request_id: makeReqId('bld-prop'),
       domain_id: prop.domain_id || selectedDomainId,
@@ -424,7 +393,7 @@ export const App: React.FC = () => {
 
   const handleDraftImported = async (detail: DraftDetailResponse) => {
     setSelectedDraftId(detail.draft.draft_id);
-    await refreshDomainCollections(selectedDomainId);
+    await refreshReleasesCollections(selectedDomainId);
   };
 
   const handleReleaseSucceeded = async (newVersion: string) => {
@@ -441,12 +410,6 @@ export const App: React.FC = () => {
   const domainName = currentDomain?.display_name ?? selectedDomainId;
   const headVersion = currentDomain?.head_version ?? selectedVersion;
 
-  const pendingDraftCount = drafts.filter(
-    (d) => d.status === 'draft_for_audit' || d.status === 'needs_rebase',
-  ).length;
-  const openProposalCount = proposals.filter(
-    (p) => p.status === 'open' || p.status === 'linked_draft',
-  ).length;
   const actionableGapCount = gaps.filter(isActionableGap).length;
 
   if (authChecking) {
@@ -485,7 +448,7 @@ export const App: React.FC = () => {
         authUser={authState?.user ?? null}
         onOpenAccountModal={() => setAccountModalOpen(true)}
         activeNav={activeNav}
-        pendingReleaseCount={pendingDraftCount + openProposalCount}
+        pendingReleaseCount={pendingReleaseCount}
         onChangeNav={setActiveNav}
       />
 
@@ -528,132 +491,143 @@ export const App: React.FC = () => {
               onSelectDomain={handleSelectDomain}
               onSelectVersion={setSelectedVersion}
             />
-            <AtlasCanvas
-              bundle={
-                diffPreview && diffPreview.domainId === selectedDomainId
-                  ? diffPreview.bundle
-                  : bundleData?.bundle ?? null
-              }
-              domainId={selectedDomainId}
-              selectedVersion={selectedVersion}
-              gapCount={actionableGapCount}
-              stageAssignments={bundleData?.stage_assignments ?? {}}
-              stageCounts={bundleData?.stage_counts ?? {}}
-              stageFilter={stageFilter}
-              onStageFilterChange={setStageFilter}
-              atlasModuleAssignments={bundleData?.atlas_module_assignments}
-              atlasPrimaryModule={bundleData?.atlas_primary_module}
-              atlasModuleCounts={bundleData?.atlas_module_counts}
-              atlasModuleFilter={atlasModuleFilter}
-              onAtlasModuleFilterChange={setAtlasModuleFilter}
-              selectedCode={selectedCode}
-              onSelectCode={(code) => setSelectedCode(code)}
-              onProposeFromNode={handleProposeFromNode}
-              onAskFromNode={(term) => {
-                const assignedMods = bundleData?.atlas_module_assignments?.[term.code] ?? [];
-                const targetMod: AtlasModuleId =
-                  bundleData?.atlas_primary_module?.[term.code] ??
-                  assignedMods[0] ??
-                  (atlasModuleFilter !== 'all' ? atlasModuleFilter : 'M2');
-                setQaPrefill({
-                  request_id: makeReqId('qa-atlas'),
-                  domain_id: selectedDomainId,
-                  module_id: targetMod,
-                  question: `${domainName}领域的「${term.name}」是什么？有哪些关键约束、典型工艺或性能参数以及文献依据？`,
-                  prefer_existing_session: false,
-                  source: 'atlas',
-                });
-                setAgentMode('qa');
-                setActiveNav('chat');
-              }}
-              onOpenGapDrawer={() => setGapDrawerOpen(true)}
-              onOpenDomainRules={handleOpenDomainRules}
-              diffEntries={
-                diffPreview && diffPreview.domainId === selectedDomainId
-                  ? diffPreview.entries
-                  : []
-              }
-              diffTitle={
-                diffPreview && diffPreview.domainId === selectedDomainId
-                  ? diffPreview.title
-                  : null
-              }
-              onClearDiffPreview={() => setDiffPreview(null)}
-              loading={bundleLoading}
-              error={bundleError}
-            />
+            <LazyWorkspaceBoundary
+              label="正在加载本体图谱画布…"
+              resetKey={`atlas-${selectedDomainId}`}
+            >
+              <LazyAtlasCanvas
+                bundle={
+                  diffPreview && diffPreview.domainId === selectedDomainId
+                    ? diffPreview.bundle
+                    : bundleData?.bundle ?? null
+                }
+                domainId={selectedDomainId}
+                selectedVersion={selectedVersion}
+                gapCount={actionableGapCount}
+                stageAssignments={bundleData?.stage_assignments ?? {}}
+                stageCounts={bundleData?.stage_counts ?? {}}
+                stageFilter={stageFilter}
+                onStageFilterChange={setStageFilter}
+                atlasModuleAssignments={bundleData?.atlas_module_assignments}
+                atlasPrimaryModule={bundleData?.atlas_primary_module}
+                atlasModuleCounts={bundleData?.atlas_module_counts}
+                atlasModuleFilter={atlasModuleFilter}
+                onAtlasModuleFilterChange={setAtlasModuleFilter}
+                selectedCode={selectedCode}
+                onSelectCode={(code) => setSelectedCode(code)}
+                onProposeFromNode={handleProposeFromNode}
+                onAskFromNode={(term) => {
+                  const assignedMods =
+                    bundleData?.atlas_module_assignments?.[term.code] ?? [];
+                  const targetMod: AtlasModuleId =
+                    bundleData?.atlas_primary_module?.[term.code] ??
+                    assignedMods[0] ??
+                    (atlasModuleFilter !== 'all' ? atlasModuleFilter : 'M2');
+                  setQaPrefill({
+                    request_id: makeReqId('qa-atlas'),
+                    domain_id: selectedDomainId,
+                    module_id: targetMod,
+                    question: `${domainName}领域的「${term.name}」是什么？有哪些关键约束、典型工艺或性能参数以及文献依据？`,
+                    prefer_existing_session: false,
+                    source: 'atlas',
+                  });
+                  setAgentMode('qa');
+                  setActiveNav('chat');
+                }}
+                onOpenGapDrawer={() => setGapDrawerOpen(true)}
+                onOpenDomainRules={handleOpenDomainRules}
+                diffEntries={
+                  diffPreview && diffPreview.domainId === selectedDomainId
+                    ? diffPreview.entries
+                    : []
+                }
+                diffTitle={
+                  diffPreview && diffPreview.domainId === selectedDomainId
+                    ? diffPreview.title
+                    : null
+                }
+                onClearDiffPreview={() => setDiffPreview(null)}
+                loading={bundleLoading}
+                error={bundleError}
+              />
+            </LazyWorkspaceBoundary>
           </>
         )}
 
         {activeNav === 'chat' && (
-          <AgentHubWorkspace
-            agentMode={agentMode}
-            onChangeAgentMode={setAgentMode}
-            domains={domains}
-            domainId={selectedDomainId}
-            domainName={domainName}
-            version={selectedVersion}
-            bundle={bundleData?.bundle ?? null}
-            chatInitialPrompt={chatInitialPrompt}
-            onClearChatInitialPrompt={() => setChatInitialPrompt('')}
-            qaPrefill={qaPrefill}
-            onConsumeQaPrefill={() => setQaPrefill(null)}
-            builderPrefill={builderPrefill}
-            onConsumeBuilderPrefill={() => setBuilderPrefill(null)}
-            legacyBuilderPrefill={legacyBuilderPrefill}
-            onConsumeLegacyBuilderPrefill={() => setLegacyBuilderPrefill(null)}
-            onBridgeQaToBuilder={(opts) => {
-              setLegacyBuilderPrefill({
-                mode: 'incremental',
-                domainId: opts.domainId,
-                baselineVersion: opts.baselineVersion,
-                prompt: opts.prefillPrompt,
-              });
-              setAgentMode('builder');
-            }}
-            onRedirectToQa={handleRedirectToQa}
-            onRedirectToBuilder={handleRedirectToBuilder}
-            onViewModuleInPanorama={handleViewModuleInPanorama}
-            onLocateInAtlas={(code, targetDomainId, targetVersion) => {
-              setStageFilter('all');
-              const nextDomainId = targetDomainId || selectedDomainId;
-              const targetDom = domains.find((d) => d.id === nextDomainId);
-              const nextVersion =
-                targetVersion && targetDom?.release_versions.includes(targetVersion)
-                  ? targetVersion
-                  : targetDom?.head_version || selectedVersion;
-              if (nextDomainId && nextDomainId !== selectedDomainId) {
-                pendingSelectedCodeRef.current = code;
-                setSelectedDomainId(nextDomainId);
-                if (nextVersion) setSelectedVersion(nextVersion);
-              } else {
-                if (nextVersion && nextVersion !== selectedVersion) {
-                  setSelectedVersion(nextVersion);
-                }
-                setSelectedCode(code);
-              }
-              setActiveNav('atlas');
-            }}
-            onDraftImported={async (draftId) => {
-              await refreshDomainCollections(selectedDomainId);
-              setSelectedDraftId(draftId);
-            }}
-            onOpenSubmittedDraft={async (opts) => {
-              const isPublishedDomain = domains.some((d) => d.id === opts.domainId);
-              if (isPublishedDomain) {
-                if (opts.domainId !== selectedDomainId) {
-                  const dom = domains.find((d) => d.id === opts.domainId);
-                  setSelectedDomainId(opts.domainId);
-                  if (dom) setSelectedVersion(dom.head_version);
+          <LazyWorkspaceBoundary
+            label="正在加载智能体工作区…"
+            resetKey={`chat-${selectedDomainId}`}
+          >
+            <LazyAgentHubWorkspace
+              agentMode={agentMode}
+              onChangeAgentMode={setAgentMode}
+              domains={domains}
+              domainId={selectedDomainId}
+              domainName={domainName}
+              version={selectedVersion}
+              bundle={bundleData?.bundle ?? null}
+              chatInitialPrompt={chatInitialPrompt}
+              onClearChatInitialPrompt={() => setChatInitialPrompt('')}
+              qaPrefill={qaPrefill}
+              onConsumeQaPrefill={() => setQaPrefill(null)}
+              builderPrefill={builderPrefill}
+              onConsumeBuilderPrefill={() => setBuilderPrefill(null)}
+              legacyBuilderPrefill={legacyBuilderPrefill}
+              onConsumeLegacyBuilderPrefill={() => setLegacyBuilderPrefill(null)}
+              onBridgeQaToBuilder={(opts) => {
+                setLegacyBuilderPrefill({
+                  mode: 'incremental',
+                  domainId: opts.domainId,
+                  baselineVersion: opts.baselineVersion,
+                  prompt: opts.prefillPrompt,
+                });
+                setAgentMode('builder');
+              }}
+              onRedirectToQa={handleRedirectToQa}
+              onRedirectToBuilder={handleRedirectToBuilder}
+              onViewModuleInPanorama={handleViewModuleInPanorama}
+              onLocateInAtlas={(code, targetDomainId, targetVersion) => {
+                setStageFilter('all');
+                const nextDomainId = targetDomainId || selectedDomainId;
+                const targetDom = domains.find((d) => d.id === nextDomainId);
+                const nextVersion =
+                  targetVersion && targetDom?.release_versions.includes(targetVersion)
+                    ? targetVersion
+                    : targetDom?.head_version || selectedVersion;
+                if (nextDomainId && nextDomainId !== selectedDomainId) {
+                  pendingSelectedCodeRef.current = code;
+                  setSelectedDomainId(nextDomainId);
+                  if (nextVersion) setSelectedVersion(nextVersion);
                 } else {
-                  await refreshDomainCollections(opts.domainId);
+                  if (nextVersion && nextVersion !== selectedVersion) {
+                    setSelectedVersion(nextVersion);
+                  }
+                  setSelectedCode(code);
                 }
-                setSelectedDraftId(opts.draftId);
-              }
-              setExternalDraftTarget(opts);
-              setActiveNav('releases');
-            }}
-          />
+                setActiveNav('atlas');
+              }}
+              onDraftImported={async (draftId) => {
+                await refreshReleasesCollections(selectedDomainId);
+                setSelectedDraftId(draftId);
+              }}
+              onOpenSubmittedDraft={async (opts) => {
+                const isPublishedDomain = domains.some((d) => d.id === opts.domainId);
+                if (isPublishedDomain) {
+                  if (opts.domainId !== selectedDomainId) {
+                    const dom = domains.find((d) => d.id === opts.domainId);
+                    setSelectedDomainId(opts.domainId);
+                    if (dom) setSelectedVersion(dom.head_version);
+                  } else {
+                    await refreshReleasesCollections(opts.domainId);
+                  }
+                  setSelectedDraftId(opts.draftId);
+                }
+                setExternalDraftTarget(opts);
+                setActiveNav('releases');
+              }}
+            />
+          </LazyWorkspaceBoundary>
         )}
 
         {activeNav === 'releases' && (
@@ -665,82 +639,92 @@ export const App: React.FC = () => {
               onSelectDomain={handleSelectDomain}
               onSelectVersion={setSelectedVersion}
             />
-            <ReviewReleaseCenter
-              domainId={selectedDomainId}
-              domainName={domainName}
-              headVersion={headVersion}
-              selectedVersion={selectedVersion}
-              drafts={drafts}
-              proposals={proposals}
-              releasesData={releasesData}
-              selectedDraftId={selectedDraftId}
-              onSelectDraftId={(id) => setSelectedDraftId(id)}
-              onLocateNode={(code) => {
-                setSelectedCode(code);
-                setActiveNav('atlas');
-              }}
-              onOpenQaPaths={() => {
-                const prompts = buildQaStarterPrompts({
-                  selectedScopes: selectedDomainId
-                    ? [{ domain_id: selectedDomainId, version: selectedVersion }]
-                    : [],
-                  domains,
-                  domainId: selectedDomainId,
-                  fallbackDomainName: domainName,
-                });
-                setAgentMode('qa');
-                setChatInitialPrompt(prompts[0] ?? '');
-                setActiveNav('chat');
-              }}
-              onOpenAtlasDomain={(targetDomainId) => {
-                const targetDomain = domains.find((d) => d.id === targetDomainId);
-                if (!targetDomain) return;
-                setSelectedDomainId(targetDomain.id);
-                setSelectedVersion(targetDomain.head_version);
-                setSelectedCode('');
-                setActiveNav('atlas');
-              }}
-              onPreviewDiffInAtlas={(title, previewBundle, entries) => {
-                setDiffPreview({
-                  domainId: selectedDomainId,
-                  title,
-                  bundle: previewBundle,
-                  entries,
-                });
-                if (entries[0]?.code) setSelectedCode(entries[0].code);
-                setActiveNav('atlas');
-              }}
-              onDraftImported={handleDraftImported}
-              onDraftsChanged={() => refreshDomainCollections(selectedDomainId)}
-              onReleaseSucceeded={handleReleaseSucceeded}
-              externalDraftTarget={externalDraftTarget}
-              onConsumeExternalDraftTarget={() => setExternalDraftTarget(null)}
-              onBackToBuilderSession={(sessionId) => {
-                setLegacyBuilderPrefill({ openSessionId: sessionId });
-                setAgentMode('builder');
-                setActiveNav('chat');
-              }}
-              onOpenBuilderFromProposal={handleOpenBuilderFromProposal}
-            />
+            <LazyWorkspaceBoundary
+              label="正在加载变更与发版中心…"
+              resetKey={`releases-${selectedDomainId}`}
+            >
+              <LazyReviewReleaseCenter
+                domainId={selectedDomainId}
+                domainName={domainName}
+                headVersion={headVersion}
+                selectedVersion={selectedVersion}
+                drafts={drafts}
+                proposals={proposals}
+                releasesData={releasesData}
+                loading={releasesLoading}
+                selectedDraftId={selectedDraftId}
+                onSelectDraftId={(id) => setSelectedDraftId(id)}
+                onLocateNode={(code) => {
+                  setSelectedCode(code);
+                  setActiveNav('atlas');
+                }}
+                onOpenQaPaths={() => {
+                  const prompts = buildQaStarterPrompts({
+                    selectedScopes: selectedDomainId
+                      ? [{ domain_id: selectedDomainId, version: selectedVersion }]
+                      : [],
+                    domains,
+                    domainId: selectedDomainId,
+                    fallbackDomainName: domainName,
+                  });
+                  setAgentMode('qa');
+                  setChatInitialPrompt(prompts[0] ?? '');
+                  setActiveNav('chat');
+                }}
+                onOpenAtlasDomain={(targetDomainId) => {
+                  const targetDomain = domains.find((d) => d.id === targetDomainId);
+                  if (!targetDomain) return;
+                  setSelectedDomainId(targetDomain.id);
+                  setSelectedVersion(targetDomain.head_version);
+                  setSelectedCode('');
+                  setActiveNav('atlas');
+                }}
+                onPreviewDiffInAtlas={(title, previewBundle, entries) => {
+                  setDiffPreview({
+                    domainId: selectedDomainId,
+                    title,
+                    bundle: previewBundle,
+                    entries,
+                  });
+                  if (entries[0]?.code) setSelectedCode(entries[0].code);
+                  setActiveNav('atlas');
+                }}
+                onDraftImported={handleDraftImported}
+                onDraftsChanged={() => refreshReleasesCollections(selectedDomainId)}
+                onReleaseSucceeded={handleReleaseSucceeded}
+                externalDraftTarget={externalDraftTarget}
+                onConsumeExternalDraftTarget={() => setExternalDraftTarget(null)}
+                onBackToBuilderSession={(sessionId) => {
+                  setLegacyBuilderPrefill({ openSessionId: sessionId });
+                  setAgentMode('builder');
+                  setActiveNav('chat');
+                }}
+                onOpenBuilderFromProposal={handleOpenBuilderFromProposal}
+              />
+            </LazyWorkspaceBoundary>
           </>
         )}
       </main>
 
       {/* Slide-over Drawers from Atlas Toolbar */}
-      <GapDrawer
-        open={gapDrawerOpen}
-        domainId={selectedDomainId}
-        domainName={domainName}
-        gaps={gaps}
-        loading={gapsLoading}
-        onClose={() => setGapDrawerOpen(false)}
-        onLocateNode={(code) => {
-          setSelectedCode(code);
-          setActiveNav('atlas');
-        }}
-        onConvertGapToProposal={handleConvertGapToProposal}
-        onGapsChanged={() => refreshDomainCollections(selectedDomainId)}
-      />
+      {gapDrawerOpen && (
+        <LazyWorkspaceBoundary fallback={null} resetKey={`gap-${selectedDomainId}`}>
+          <LazyGapDrawer
+            open={gapDrawerOpen}
+            domainId={selectedDomainId}
+            domainName={domainName}
+            gaps={gaps}
+            loading={gapsLoading}
+            onClose={() => setGapDrawerOpen(false)}
+            onLocateNode={(code) => {
+              setSelectedCode(code);
+              setActiveNav('atlas');
+            }}
+            onConvertGapToProposal={handleConvertGapToProposal}
+            onGapsChanged={() => refreshAfterGapChange(selectedDomainId)}
+          />
+        </LazyWorkspaceBoundary>
+      )}
 
       <AppGovernanceModals
         domainName={domainName}
@@ -763,6 +747,7 @@ export const App: React.FC = () => {
           onClose={() => setAccountModalOpen(false)}
           onLoggedOut={() => {
             setAccountModalOpen(false);
+            resetWorkspaceData();
             setAuthState({
               auth_enabled: true,
               authenticated: false,

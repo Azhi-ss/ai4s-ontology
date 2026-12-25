@@ -1,5 +1,24 @@
 {$WORKBENCH_SITE_ADDRESS::80} {
-	encode gzip zstd
+	encode zstd gzip
+
+	# Authentication is enforced by the built-in web login (WORKBENCH_AUTH_ENABLED=true,
+	# wb_session HttpOnly cookie) so reverse proxies / CDNs (e.g. Cloudflare) can directly
+	# cache hashed static assets with Cache-Status: HIT instead of BYPASS.
+	#
+	# Cache-Control headers are emitted status-aware by the FastAPI backend
+	# (ImmutableStaticFiles sets "public, max-age=31536000, immutable" on 200/304 /assets/*;
+	# serve_spa sets "public, max-age=86400" on 200 /favicon.svg & /logo.svg and "no-cache"
+	# on SPA HTML), avoiding duplicate headers or caching 404/502 error responses as immutable.
+	#
+	# If an extra gateway HTTP Basic Auth layer is ever required, scope it ONLY to
+	# non-static routes so /assets/*, /favicon.svg, and /logo.svg stay edge-cacheable:
+	#
+	# @non_static {
+	# 	not path /assets/* /favicon.svg /logo.svg
+	# }
+	# basic_auth @non_static {
+	# 	<username> <bcrypt-hash>
+	# }
 
 	# Allow PDF/literature uploads up to 100 MB
 	request_body {

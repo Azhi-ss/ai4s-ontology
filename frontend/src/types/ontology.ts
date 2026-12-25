@@ -13,6 +13,7 @@ export interface DomainInfo {
   owner: string;
   head_version: string;
   release_versions: string[];
+  pending_release_count?: number;
   suggested_questions?: string[];
   module_suggested_questions?: Partial<Record<AtlasModuleId, string[]>>;
 }

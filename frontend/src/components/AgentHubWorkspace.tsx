@@ -14,11 +14,18 @@ import type {
   QaPrefillRequest,
 } from '../types/ontology';
 import { AgentEntryPlaza } from './AgentEntryPlaza';
-import { ChatWorkspace } from './ChatWorkspace';
-import {
-  OntologyBuilderWorkspace,
-  type LegacyBuilderBridgeRequest,
-} from './OntologyBuilderWorkspace';
+import { LazyWorkspaceBoundary } from './LazyWorkspaces';
+import type { LegacyBuilderBridgeRequest } from './OntologyBuilderWorkspace';
+
+const LazyChatWorkspace = React.lazy(() =>
+  import('./ChatWorkspace').then((m) => ({ default: m.ChatWorkspace })),
+);
+
+const LazyOntologyBuilderWorkspace = React.lazy(() =>
+  import('./OntologyBuilderWorkspace').then((m) => ({
+    default: m.OntologyBuilderWorkspace,
+  })),
+);
 
 interface AgentHubWorkspaceProps {
   agentMode: AgentModeId;
@@ -119,39 +126,49 @@ export const AgentHubWorkspace: React.FC<AgentHubWorkspaceProps> = ({
 
   if (agentMode === 'builder') {
     return (
-      <OntologyBuilderWorkspace
-        domains={domains}
-        currentDomainId={domainId}
-        currentVersion={version}
-        prefillRequest={builderPrefill}
-        onConsumePrefillRequest={onConsumeBuilderPrefill}
-        legacyPrefillRequest={legacyBuilderPrefill}
-        onConsumeLegacyPrefillRequest={onConsumeLegacyBuilderPrefill}
-        onSwitchAgentMode={handleSwitchAgentMode}
-        onBackToAgents={handleBackToAgents}
-        onLocateInAtlas={onLocateInAtlas}
-        onOpenSubmittedDraft={onOpenSubmittedDraft}
-      />
+      <LazyWorkspaceBoundary
+        label="正在加载本体构建智能体…"
+        resetKey={`agent-${agentMode}`}
+      >
+        <LazyOntologyBuilderWorkspace
+          domains={domains}
+          currentDomainId={domainId}
+          currentVersion={version}
+          prefillRequest={builderPrefill}
+          onConsumePrefillRequest={onConsumeBuilderPrefill}
+          legacyPrefillRequest={legacyBuilderPrefill}
+          onConsumeLegacyPrefillRequest={onConsumeLegacyBuilderPrefill}
+          onSwitchAgentMode={handleSwitchAgentMode}
+          onBackToAgents={handleBackToAgents}
+          onLocateInAtlas={onLocateInAtlas}
+          onOpenSubmittedDraft={onOpenSubmittedDraft}
+        />
+      </LazyWorkspaceBoundary>
     );
   }
 
   return (
-    <ChatWorkspace
-      domains={domains}
-      domainId={domainId}
-      domainName={domainName}
-      version={version}
-      bundle={bundle}
-      initialPrompt={chatInitialPrompt}
-      onClearInitialPrompt={onClearChatInitialPrompt}
-      qaPrefill={qaPrefill}
-      onConsumeQaPrefill={onConsumeQaPrefill}
-      onLocateInAtlas={onLocateInAtlas}
-      onSwitchAgentMode={handleSwitchAgentMode}
-      onBackToAgents={handleBackToAgents}
-      onRedirectToQa={onRedirectToQa}
-      onRedirectToBuilder={onRedirectToBuilder}
-      onViewModuleInPanorama={onViewModuleInPanorama}
-    />
+    <LazyWorkspaceBoundary
+      label="正在加载知识问答工作区…"
+      resetKey={`agent-${agentMode}`}
+    >
+      <LazyChatWorkspace
+        domains={domains}
+        domainId={domainId}
+        domainName={domainName}
+        version={version}
+        bundle={bundle}
+        initialPrompt={chatInitialPrompt}
+        onClearInitialPrompt={onClearChatInitialPrompt}
+        qaPrefill={qaPrefill}
+        onConsumeQaPrefill={onConsumeQaPrefill}
+        onLocateInAtlas={onLocateInAtlas}
+        onSwitchAgentMode={handleSwitchAgentMode}
+        onBackToAgents={handleBackToAgents}
+        onRedirectToQa={onRedirectToQa}
+        onRedirectToBuilder={onRedirectToBuilder}
+        onViewModuleInPanorama={onViewModuleInPanorama}
+      />
+    </LazyWorkspaceBoundary>
   );
 };

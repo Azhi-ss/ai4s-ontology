@@ -1,5 +1,6 @@
 import katex from 'katex';
 import 'katex/contrib/mhchem';
+import 'katex/dist/katex.min.css';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { AgentCitation } from '../../types/ontology';
 import { SAFE_HTTP_URL_RE } from './ChatEvidenceSidebar';

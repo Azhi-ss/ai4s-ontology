@@ -49,6 +49,7 @@ interface ReviewReleaseCenterProps {
   drafts: DraftSummary[];
   proposals: ChangeProposal[];
   releasesData: ReleasesResponse | null;
+  loading?: boolean;
   selectedDraftId: string | null;
   onSelectDraftId: (draftId: string) => void;
   onLocateNode: (code: string) => void;
@@ -87,6 +88,7 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
   drafts,
   proposals,
   releasesData,
+  loading = false,
   selectedDraftId,
   onSelectDraftId,
   onLocateNode,
@@ -587,6 +589,7 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
           effectiveDraftId={effectiveDraftId}
           selectedProposalId={selectedProposal?.proposal_id ?? null}
           isImportPrimary={activeStepPrimary === 'import'}
+          loading={!overrideCtx && loading}
           onOpenImportModal={() => {
             setImportError(null);
             setImportModalOpen(true);
@@ -609,8 +612,8 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
               onLocateNode={onLocateNode}
               onOpenBuilderFromProposal={onOpenBuilderFromProposal}
             />
-          ) : loadingDetail && !detail ? (
-            <p className="meta-text">正在加载草稿详情…</p>
+          ) : (loading && !overrideCtx && activeDrafts.length === 0) || (loadingDetail && !detail) ? (
+            <p className="meta-text">正在加载变更与草稿详情…</p>
           ) : detailError ? (
             <div className="banner banner-error">
               <span>{detailError}</span>

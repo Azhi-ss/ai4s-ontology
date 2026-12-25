@@ -20,7 +20,12 @@ def _require_auth_except_health(
 ) -> None:
     if request.url.path.rstrip("/") == "/api/v1/health":
         return
-    get_actor_context(request=request, settings=settings)
+    get_actor_context(
+        request=request,
+        x_actor_name=None,
+        x_actor_email=None,
+        settings=settings,
+    )
 
 
 router = APIRouter(prefix="/api/v1")
