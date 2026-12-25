@@ -1,5 +1,5 @@
 import React from 'react';
-import type { ActorInfo, AuthUser, DomainInfo } from '../types/ontology';
+import type { AuthUser, DomainInfo } from '../types/ontology';
 
 const GitHubIcon = () => (
   <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -10,11 +10,9 @@ const GitHubIcon = () => (
 export type NavTabId = 'panorama' | 'atlas' | 'chat' | 'releases';
 
 interface DomainShellProps {
-  actor: ActorInfo | string;
   authEnabled?: boolean;
   authUser?: AuthUser | null;
   onOpenAccountModal?: () => void;
-  dataDirName: string;
   activeNav: NavTabId;
   pendingReleaseCount: number;
   onChangeNav: (nav: NavTabId) => void;
@@ -81,17 +79,13 @@ export const DomainContextBar: React.FC<DomainContextBarProps> = ({
 };
 
 export const DomainShell: React.FC<DomainShellProps> = ({
-  actor,
   authEnabled = false,
   authUser = null,
   onOpenAccountModal,
-  dataDirName,
   activeNav,
   pendingReleaseCount,
   onChangeNav,
 }) => {
-  const actorName = typeof actor === 'string' ? actor : actor?.name || '领域负责人';
-
   return (
     <header className="shell-header">
       <div className="shell-left">
@@ -142,7 +136,7 @@ export const DomainShell: React.FC<DomainShellProps> = ({
         </button>
       </nav>
 
-      <div className="shell-right" title={`数据仓：${dataDirName}`}>
+      <div className="shell-right">
         <a
           className="shell-github-link"
           href="https://github.com/Azhi-ss/ontology-workbench"
@@ -154,7 +148,7 @@ export const DomainShell: React.FC<DomainShellProps> = ({
         >
           <GitHubIcon />
         </a>
-        {authEnabled && authUser ? (
+        {authEnabled && authUser && (
           <button
             type="button"
             onClick={onOpenAccountModal}
@@ -173,12 +167,6 @@ export const DomainShell: React.FC<DomainShellProps> = ({
               {authUser.role === 'admin' ? '领域负责人' : '成员'}
             </span>
           </button>
-        ) : (
-          <>
-            <span>负责人：{actorName}</span>
-            <span>·</span>
-            <span>{dataDirName}</span>
-          </>
         )}
       </div>
     </header>

@@ -11,7 +11,6 @@ import { ReviewReleaseCenter } from './components/ReviewReleaseCenter';
 import { TopLayerPanorama } from './components/TopLayerPanorama';
 import { buildQaStarterPrompts } from './components/chat/ChatSettingsAndSidebar';
 import type {
-  ActorInfo,
   AgentModeId,
   AtlasModuleFilterId,
   AtlasModuleId,
@@ -42,8 +41,6 @@ export const App: React.FC = () => {
   const [authState, setAuthState] = useState<AuthMeResponse | null>(null);
   const [accountModalOpen, setAccountModalOpen] = useState(false);
 
-  const [actor, setActor] = useState<ActorInfo | string>('领域负责人');
-  const [dataDirName, setDataDirName] = useState('ontology-workbench-data');
   const [domains, setDomains] = useState<DomainInfo[]>([]);
   const [selectedDomainId, setSelectedDomainId] = useState<string>(() => {
     if (typeof window === 'undefined') return '';
@@ -111,8 +108,6 @@ export const App: React.FC = () => {
     async (preferDomainId?: string, preferVersion?: string) => {
       try {
         const ctx = await apiClient.getContext();
-        setActor(ctx.actor);
-        setDataDirName(ctx.data_dir_name);
         setDomains(ctx.domains);
         setContextError(null);
 
@@ -497,11 +492,9 @@ export const App: React.FC = () => {
   return (
     <div className="app-shell">
       <DomainShell
-        actor={actor}
         authEnabled={Boolean(authState?.auth_enabled)}
         authUser={authState?.user ?? null}
         onOpenAccountModal={() => setAccountModalOpen(true)}
-        dataDirName={dataDirName}
         activeNav={activeNav}
         pendingReleaseCount={pendingDraftCount + openProposalCount}
         onChangeNav={setActiveNav}
