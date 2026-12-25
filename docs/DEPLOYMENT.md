@@ -92,10 +92,15 @@ $EDITOR .env
 
 ## 5. 日常更新与备份
 
-- **升级代码**：
+- **按标签部署（发布）**：`deploy.sh` 只按 Git 标签构建镜像，不再依赖手工打 bundle。
   ```bash
-  git pull
-  ./deploy.sh
+  ./deploy.sh              # 部署最新 v* 标签
+  ./deploy.sh v1.0.0       # 部署指定标签
+  ```
+  脚本会先 `git fetch --tags`，要求工作区干净，然后 `git checkout --detach <tag>` 再 `docker compose up -d --build`，并在启动前打印当前部署的标签与提交；构建完成后会自动回到原来的分支。
+- **回滚**：部署上一个标签即可（同样会重建镜像并做 health / bwrap 自检）：
+  ```bash
+  ./deploy.sh v0.9.3       # 换成上一个标签
   ```
 - **备份数据**：所有状态（本体版本 Git 仓、SQLite 账号与审校记录、QA 会话、建本体会话）全部位于 `HOST_DATA_DIR`，文献原始文件位于 `HOST_CORPUS_DIR`。定期备份这两个目录即可完整恢复。
 - **本地开发不受影响**：在宿主机直接运行 `make dev` / `pytest` 时，`WORKBENCH_AUTH_ENABLED` 默认为 `false`，保留原有单人免登录体验与 macOS Seatbelt 沙箱。
