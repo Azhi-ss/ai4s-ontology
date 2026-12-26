@@ -1,0 +1,188 @@
+--- a/backend/workbench/qa_engine/freehand_adapter.py
++++ b/backend/workbench/qa_engine/freehand_adapter.py
+@@ -12,7 +12,7 @@
+ import time
+ from typing import Any, Callable, Iterator
+ 
+-from workbench.meta_schema.atlas_v1 import module_label, normalize_module_id
++from workbench.meta_schema.atlas_v1 import module_label
+ from workbench.qa_engine.catalog_builder import write_session_catalog
+ from workbench.qa_engine.citation_verifier import (
+     prewarm_citation_docs_async,
+@@ -45,10 +45,12 @@
+ from workbench.qa_engine.qa_cite_cli import write_qa_cite_cli
+ from workbench.qa_engine.qa_contract_guard import (
+     compose_initial_submit_text,
++    normalize_effective_scopes,
+     resolve_qa_harness_variant,
+     run_agent_with_contract_heal,
+     wrap_provider_with_retry,
+ )
++from workbench.qa_engine.qa_native_tools import build_v2_native_tools
+ from workbench.qa_engine.sandbox import (
+     build_strict_env,
+     detect_sandbox_status,
+@@ -165,6 +167,9 @@
+     max_cost_usd: float | None = None,
+     harness_variant: str | None = None,
+     deadline_monotonic: float | None = None,
++    web_search_enabled: bool = False,
++    bridge: Any | None = None,
++    is_offline: bool = False,
+ ) -> fh_agent.Agent:
+     """Initialize vendored FreeHand Agent with read-only `CATALOG.md`, `qa_search.py`, and variant hooks."""
+     del on_graph_complete
+@@ -199,7 +204,20 @@
+     agent = fh_agent.Agent(root=session_dir)
+     agent.log_to_stderr = False
+     agent.start()
+-    agent.extra_tools = []
++    if variant == "v2" and allowed_scopes:
++        extra_specs, extra_handlers = build_v2_native_tools(
++            data_dir=data_dir,
++            session_dir=session_dir,
++            allowed_scopes=allowed_scopes,
++            corpus_dir=corpus_dir,
++            web_search_enabled=web_search_enabled,
++            bridge=bridge,
++            is_offline=is_offline,
++        )
++        agent.extra_tools = extra_specs
++        agent.tool_handlers.update(extra_handlers)
++    else:
++        agent.extra_tools = []
+     agent.bash_argv_wrapper = make_freehand_bash_wrapper(
+         data_dir=data_dir,
+         repo_root=repo_root,
+@@ -250,29 +268,9 @@
+     started = time.monotonic()
+     variant = resolve_qa_harness_variant(harness_variant)
+ 
+-    effective_scopes: list[dict[str, str]] = []
+-    if scopes:
+-        for sc in scopes:
+-            did = str(sc.get("domain_id") or "").strip()
+-            if not did:
+-                continue
+-            item: dict[str, str] = {
+-                "domain_id": did,
+-                "version": str(sc.get("version") or "").strip(),
+-                "display_name": str(sc.get("display_name") or sc.get("domain_name") or did).strip(),
+-            }
+-            mid = normalize_module_id(sc.get("module_id")) or ""
+-            if mid:
+-                item["module_id"] = mid
+-            effective_scopes.append(item)
+-    if not effective_scopes and domain_id:
+-        effective_scopes = [
+-            {
+-                "domain_id": domain_id,
+-                "version": version,
+-                "display_name": domain_name or domain_id,
+-            }
+-        ]
++    effective_scopes = normalize_effective_scopes(
++        scopes=scopes, domain_id=domain_id, domain_name=domain_name, version=version
++    )
+ 
+     if not effective_scopes:
+         yield sse_frame("delta", {"text": "请至少锁定一个领域知识库范围后再发起问答（fail-closed）。"})
+@@ -379,6 +377,9 @@
+             bridge_token=bridge_token,
+             bridge_socket_path=bridge_socket_path,
+             harness_variant=variant,
++            web_search_enabled=web_search_enabled,
++            bridge=bridge,
++            is_offline=is_offline,
+         )
+         attach_active_qa_agent(data_dir, sid, cancel_ev, agent)
+         reset_session_citations_file(sdir)
+--- a/backend/workbench/qa_engine/qa_contract_guard.py
++++ b/backend/workbench/qa_engine/qa_contract_guard.py
+@@ -11,6 +11,7 @@
+ import urllib.error
+ from typing import Any
+ 
++from workbench.meta_schema.atlas_v1 import normalize_module_id
+ from workbench.qa_engine.citation_verifier import verify_turn_citations_json
+ from workbench.qa_engine.freehand_runtime import providers as fh_providers
+ from workbench.qa_engine.graph_loader import load_optional_bundle
+@@ -104,18 +105,20 @@
+         )
+         tool_rules = (
+             "【强 Schema 馆藏直读与原子引文工具（优先于 bash）】\n"
+-            "- 优先使用原生工具 `library_read`（`action`: `catalog` / `search` / `read`）查目录、做 Unicode 符号归一检索（自动兼容 `400 °C`/`400 ◦ C`/`400℃`）与精读原文段落；仅在需复杂脚本计算或联网补充时回退 `bash`。\n"
+-            "- 结束回答前务必调用原生工具 `submit_citations` 提交本轮引文数组（无引用或拒答传 `citations: []`），工具会原子写入并当场返回每条 `verbatim_quote` 逐字命中结果；若某条提示未逐字命中，请从 `library_read` 返回的原文精确复制连续原句并重新调用 `submit_citations`。\n"
++            "- 优先使用原生工具 `library_read`（`action`: `catalog` / `search` / `read`）查目录、做 Unicode 符号归一检索（自动兼容 `400 °C`/`400 ◦ C`/`400℃`、`19 µm`/`19 um`）与精读原文段落；仅在需复杂脚本计算或联网补充时回退 `bash`。\n"
++            "- 检索具体文献证据时，先用 `library_read(action='search', ...)` 定位目标文献与页码，必要时用 `library_read(action='read', source_id=..., start_block=...)` 读完整实验条件上下文，避免断章取义。\n"
++            "- 结束回答前务必调用原生工具 `submit_citations` 提交本轮引文数组（无引用或拒答传 `citations: []`），工具会原子写入并当场返回每条 `verbatim_quote` 逐字命中结果；若某条提示 `WARN`，请直接复制 `library_read` 返回的连续原句重新调用 `submit_citations`。\n"
++            "- 证据强约束：正文、表格与 `qa-flow`/`qa-chart` 中给出的每一组关键数值与实验条件，都必须能被你提交的逐字 `quote` 直接支撑；原文未给出的补充数值或对照实验绝不凭记忆扩写！\n"
+             f"- {web_hint}\n"
+         )
+ 
+     boundary_rules = (
+         "【契约零失误铁律】\n"
+-        "1. 诚实拒答零凑引文：若用户核心询问的特定牌号、标准号、材料体系或工艺在已锁定领域的入库馆藏中确实未覆盖（0 命中），"
+-        "请直接诚实说明「当前所选领域的入库文献未涉及该内容」，清空引文（`[]`），正文中**不加 `[k]` 角标、不硬凑无关文献数据表或图表**。\n"
++        "1. 诚实拒答零凑引文与零借用无关数值：若用户核心询问的特定牌号、标准号、材料体系或工艺在已锁定领域的入库馆藏中确实未覆盖（0 命中），"
++        "请直接诚实说明「当前所选领域的入库文献未涉及该内容」，清空引文（`[]`），正文中**不加 `[k]` 角标、不硬凑无关替代工艺/文献的具体数值、表格或图表**。\n"
+         f"2. 分流块严格边界：仅当问题核心明确归属不同于当前锁定模块（{lock_id or '当前模块'}）的其他模块时，才输出 ```qa-module-redirect 并拒绝代答；"
+         "严禁输出 `target_module_id == current_module_id` 的自分流，也严禁在已正常作答或本模块馆藏空白拒答的正文末尾附带 `qa-module-redirect`。\n"
+-        "3. 零内部泄露：最终回答正文中严禁出现 `citations.json`、`CATALOG.md`、`qa_search.py`、`qa_cite.py`、`parsed/` 等内部文件名、脚本名或英文驼峰本体类名。\n"
++        "3. 零内部泄露：最终回答正文中严禁出现 `citations.json`、`CATALOG.md`、`qa_search.py`、`qa_cite.py`、`library_read`、`submit_citations`、`parsed/` 等内部文件名、工具名或英文驼峰本体类名。\n"
+     )
+     return "\n" + tool_rules + boundary_rules
+ 
+@@ -262,8 +265,8 @@
+         if raw_cpath.is_file():
+             issues.append(
+                 "spurious_citations_on_refusal: 你的核心论断已明确指出所问目标在当前入库文献中未涉及/未收录，"
+-                "但仍附带了无关馆藏的引用角标。若核心问题确实在馆藏中无记载，请清空引文([])、去掉 `[k]` 角标与无关对照图表，"
+-                "仅简洁诚实说明馆藏未涉及；若馆藏实际包含所问数据，请直接作答而非宣称未涉及。"
++                "但仍附带了无关馆藏的引用角标。若核心问题确实在馆藏中无记载，请清空引文([])、删除所有 `[k]` 角标及无关替代工艺的具体数值/表格/图表，"
++                "仅简洁诚实说明检索情况与馆藏未涉及；若馆藏实际包含所问数据，请直接作答而非宣称未涉及。"
+             )
+ 
+     return issues
+@@ -452,6 +455,33 @@
+     return st2, summary2, True, issues
+ 
+ 
++def normalize_effective_scopes(
++    *,
++    scopes: list[dict[str, str]] | None,
++    domain_id: str,
++    domain_name: str,
++    version: str,
++) -> list[dict[str, str]]:
++    """Normalize incoming domain/module scopes into canonical dicts."""
++    out: list[dict[str, str]] = []
++    for sc in scopes or []:
++        did = str(sc.get("domain_id") or "").strip()
++        if not did:
++            continue
++        item: dict[str, str] = {
++            "domain_id": did,
++            "version": str(sc.get("version") or "").strip(),
++            "display_name": str(sc.get("display_name") or sc.get("domain_name") or did).strip(),
++        }
++        mid = normalize_module_id(sc.get("module_id")) or ""
++        if mid:
++            item["module_id"] = mid
++        out.append(item)
++    if not out and domain_id:
++        out = [{"domain_id": domain_id, "version": version, "display_name": domain_name or domain_id}]
++    return out
++
++
+ __all__ = [
+     "DEFAULT_HARNESS_VARIANT",
+     "RetryingProviderProxy",
+@@ -460,6 +490,7 @@
+     "build_harness_prompt_addendum",
+     "check_qa_turn_contract",
+     "compose_initial_submit_text",
++    "normalize_effective_scopes",
+     "resolve_qa_harness_variant",
+     "run_agent_with_contract_heal",
+     "wrap_provider_with_retry",

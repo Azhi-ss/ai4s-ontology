@@ -66,6 +66,7 @@ export interface AgentStreamCallbacks {
   onMeta?: (meta: Record<string, unknown>) => void;
   onToolStart?: (step: AgentBashStep) => void;
   onToolEnd?: (step: AgentBashStep) => void;
+  onReset?: (info: { reason?: string; issues?: string[] }) => void;
   onDelta?: (text: string) => void;
   onCitations?: (citations: AgentCitation[], draftFiles: string[]) => void;
   onMetrics?: (metrics: AgentTurnMetrics) => void;
@@ -142,6 +143,13 @@ export async function streamAgentChat(
         truncated: Boolean(parsed.truncated),
         duration_ms: typeof parsed.duration_ms === 'number' ? parsed.duration_ms : undefined,
         trace_step: traceStep,
+      });
+    } else if (eventType === 'reset') {
+      callbacks.onReset?.({
+        reason: typeof parsed.reason === 'string' ? parsed.reason : undefined,
+        issues: Array.isArray(parsed.issues)
+          ? parsed.issues.map((item) => String(item))
+          : undefined,
       });
     } else if (eventType === 'delta') {
       callbacks.onDelta?.(String(parsed.text ?? ''));

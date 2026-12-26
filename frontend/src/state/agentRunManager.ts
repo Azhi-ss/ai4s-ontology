@@ -281,6 +281,18 @@ export async function stopBuilderRun(
   return stoppedSession;
 }
 
+export function applyQaResetToMessage(msg: AgentChatMessage): AgentChatMessage {
+  return {
+    ...msg,
+    content: '',
+    tools: [],
+    trace_steps: [],
+    citations: [],
+    draft_files: [],
+    error: undefined,
+  };
+}
+
 function mutateQaRun(
   runKey: string,
   updater: (run: QaRunState) => QaRunState,
@@ -441,6 +453,9 @@ export async function startQaRun(args: {
               trace_steps: nextTraces.length > 0 ? nextTraces : m.trace_steps,
             };
           });
+        },
+        onReset: () => {
+          patchAsst(applyQaResetToMessage);
         },
         onDelta: (deltaText) => {
           patchAsst((m) => ({ ...m, content: m.content + deltaText }));

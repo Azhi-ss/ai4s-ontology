@@ -175,6 +175,7 @@ def _build_seatbelt_profile(
         data_real / ".git",
         data_real / ".workbench",
         repo_real / ".env",
+        repo_real / ".agents",
         *_collect_denied_scope_paths(data_real, allowed_scopes),
         *_resolve_corpus_deny_paths(data_real, repo_real, sess_real, corpus_dir=corpus_dir),
     ]
@@ -402,7 +403,12 @@ def build_strict_seatbelt_profile(
     py_rules = "\n".join(f'  (subpath "{_sbpl_path(p)}")' for p in py_dirs)
 
     real_home = Path(os.path.expanduser("~"))
-    deny_read_paths: list[Path] = [workbench_real, data_real / ".git", repo_real / ".env"]
+    deny_read_paths: list[Path] = [
+        workbench_real,
+        data_real / ".git",
+        repo_real / ".env",
+        repo_real / ".agents",
+    ]
     for sensitive in (real_home / ".pi", real_home / ".ssh"):
         s_real = sensitive.resolve() if sensitive.exists() else sensitive
         if not (
@@ -466,6 +472,7 @@ def build_strict_seatbelt_profile(
   (subpath "{_sbpl_path(repo_real)}")
   (literal "{_sbpl_path(sess_real / 'CATALOG.md')}")
   (literal "{_sbpl_path(sess_real / 'qa_search.py')}")
+  (literal "{_sbpl_path(sess_real / 'qa_cite.py')}")
 )
 {net_rules}"""
 

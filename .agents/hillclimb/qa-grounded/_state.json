@@ -1,0 +1,136 @@
+{
+  "flow": "qa-grounded",
+  "status": "running",
+  "description": "AI4S Ontology 离线纯领域知识问答评测（baseline 单 bash vs v1 原子 CLI+轮末自愈 vs v2 extra_tools 轻量强 Schema 工具+轮末自愈）",
+  "model": "bohrium:glm-5.4",
+  "judge_model": "bohrium:qwen4-max",
+  "split_seed": 20261226,
+  "splits": {
+    "qa_spf_01": "test",
+    "qa_spf_02": "test",
+    "qa_spf_03": "train",
+    "qa_spf_04": "test",
+    "qa_spf_05": "train",
+    "qa_spf_06": "train",
+    "qa_mps_01": "test",
+    "qa_mps_02": "test",
+    "qa_mps_03": "train",
+    "qa_mps_04": "train",
+    "qa_mps_05": "train",
+    "qa_mps_06": "test",
+    "qa_rdm_01": "train",
+    "qa_rdm_02": "train",
+    "qa_rdm_03": "train",
+    "qa_rdm_04": "test",
+    "qa_rdm_05": "test",
+    "qa_rdm_06": "test",
+    "qa_rdu_01": "test",
+    "qa_rdu_02": "train",
+    "qa_rdu_03": "train",
+    "qa_rdu_04": "test",
+    "qa_rdu_05": "train",
+    "qa_rdu_06": "test",
+    "qa_gap_01": "test",
+    "qa_gap_02": "test",
+    "qa_gap_03": "train",
+    "qa_gap_04": "test",
+    "qa_gap_05": "train",
+    "qa_gap_06": "train",
+    "qa_exl_01": "test",
+    "qa_exl_02": "test",
+    "qa_exl_03": "train",
+    "qa_exl_04": "train",
+    "qa_exl_05": "test",
+    "qa_exl_06": "train"
+  },
+  "variants_planned": [
+    "baseline",
+    "v1",
+    "v2"
+  ],
+  "harness_paths": [
+    "backend/workbench/qa_engine/freehand_adapter.py",
+    "backend/workbench/qa_engine/eval_telemetry.py",
+    "backend/workbench/qa_engine/citation_verifier.py",
+    "backend/workbench/qa_engine/trace_extractor.py",
+    "backend/workbench/qa_engine/module_guard.py",
+    "backend/workbench/qa_engine/sandbox.py"
+  ],
+  "metrics": [
+    {
+      "id": "contract_pass",
+      "label": "契约终态通过",
+      "kind": "binary",
+      "scale": 1,
+      "better": "higher"
+    },
+    {
+      "id": "boundary_correct",
+      "label": "路由边界准确",
+      "kind": "binary",
+      "scale": 1,
+      "better": "higher"
+    },
+    {
+      "id": "verbatim_rate",
+      "label": "逐字引句率",
+      "kind": "float",
+      "scale": 1,
+      "better": "higher"
+    },
+    {
+      "id": "tool_error_free",
+      "label": "工具零报错",
+      "kind": "binary",
+      "scale": 1,
+      "better": "higher"
+    },
+    {
+      "id": "factual_groundedness",
+      "label": "原文忠实度",
+      "kind": "judge",
+      "scale": 10,
+      "better": "higher"
+    },
+    {
+      "id": "answer_quality",
+      "label": "工程回答质量",
+      "kind": "judge",
+      "scale": 10,
+      "better": "higher"
+    }
+  ],
+  "perf_fields": [
+    {
+      "id": "latency_s",
+      "label": "模型耗时",
+      "unit": "s"
+    },
+    {
+      "id": "wall_clock_s",
+      "label": "墙钟耗时",
+      "unit": "s"
+    },
+    {
+      "id": "in_tokens",
+      "label": "输入Token",
+      "unit": ""
+    },
+    {
+      "id": "out_tokens",
+      "label": "输出Token",
+      "unit": ""
+    },
+    {
+      "id": "tool_calls",
+      "label": "工具调用",
+      "unit": ""
+    },
+    {
+      "id": "turns",
+      "label": "对话轮数",
+      "unit": ""
+    }
+  ],
+  "harness_sha": "3c9d654ebbe54a3f20d4659280794cc18d52f0cf34c81d324064b521b28fcd62"
+}

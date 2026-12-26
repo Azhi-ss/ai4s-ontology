@@ -1,0 +1,5 @@
+variant	n_cases	primary_metric	mean	ci_lo	ci_hi	errors	truncated	avg_latency_s
+baseline	17	end_state_pass	1.0000	1.0000	1.0000	2	0	67.005
+v1	18	end_state_pass	0.9722	0.9178	1.0267	3	0	47.994
+v2	18	end_state_pass	0.9444	0.8356	1.0533	2	0	73.523
+v3	18	end_state_pass	0.9722	0.9178	1.0267	0	0	50.240

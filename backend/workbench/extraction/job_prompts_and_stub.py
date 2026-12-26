@@ -13,6 +13,14 @@ from typing import Any, Literal
 
 import httpx
 
+from workbench.extraction.builder_native_tools import (
+    DRAFT_EDIT_TOOL_NAME,
+    VALIDATE_DRAFT_TOOL_NAME,
+    draft_edit_tool_spec,
+    make_freehand_draft_edit_handler,
+    make_freehand_validate_draft_handler,
+    validate_draft_tool_spec,
+)
 from workbench.extraction.sandbox import make_extraction_freehand_bash_wrapper
 from workbench.extraction.skills_registry import (
     FREEHAND_PROMPT_MD_PATH,
@@ -77,8 +85,10 @@ def _truthy_env(name: str) -> bool:
 
 
 def build_extraction_request_extra(model_name: str) -> dict[str, Any]:
-    """Enable `thinking: {'type': 'disabled'}` for gateway-prefixed DeepSeek / GLM models (`dp-deepseek-*`, `DeepSeek-V4.1-Flash*`)."""
+    """Use minimal thinking for fast Builder loops (`disabled` for DeepSeek/GLM-5.3, `reasoning_effort=low` for always-thinking `glm-5.4`)."""
     low = (model_name or "").strip().lower()
+    if "glm-5.4" in low:
+        return {"reasoning_effort": "low"}
     if "deepseek" in low or "glm" in low:
         return {"thinking": {"type": "disabled"}}
     return {}
@@ -92,7 +102,7 @@ def resolve_extraction_llm(data_dir: Path) -> tuple[RuntimeLlmConfig, dict[str, 
         return primary, extra
 
     # If configured via explicit env or custom config, trust directly; if `auto`, verify gateway reachability
-    if primary.mode != "auto":
+    if primary.mode != "auto" or _truthy_env("ONTOLOGY_EVAL_DISABLE_FALLBACK"):
         return primary, extra
 
     def _probe(url: str, key: str, model_id: str, req_extra: dict[str, Any]) -> bool:
@@ -406,9 +416,15 @@ def _prepare_freehand_extraction_agent(
     request_extra: dict[str, Any],
     max_turns: int = 38,
     max_cost_usd: float | None = None,
-    bash_timeout_s: int = 90,
+    bash_timeout_s: int = 60,
     extra_deny_paths: list[Path] | None = None,
     provider_override: Any | None = None,
+    draft_readonly: bool = False,
+    host_vault_dir: Path | None = None,
+    domain_manifest: LiteratureAlignmentManifest | None = None,
+    topic_prompt: str = "",
+    target_module_id: str = "",
+    enable_native_draft_tools: bool = False,
 ) -> fh_agent.Agent:
     """Create a Builder Agent with controlled bash and baseline-scoped read-only graph queries."""
     session_dir.mkdir(parents=True, exist_ok=True)
@@ -447,9 +463,9 @@ def _prepare_freehand_extraction_agent(
         "max_cost_usd": max_cost_usd,
         "pricing_per_token": _resolve_pricing_per_token(runtime_llm),
         "context_window": runtime_llm.context_window,
-        "retry_budget_s": 45.0,
-        "request_max_retries": 4,
-        "stream_max_retries": 4,
+        "retry_budget_s": 25.0,
+        "request_max_retries": 2,
+        "stream_max_retries": 2,
         "unbounded_connection_retries": False,
     }
     (session_dir / "config.json").write_text(
@@ -467,6 +483,22 @@ def _prepare_freehand_extraction_agent(
         allowed_scopes=allowed_scopes,
         baseline_bundle=baseline_bundle,
     )
+    if enable_native_draft_tools:
+        agent.extra_tools.extend([draft_edit_tool_spec(), validate_draft_tool_spec()])
+        agent.tool_handlers[DRAFT_EDIT_TOOL_NAME] = make_freehand_draft_edit_handler(
+            agent=agent,
+            session_dir=session_dir,
+            readonly_guarded=draft_readonly,
+        )
+        agent.tool_handlers[VALIDATE_DRAFT_TOOL_NAME] = make_freehand_validate_draft_handler(
+            agent=agent,
+            session_dir=session_dir,
+            host_vault_dir=host_vault_dir or session_dir,
+            baseline_bundle=baseline_bundle,
+            domain_manifest=domain_manifest,
+            topic_prompt=topic_prompt,
+            target_module_id=target_module_id,
+        )
     agent.bash_argv_wrapper = make_extraction_freehand_bash_wrapper(
         repo_root=repo_root,
         session_dir=session_dir,
@@ -477,6 +509,7 @@ def _prepare_freehand_extraction_agent(
         corpus_dir=corpus_dir,
         trace_dir=agent.trace.dir,
         extra_deny_paths=extra_deny_paths,
+        draft_readonly=draft_readonly,
     )
     if runtime_llm.online and runtime_llm.api_key:
         secret_key = runtime_llm.api_key
