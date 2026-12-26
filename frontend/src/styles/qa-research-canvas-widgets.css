@@ -689,32 +689,10 @@
   border-left: 2px solid var(--sa-sage);
 }
 
-/* Responsive Breakpoints (<=1150px Tablet & <=780px / 390x844 Mobile: Zero Horizontal Overflow) */
-@media (max-width: 1150px) {
-  .qa-split-layout.with-sessions,
-  .qa-split-layout.no-sessions {
-    grid-template-columns: minmax(0, 1fr);
-    min-height: 0;
-  }
-
-  .qa-dual-stage {
-    grid-template-columns: minmax(0, 1fr);
-    height: auto;
-    min-height: 0;
-  }
-
-  .qa-dual-stage > .qa-reading-pane {
-    order: 1;
-    border-right: 0;
-    border-bottom: 1px solid var(--sa-divider);
-  }
-
-  .qa-dual-stage > .qa-research-canvas {
-    order: 2;
-  }
-
+/* Responsive Breakpoints (<=1180px split pane & <=780px mobile: zero overflow; right canvas docking handled in agent-hub-frame.css) */
+@media (max-width: 820px) {
   .qa-reading-scroll {
-    max-height: 46vh;
+    max-height: 52vh;
   }
 
   .qa-canvas-body {

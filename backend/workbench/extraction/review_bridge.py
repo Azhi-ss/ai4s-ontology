@@ -393,6 +393,7 @@ class ExtractionLoopbackBridge:
         )
         self.token = secrets.token_urlsafe(32)
         self._lock = threading.Lock()
+        self._stop_lock = threading.Lock()
         self.review_round = 0
         self.validate_round = 0
         self.llm_review_round = 0
@@ -745,15 +746,20 @@ class ExtractionLoopbackBridge:
         return self.port
 
     def stop(self) -> None:
-        if self._server is not None:
-            self._server.shutdown()
-            self._server.server_close()
+        with self._stop_lock:
+            servers = (self._server, self._unix_server)
             self._server = None
-        if self._unix_server is not None:
-            self._unix_server.shutdown()
-            self._unix_server.server_close()
             self._unix_server = None
-        if self._unix_dir is not None:
-            shutil.rmtree(self._unix_dir, ignore_errors=True)
+            unix_dir = self._unix_dir
             self._unix_dir = None
             self.socket_path = None
+        for srv in servers:
+            if srv is None:
+                continue
+            for fn in (srv.shutdown, srv.server_close):
+                try:
+                    fn()
+                except Exception:  # noqa: BLE001
+                    pass
+        if unix_dir is not None:
+            shutil.rmtree(unix_dir, ignore_errors=True)

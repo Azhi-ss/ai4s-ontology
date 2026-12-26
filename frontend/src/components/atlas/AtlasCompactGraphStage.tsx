@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import type { OntologyBundle, PatchEntry } from '../../types/ontology';
+import { ChromeIconButton, FitCanvasIcon } from '../common/ChromeIconButtons';
 import {
   filterBundleAndPatchByExcludedCodes,
   useAtlasStageModel,
@@ -98,15 +99,14 @@ export const AtlasCompactGraphStage: React.FC<AtlasCompactGraphStageProps> = ({
         </div>
 
         <div className="atlas-compact-actions">
-          <button
-            type="button"
+          <ChromeIconButton
+            size="sm"
             data-testid="btn-compact-fit-view"
-            className="atlas-sub-btn"
-            onClick={stage.handleFitView}
+            label="适应画布"
             title="将当前可见图谱适配至画布中心"
-          >
-            适应画布
-          </button>
+            icon={<FitCanvasIcon size={15} />}
+            onClick={stage.handleFitView}
+          />
           {headerRightSlot}
         </div>
       </div>

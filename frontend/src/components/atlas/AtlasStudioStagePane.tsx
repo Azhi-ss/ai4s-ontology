@@ -1,5 +1,11 @@
 import React from 'react';
 import type { PatchEntry, UnifiedTermItem } from '../../types/ontology';
+import {
+  ChromeIconButton,
+  FitCanvasIcon,
+  ZoomInIcon,
+  ZoomOutIcon,
+} from '../common/ChromeIconButtons';
 import type {
   AtlasG6GraphResult,
   AtlasLensMode,
@@ -32,6 +38,8 @@ interface AtlasStudioStagePaneProps {
   showAllLabels: boolean;
   onShowAllLabelsChange: (checked: boolean) => void;
   onFitView: () => void;
+  onZoomIn?: () => void;
+  onZoomOut?: () => void;
   onSelectCodeWithAutoUnfold: (code: string) => void;
   g6Graph: AtlasG6GraphResult;
   chartHostRef: React.RefObject<HTMLDivElement>;
@@ -62,6 +70,8 @@ export const AtlasStudioStagePane: React.FC<AtlasStudioStagePaneProps> = ({
   showAllLabels,
   onShowAllLabelsChange,
   onFitView,
+  onZoomIn,
+  onZoomOut,
   onSelectCodeWithAutoUnfold,
   g6Graph,
   chartHostRef,
@@ -162,18 +172,39 @@ export const AtlasStudioStagePane: React.FC<AtlasStudioStagePaneProps> = ({
               ))}
             </select>
 
-            <button
-              type="button"
-              data-testid="btn-atlas-fit-view"
-              className="atlas-sub-btn"
-              onClick={onFitView}
-            >
-              适配画布
-            </button>
-
             <span className="atlas-sub-hint">
               点击任意周边青瓷胶囊，即可切换以该实体为中心继续巡航
             </span>
+
+            <div className="chrome-zoom-group" aria-label="关系图缩放与适配">
+              {onZoomOut && (
+                <ChromeIconButton
+                  size="sm"
+                  label="缩小图谱"
+                  icon={<ZoomOutIcon size={14} />}
+                  onClick={onZoomOut}
+                />
+              )}
+              {onZoomIn && (
+                <ChromeIconButton
+                  size="sm"
+                  label="放大图谱"
+                  icon={<ZoomInIcon size={14} />}
+                  onClick={onZoomIn}
+                />
+              )}
+              {(onZoomOut || onZoomIn) && (
+                <span className="chrome-toolbar-divider" aria-hidden="true" />
+              )}
+              <ChromeIconButton
+                size="sm"
+                data-testid="btn-atlas-fit-view"
+                label="适配画布"
+                title="将当前图谱居中适配至画布"
+                icon={<FitCanvasIcon size={15} />}
+                onClick={onFitView}
+              />
+            </div>
           </div>
         </>
       )}
@@ -248,16 +279,35 @@ export const AtlasStudioStagePane: React.FC<AtlasStudioStagePaneProps> = ({
               <span>显示全部标签</span>
             </label>
 
-            <button
-              type="button"
-              data-testid="btn-atlas-fit-view"
-              className="atlas-sub-btn"
-              style={{ marginLeft: 'auto' }}
-              onClick={onFitView}
-              title="将当前可见图谱适配至画布中心"
-            >
-              适配
-            </button>
+            <div className="chrome-zoom-group" aria-label="图谱缩放与适配">
+              {onZoomOut && (
+                <ChromeIconButton
+                  size="sm"
+                  label="缩小图谱"
+                  icon={<ZoomOutIcon size={14} />}
+                  onClick={onZoomOut}
+                />
+              )}
+              {onZoomIn && (
+                <ChromeIconButton
+                  size="sm"
+                  label="放大图谱"
+                  icon={<ZoomInIcon size={14} />}
+                  onClick={onZoomIn}
+                />
+              )}
+              {(onZoomOut || onZoomIn) && (
+                <span className="chrome-toolbar-divider" aria-hidden="true" />
+              )}
+              <ChromeIconButton
+                size="sm"
+                data-testid="btn-atlas-fit-view"
+                label="适配画布"
+                title="将当前可见图谱适配至画布中心"
+                icon={<FitCanvasIcon size={15} />}
+                onClick={onFitView}
+              />
+            </div>
           </div>
         </>
       )}

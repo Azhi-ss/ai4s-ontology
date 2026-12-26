@@ -50,6 +50,7 @@ SESSION_STAGE_LABELS: dict[str, str] = {
     "refining_freehand": "FreeHand 续接上下文执行中",
     "draft_ready": "会话私有草稿已就绪（可探讨、精修或提交待审）",
     "submitted": "已提交至「变更与发版」待审队列",
+    "stopped": "已停止生成",
 }
 
 _CN_EN_TOPIC_HINTS: tuple[tuple[str, str, str], ...] = (
@@ -63,7 +64,10 @@ _CN_EN_TOPIC_HINTS: tuple[tuple[str, str, str], ...] = (
     ("磷酸铁锂", "LiFePO4 cathode spray drying sintering carbon coating", "lfp_ext"),
     ("钠离子", "sodium-ion battery layered oxide cathode synthesis calcination", "sodium_battery"),
     ("固态电解质", "solid-state electrolyte ionic conductivity sintering interface", "solid_electrolyte"),
+    ("固态电池", "solid-state battery electrolyte cathode interface sintering", "solid_state_battery"),
     ("钙钛矿", "perovskite solar cell crystallization passivation film", "perovskite"),
+    ("碳化硅", "silicon carbide SiC sintering ceramic semiconductor", "silicon_carbide"),
+    ("硅基负极", "silicon anode lithium battery binder SEI", "silicon_anode"),
     ("锂硫", "lithium-sulfur battery cathode separator polysulfide catalysis", "li_sulfur"),
     ("催化剂", "heterogeneous catalyst calcination active site characterization", "catalyst"),
     ("陶瓷", "structural ceramic sintering grain boundary fracture toughness", "ceramics"),
@@ -235,13 +239,36 @@ def _infer_cold_start_domain_heuristic(data_dir: Path, text: str, current_name: 
 
 
 def _validate_explicit_cold_start_slug(data_dir: Path, domain_id: str) -> str:
-    did = validate_domain_slug(domain_id)
+    cleaned = (domain_id or "").strip()
+    if not re.fullmatch(r"^[a-z0-9][a-z0-9_-]{0,63}$", cleaned):
+        raise ValueError(
+            f"非法领域标识 {domain_id!r}：新建领域标识仅允许小写字母、数字、下划线或连字符（[a-z0-9_-]），且须以字母或数字开头。"
+        )
+    did = validate_domain_slug(cleaned)
     existing_versions = [v for v in list_release_versions(data_dir, did) if v != "0.0.0"]
     if existing_versions:
         raise ValueError(
             f"领域 {did!r} 已存在正式发布版本 {existing_versions[-1]!r}，请切换为「已有领域增量」模式。"
         )
     return did
+
+
+def _resolve_cold_start_identity(
+    data_dir: Path,
+    raw_domain_id: str,
+    raw_domain_name: str,
+) -> tuple[str, str]:
+    clean_did = raw_domain_id.strip()
+    clean_name = raw_domain_name.strip()
+    if clean_did:
+        did = _validate_explicit_cold_start_slug(data_dir, clean_did)
+        return did, clean_name or did
+    if clean_name:
+        inferred_did, inferred_name = _infer_cold_start_domain_heuristic(
+            data_dir, "", clean_name
+        )
+        return inferred_did, inferred_name
+    return "", ""
 
 
 def create_ontology_build_session(
@@ -262,9 +289,9 @@ def create_ontology_build_session(
             data_dir, domain_id, baseline_version
         )
     elif mode == "cold_start":
-        raw_did = (domain_id or "").strip()
-        did = _validate_explicit_cold_start_slug(data_dir, raw_did) if raw_did else ""
-        dname = (domain_name or "").strip()
+        did, dname = _resolve_cold_start_identity(
+            data_dir, domain_id or "", domain_name or ""
+        )
         bver = "0.0.0"
     else:
         raise ValueError(f"不支持的建模模式：{mode!r}")
@@ -352,12 +379,12 @@ def patch_ontology_build_session(
                 if domain_id is not None
                 else (existing["domain_id"] if existing["mode"] == "cold_start" else "")
             )
-            did = _validate_explicit_cold_start_slug(data_dir, raw_did) if raw_did else ""
-            dname = (
+            raw_dname = (
                 domain_name.strip()
                 if domain_name is not None
                 else (existing["domain_name"] if existing["mode"] == "cold_start" else "")
             )
+            did, dname = _resolve_cold_start_identity(data_dir, raw_did, raw_dname)
             updates.update(
                 {
                     "mode": "cold_start",

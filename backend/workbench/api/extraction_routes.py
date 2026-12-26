@@ -6,11 +6,11 @@ import json
 import os
 import queue
 import threading
-from typing import Any, Iterator, Literal
+from typing import Any, Iterator
+import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field
 
 from workbench.actor import ActorContext, ensure_owner_or_admin, get_actor_context
 from workbench.api.common import (
@@ -18,6 +18,14 @@ from workbench.api.common import (
     parse_literature_multipart_upload,
     translate_literature_upload_error,
     validate_optional_domain_id,
+)
+from workbench.api.extraction_schemas import (
+    AcademicSearchRequest,
+    ExtractionJobCreateRequest,
+    ExtractionSessionCreateRequest,
+    ExtractionSessionMessageRequest,
+    ExtractionSessionPatchRequest,
+    ExtractionSessionSubmitRequest,
 )
 from workbench.config import WorkbenchSettings, get_settings
 from workbench.extraction.academic_search import parallel_academic_search
@@ -29,10 +37,12 @@ from workbench.extraction.literature_service import (
     LiteratureUploadTooLargeError,
     LiteratureUploadValidationError,
 )
+from workbench.extraction.session_refinement_helpers import (
+    force_stop_stale_session_record,
+)
 from workbench.extraction.session_service import (
     ExtractionSessionStateError,
     ExtractionTargetLockedError,
-    TurnAction,
     create_ontology_build_session,
     delete_ontology_build_session,
     patch_ontology_build_session,
@@ -85,63 +95,6 @@ def _raise_lock_conflict_http(exc: ExtractionLockConflictError) -> HTTPException
             },
         },
     )
-
-
-class AcademicSearchRequest(BaseModel):
-    query: str
-    domain_id: str | None = None
-    limit: int = Field(default=8, ge=1, le=25)
-    stub_mode: bool = False
-
-
-class ExtractionJobCreateRequest(BaseModel):
-    mode: Literal["incremental", "cold_start"] = "incremental"
-    domain_id: str
-    domain_name: str | None = None
-    baseline_version: str | None = None
-    topic: str
-    scope_boundary: str = ""
-    selected_source_ids: list[str] = Field(default_factory=list)
-    selected_search_candidates: list[dict[str, Any]] = Field(default_factory=list)
-    allow_auto_search: bool = True
-    draft_label: str | None = None
-    stub_mode: bool = False
-    stub_delay_ms: int | None = Field(default=None, ge=0, le=30000)
-
-
-class ExtractionSessionCreateRequest(BaseModel):
-    mode: Literal["incremental", "cold_start"] = "incremental"
-    domain_id: str | None = None
-    domain_name: str | None = None
-    baseline_version: str | None = None
-    target_module_id: str | None = None
-    title: str | None = None
-
-
-class ExtractionSessionPatchRequest(BaseModel):
-    mode: Literal["incremental", "cold_start"] | None = None
-    domain_id: str | None = None
-    domain_name: str | None = None
-    baseline_version: str | None = None
-    target_module_id: str | None = None
-    title: str | None = None
-    selected_candidate_ids: list[str] | None = None
-    excluded_codes: list[str] | None = None
-
-
-class ExtractionSessionMessageRequest(BaseModel):
-    content: str = ""
-    action: TurnAction = "auto"
-    selected_candidate_ids: list[str] | None = None
-    direct_bypass: bool = False
-    stub_mode: bool = False
-    stub_delay_ms: int | None = Field(default=None, ge=0, le=30000)
-
-
-class ExtractionSessionSubmitRequest(BaseModel):
-    excluded_codes: list[str] | None = None
-    title: str | None = None
-    draft_label: str | None = None
 
 
 @router.post("/extraction/search-papers")
@@ -575,6 +528,27 @@ def stream_extraction_session_message(
     if active_turn is not None:
         raise _raise_lock_conflict_http(ExtractionLockConflictError(active_turn))
 
+    turn_id = f"{session_id}-turn-{uuid.uuid4().hex[:6]}"
+    try:
+        extraction_job_manager.preregister_session_turn(
+            settings.data_dir,
+            session_id,
+            turn_id,
+            {
+                "job_id": turn_id,
+                "session_id": session_id,
+                "domain_id": sess.get("domain_id") or "",
+                "domain_name": sess.get("domain_name") or "",
+                "mode": sess.get("mode") or "incremental",
+                "topic": clean_text[:80],
+                "stage": "initializing",
+                "stage_label": "正在启动建本体轮次",
+                "proposed_by": actor.name,
+            },
+        )
+    except ExtractionLockConflictError as exc:
+        raise _raise_lock_conflict_http(exc) from exc
+
     event_queue: queue.Queue[tuple[str, dict[str, Any]] | None] = queue.Queue()
 
     def _on_event(ev_type: str, payload: dict[str, Any]) -> None:
@@ -595,6 +569,7 @@ def stream_extraction_session_message(
                 stub_mode=body.stub_mode,
                 stub_delay_ms=body.stub_delay_ms,
                 on_event=_on_event,
+                turn_id=turn_id,
             )
         except ExtractionLockConflictError as exc:
             event_queue.put(
@@ -626,13 +601,18 @@ def stream_extraction_session_message(
                 )
             )
         finally:
+            extraction_job_manager.release_external_turn_lock(turn_id)
             event_queue.put(None)
 
-    threading.Thread(
-        target=_worker,
-        name=f"ext-sess-stream-{session_id}",
-        daemon=True,
-    ).start()
+    try:
+        threading.Thread(
+            target=_worker,
+            name=f"ext-sess-stream-{session_id}",
+            daemon=True,
+        ).start()
+    except Exception:
+        extraction_job_manager.release_external_turn_lock(turn_id)
+        raise
 
     def _sse_iter() -> Iterator[str]:
         completed = False
@@ -657,6 +637,50 @@ def stream_extraction_session_message(
         media_type="text/event-stream",
         headers=SSE_RESPONSE_HEADERS,
     )
+
+
+@router.post("/extraction/sessions/{session_id}/stop")
+def post_stop_extraction_session(
+    session_id: str,
+    actor: ActorContext = Depends(get_actor_context),
+    settings: WorkbenchSettings = Depends(get_settings),
+) -> dict[str, Any]:
+    """Explicitly stop an in-flight builder session turn, persist stopped status, and clear `extracting` state."""
+    try:
+        existing = get_extraction_session_record(settings.data_dir, session_id)
+        ensure_owner_or_admin(existing.get("created_by"), actor, settings, resource_label="建本体会话")
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail={"code": "invalid_session_id", "message": str(exc)},
+        ) from exc
+    except FileNotFoundError as exc:
+        raise HTTPException(
+            status_code=404,
+            detail={"code": "session_not_found", "message": str(exc)},
+        ) from exc
+
+    was_running = extraction_job_manager.cancel_session_turn(
+        settings.data_dir,
+        session_id,
+        wait_timeout=5.0,
+    )
+    still_active = extraction_job_manager.is_session_turn_active(
+        settings.data_dir,
+        session_id,
+    )
+    latest = (
+        get_extraction_session_record(settings.data_dir, session_id)
+        if still_active
+        else force_stop_stale_session_record(settings.data_dir, session_id)
+    )
+    return {
+        "stopped": not still_active,
+        "stopping": still_active,
+        "was_running": was_running,
+        "session_id": session_id,
+        "session": latest,
+    }
 
 
 @router.post("/extraction/sessions/{session_id}/submit", status_code=status.HTTP_201_CREATED)

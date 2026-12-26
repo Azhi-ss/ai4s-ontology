@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ApiError, apiClient } from '../api/client';
+import { ChromeIconButton, CloseModalIcon } from './common/ChromeIconButtons';
 import {
   ATLAS_V1_MODULES,
   type AtlasModuleId,
@@ -172,9 +173,12 @@ export const GapDrawer: React.FC<GapDrawerProps> = ({
               {actionableCount} 条。
             </p>
           </div>
-          <button type="button" className="drawer-close-btn" onClick={onClose}>
-            关闭
-          </button>
+          <ChromeIconButton
+            label="关闭"
+            title="关闭缺口候选抽屉"
+            icon={<CloseModalIcon size={16} />}
+            onClick={onClose}
+          />
         </div>
 
         {/* Category breakdown tabs */}

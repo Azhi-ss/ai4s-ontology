@@ -7,7 +7,11 @@ import {
   type ExtractionMode,
   type PanoramaCoverageResponse,
 } from '../../types/ontology';
-import { getMountedTermCount, isValidAtlasModule } from './builderTargetHelpers';
+import {
+  getMountedTermCount,
+  isValidAtlasModule,
+  isValidColdStartSlug,
+} from './builderTargetHelpers';
 
 const ONTIC_MODULES = ATLAS_V1_MODULES.filter((m) => m.domain === 'ontic');
 const EPISTEMIC_MODULES = ATLAS_V1_MODULES.filter((m) => m.domain === 'epistemic');
@@ -73,11 +77,20 @@ export const BuilderTargetPicker: React.FC<BuilderTargetPickerProps> = ({
     Boolean(draftTargetModuleId) &&
     (draftMode === 'cold_start' || mountedCountForSelection === 0);
 
-  const actionKindLabel = isIncrementalModule
-    ? `增量扩充既有单模块图谱（当前 ${mountedCountForSelection} 个术语）`
-    : isColdStartModule
-      ? '冷启动新建单模块图谱（从 V0.1 启动）'
-      : '请先在下方锁定所属模块';
+  const trimmedColdName = draftColdDomainName.trim();
+  const trimmedColdId = draftColdDomainId.trim();
+  const coldSlugInvalid =
+    draftMode === 'cold_start' && !isValidColdStartSlug(trimmedColdId);
+
+  const actionKindLabel = !draftTargetModuleId
+    ? '请先在下方锁定 1 个所属模块（M1–M8）'
+    : isIncrementalModule
+      ? `增量扩充既有单模块图谱（当前 ${mountedCountForSelection} 个术语）`
+      : isColdStartModule
+        ? draftMode === 'cold_start'
+          ? `从零新建「${trimmedColdName || '新材料/领域'}」· ${selectedMeta?.name ?? draftTargetModuleId}（空白 V0.1 起步，不影响已有图谱）`
+          : '冷启动新建单模块图谱（从 V0.1 启动）'
+        : '请先在下方锁定所属模块';
 
   const actionToneClass = isIncrementalModule
     ? 'is-incremental'
@@ -133,30 +146,40 @@ export const BuilderTargetPicker: React.FC<BuilderTargetPickerProps> = ({
       <div className="builder-target-top-row">
         <div className="builder-target-material-controls">
           <span className="field-label">材料/领域：</span>
-          <button
-            type="button"
-            data-testid="builder-mode-incremental"
-            className={`builder-target-pill ${
-              draftMode === 'incremental' ? 'is-selected' : ''
-            }`}
-            aria-pressed={draftMode === 'incremental'}
-            disabled={disabled || domains.length === 0}
-            onClick={() => onChangeDraftMode('incremental')}
+          <div
+            className="builder-mode-segmented"
+            role="tablist"
+            aria-label="建模起点模式"
           >
-            已有材料
-          </button>
-          <button
-            type="button"
-            data-testid="builder-mode-cold-start"
-            className={`builder-target-pill ${
-              draftMode === 'cold_start' ? 'is-selected' : ''
-            }`}
-            aria-pressed={draftMode === 'cold_start'}
-            disabled={disabled}
-            onClick={() => onChangeDraftMode('cold_start')}
-          >
-            新建材料/领域
-          </button>
+            <button
+              type="button"
+              role="tab"
+              data-testid="builder-mode-incremental"
+              className={`builder-target-pill ${
+                draftMode === 'incremental' ? 'is-selected' : ''
+              }`}
+              aria-selected={draftMode === 'incremental'}
+              aria-pressed={draftMode === 'incremental'}
+              disabled={disabled || domains.length === 0}
+              onClick={() => onChangeDraftMode('incremental')}
+            >
+              已有材料
+            </button>
+            <button
+              type="button"
+              role="tab"
+              data-testid="builder-mode-cold-start"
+              className={`builder-target-pill ${
+                draftMode === 'cold_start' ? 'is-selected' : ''
+              }`}
+              aria-selected={draftMode === 'cold_start'}
+              aria-pressed={draftMode === 'cold_start'}
+              disabled={disabled}
+              onClick={() => onChangeDraftMode('cold_start')}
+            >
+              + 新建材料/领域
+            </button>
+          </div>
 
           {draftMode === 'incremental' ? (
             <>
@@ -194,18 +217,7 @@ export const BuilderTargetPicker: React.FC<BuilderTargetPickerProps> = ({
               </select>
             </>
           ) : (
-            <>
-              <input
-                id="builder-new-domain-id"
-                type="text"
-                aria-label="新材料领域 ID（可选）"
-                data-testid="builder-new-domain-id"
-                className="builder-cold-id-input"
-                value={draftColdDomainId}
-                disabled={disabled}
-                onChange={(e) => onChangeDraftColdDomainId(e.target.value)}
-                placeholder="领域 ID（可选，如 si-carbide）"
-              />
+            <div className="builder-cold-inputs-row">
               <input
                 id="builder-new-domain-name"
                 type="text"
@@ -215,13 +227,30 @@ export const BuilderTargetPicker: React.FC<BuilderTargetPickerProps> = ({
                 value={draftColdDomainName}
                 disabled={disabled}
                 onChange={(e) => onChangeDraftColdDomainName(e.target.value)}
-                placeholder="新材料/领域名（如：镁合金，留空由首句归纳）"
+                placeholder="输入新材料/领域名（如：钙钛矿、固态电池）"
               />
-            </>
+              <input
+                id="builder-new-domain-id"
+                type="text"
+                aria-label="新材料领域 ID（可选）"
+                data-testid="builder-new-domain-id"
+                className={`builder-cold-id-input ${coldSlugInvalid ? 'is-invalid' : ''}`}
+                value={draftColdDomainId}
+                disabled={disabled}
+                onChange={(e) => onChangeDraftColdDomainId(e.target.value)}
+                placeholder="英文标识（可选，留空自动生成）"
+              />
+            </div>
           )}
         </div>
         <span className="meta-text">发送首句后锁定</span>
       </div>
+
+      {coldSlugInvalid && (
+        <div className="builder-slug-error" role="alert" data-testid="builder-cold-slug-error">
+          英文标识仅允许小写字母、数字、下划线或连字符（[a-z0-9_-]），且须以字母或数字开头；留空将自动安全生成。
+        </div>
+      )}
 
       <div className="atlas-mod-picker-rows" aria-label="所属模块单选">
         <div className="atlas-mod-row">
@@ -280,7 +309,7 @@ export const BuilderTargetPicker: React.FC<BuilderTargetPickerProps> = ({
             type="button"
             className="builder-target-confirm-btn"
             data-testid="builder-create-session-confirm"
-            disabled={disabled || creatingSession}
+            disabled={disabled || creatingSession || !draftTargetModuleId || coldSlugInvalid}
             onClick={onConfirmCreateSession}
           >
             {creatingSession ? '正在保存目标…' : '确认锁定目标并创建会话'}

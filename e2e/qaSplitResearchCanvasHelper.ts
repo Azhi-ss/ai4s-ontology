@@ -120,18 +120,22 @@ export async function runSplitResearchCanvasVariantBE2E(page: Page) {
     .fill('从炼铁、转炉炼钢、炉外精炼到连铸热轧，工艺路线如何衔接原料批次与设备条件？');
   await page.getByTestId('btn-agent-send').click();
 
-  // Immediately upon sending: transitions to Dual Stage (48% + 52%) and auto-collapses history session drawer!
+  // Immediately upon sending: transitions to Dual Stage and preserves ChatGPT-style left history sidebar (OW-31)!
   await expect(page.getByTestId('qa-dual-stage')).toBeVisible();
   await expect(page.getByTestId('qa-research-canvas')).toBeVisible();
-  await expect(page.getByTestId('chat-session-sidebar')).toHaveCount(0);
+  await expect(page.getByTestId('chat-session-sidebar')).toBeVisible();
   await expect(page.getByTestId('agent-turn-metrics').first()).toBeVisible();
   await page.unroute('**/api/v1/agent/chat');
 
-  // Verify history session drawer can be toggled open & closed smoothly
-  await page.getByTestId('btn-toggle-session-col').click();
-  await expect(page.getByTestId('chat-session-sidebar')).toBeVisible();
+  // Verify history session sidebar & right research canvas can be collapsed & expanded smoothly
   await page.getByTestId('btn-toggle-session-col').click();
   await expect(page.getByTestId('chat-session-sidebar')).toHaveCount(0);
+  await page.getByTestId('btn-toggle-session-col').click();
+  await expect(page.getByTestId('chat-session-sidebar')).toBeVisible();
+  await page.getByTestId('btn-toggle-qa-canvas').click();
+  await expect(page.getByTestId('qa-research-canvas')).toHaveCount(0);
+  await page.getByTestId('btn-toggle-qa-canvas').click();
+  await expect(page.getByTestId('qa-research-canvas')).toBeVisible();
 
   // 3. Verify Archival Trace Bar collapsed capsule & expanded trace steps
   const traceBar = page.getByTestId('agent-tool-trace').first();

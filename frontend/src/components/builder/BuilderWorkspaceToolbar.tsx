@@ -1,4 +1,11 @@
 import React from 'react';
+import {
+  ArrowLeftIcon,
+  ChromeIconButton,
+  NewChatComposeIcon,
+  SidebarLeftIcon,
+  SidebarRightIcon,
+} from '../common/ChromeIconButtons';
 
 export interface BuilderToolbarSubmitAction {
   disabled: boolean;
@@ -34,13 +41,33 @@ export const BuilderWorkspaceToolbar: React.FC<BuilderWorkspaceToolbarProps> = (
       {onBackToAgents && (
         <button
           type="button"
-          className="btn-ghost builder-back-btn"
+          className="chrome-ghost-action"
           data-testid="btn-back-to-agents"
+          aria-label="返回智能体广场"
+          title="返回智能体广场"
           onClick={onBackToAgents}
         >
-          ← 返回智能体
+          <ArrowLeftIcon size={15} />
+          <span>智能体</span>
         </button>
       )}
+      <ChromeIconButton
+        data-testid="btn-toggle-builder-sessions"
+        active={showSessionCol}
+        aria-expanded={showSessionCol}
+        label={showSessionCol ? '收起建本体会话栏' : '展开建本体会话栏'}
+        icon={<SidebarLeftIcon open={showSessionCol} />}
+        onClick={onToggleSessionCol}
+      />
+      {!showSessionCol && (
+        <ChromeIconButton
+          data-testid="btn-new-builder-session"
+          label="新建会话"
+          icon={<NewChatComposeIcon />}
+          onClick={onStartNewSessionDraft}
+        />
+      )}
+      <span className="chrome-toolbar-divider" aria-hidden="true" />
       <h2 className="builder-toolbar-title">建本体</h2>
       {statusLabel && (
         <span className="builder-toolbar-status" data-testid="builder-toolbar-status">
@@ -50,38 +77,6 @@ export const BuilderWorkspaceToolbar: React.FC<BuilderWorkspaceToolbarProps> = (
     </div>
 
     <div className="builder-toolbar-right">
-      {!showSessionCol && (
-        <button
-          type="button"
-          className="btn-ghost builder-toolbar-ghost"
-          data-testid="btn-new-builder-session"
-          onClick={onStartNewSessionDraft}
-        >
-          + 新建会话
-        </button>
-      )}
-      <button
-        type="button"
-        className="btn-ghost builder-toolbar-ghost"
-        data-testid="btn-toggle-builder-sessions"
-        aria-expanded={showSessionCol}
-        aria-label={showSessionCol ? '收起会话栏' : '展开会话栏'}
-        title={showSessionCol ? '收起会话栏' : '展开会话栏'}
-        onClick={onToggleSessionCol}
-      >
-        侧栏
-      </button>
-      <button
-        type="button"
-        className={`btn-ghost builder-toolbar-ghost ${showCanvas ? 'is-selected' : ''}`}
-        data-testid="btn-toggle-builder-canvas"
-        aria-expanded={showCanvas}
-        aria-label={showCanvas ? '收起成果工作台' : '展开成果工作台'}
-        title={showCanvas ? '收起成果工作台' : '展开成果工作台'}
-        onClick={onToggleCanvas}
-      >
-        成果
-      </button>
       {submitDraft ? (
         <button
           type="button"
@@ -102,6 +97,14 @@ export const BuilderWorkspaceToolbar: React.FC<BuilderWorkspaceToolbarProps> = (
           前往变更与发版审定
         </button>
       ) : null}
+      <ChromeIconButton
+        data-testid="btn-toggle-builder-canvas"
+        active={showCanvas}
+        aria-expanded={showCanvas}
+        label={showCanvas ? '收起右侧成果工作台' : '展开右侧成果工作台'}
+        icon={<SidebarRightIcon open={showCanvas} />}
+        onClick={onToggleCanvas}
+      />
     </div>
   </div>
 );

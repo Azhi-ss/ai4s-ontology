@@ -98,6 +98,8 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
     >
       <ChatWorkspaceHeader
         showSessionCol={qa.showSessionCol}
+        showCanvas={qa.showCanvas}
+        inConversation={qa.inConversation}
         sessionCount={qa.sessions.length}
         showSettings={cfg.showSettings}
         webSearchEnabled={qa.webSearchEnabled}
@@ -105,6 +107,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
         agentConfig={cfg.agentConfig}
         onBackToAgents={onBackToAgents}
         onToggleSessionCol={() => qa.setShowSessionCol((prev) => !prev)}
+        onToggleCanvas={() => qa.setShowCanvas((prev) => !prev)}
         onStartNewDraft={qa.handleStartNewDraft}
         onToggleSettings={() => cfg.setShowSettings((prev) => !prev)}
       />
@@ -138,17 +141,22 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
             onStartNewDraft={qa.handleStartNewDraft}
             onSelectSession={(sid) => void qa.handleSelectSession(sid)}
             onDeleteSession={(sid) => void qa.handleDeleteSession(sid)}
+            onCollapseSidebar={() => qa.setShowSessionCol(false)}
             formatCompactScopes={qa.formatCompactScopes}
           />
         )}
 
         <div
-          ref={qa.inConversation ? split.containerRef : undefined}
+          ref={qa.inConversation && qa.showCanvas ? split.containerRef : undefined}
           data-agent-main-stage="true"
-          className={`agent-hub-main-stage ${qa.inConversation ? 'qa-dual-stage' : 'qa-home-host'}`}
+          className={`agent-hub-main-stage ${
+            qa.inConversation
+              ? `qa-dual-stage ${qa.showCanvas ? 'with-canvas' : 'no-canvas'}`
+              : 'qa-home-host'
+          }`}
           data-testid={qa.inConversation ? 'qa-dual-stage' : 'qa-home-host'}
           style={
-            qa.inConversation
+            qa.inConversation && qa.showCanvas
               ? ({
                   '--qa-left-fr': `${split.leftPct}fr`,
                   '--qa-right-fr': `${Math.round((100 - split.leftPct) * 10) / 10}fr`,
@@ -204,17 +212,18 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
             }}
           />
 
-          {qa.inConversation && (
+          {qa.inConversation && qa.showCanvas && (
             <QaSplitResizer
               leftPct={split.leftPct}
               isDragging={split.isDragging}
               onPointerDown={split.handlePointerDown}
               onKeyDown={split.handleKeyDown}
               onReset={split.resetRatio}
+              onUnmount={split.cancelDrag}
             />
           )}
 
-          {qa.inConversation && (
+          {qa.inConversation && qa.showCanvas && (
             <QaResearchCanvas
               activeTab={qa.activeCanvasTab}
               onSelectTab={qa.handleSelectCanvasTab}

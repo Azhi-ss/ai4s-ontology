@@ -1,0 +1,399 @@
+/* ============================================================================
+ * Unified Frameless Chrome Icon Controls (Zoom-Out Cross-App System)
+ * Consumes Scholarly Atlas semantic tokens from tokens.css (zero #hex).
+ * ========================================================================== */
+
+button.chrome-icon-btn,
+.page-surface button.chrome-icon-btn,
+.atlas-toolbar button.chrome-icon-btn,
+.atlas-scholarly-surface button.chrome-icon-btn,
+.builder-clean-root button.chrome-icon-btn,
+.agent-hub-shell button.chrome-icon-btn,
+.modal-card button.chrome-icon-btn,
+.drawer-panel button.chrome-icon-btn,
+.pano-drawer button.chrome-icon-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  box-shadow: none;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease,
+    border-color 140ms ease,
+    transform 120ms ease;
+}
+
+button.chrome-icon-btn.is-sm,
+.page-surface button.chrome-icon-btn.is-sm,
+.atlas-scholarly-surface button.chrome-icon-btn.is-sm,
+.builder-clean-root button.chrome-icon-btn.is-sm,
+.agent-hub-shell button.chrome-icon-btn.is-sm,
+.modal-card button.chrome-icon-btn.is-sm,
+.drawer-panel button.chrome-icon-btn.is-sm {
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  min-height: 28px;
+  border-radius: 7px;
+}
+
+button.chrome-icon-btn:hover:not(:disabled),
+.page-surface button.chrome-icon-btn:hover:not(:disabled),
+.atlas-toolbar button.chrome-icon-btn:hover:not(:disabled),
+.atlas-scholarly-surface button.chrome-icon-btn:hover:not(:disabled),
+.builder-clean-root button.chrome-icon-btn:hover:not(:disabled),
+.agent-hub-shell button.chrome-icon-btn:hover:not(:disabled),
+.modal-card button.chrome-icon-btn:hover:not(:disabled),
+.drawer-panel button.chrome-icon-btn:hover:not(:disabled),
+.pano-drawer button.chrome-icon-btn:hover:not(:disabled) {
+  background: var(--bg-subtle);
+  border-color: transparent;
+  color: var(--text-primary);
+  box-shadow: none;
+}
+
+button.chrome-icon-btn.is-active,
+.page-surface button.chrome-icon-btn.is-active,
+.atlas-toolbar button.chrome-icon-btn.is-active,
+.builder-clean-root button.chrome-icon-btn.is-active,
+.agent-hub-shell button.chrome-icon-btn.is-active {
+  color: var(--text-primary);
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+button.chrome-icon-btn.is-active:hover:not(:disabled),
+.page-surface button.chrome-icon-btn.is-active:hover:not(:disabled),
+.atlas-toolbar button.chrome-icon-btn.is-active:hover:not(:disabled),
+.builder-clean-root button.chrome-icon-btn.is-active:hover:not(:disabled),
+.agent-hub-shell button.chrome-icon-btn.is-active:hover:not(:disabled) {
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+}
+
+button.chrome-icon-btn.is-active.is-accent,
+.page-surface button.chrome-icon-btn.is-active.is-accent,
+.agent-hub-shell button.chrome-icon-btn.is-active.is-accent {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+button.chrome-icon-btn:focus-visible {
+  outline: 2px solid var(--accent-border);
+  outline-offset: 1px;
+}
+
+button.chrome-icon-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.chrome-icon-badge {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  color: var(--accent);
+  font-size: 9.5px;
+  line-height: 12px;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+/* Lightweight frameless ghost action (icon + compact label) */
+button.chrome-ghost-action,
+a.chrome-ghost-action,
+.page-surface button.chrome-ghost-action,
+.page-surface a.chrome-ghost-action,
+.builder-clean-root button.chrome-ghost-action,
+.agent-hub-shell button.chrome-ghost-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 30px;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 18px;
+  text-decoration: none;
+  white-space: nowrap;
+  flex-shrink: 0;
+  box-shadow: none;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+button.chrome-ghost-action:hover:not(:disabled),
+a.chrome-ghost-action:hover,
+.page-surface button.chrome-ghost-action:hover:not(:disabled),
+.page-surface a.chrome-ghost-action:hover,
+.builder-clean-root button.chrome-ghost-action:hover:not(:disabled),
+.agent-hub-shell button.chrome-ghost-action:hover:not(:disabled) {
+  background: var(--bg-subtle);
+  border-color: transparent;
+  color: var(--text-primary);
+  box-shadow: none;
+}
+
+button.chrome-ghost-action:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Subtle vertical separator between toolbar chrome groups */
+.chrome-toolbar-divider {
+  width: 1px;
+  height: 16px;
+  background: var(--line);
+  margin: 0 2px;
+  flex-shrink: 0;
+}
+
+/* Unified canvas zoom + fit control group */
+.chrome-zoom-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--bg-canvas);
+  border: 1px solid var(--line);
+  flex-shrink: 0;
+}
+
+.chrome-zoom-group .chrome-zoom-pct {
+  min-width: 44px;
+  height: 28px;
+  min-height: 28px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.chrome-zoom-group .chrome-zoom-pct:hover {
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+}
+
+/* Release Center collapsible left queue layout */
+.releases-layout.no-queue,
+.release-center-layout.no-queue {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.release-toolbar-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+/* Atlas stacked 2-row toolbar: top chrome/search bar + bottom module filter bar */
+.atlas-toolbar.atlas-toolbar-stacked {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 14px;
+}
+
+.atlas-toolbar-top-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+}
+
+.atlas-toolbar-search-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 280px;
+  min-width: 0;
+}
+
+.atlas-toolbar-search-group .atlas-search-input {
+  flex: 1 1 220px;
+  max-width: 460px;
+  min-width: 0;
+}
+
+.atlas-toolbar-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+/* Atlas compact stage right icon actions */
+.atlas-compact-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+/* Sidebar delete button hover reveal polish */
+.chat-session-item .chrome-icon-btn.chrome-row-delete {
+  opacity: 0.55;
+  align-self: center;
+  margin-right: 2px;
+}
+
+.chat-session-item:hover .chrome-icon-btn.chrome-row-delete,
+.chat-session-item:focus-within .chrome-icon-btn.chrome-row-delete {
+  opacity: 1;
+}
+
+.chat-session-item .chrome-icon-btn.chrome-row-delete:hover {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
+/* Panorama clickable M1-M8 module cards & drawer entity list */
+.pano-module-box-clickable {
+  cursor: pointer;
+}
+
+.pano-module-box-clickable:hover,
+.pano-module-box-clickable.is-selected {
+  border-color: var(--accent-border);
+  box-shadow: 0 0 0 1px var(--accent-border);
+}
+
+.pano-module-box-clickable:focus-visible {
+  outline: 2px solid var(--accent-border);
+  outline-offset: 2px;
+}
+
+.pano-drawer-module-tag {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: var(--accent-border);
+}
+
+.pano-drawer-entity-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pano-drawer-entity-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  border-left-width: 3px;
+  background: var(--bg-panel);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.pano-drawer-entity-btn:hover {
+  background: var(--bg-subtle);
+  border-color: var(--line-strong);
+}
+
+.pano-drawer-entity-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.pano-drawer-entity-curie {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+
+/* Keep top header .shell-right (GitHub & Account) visible & compact on narrow split panes */
+@media (max-width: 1150px) {
+  .shell-header .shell-right {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .shell-header .shell-github-link {
+    padding: 0 7px;
+    gap: 0;
+  }
+
+  .shell-header .shell-github-link > span {
+    display: none;
+  }
+
+  .shell-header .shell-account-btn {
+    padding: 3px 8px;
+    max-width: 120px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .shell-header .shell-account-role {
+    display: none;
+  }
+}
+
+@media (max-width: 780px) {
+  .shell-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .shell-header .shell-left {
+    width: auto;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .shell-header .shell-right {
+    margin-left: auto;
+    order: 1;
+  }
+
+  .shell-header .nav-tabs {
+    order: 2;
+    width: 100%;
+  }
+}
+

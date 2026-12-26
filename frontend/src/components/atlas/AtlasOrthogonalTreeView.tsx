@@ -1,4 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ChromeIconButton,
+  FitCanvasIcon,
+  ZoomInIcon,
+  ZoomOutIcon,
+} from '../common/ChromeIconButtons';
 import type { PatchEntry } from '../../types/ontology';
 import {
   layoutOrthogonalTreeCards,
@@ -179,35 +185,42 @@ export const AtlasOrthogonalTreeView: React.FC<AtlasOrthogonalTreeViewProps> = (
           <span>含继承属性</span>
         </label>
 
-        <div className="atlas-zoom-controls" aria-label="卡片树缩放">
-          <button
-            type="button"
-            className="atlas-sub-btn"
+        <div className="chrome-zoom-group" aria-label="卡片树缩放与适配">
+          <ChromeIconButton
+            size="sm"
+            label="缩小卡片树"
+            icon={<ZoomOutIcon size={14} />}
             onClick={() =>
               setTreeZoom((z) => Math.max(0.6, Math.round((z - 0.15) * 100) / 100))
             }
-            aria-label="缩小卡片树"
-          >
-            −
-          </button>
+          />
           <button
             type="button"
-            className="atlas-sub-btn"
+            className="chrome-zoom-pct"
             onClick={() => setTreeZoom(1)}
-            title="重置为 100%"
+            title="重置缩放为 100%"
           >
             {Math.round(treeZoom * 100)}%
           </button>
-          <button
-            type="button"
-            className="atlas-sub-btn"
+          <ChromeIconButton
+            size="sm"
+            label="放大卡片树"
+            icon={<ZoomInIcon size={14} />}
             onClick={() =>
               setTreeZoom((z) => Math.min(1.4, Math.round((z + 0.15) * 100) / 100))
             }
-            aria-label="放大卡片树"
-          >
-            ＋
-          </button>
+          />
+          <span className="chrome-toolbar-divider" aria-hidden="true" />
+          <ChromeIconButton
+            size="sm"
+            label="适配画布"
+            title="重置缩放并居中显示当前谱系"
+            icon={<FitCanvasIcon size={15} />}
+            onClick={() => {
+              setTreeZoom(1);
+              scrollHostRef.current?.scrollTo({ top: 0, left: 0, behavior: 'smooth' });
+            }}
+          />
         </div>
       </div>
 

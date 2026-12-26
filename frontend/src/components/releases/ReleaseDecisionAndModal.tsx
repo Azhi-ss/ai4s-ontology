@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { ChromeIconButton, CloseModalIcon } from '../common/ChromeIconButtons';
 import type {
   DraftDetailResponse,
   ReleaseResponse,
@@ -393,9 +394,12 @@ export const DraftImportModal: React.FC<DraftImportModalProps> = ({
           <h3 style={{ fontSize: '16px', fontWeight: 700 }}>
             导入本体草稿（基线 {activeHeadVersion}）
           </h3>
-          <button type="button" onClick={onClose}>
-            关闭
-          </button>
+          <ChromeIconButton
+            label="关闭"
+            title="关闭导入本体草稿弹窗"
+            icon={<CloseModalIcon size={16} />}
+            onClick={onClose}
+          />
         </div>
 
         <div className="row-wrap">

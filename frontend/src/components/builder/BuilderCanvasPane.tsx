@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { ChromeIconButton, ExpandFullscreenIcon } from '../common/ChromeIconButtons';
 import type {
   ExtractionSessionDetail,
   ExtractionSessionPrivateDraft,
@@ -36,6 +37,7 @@ interface BuilderCanvasPaneProps {
   onToggleExcludedCode: (code: string, includeTerm: boolean) => void;
   onResetExcludedCodes: () => void;
   onOpenLiterature: (req: LiteratureOpenRequest) => void;
+  onCollapseCanvas?: () => void;
 }
 
 export const BuilderCanvasPane: React.FC<BuilderCanvasPaneProps> = ({
@@ -106,21 +108,23 @@ export const BuilderCanvasPane: React.FC<BuilderCanvasPaneProps> = ({
     >
       <div className="builder-canvas-header">
         <div className="builder-canvas-title-row">
-          <strong>成果概览</strong>
-          <span
-            className={`builder-canvas-status ${
-              activeSession?.status === 'submitted'
-                ? 'is-success'
-                : privateDraft
-                  ? 'is-draft'
-                  : ''
-            }`}
-            data-testid="builder-session-status-badge"
-          >
-            {activeSession
-              ? SESSION_STATUS_LABELS[activeSession.status] ?? activeSession.status
-              : '未启动'}
-          </span>
+          <div className="builder-canvas-title-group">
+            <strong>成果概览</strong>
+            <span
+              className={`builder-canvas-status ${
+                activeSession?.status === 'submitted'
+                  ? 'is-success'
+                  : privateDraft
+                    ? 'is-draft'
+                    : ''
+              }`}
+              data-testid="builder-session-status-badge"
+            >
+              {activeSession
+                ? SESSION_STATUS_LABELS[activeSession.status] ?? activeSession.status
+                : '未启动'}
+            </span>
+          </div>
         </div>
 
         {submitConflict && (
@@ -181,8 +185,8 @@ export const BuilderCanvasPane: React.FC<BuilderCanvasPaneProps> = ({
         {canvasTab === 'graph' && (
           <div className="stack-md">
             {!privateDraft ? (
-              <p className="builder-empty-hint">
-                选文并开始构建后，这里会显示图谱预览与层级统计。
+              <p className="builder-empty-hint" data-testid="builder-canvas-empty-hint">
+                成果概览 · 发送建模议题或上传文献后，此处将实时呈现图谱预览、词项复核与文献材料箱。
               </p>
             ) : (
               <>
@@ -350,15 +354,14 @@ export const BuilderCanvasPane: React.FC<BuilderCanvasPaneProps> = ({
                   excludedCodes={excludedSet}
                   height={320}
                   headerRightSlot={
-                    <button
-                      type="button"
-                      className="btn-compact builder-expand-graph-btn"
+                    <ChromeIconButton
+                      size="sm"
                       data-testid="btn-expand-builder-graph"
-                      onClick={() => setGraphModalOpen(true)}
+                      label="大图展开"
                       title="打开宽屏交互图谱与逐层审核弹窗"
-                    >
-                      大图展开
-                    </button>
+                      icon={<ExpandFullscreenIcon size={15} />}
+                      onClick={() => setGraphModalOpen(true)}
+                    />
                   }
                 />
               </>

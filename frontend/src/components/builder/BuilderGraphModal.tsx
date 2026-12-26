@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { ChromeIconButton, CloseModalIcon } from '../common/ChromeIconButtons';
 import type {
   ExtractionSessionDetail,
   ExtractionSessionPrivateDraft,
@@ -209,13 +210,12 @@ export const BuilderGraphModal: React.FC<BuilderGraphModalProps> = ({
               </button>
             </div>
 
-            <button
-              type="button"
+            <ChromeIconButton
               data-testid="btn-close-builder-graph-modal"
+              label="关闭宽屏图谱弹窗 (Esc)"
+              icon={<CloseModalIcon size={17} />}
               onClick={onClose}
-            >
-              关闭 (Esc)
-            </button>
+            />
           </div>
         </div>
 
@@ -245,6 +245,8 @@ export const BuilderGraphModal: React.FC<BuilderGraphModalProps> = ({
               showAllLabels={stage.showAllLabels}
               onShowAllLabelsChange={stage.setShowAllLabels}
               onFitView={stage.handleFitView}
+              onZoomIn={stage.handleZoomIn}
+              onZoomOut={stage.handleZoomOut}
               onSelectCodeWithAutoUnfold={stage.handleSelectCodeWithAutoUnfold}
               g6Graph={stage.g6Graph}
               chartHostRef={stage.chartHostRef}

@@ -3,6 +3,11 @@ import {
   ATLAS_V1_MODULE_MAP,
   type ExtractionSessionSummary,
 } from '../../types/ontology';
+import {
+  ChromeIconButton,
+  CloseModalIcon,
+  NewChatComposeIcon,
+} from '../common/ChromeIconButtons';
 import { formatBuilderModuleBadge, isValidAtlasModule } from './builderTargetHelpers';
 
 export const SESSION_STATUS_LABELS: Record<string, string> = {
@@ -22,6 +27,7 @@ interface BuilderSessionSidebarProps {
   onStartNewSessionDraft: () => void;
   onSelectSession: (sessionId: string) => void;
   onDeleteSession: (sessionId: string) => void;
+  onCollapseSidebar?: () => void;
 }
 
 export const BuilderSessionSidebar: React.FC<BuilderSessionSidebarProps> = ({
@@ -39,14 +45,19 @@ export const BuilderSessionSidebar: React.FC<BuilderSessionSidebarProps> = ({
       data-agent-sidebar="true"
       aria-label="建本体会话列表"
     >
-      <button
-        type="button"
-        className="builder-new-session-btn"
-        data-testid="btn-new-builder-session"
-        onClick={onStartNewSessionDraft}
-      >
-        + 新建会话
-      </button>
+      <div className="builder-sidebar-head">
+        <span className="builder-sidebar-head-title">
+          历史会话
+          <span className="qa-sessions-count-pill">{sessions.length}</span>
+        </span>
+        <ChromeIconButton
+          size="sm"
+          label="新建会话"
+          data-testid="btn-new-builder-session"
+          icon={<NewChatComposeIcon size={16} />}
+          onClick={onStartNewSessionDraft}
+        />
+      </div>
 
       <div className="chat-session-list builder-session-list" data-testid="builder-session-list">
         {sessions.length === 0 ? (
@@ -60,7 +71,10 @@ export const BuilderSessionSidebar: React.FC<BuilderSessionSidebarProps> = ({
             const modDomain = hasValidMod
               ? ATLAS_V1_MODULE_MAP[modId as keyof typeof ATLAS_V1_MODULE_MAP].domain
               : null;
-            const statusLabel = SESSION_STATUS_LABELS[s.status] ?? s.status;
+            const statusLabel =
+              !isRunning && s.stage === 'stopped'
+                ? '已停止生成'
+                : (SESSION_STATUS_LABELS[s.status] ?? s.status);
             return (
               <div
                 key={s.session_id}
@@ -98,15 +112,14 @@ export const BuilderSessionSidebar: React.FC<BuilderSessionSidebarProps> = ({
                     )}
                   </span>
                 </button>
-                <button
-                  type="button"
-                  className="btn-ghost builder-session-delete"
+                <ChromeIconButton
+                  size="sm"
+                  className="chrome-row-delete builder-session-delete"
                   data-testid={`btn-delete-builder-session-${s.session_id}`}
-                  aria-label={`删除建本体会话 ${s.title}`}
+                  label={`删除建本体会话 ${s.title}`}
+                  icon={<CloseModalIcon size={14} />}
                   onClick={() => onDeleteSession(s.session_id)}
-                >
-                  ×
-                </button>
+                />
               </div>
             );
           })

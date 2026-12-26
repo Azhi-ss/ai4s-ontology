@@ -162,8 +162,10 @@ export async function runConcurrentIsolatedSessionsE2E(page: Page): Promise<void
   await expect(page.getByTestId('btn-new-chat-switch-scope')).toBeEnabled();
   await expect(page.getByTestId('btn-toggle-session-col')).toBeEnabled();
 
-  // Open 历史会话 drawer & verify 新建对话, 建本体 tab, and Session A running indicator
-  await page.getByTestId('btn-toggle-session-col').click();
+  // Ensure 历史会话 sidebar is open & verify 新建对话, 建本体 tab, and Session A running indicator
+  if ((await page.getByTestId('btn-toggle-session-col').getAttribute('aria-expanded')) !== 'true') {
+    await page.getByTestId('btn-toggle-session-col').click();
+  }
   await expect(page.getByTestId('btn-new-session')).toBeEnabled();
   await expect(page.getByTestId('agent-switch-builder')).toBeEnabled();
   await expect(page.getByTestId('qa-session-running-e2e_qa_sess_a')).toBeVisible();
@@ -189,7 +191,9 @@ export async function runConcurrentIsolatedSessionsE2E(page: Page): Promise<void
   await expect(page.getByText('会话B独立回答完成。')).toBeVisible();
 
   // 5. Session A must STILL be running in background; switch back to Session A
-  await page.getByTestId('btn-toggle-session-col').click();
+  if ((await page.getByTestId('btn-toggle-session-col').getAttribute('aria-expanded')) !== 'true') {
+    await page.getByTestId('btn-toggle-session-col').click();
+  }
   await expect(page.getByTestId('qa-session-running-e2e_qa_sess_a')).toBeVisible();
   await page.getByTestId('chat-session-item-e2e_qa_sess_a').locator('button.chat-session-select-btn').click();
   await expect(page.getByText('会话A第一段流式输出…')).toBeVisible();

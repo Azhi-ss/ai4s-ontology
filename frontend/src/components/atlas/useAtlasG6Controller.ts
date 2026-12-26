@@ -17,6 +17,12 @@ interface UseAtlasG6ControllerParams {
   onDraggedPositionsChanged: () => void;
 }
 
+export interface AtlasG6ControllerHandle {
+  chartHostRef: React.RefObject<HTMLDivElement>;
+  handleZoomIn: () => void;
+  handleZoomOut: () => void;
+}
+
 export function useAtlasG6Controller({
   isG6Lens,
   g6Graph,
@@ -28,7 +34,7 @@ export function useAtlasG6Controller({
   pendingExpandOriginsRef,
   draggedPositionsRef,
   onDraggedPositionsChanged,
-}: UseAtlasG6ControllerParams): React.RefObject<HTMLDivElement> {
+}: UseAtlasG6ControllerParams): AtlasG6ControllerHandle {
   const chartHostRef = useRef<HTMLDivElement | null>(null);
   const g6Ref = useRef<Graph | null>(null);
   const drawChainRef = useRef<Promise<void>>(Promise.resolve());
@@ -311,22 +317,55 @@ export function useAtlasG6Controller({
       dragAnchor = null;
     });
 
+    let lastSize = {
+      w: Math.round(host.clientWidth),
+      h: Math.round(host.clientHeight),
+    };
+    let resizeTimer: number | null = null;
+
     const ro = new ResizeObserver((entries) => {
       const rect = entries[0]?.contentRect;
-      if (!rect || rect.width <= 0 || rect.height <= 0) return;
-      graph.setSize(rect.width, rect.height);
+      if (!rect) return;
+      const nextW = Math.round(rect.width);
+      const nextH = Math.round(rect.height);
+      if (nextW <= 0 || nextH <= 0) return;
+      if (Math.abs(nextW - lastSize.w) < 2 && Math.abs(nextH - lastSize.h) < 2) {
+        return;
+      }
+      lastSize = { w: nextW, h: nextH };
+      if (resizeTimer !== null) {
+        window.clearTimeout(resizeTimer);
+      }
+      resizeTimer = window.setTimeout(() => {
+        resizeTimer = null;
+        drawChainRef.current = drawChainRef.current
+          .then(async () => {
+            if (g6Ref.current !== graph) return;
+            const cur = latestGraphRef.current;
+            if (!cur || !graph.rendered) return;
+            graph.setSize(nextW, nextH);
+            await graph.draw();
+            await fitGraphToBounds(graph, cur.mode, cur.masterBounds);
+          })
+          .catch(() => {
+            // guard against unmount mid-resize
+          });
+      }, 95);
     });
     ro.observe(host);
 
     g6Ref.current = graph;
 
     return () => {
+      if (resizeTimer !== null) {
+        window.clearTimeout(resizeTimer);
+      }
       host.removeEventListener('mouseleave', clearHoverStates);
       ro.disconnect();
       g6Ref.current = null;
       graph.destroy();
     };
-  }, [draggedPositionsRef, isG6Lens]);
+  }, [draggedPositionsRef, fitGraphToBounds, isG6Lens]);
 
   useEffect(() => {
     if (!isG6Lens) return;
@@ -377,6 +416,14 @@ export function useAtlasG6Controller({
         });
 
         if (isFirstRender) {
+          const hostEl = chartHostRef.current;
+          if (hostEl) {
+            const cw = Math.round(hostEl.clientWidth);
+            const ch = Math.round(hostEl.clientHeight);
+            if (cw > 0 && ch > 0) {
+              graph.setSize(cw, ch);
+            }
+          }
           await graph.render();
         } else {
           await graph.draw();
@@ -438,5 +485,21 @@ export function useAtlasG6Controller({
     prevNodePositionsRef,
   ]);
 
-  return chartHostRef;
+  const zoomByFactor = useCallback((factor: number) => {
+    const graph = g6Ref.current;
+    if (!graph) return;
+    drawChainRef.current = drawChainRef.current
+      .then(async () => {
+        if (g6Ref.current !== graph) return;
+        const cur = graph.getZoom() || 1;
+        const next = Math.max(0.25, Math.min(3.2, Math.round(cur * factor * 100) / 100));
+        await graph.zoomTo(next, false);
+      })
+      .catch(() => undefined);
+  }, []);
+
+  const handleZoomIn = useCallback(() => zoomByFactor(1.2), [zoomByFactor]);
+  const handleZoomOut = useCallback(() => zoomByFactor(1 / 1.2), [zoomByFactor]);
+
+  return { chartHostRef, handleZoomIn, handleZoomOut };
 }

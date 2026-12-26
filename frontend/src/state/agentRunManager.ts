@@ -33,18 +33,26 @@ export interface QaViewState {
 
 export interface BuilderRunState {
   sessionId: string;
+  runToken: string;
   runningTurn: boolean;
+  stopping: boolean;
   abortController: AbortController;
   liveStageLabel: string;
   liveLogs: string[];
   liveMetrics: ExtractionJobMetrics | null;
   sessionSnapshot: ExtractionSessionDetail | null;
+  stoppedNotice: string | null;
   errorBanner: string | null;
   lockConflict: {
     message: string;
     runningJob: RunningJobConflictSummary | null;
   } | null;
 }
+
+const pendingBuilderStops = new Map<
+  string,
+  { token: string | null; promise: Promise<ExtractionSessionDetail | null> }
+>();
 
 export interface BuilderViewState {
   activeSessionId: string | null;
@@ -214,11 +222,63 @@ export function stopQaRun(runKeyOrSessionId: string): void {
   }
 }
 
-export function stopBuilderRun(sessionId: string): void {
+export async function stopBuilderRun(
+  sessionId: string,
+  onSessionsRefresh?: () => Promise<void>,
+): Promise<ExtractionSessionDetail | null> {
   const run = state.builderRuns[sessionId];
-  if (run && run.runningTurn) {
-    run.abortController.abort();
+  const targetToken = run?.runToken ?? null;
+  const stopPromise = apiClient
+    .stopExtractionSession(sessionId)
+    .then((res) => res.session)
+    .catch(() => null);
+  pendingBuilderStops.set(sessionId, { token: targetToken, promise: stopPromise });
+
+  if (run && targetToken) {
+    mutateBuilderRunIfToken(sessionId, targetToken, (cur) => ({
+      ...cur,
+      stopping: true,
+      liveStageLabel: '正在停止当前生成并保存进度…',
+    }));
+    if (run.runningTurn) {
+      run.abortController.abort();
+    }
   }
+
+  const stoppedSession = await stopPromise;
+  if (pendingBuilderStops.get(sessionId)?.promise === stopPromise) {
+    pendingBuilderStops.delete(sessionId);
+  }
+  if (targetToken) {
+    mutateBuilderRunIfToken(sessionId, targetToken, (cur) => {
+      const nextSnap = stoppedSession
+        ? stoppedSession
+        : cur.sessionSnapshot
+          ? {
+              ...cur.sessionSnapshot,
+              status: cur.sessionSnapshot.private_draft
+                ? ('draft_ready' as const)
+                : (cur.sessionSnapshot.candidate_papers?.length ?? 0) > 0
+                  ? ('awaiting_selection' as const)
+                  : ('idle' as const),
+              stage: 'stopped',
+              stage_label: '已停止生成',
+            }
+          : cur.sessionSnapshot;
+      return {
+        ...cur,
+        runningTurn: false,
+        stopping: false,
+        liveStageLabel: '',
+        sessionSnapshot: nextSnap,
+        stoppedNotice: '已停止生成，可继续输入调整或重新发送。',
+      };
+    });
+  }
+  if (onSessionsRefresh) {
+    await onSessionsRefresh();
+  }
+  return stoppedSession;
 }
 
 function mutateQaRun(
@@ -468,13 +528,14 @@ export async function startQaRun(args: {
   }
 }
 
-function mutateBuilderRun(
+function mutateBuilderRunIfToken(
   sessionId: string,
+  runToken: string,
   updater: (run: BuilderRunState) => BuilderRunState,
 ): void {
   updateState((prev) => {
     const cur = prev.builderRuns[sessionId];
-    if (!cur) return prev;
+    if (!cur || cur.runToken !== runToken) return prev;
     return {
       ...prev,
       builderRuns: { ...prev.builderRuns, [sessionId]: updater(cur) },
@@ -499,14 +560,18 @@ export async function startBuilderRun(args: {
   }
 
   const controller = new AbortController();
+  const runToken = `bldrun_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
   const initialRun: BuilderRunState = {
     sessionId,
+    runToken,
     runningTurn: true,
+    stopping: false,
     abortController: controller,
     liveStageLabel: '正在连接建本体会话…',
     liveLogs: [],
     liveMetrics: null,
     sessionSnapshot: initialSession,
+    stoppedNotice: null,
     errorBanner: null,
     lockConflict: null,
   };
@@ -522,7 +587,7 @@ export async function startBuilderRun(args: {
       payload,
       {
         onUserMessage: (uMsg) => {
-          mutateBuilderRun(sessionId, (run) => ({
+          mutateBuilderRunIfToken(sessionId, runToken, (run) => ({
             ...run,
             sessionSnapshot: run.sessionSnapshot
               ? {
@@ -534,7 +599,7 @@ export async function startBuilderRun(args: {
           }));
         },
         onStage: (st) => {
-          mutateBuilderRun(sessionId, (run) => ({
+          mutateBuilderRunIfToken(sessionId, runToken, (run) => ({
             ...run,
             liveStageLabel: st.stage_label || st.stage,
             liveLogs: st.log ? [...run.liveLogs.slice(-14), st.log] : run.liveLogs,
@@ -542,23 +607,25 @@ export async function startBuilderRun(args: {
         },
         onLog: (lg) => {
           if (!lg.log) return;
-          mutateBuilderRun(sessionId, (run) => ({
+          mutateBuilderRunIfToken(sessionId, runToken, (run) => ({
             ...run,
             liveLogs: [...run.liveLogs.slice(-14), lg.log],
           }));
         },
         onMetrics: (m) => {
-          mutateBuilderRun(sessionId, (run) => ({ ...run, liveMetrics: m }));
+          mutateBuilderRunIfToken(sessionId, runToken, (run) => ({ ...run, liveMetrics: m }));
         },
         onDone: (doneRes) => {
-          mutateBuilderRun(sessionId, (run) => ({
+          mutateBuilderRunIfToken(sessionId, runToken, (run) => ({
             ...run,
             sessionSnapshot: doneRes.session,
           }));
-          onSessionDone?.(doneRes.session, doneRes.turn_kind);
+          if (state.builderRuns[sessionId]?.runToken === runToken) {
+            onSessionDone?.(doneRes.session, doneRes.turn_kind);
+          }
         },
         onError: (errEvt) => {
-          mutateBuilderRun(sessionId, (run) => ({
+          mutateBuilderRunIfToken(sessionId, runToken, (run) => ({
             ...run,
             sessionSnapshot: errEvt.session ?? run.sessionSnapshot,
             lockConflict:
@@ -578,20 +645,31 @@ export async function startBuilderRun(args: {
       },
       controller.signal,
     );
-    if (onSessionsRefresh) {
+    if (onSessionsRefresh && state.builderRuns[sessionId]?.runToken === runToken) {
       await onSessionsRefresh();
     }
   } catch (err) {
     const isAbort = (err as { name?: string })?.name === 'AbortError';
     if (isAbort) {
       try {
-        const refreshed = await apiClient.getExtractionSession(sessionId);
-        mutateBuilderRun(sessionId, (run) => ({
-          ...run,
-          sessionSnapshot: refreshed.session,
-        }));
+        const pendingStop = pendingBuilderStops.get(sessionId);
+        const stoppedSession =
+          pendingStop && pendingStop.token === runToken
+            ? await pendingStop.promise
+            : await apiClient
+                .stopExtractionSession(sessionId)
+                .then((res) => res.session)
+                .catch(() => null);
+        if (stoppedSession && state.builderRuns[sessionId]?.runToken === runToken) {
+          mutateBuilderRunIfToken(sessionId, runToken, (run) => ({
+            ...run,
+            sessionSnapshot: stoppedSession,
+            stoppedNotice: '已停止生成，可继续输入调整或重新发送。',
+          }));
+          onSessionDone?.(stoppedSession, 'system_notice');
+        }
       } catch {
-        // Ignore refresh failure after abort
+        // Keep in-memory snapshot & logs intact on stop failure
       }
     } else if (err instanceof ApiError && err.status === 409) {
       let runningJob: RunningJobConflictSummary | null = null;
@@ -601,23 +679,24 @@ export async function startBuilderRun(args: {
           runningJob = inner.running_job as RunningJobConflictSummary;
         }
       }
-      mutateBuilderRun(sessionId, (run) => ({
+      mutateBuilderRunIfToken(sessionId, runToken, (run) => ({
         ...run,
         lockConflict: { message: err.message, runningJob },
       }));
     } else {
-      mutateBuilderRun(sessionId, (run) => ({
+      mutateBuilderRunIfToken(sessionId, runToken, (run) => ({
         ...run,
         errorBanner: err instanceof Error ? err.message : '建本体对话轮次执行失败',
       }));
     }
   } finally {
-    mutateBuilderRun(sessionId, (run) => ({
+    mutateBuilderRunIfToken(sessionId, runToken, (run) => ({
       ...run,
       runningTurn: false,
+      stopping: false,
       liveStageLabel: '',
     }));
-    if (onSessionsRefresh) {
+    if (onSessionsRefresh && state.builderRuns[sessionId]?.runToken === runToken) {
       void onSessionsRefresh();
     }
   }
