@@ -32,6 +32,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 
 def _make_mini_domain(tmp_path: Path) -> tuple[Path, list[dict[str, str]]]:
     data_dir = tmp_path / "data"
+    (data_dir / ".workbench").mkdir(parents=True, exist_ok=True)
     dom = data_dir / "domains" / "steel"
     parsed = dom / "parsed"
     parsed.mkdir(parents=True)
@@ -501,10 +502,10 @@ def test_sandbox_denies_repo_agents_eval_truth(tmp_path: Path) -> None:
     sdir.mkdir()
     (sdir / ".tmp").mkdir()
 
-    # 1. Real macOS Seatbelt kernel denial against <repo_root>/.agents/hillclimb/qa-grounded/cases.json
+    # 1. Real macOS Seatbelt / Linux bwrap kernel denial against <repo_root>/.agents/hillclimb/qa-grounded/cases.json
     status = detect_sandbox_status()
     cases_path = REPO_ROOT / ".agents" / "hillclimb" / "qa-grounded" / "cases.json"
-    if status.available and status.backend == "seatbelt" and cases_path.is_file():
+    if status.available and status.backend in ("seatbelt", "bwrap") and cases_path.is_file():
         wrap = make_freehand_bash_wrapper(
             data_dir=data_dir,
             repo_root=REPO_ROOT,
@@ -518,8 +519,9 @@ def test_sandbox_denies_repo_agents_eval_truth(tmp_path: Path) -> None:
         )
         proc = subprocess.run(argv, cwd=cwd, env=env, capture_output=True, text=True, timeout=15)
         assert proc.returncode != 0
-        assert "Operation not permitted" in (proc.stderr + proc.stdout)
         assert "qa_spf_01" not in proc.stdout
+        if status.backend == "seatbelt":
+            assert "Operation not permitted" in (proc.stderr + proc.stdout)
 
     # 2. Structural Linux bwrap & Docker argv masking of <repo_root>/.agents + intact network isolation
     fake_repo = tmp_path / "repo"

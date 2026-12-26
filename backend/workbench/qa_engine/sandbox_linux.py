@@ -265,7 +265,9 @@ def build_bwrap_argv(
     args.extend(["--ro-bind", str(data_real), str(data_real)])
     # Mask governance state DB, secrets, and other users' sessions before re-mounting this session rw.
     # `--perms 0111` keeps `.workbench` traversable but not listable (Seatbelt parity), while the session rw bind below stays reachable.
-    args.extend(["--perms", "0111", "--tmpfs", str(data_real / ".workbench")])
+    workbench_dir = data_real / ".workbench"
+    if workbench_dir.exists():
+        args.extend(["--perms", "0111", "--tmpfs", str(workbench_dir)])
     git_dir = data_real / ".git"
     if git_dir.exists():
         # `--perms 000` makes the empty mount unreadable/unwritable, matching macOS Seatbelt deny of .git reads and writes.
