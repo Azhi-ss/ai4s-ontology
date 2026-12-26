@@ -12,12 +12,19 @@ import threading
 import time
 from typing import Any, Callable, Iterator
 
-from workbench.meta_schema.atlas_v1 import module_label, normalize_module_id
+from workbench.meta_schema.atlas_v1 import module_label
 from workbench.qa_engine.catalog_builder import write_session_catalog
 from workbench.qa_engine.citation_verifier import (
     prewarm_citation_docs_async,
     reset_session_citations_file,
     verify_turn_citations_json,
+)
+from workbench.qa_engine.eval_telemetry import (
+    build_done_sse_payload,
+    build_turn_metrics_and_telemetry,
+    extract_turn_journal_telemetry,
+    resolve_pricing_per_token as _resolve_pricing_per_token,
+    snapshot_journal_line_count,
 )
 from workbench.qa_engine.freehand_runtime import agent as fh_agent
 from workbench.qa_engine.freehand_runtime import providers as fh_providers
@@ -35,6 +42,15 @@ from workbench.qa_engine.qa_cancel_registry import (
     register_active_qa_turn,
     unregister_active_qa_turn,
 )
+from workbench.qa_engine.qa_cite_cli import write_qa_cite_cli
+from workbench.qa_engine.qa_contract_guard import (
+    compose_initial_submit_text,
+    normalize_effective_scopes,
+    resolve_qa_harness_variant,
+    run_agent_with_contract_heal,
+    wrap_provider_with_retry,
+)
+from workbench.qa_engine.qa_native_tools import build_v2_native_tools
 from workbench.qa_engine.sandbox import (
     build_strict_env,
     detect_sandbox_status,
@@ -75,40 +91,6 @@ def build_domain_context_block(
     )
 
 
-def _resolve_pricing_per_token(runtime_llm: RuntimeLlmConfig) -> dict[str, float] | None:
-    """Resolve per-token pricing for FreeHand accounting without modifying vendored tables."""
-    bm = fh_agent.base_model(runtime_llm.model)
-    builtin = fh_agent.PRICING.get(bm)
-    if builtin is None:
-        prefix_matches = [k for k in fh_agent.PRICING if bm.startswith(k)]
-        if prefix_matches:
-            builtin = fh_agent.PRICING[max(prefix_matches, key=len)]
-
-    if runtime_llm.pricing_known:
-        inp = float(runtime_llm.input_cost_per_1m or 0.0) / 1e6
-        out = float(runtime_llm.output_cost_per_1m or 0.0) / 1e6
-        if builtin and float(builtin.get("input") or 0.0) > 0:
-            cache_ratio = float(builtin.get("cached_input", 0.0)) / float(builtin["input"])
-            cached = inp * cache_ratio
-        else:
-            cached = inp * 0.1
-        return {
-            "input": inp,
-            "cached_input": cached,
-            "cache_write": inp,
-            "output": out,
-        }
-
-    if builtin is not None and bm not in fh_agent.PRICING:
-        return {
-            "input": float(builtin["input"]),
-            "cached_input": float(builtin.get("cached_input", builtin["input"])),
-            "cache_write": float(builtin.get("cache_write", builtin["input"])),
-            "output": float(builtin["output"]),
-        }
-    return None
-
-
 def build_freehand_config(
     *,
     data_dir: Path,
@@ -121,8 +103,10 @@ def build_freehand_config(
     bridge_socket_path: Path | None = None,
     max_turns: int = DEFAULT_QA_MAX_TURNS,
     max_cost_usd: float | None = None,
+    harness_variant: str | None = None,
 ) -> dict[str, Any]:
     """Build FreeHand config.json payload (NEVER contains any API key or secret)."""
+    variant = resolve_qa_harness_variant(harness_variant)
     strict_env = build_strict_env(
         data_dir,
         repo_root,
@@ -159,9 +143,9 @@ def build_freehand_config(
         "context_window": runtime_llm.context_window,
         "shell_environment_policy": {"inherit": "none", "ignore_default_excludes": False, "set": strict_env},
         "send_reasoning": "auto",
-        "retry_budget_s": 15.0,
-        "request_max_retries": 2,
-        "stream_max_retries": 2,
+        "retry_budget_s": 45.0 if variant in ("v1", "v2") else 15.0,
+        "request_max_retries": 4 if variant in ("v1", "v2") else 2,
+        "stream_max_retries": 4 if variant in ("v1", "v2") else 2,
         "unbounded_connection_retries": False,
     }
 
@@ -181,37 +165,49 @@ def prepare_freehand_agent(
     bridge_socket_path: Path | None = None,
     max_turns: int = DEFAULT_QA_MAX_TURNS,
     max_cost_usd: float | None = None,
+    harness_variant: str | None = None,
+    deadline_monotonic: float | None = None,
+    web_search_enabled: bool = False,
+    bridge: Any | None = None,
+    is_offline: bool = False,
 ) -> fh_agent.Agent:
-    """Initialize a pure single-`bash` vendored FreeHand Agent with read-only `CATALOG.md` and `qa_search.py`."""
+    """Initialize vendored FreeHand Agent with read-only `CATALOG.md`, `qa_search.py`, and variant hooks."""
     del on_graph_complete
+    # Direct low-level factory calls default to pure single-bash unless variant is specified
+    # (production `stream_freehand_agent_chat` explicitly passes `resolve_qa_harness_variant(...)` -> v2).
+    variant = resolve_qa_harness_variant(
+        harness_variant if harness_variant is not None else (os.environ.get("QA_HARNESS_VARIANT") or "baseline")
+    )
     session_dir.mkdir(parents=True, exist_ok=True)
     (session_dir / ".tmp").mkdir(parents=True, exist_ok=True)
     shutil.copyfile(VENDORED_PROMPT_PATH, session_dir / "prompt.md")
     if allowed_scopes:
         write_session_catalog(data_dir, session_dir, allowed_scopes)
     write_qa_search_cli(session_dir)
+    if variant in ("v1", "v2"):
+        write_qa_cite_cli(session_dir)
 
     cfg = build_freehand_config(
-        data_dir=data_dir,
-        repo_root=repo_root,
-        session_dir=session_dir,
-        runtime_llm=runtime_llm,
-        allowed_scopes=allowed_scopes,
-        bridge_port=bridge_port,
-        bridge_token=bridge_token,
-        bridge_socket_path=bridge_socket_path,
-        max_turns=max_turns,
-        max_cost_usd=max_cost_usd,
+        data_dir=data_dir, repo_root=repo_root, session_dir=session_dir, runtime_llm=runtime_llm,
+        allowed_scopes=allowed_scopes, bridge_port=bridge_port, bridge_token=bridge_token,
+        bridge_socket_path=bridge_socket_path, max_turns=max_turns, max_cost_usd=max_cost_usd,
+        harness_variant=variant,
     )
-    (session_dir / "config.json").write_text(
-        json.dumps(cfg, ensure_ascii=False, indent=2) + "\n",
-        encoding="utf-8",
-    )
+    (session_dir / "config.json").write_text(json.dumps(cfg, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
     agent = fh_agent.Agent(root=session_dir)
     agent.log_to_stderr = False
     agent.start()
-    agent.extra_tools = []
+    if variant == "v2" and allowed_scopes:
+        extra_specs, extra_handlers = build_v2_native_tools(
+            data_dir=data_dir, session_dir=session_dir, allowed_scopes=allowed_scopes,
+            corpus_dir=corpus_dir, web_search_enabled=web_search_enabled,
+            bridge=bridge, is_offline=is_offline,
+        )
+        agent.extra_tools = extra_specs
+        agent.tool_handlers.update(extra_handlers)
+    else:
+        agent.extra_tools = []
     agent.bash_argv_wrapper = make_freehand_bash_wrapper(
         data_dir=data_dir,
         repo_root=repo_root,
@@ -233,6 +229,12 @@ def prepare_freehand_agent(
 
     if provider_override is not None:
         agent.provider = provider_override
+    elif variant in ("v1", "v2") and runtime_llm.online:
+        agent.provider = wrap_provider_with_retry(
+            agent.provider,
+            max_retries=4,
+            deadline_monotonic=deadline_monotonic,
+        )
     return agent
 
 
@@ -250,33 +252,16 @@ def stream_freehand_agent_chat(
     session_id: str | None = None,
     web_search_enabled: bool = True,
     provider_override: Any | None = None,
+    harness_variant: str | None = None,
+    deadline_monotonic: float | None = None,
 ) -> Iterator[str]:
-    """Stream a user turn through vendored FreeHand single-bash Agent inside mandatory OS sandbox."""
+    """Stream a user turn through vendored FreeHand Agent inside mandatory OS sandbox."""
     started = time.monotonic()
+    variant = resolve_qa_harness_variant(harness_variant)
 
-    effective_scopes: list[dict[str, str]] = []
-    if scopes:
-        for sc in scopes:
-            did = str(sc.get("domain_id") or "").strip()
-            if not did:
-                continue
-            item: dict[str, str] = {
-                "domain_id": did,
-                "version": str(sc.get("version") or "").strip(),
-                "display_name": str(sc.get("display_name") or sc.get("domain_name") or did).strip(),
-            }
-            mid = normalize_module_id(sc.get("module_id")) or ""
-            if mid:
-                item["module_id"] = mid
-            effective_scopes.append(item)
-    if not effective_scopes and domain_id:
-        effective_scopes = [
-            {
-                "domain_id": domain_id,
-                "version": version,
-                "display_name": domain_name or domain_id,
-            }
-        ]
+    effective_scopes = normalize_effective_scopes(
+        scopes=scopes, domain_id=domain_id, domain_name=domain_name, version=version
+    )
 
     if not effective_scopes:
         yield sse_frame("delta", {"text": "请至少锁定一个领域知识库范围后再发起问答（fail-closed）。"})
@@ -382,17 +367,22 @@ def stream_freehand_agent_chat(
             bridge_port=bridge_port,
             bridge_token=bridge_token,
             bridge_socket_path=bridge_socket_path,
+            harness_variant=variant,
+            deadline_monotonic=deadline_monotonic,
+            web_search_enabled=web_search_enabled,
+            bridge=bridge,
+            is_offline=is_offline,
         )
         attach_active_qa_agent(data_dir, sid, cancel_ev, agent)
         reset_session_citations_file(sdir)
         prewarm_citation_docs_async(data_dir, persisted_scopes, [])
 
         if not agent.items:
-            submit_text = (
-                build_scopes_context_block(
-                    effective_scopes, web_search_enabled=web_search_enabled
-                )
-                + user_text
+            submit_text = compose_initial_submit_text(
+                variant=variant,
+                effective_scopes=effective_scopes,
+                web_search_enabled=web_search_enabled,
+                user_text=user_text,
             )
         else:
             toggle_note = (
@@ -405,6 +395,7 @@ def stream_freehand_agent_chat(
             submit_text = toggle_note + user_text
 
         before_meta = dict(agent.meta)
+        journal_start_line = snapshot_journal_line_count(sdir)
         start_turn_num = int(before_meta.get("turn") or 0)
         reminded_turns: set[int] = set()
         ev_queue: queue.Queue[str | object] = queue.Queue()
@@ -545,14 +536,38 @@ def stream_freehand_agent_chat(
         agent.post_bash_hook = _on_post_bash
         agent.observer = _on_observe
 
-        result_box: dict[str, Any] = {"status": "error", "summary": "", "error": None}
+        result_box: dict[str, Any] = {
+            "status": "error",
+            "summary": "",
+            "error": None,
+            "self_heal_triggered": False,
+            "self_heal_issues": [],
+        }
 
         def _run_agent() -> None:
             try:
-                agent.cfg["max_cost_usd"] = None
-                st, summary = agent.submit(submit_text)
+                st, summary, healed, heal_issues = run_agent_with_contract_heal(
+                    agent=agent,
+                    submit_text=submit_text,
+                    variant=variant,
+                    is_offline=is_offline,
+                    cancel_ev=cancel_ev,
+                    emitted_chunks=emitted_chunks,
+                    ev_queue=ev_queue,
+                    data_dir=data_dir,
+                    session_dir=sdir,
+                    persisted_scopes=persisted_scopes,
+                    corpus_dir=corpus_dir,
+                    web_search_enabled=web_search_enabled,
+                    bridge=bridge,
+                    primary_mod=primary_mod,
+                    default_max_turns=DEFAULT_QA_MAX_TURNS,
+                    deadline_monotonic=deadline_monotonic,
+                )
                 result_box["status"] = st
                 result_box["summary"] = summary
+                result_box["self_heal_triggered"] = healed
+                result_box["self_heal_issues"] = heal_issues
             except fh_agent.Cancelled:
                 result_box["status"] = "cancelled"
                 result_box["summary"] = ""
@@ -573,6 +588,11 @@ def stream_freehand_agent_chat(
         try:
             while True:
                 if cancel_ev.is_set():
+                    stream_aborted = True
+                    break
+                if deadline_monotonic is not None and time.monotonic() >= deadline_monotonic:
+                    cancel_ev.set()
+                    agent.cancel()
                     stream_aborted = True
                     break
                 try:
@@ -622,12 +642,17 @@ def stream_freehand_agent_chat(
                     runtime_llm=runtime_llm, elapsed_sec=time.monotonic() - started,
                     bash_calls=sum(1 for s in tool_steps if s.get("tool") == "bash"),
                 )
+            ab_jinfo = extract_turn_journal_telemetry(sdir, start_line=journal_start_line)
             yield sse_frame("citations", {"citations": [], "draft_files": []})
             yield sse_frame("metrics", ab_metrics)
             yield sse_frame("done", {
                 "session_id": sid, "scopes": persisted_scopes, "scope_locked": True,
                 "web_search_enabled": bool(web_search_enabled), "mode": "aborted",
                 "refused": False, "model": runtime_llm.model,
+                "served_model": ab_jinfo["served_model"],
+                "served_models": ab_jinfo["served_models"],
+                "stop_reason": "cancelled",
+                "had_incomplete": bool(ab_jinfo["had_incomplete"]),
                 "trace_steps": trace_steps, "aborted_message": ab_answer,
             })
             return
@@ -665,49 +690,6 @@ def stream_freehand_agent_chat(
             else ("".join(emitted_chunks).strip() or summary.strip())
         )
 
-        tokens_in = int(agent.meta.get("input_tokens", 0)) - int(
-            before_meta.get("input_tokens", 0)
-        )
-        tokens_out = int(agent.meta.get("output_tokens", 0)) - int(
-            before_meta.get("output_tokens", 0)
-        )
-        cached_tokens = int(agent.meta.get("cached_tokens", 0)) - int(
-            before_meta.get("cached_tokens", 0)
-        )
-        reasoning_tokens = int(agent.meta.get("reasoning_tokens", 0)) - int(
-            before_meta.get("reasoning_tokens", 0)
-        )
-        bash_calls = int(agent.meta.get("bash_calls", 0)) - int(before_meta.get("bash_calls", 0))
-        graph_calls = int(agent.meta.get("graph_calls", 0)) - int(
-            before_meta.get("graph_calls", 0)
-        )
-        model_calls = int(agent.meta.get("model_calls", 0)) - int(
-            before_meta.get("model_calls", 0)
-        )
-        context_tokens = int(agent.meta.get("last_context_tokens") or 0)
-        turn_num = int(agent.meta.get("turn") or 0)
-
-        if tokens_in == 0:
-            tokens_in = approx_tokens(submit_text)
-        if tokens_out == 0:
-            tokens_out = approx_tokens(answer_text)
-        if context_tokens == 0:
-            context_tokens = tokens_in + tokens_out
-
-        cost_known = bool(agent.meta.get("cost_known", True))
-        cost_delta: float | None = (
-            round(
-                max(
-                    0.0,
-                    float(agent.meta.get("cost_usd", 0.0))
-                    - float(before_meta.get("cost_usd", 0.0)),
-                ),
-                6,
-            )
-            if cost_known and not is_offline
-            else None
-        )
-
         verify_t0 = time.monotonic()
         recorded_urls = dict(bridge.recorded_urls) if bridge is not None else {}
         citations = verify_turn_citations_json(
@@ -728,23 +710,24 @@ def stream_freehand_agent_chat(
         if refused and not citations:
             citations = []
 
-        step_bash_count = sum(1 for s in tool_steps if s.get("tool") == "bash")
-        step_graph_count = 0
-        metrics = compute_turn_metrics(
-            tokens_in=tokens_in,
-            tokens_out=tokens_out,
-            context_tokens=context_tokens,
+        metrics, eval_telemetry = build_turn_metrics_and_telemetry(
+            session_dir=sdir,
+            before_meta=before_meta,
+            after_meta=dict(agent.meta),
+            journal_start_line=journal_start_line,
+            fh_status=status,
+            wall_clock_s=time.monotonic() - started,
             runtime_llm=runtime_llm,
-            elapsed_sec=time.monotonic() - started,
-            bash_calls=bash_calls or step_bash_count,
-            graph_calls=graph_calls or step_graph_count,
-            cached_tokens=cached_tokens,
-            reasoning_tokens=reasoning_tokens,
-            turn=turn_num,
-            model_calls=model_calls,
-            cost_usd=cost_delta,
+            submit_text=submit_text,
+            answer_text=answer_text,
+            tool_steps=tool_steps,
+            is_offline=is_offline,
+            citation_verify_ms=citation_verify_ms,
         )
-        metrics["citation_verify_ms"] = citation_verify_ms
+
+        eval_telemetry["harness_variant"] = variant
+        eval_telemetry["self_heal_triggered"] = bool(result_box.get("self_heal_triggered"))
+        eval_telemetry["self_heal_issues"] = list(result_box.get("self_heal_issues") or [])
 
         if is_offline:
             mode_name = "offline_bash_sandbox"
@@ -767,9 +750,14 @@ def stream_freehand_agent_chat(
                 "trace_steps": trace_steps,
                 "citations": citations,
                 "metrics": metrics,
+                "eval_telemetry": eval_telemetry,
                 "refused": refused,
                 "mode": mode_name,
                 "model": runtime_llm.model,
+                "served_model": eval_telemetry["served_model"],
+                "served_models": eval_telemetry["served_models"],
+                "stop_reason": eval_telemetry["stop_reason"],
+                "had_incomplete": eval_telemetry["had_incomplete"],
                 "web_search_enabled": bool(web_search_enabled),
                 "draft_files": [],
             },
@@ -781,16 +769,16 @@ def stream_freehand_agent_chat(
         yield sse_frame("metrics", metrics)
         yield sse_frame(
             "done",
-            {
-                "session_id": sid,
-                "scopes": persisted_scopes,
-                "scope_locked": True,
-                "web_search_enabled": bool(web_search_enabled),
-                "mode": mode_name,
-                "refused": refused,
-                "model": runtime_llm.model,
-                "trace_steps": trace_steps,
-            },
+            build_done_sse_payload(
+                session_id=sid,
+                scopes=persisted_scopes,
+                web_search_enabled=web_search_enabled,
+                mode_name=mode_name,
+                refused=refused,
+                model=runtime_llm.model,
+                eval_telemetry=eval_telemetry,
+                trace_steps=trace_steps,
+            ),
         )
     finally:
         unregister_active_qa_turn(data_dir, sid, cancel_ev)

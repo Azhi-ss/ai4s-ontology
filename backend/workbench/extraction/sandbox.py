@@ -32,6 +32,7 @@ def build_extraction_sandbox_env(
     bridge_port: int,
     bridge_token: str,
     bridge_socket_path: Path | None = None,
+    draft_readonly: bool = False,
 ) -> dict[str, str]:
     """Build secret-free sandbox environment exposing ONLY the one-time loopback/Unix bridge endpoint."""
     sess_real = session_dir.resolve()
@@ -58,6 +59,7 @@ def build_extraction_sandbox_env(
         "FREEHAND_SESSION": str(sess_real),
         "EXTRACTION_BRIDGE_URL": bridge_url,
         "EXTRACTION_BRIDGE_TOKEN": bridge_token,
+        "EXTRACTION_DRAFT_READONLY": "1" if draft_readonly else "0",
     }
 
 
@@ -93,6 +95,7 @@ def build_extraction_seatbelt_profile(
 
     real_home = Path(os.path.expanduser("~"))
     deny_candidates: list[Path] = [
+        repo_real / ".agents",
         DEFAULT_DATA_DIR,
         DEFAULT_CORPUS_DIR,
         AI4S_CORPUS_SYMLINK,
@@ -191,6 +194,11 @@ def build_extraction_bwrap_argv(
     dotenv_path = repo_real / ".env"
     if dotenv_path.exists() or dotenv_path.is_symlink():
         args.extend(["--ro-bind", "/dev/null", str(dotenv_path)])
+    agents_dir = repo_real / ".agents"
+    if agents_dir.is_dir():
+        args.extend(["--tmpfs", str(agents_dir)])
+    elif agents_dir.exists() or agents_dir.is_symlink():
+        args.extend(["--ro-bind", "/dev/null", str(agents_dir)])
 
     # Extraction sandbox never mounts data_dir or corpus_dir at all (zero host graph/corpus access)
     args.extend(["--bind", str(sess_real), str(sess_real)])
@@ -237,6 +245,7 @@ def make_extraction_freehand_bash_wrapper(
     corpus_dir: Path | None = None,
     trace_dir: Path | None = None,
     extra_deny_paths: list[Path] | None = None,
+    draft_readonly: bool = False,
 ) -> Any:
     """Return `Agent.bash_argv_wrapper` enforcing Seatbelt (macOS) or Bubblewrap (Linux)."""
 
@@ -256,6 +265,7 @@ def make_extraction_freehand_bash_wrapper(
             bridge_port=bridge_port,
             bridge_token=bridge_token,
             bridge_socket_path=bridge_socket_path if status.backend == "bwrap" else None,
+            draft_readonly=draft_readonly,
         )
         if len(argv) >= 3 and argv[1] == "-lc":
             inner = [argv[0], "-c", argv[2]]

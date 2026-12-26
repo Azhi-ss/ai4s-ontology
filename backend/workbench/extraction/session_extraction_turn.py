@@ -20,6 +20,13 @@ from workbench.extraction.builder_commands import (
     parse_builder_slash_command,
     sync_candidates_to_workspace,
 )
+from workbench.extraction.builder_guard_and_heal import (
+    ReadonlyDraftLock,
+    assistant_text_has_pending_proposal,
+    run_single_deterministic_self_heal_if_needed,
+    should_enforce_readonly_draft_guard,
+    update_pending_proposal_marker,
+)
 from workbench.extraction.job_manager import (
     ExtractionMode,
     _prepare_freehand_extraction_agent,
@@ -76,6 +83,7 @@ def _run_single_freehand_session_turn(
     emit: EventCallback,
     provider_override: Any | None = None,
     turn_id: str | None = None,
+    deadline_monotonic: float | None = None,
 ) -> dict[str, Any]:
     """Run every conversational turn on the SAME persistent FreeHand Agent and sync state strictly by file SHA-256."""
     sid = str(session["session_id"])
@@ -241,6 +249,13 @@ def _run_single_freehand_session_turn(
         pre_draft_sha = file_sha256_no_symlink(session_dir, "draft.json")
         pre_draft_state_sha = compute_draft_state_sha256(session_dir)
         pre_candidates_sha = file_sha256_no_symlink(session_dir, "candidates.json")
+        readonly_guarded = should_enforce_readonly_draft_guard(
+            session=session,
+            session_dir=session_dir,
+            effective_cmd=effective_cmd,
+            user_text=user_text,
+            pre_draft_sha=pre_draft_sha,
+        )
         synced_sha_rel = ".state/synced_draft.sha256"
         try:
             synced_draft_sha: str | None = (
@@ -381,9 +396,14 @@ def _run_single_freehand_session_turn(
                 bridge_socket_path=bridge.socket_path,
                 runtime_llm=runtime_llm,
                 request_extra=request_extra,
-                max_turns=60,
+                max_turns=25,
                 extra_deny_paths=[host_vault_dir, audit_dir],
                 provider_override=effective_provider,
+                draft_readonly=readonly_guarded,
+                host_vault_dir=host_vault_dir,
+                domain_manifest=domain_manifest,
+                topic_prompt=topic_summary,
+                target_module_id=t_mod,
             )
             # Clear any stale cancel flag on the agent BEFORE exposing it to /stop,
             # then invoke `agent.submit(..., clear_cancel=False)` so early /stop signals are never wiped!
@@ -421,6 +441,11 @@ def _run_single_freehand_session_turn(
                 )
 
             def _on_agent_obs(ev_kind: str, data: dict[str, Any]) -> None:
+                if deadline_monotonic is not None and time.monotonic() >= deadline_monotonic:
+                    try:
+                        agent.cancel()
+                    except Exception:  # noqa: BLE001
+                        pass
                 if ev_kind == "tool_start":
                     tool_name = str(data.get("name") or "bash")
                     args = data.get("args") if isinstance(data.get("args"), dict) else {}
@@ -458,11 +483,17 @@ def _run_single_freehand_session_turn(
             if _is_cancelled():
                 fh_status, final_reply = "cancelled", ""
             else:
-                try:
-                    fh_status, final_reply = agent.submit(prompt_to_send, clear_cancel=False)
-                except fh_agent.Cancelled:
-                    fh_status, final_reply = "cancelled", ""
+                with ReadonlyDraftLock(session_dir, active=readonly_guarded) as ro_lock:
+                    try:
+                        fh_status, final_reply = agent.submit(prompt_to_send, clear_cancel=False)
+                    except fh_agent.Cancelled:
+                        fh_status, final_reply = "cancelled", ""
+                if ro_lock.intercepted_mutation:
+                    progress_logs.append(
+                        f"[{utc_now_iso()}] 只读护栏拦截了普通对话轮次对 draft.json 的未授权修改并已还原。"
+                    )
             if fh_status == "cancelled" or _is_cancelled():
+                update_pending_proposal_marker(session_dir, pending=False)
                 try:
                     agent.interrupted()
                 except Exception:  # noqa: BLE001
@@ -479,6 +510,43 @@ def _run_single_freehand_session_turn(
                 )
             if fh_status in ("error", "context_full", "stopped_usage_limit"):
                 raise RuntimeError(f"FreeHand 执行中断（{fh_status}）：{final_reply}")
+
+            # Single-shot bounded hot-cache deterministic gate self-heal (max 6 turns, respects deadline)
+            fh_status, final_reply, _did_heal = run_single_deterministic_self_heal_if_needed(
+                agent=agent,
+                session_dir=session_dir,
+                host_vault_dir=host_vault_dir,
+                baseline_bundle=baseline_bundle,
+                domain_manifest=domain_manifest,
+                topic_summary=topic_summary,
+                target_module_id=t_mod,
+                synced_draft_sha=synced_draft_sha,
+                readonly_guarded=readonly_guarded,
+                fh_status=fh_status,
+                final_reply=final_reply,
+                is_cancelled=_is_cancelled,
+                set_stage=_set_stage,
+                max_heal_turns=6,
+                deadline_monotonic=deadline_monotonic,
+            )
+            if fh_status == "cancelled" or _is_cancelled():
+                update_pending_proposal_marker(session_dir, pending=False)
+                try:
+                    agent.interrupted()
+                except Exception:  # noqa: BLE001
+                    pass
+                return finalize_cancelled_session_turn(
+                    data_dir=data_dir,
+                    sid=sid,
+                    session=session,
+                    user_msg=user_msg,
+                    prev_stable_status=prev_stable_status,
+                    prev_stable_stage=prev_stable_stage,
+                    prev_stable_stage_label=prev_stable_stage_label,
+                    progress_logs=progress_logs,
+                )
+            if fh_status in ("error", "context_full", "stopped_usage_limit"):
+                raise RuntimeError(f"FreeHand 自愈执行中断（{fh_status}）：{final_reply}")
 
             elapsed_s = round(time.monotonic() - t0, 2)
             tot_in = int(agent.meta.get("input_tokens") or 0)
@@ -516,7 +584,7 @@ def _run_single_freehand_session_turn(
         finally:
             bridge.stop()
 
-        return finalize_completed_session_turn(
+        turn_out = finalize_completed_session_turn(
             data_dir=data_dir,
             sid=sid,
             did=did,
@@ -549,6 +617,14 @@ def _run_single_freehand_session_turn(
             emit=emit,
             is_cancelled=_is_cancelled,
         )
+        if turn_out.get("turn_kind") == "discussion":
+            reply_content = str((turn_out.get("assistant_message") or {}).get("content") or "")
+            update_pending_proposal_marker(
+                session_dir, pending=assistant_text_has_pending_proposal(reply_content)
+            )
+        elif turn_out.get("turn_kind") in ("draft_build", "draft_refine"):
+            update_pending_proposal_marker(session_dir, pending=False)
+        return turn_out
     except Exception as exc:
         if _is_cancelled():
             return finalize_cancelled_session_turn(

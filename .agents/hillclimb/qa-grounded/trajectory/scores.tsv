@@ -1,0 +1,4 @@
+variant	n_cases	primary_metric	mean	ci_lo	ci_hi	errors	truncated	avg_latency_s
+baseline	36	contract_pass	0.6389	0.5002	0.7775	0	0	42.075
+v1	36	contract_pass	0.9306	0.8733	0.9878	0	0	37.844
+v2	36	contract_pass	0.9861	0.9589	1.0133	1	0	40.411

@@ -256,6 +256,11 @@ def build_bwrap_argv(
     dotenv_path = repo_real / ".env"
     if dotenv_path.exists() or dotenv_path.is_symlink():
         args.extend(["--ro-bind", "/dev/null", str(dotenv_path)])
+    agents_dir = repo_real / ".agents"
+    if agents_dir.is_dir():
+        args.extend(["--perms", "000", "--tmpfs", str(agents_dir)])
+    elif agents_dir.exists() or agents_dir.is_symlink():
+        args.extend(["--ro-bind", "/dev/null", str(agents_dir)])
 
     args.extend(["--ro-bind", str(data_real), str(data_real)])
     # Mask governance state DB, secrets, and other users' sessions before re-mounting this session rw.
@@ -284,7 +289,7 @@ def build_bwrap_argv(
             args.extend(["--ro-bind", "/dev/null", str(denied)])
 
     args.extend(["--bind", str(sess_real), str(sess_real)])
-    for ro_name in ("CATALOG.md", "qa_search.py"):
+    for ro_name in ("CATALOG.md", "qa_search.py", "qa_cite.py"):
         ro_file = sess_real / ro_name
         if ro_file.exists():
             args.extend(["--ro-bind", str(ro_file), str(ro_file)])
@@ -303,11 +308,17 @@ def build_bwrap_argv(
 
 
 def _build_docker_dotenv_args(repo_real: Path) -> list[str]:
-    """Mask repository .env secret file inside Docker sandboxes when present."""
+    """Mask repository .env secret file and .agents/ eval truth directory inside Docker sandboxes."""
+    mounts: list[str] = []
     dotenv_path = repo_real / ".env"
     if dotenv_path.exists() or dotenv_path.is_symlink():
-        return ["-v", "/dev/null:/app/.env:ro"]
-    return []
+        mounts.extend(["-v", "/dev/null:/app/.env:ro"])
+    agents_dir = repo_real / ".agents"
+    if agents_dir.is_dir():
+        mounts.extend(["--mount", "type=tmpfs,destination=/app/.agents,tmpfs-mode=000"])
+    elif agents_dir.exists() or agents_dir.is_symlink():
+        mounts.extend(["-v", "/dev/null:/app/.agents:ro"])
+    return mounts
 
 
 def build_docker_argv(
@@ -381,7 +392,7 @@ def build_strict_docker_argv(
     extra_mounts, extra_envs = _build_docker_scope_args(data_real, allowed_scopes)
     dotenv_mounts = _build_docker_dotenv_args(repo_real)
     ro_session_mounts: list[str] = []
-    for ro_name in ("CATALOG.md", "qa_search.py"):
+    for ro_name in ("CATALOG.md", "qa_search.py", "qa_cite.py"):
         ro_file = sess_real / ro_name
         if ro_file.is_file() and not ro_file.is_symlink():
             ro_session_mounts.extend(["-v", f"{ro_file}:/session/{ro_name}:ro"])

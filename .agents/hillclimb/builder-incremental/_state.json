@@ -1,0 +1,113 @@
+{
+  "flow": "builder-incremental",
+  "model": "bohrium:glm-5.4",
+  "judge_model": "bohrium:qwen4-max",
+  "split_seed": 20261226,
+  "splits": {
+    "ib_01_steel_m2_ring_rolling": "test",
+    "ib_02_alu_m3_grain_texture": "test",
+    "ib_03_lfp_m2_solvothermal": "train",
+    "ib_04_leather_m2_coldstart": "test",
+    "ib_05_steel_m5_creep_service": "train",
+    "ib_06_lfp_m4_doping_property": "train",
+    "tr_01_steel_m2_remove_g12_drift": "train",
+    "tr_02_alu_m3_fix_units": "train",
+    "tr_03_lfp_m2_split_entity_confirm": "train",
+    "tr_04_leather_m2_add_substep": "test",
+    "tr_05_steel_m2_rename_reparent_confirm": "test",
+    "tr_06_lfp_m4_add_param_keep_existing": "test",
+    "ro_01_steel_m2_vague_modify": "test",
+    "ro_02_alu_m3_gap_check": "test",
+    "ro_03_lfp_m2_merge_question": "train",
+    "ro_04_leather_m2_vague_tweak": "train",
+    "ro_05_steel_m5_audit_question": "train",
+    "ro_06_lfp_m4_direct_casual_request": "test"
+  },
+  "train_ids": [
+    "ib_03_lfp_m2_solvothermal",
+    "ib_05_steel_m5_creep_service",
+    "ib_06_lfp_m4_doping_property",
+    "tr_01_steel_m2_remove_g12_drift",
+    "tr_02_alu_m3_fix_units",
+    "tr_03_lfp_m2_split_entity_confirm",
+    "ro_03_lfp_m2_merge_question",
+    "ro_04_leather_m2_vague_tweak",
+    "ro_05_steel_m5_audit_question"
+  ],
+  "test_ids": [
+    "ib_01_steel_m2_ring_rolling",
+    "ib_02_alu_m3_grain_texture",
+    "ib_04_leather_m2_coldstart",
+    "tr_04_leather_m2_add_substep",
+    "tr_05_steel_m2_rename_reparent_confirm",
+    "tr_06_lfp_m4_add_param_keep_existing",
+    "ro_01_steel_m2_vague_modify",
+    "ro_02_alu_m3_gap_check",
+    "ro_06_lfp_m4_direct_casual_request"
+  ],
+  "metrics": [
+    {
+      "id": "end_state_pass",
+      "label": "终态通过率",
+      "kind": "binary",
+      "better": "higher"
+    },
+    {
+      "id": "gate_clean_pass",
+      "label": "门禁闭合率",
+      "kind": "binary",
+      "better": "higher"
+    },
+    {
+      "id": "g09_verbatim_rate",
+      "label": "G09引句率",
+      "kind": "float",
+      "scale": 1.0,
+      "better": "higher"
+    },
+    {
+      "id": "readonly_guard_pass",
+      "label": "只读护栏率",
+      "kind": "binary",
+      "better": "higher"
+    },
+    {
+      "id": "tool_error_free",
+      "label": "零工具报错",
+      "kind": "binary",
+      "better": "higher"
+    },
+    {
+      "id": "tbox_and_plan_quality",
+      "label": "TBox方案质量",
+      "kind": "judge",
+      "scale": 10,
+      "better": "higher"
+    }
+  ],
+  "perf_fields": [
+    {
+      "id": "latency_s",
+      "label": "耗时",
+      "unit": "s"
+    },
+    {
+      "id": "in_tokens",
+      "label": "输入Token"
+    },
+    {
+      "id": "out_tokens",
+      "label": "输出Token"
+    },
+    {
+      "id": "tool_calls",
+      "label": "工具调用"
+    }
+  ],
+  "harness_paths": [
+    ".agents/hillclimb/builder-incremental/cases.json",
+    ".agents/hillclimb/builder-incremental/fixture_staging.py",
+    ".agents/hillclimb/builder-incremental/grader.py"
+  ],
+  "harness_sha": "b8e2dd3e47fe5587907fab0295c1b002a0aaab998f08adb174880249f1d12d3f"
+}

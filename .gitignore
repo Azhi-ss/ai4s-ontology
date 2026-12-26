@@ -27,3 +27,6 @@ test-results/
 ontology-workbench-data/
 runtime-data/
 runtime-corpus/
+.agents/hillclimb/**/traces/
+.agents/hillclimb/**/__pycache__/
+.agents/hillclimb/**/v*/*.py

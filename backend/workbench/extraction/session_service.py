@@ -84,6 +84,7 @@ def process_session_message(
     on_event: EventCallback | None = None,
     provider_override: Any | None = None,
     turn_id: str | None = None,
+    deadline_monotonic: float | None = None,
 ) -> dict[str, Any]:
     """Process one conversational turn on the session's persistent FreeHand Agent."""
     sid = validate_extraction_session_id(session_id)
@@ -119,6 +120,7 @@ def process_session_message(
         emit=_emit,
         provider_override=provider_override,
         turn_id=turn_id,
+        deadline_monotonic=deadline_monotonic,
     )
     _emit("done", out)
     return out

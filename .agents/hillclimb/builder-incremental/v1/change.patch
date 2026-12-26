@@ -1,0 +1,462 @@
+diff --git a/backend/workbench/extraction/builder_commands.py b/backend/workbench/extraction/builder_commands.py
+index 5be8cb2..b4f0e6c 100644
+--- a/backend/workbench/extraction/builder_commands.py
++++ b/backend/workbench/extraction/builder_commands.py
+@@ -71,7 +71,7 @@ def expand_builder_command(cmd: BuilderSlashCommand, arg: str) -> str:
+                 "   - `skills/domain-ontology-studio/references/workbench-contract.md`",
+                 "2. 运行 `python3 extraction_cli.py ont summary` 了解基线，再运行 `python3 extraction_cli.py fetch --selected` 拉取勾选文献至 `papers/`。",
+                 "3. 精读 `papers/*.md` 相关章节与 `[¶n]` 段落，恪守 TBox 类与实例边界（排除批号、单次实验数值与设备型号）。",
+-                "4. 冷启动须同时写入非空 `domain-rules.txt`；所有实证词项 `quote` 须从 `papers/*.md` 连续逐字复制（不含 `[¶n]` 前缀），写出 `draft.json`。",
++                "4. 冷启动须同时写入非空 `domain-rules.txt`；优先用 `python3 extraction_cli.py draft upsert --stdin` 原子写入 `draft.json`（即时回显 `G09` 逐字引句校验结果，禁止手搓大型 Python 脚本或写 `/tmp/`）。",
+                 "5. 必须运行 `python3 extraction_cli.py validate` 自检（同步生成 `modeling-notes.json` 与 `studio_bundle/`），修至结构零错误（`exit 0`）。",
+                 "6. 简要汇报本次构建的类树层级、四类词项规模与文献证据覆盖摘要，严禁自动发布。",
+             ]
+@@ -85,9 +85,9 @@ def expand_builder_command(cmd: BuilderSlashCommand, arg: str) -> str:
+                 f"修改指令：{instruction}",
+                 "",
+                 "用户已显式授权直接修改工作区 `draft.json`（无需再次反问确认）：",
+-                "1. 按需查阅 `skills/workbench-ops/SKILL.md`，读取当前 `draft.json` 与相关 `papers/*.md` 原文段落。",
++                "1. 当前工作目录即会话工作区根（禁止 `cd ..` 或写 `/tmp/`）；用 `python3 extraction_cli.py draft show` 查看当前草稿，按需阅读 `papers/*.md` 原文段落。",
+                 "2. 若修改指令要求补查新文献，可先调用 `extraction_cli.py search --append` 与 `extraction_cli.py fetch`。",
+-                "3. 在既有 `draft.json` 上精准执行局部增、删、改（严禁推倒重来丢失无关合格词项）：",
++                "3. 优先使用原子命令 `python3 extraction_cli.py draft patch|upsert|remove` 在既有 `draft.json` 上精准增删改（严禁推倒重来丢失无关合格词项）：",
+                 "   - 调整父类、属性归属或关系端点时确保目标 `code` 存在且无继承环；",
+                 "   - 删除词项时同步清理关联引用与 `evidence`；",
+                 "   - 新增或改写实证词项的 `quote` 须从 `papers/*.md` 连续逐字复制，指标 `units` 须有原文依据。",
+@@ -128,8 +128,8 @@ def build_builder_workspace_context(
+         "<workspace_context>",
+         f"当前任务：{mode_desc}",
+         *target_lines,
+-        "运行环境：当前工作区位于受控 Seatbelt 沙箱，公网直连已阻断。",
+-        "平台命令：统一通过 `python3 extraction_cli.py` 访问本地白名单检索、拉文与确定性校验桥；严禁自动发布。",
++        "运行环境：当前工作目录 `.` 即为受控 Seatbelt 沙箱会话工作区（禁止 `cd ..` 或写入 `/tmp/`），公网直连已阻断。",
++        "平台命令：统一通过 `python3 extraction_cli.py`（含 `draft show|upsert|patch|remove`、`ont`、`papers`、`validate`）操作草稿与校验；严禁自动发布。",
+         "",
+         "工作区目录约定（当前目录可读写，`skills/` 为只读挂载）：",
+         "- `baseline/ontology.json`：当前领域基线本体（用 `python3 extraction_cli.py ont summary|search|show` 查询，禁止重写已有码）",
+@@ -143,7 +143,7 @@ def build_builder_workspace_context(
+         "- `skills/materials-kg-method/SKILL.md`（及 `references/literature-search.md`）：检索策略、范围界定与全文核验",
+         "- `skills/domain-ontology-design/SKILL.md`：7 步文献驱动 TBox 建模、类与实例区分及连续逐字 `quote` 规范",
+         "- `skills/domain-ontology-studio/references/workbench-contract.md`：`kg-ontology-1` 契约与 `scripts/build_bundle.py`",
+-        f"- 基线查询优先用只读 `ontology_graph`，范围锁定 `{domain_id}@{baseline_version}`，禁止改查其他领域/版本；冷启动无已发布基线时按空基线处理，私有草稿仍查工作区文件。",
++        f"- 基线查询优先用只读 `ontology_graph`，范围锁定 `{domain_id}@{baseline_version}`，禁止改查其他领域/版本；冷启动无已发布基线时按空基线处理；**查私有 `draft.json` 一律用 `python3 extraction_cli.py draft show`，勿用 `ontology_graph` 查草稿词项**。",
+         "",
+         "人机交互与读写铁律（必须严格执行）：",
+         "1. **定资料停顿**：",
+diff --git a/backend/workbench/extraction/job_prompts_and_stub.py b/backend/workbench/extraction/job_prompts_and_stub.py
+index c0e2674..a4a8a81 100644
+--- a/backend/workbench/extraction/job_prompts_and_stub.py
++++ b/backend/workbench/extraction/job_prompts_and_stub.py
+@@ -77,8 +77,10 @@ def _truthy_env(name: str) -> bool:
+ 
+ 
+ def build_extraction_request_extra(model_name: str) -> dict[str, Any]:
+-    """Enable `thinking: {'type': 'disabled'}` for gateway-prefixed DeepSeek / GLM models (`dp-deepseek-*`, `DeepSeek-V4.1-Flash*`)."""
++    """Use minimal thinking for fast Builder loops (`disabled` for DeepSeek/GLM-5.3, `reasoning_effort=low` for always-thinking `glm-5.4`)."""
+     low = (model_name or "").strip().lower()
++    if "glm-5.4" in low:
++        return {"reasoning_effort": "low"}
+     if "deepseek" in low or "glm" in low:
+         return {"thinking": {"type": "disabled"}}
+     return {}
+@@ -92,7 +94,7 @@ def resolve_extraction_llm(data_dir: Path) -> tuple[RuntimeLlmConfig, dict[str,
+         return primary, extra
+ 
+     # If configured via explicit env or custom config, trust directly; if `auto`, verify gateway reachability
+-    if primary.mode != "auto":
++    if primary.mode != "auto" or _truthy_env("ONTOLOGY_EVAL_DISABLE_FALLBACK"):
+         return primary, extra
+ 
+     def _probe(url: str, key: str, model_id: str, req_extra: dict[str, Any]) -> bool:
+@@ -409,6 +411,7 @@ def _prepare_freehand_extraction_agent(
+     bash_timeout_s: int = 90,
+     extra_deny_paths: list[Path] | None = None,
+     provider_override: Any | None = None,
++    draft_readonly: bool = False,
+ ) -> fh_agent.Agent:
+     """Create a Builder Agent with controlled bash and baseline-scoped read-only graph queries."""
+     session_dir.mkdir(parents=True, exist_ok=True)
+@@ -477,6 +480,7 @@ def _prepare_freehand_extraction_agent(
+         corpus_dir=corpus_dir,
+         trace_dir=agent.trace.dir,
+         extra_deny_paths=extra_deny_paths,
++        draft_readonly=draft_readonly,
+     )
+     if runtime_llm.online and runtime_llm.api_key:
+         secret_key = runtime_llm.api_key
+diff --git a/backend/workbench/extraction/sandbox.py b/backend/workbench/extraction/sandbox.py
+index a0ca1a4..c0c4e77 100644
+--- a/backend/workbench/extraction/sandbox.py
++++ b/backend/workbench/extraction/sandbox.py
+@@ -32,6 +32,7 @@ def build_extraction_sandbox_env(
+     bridge_port: int,
+     bridge_token: str,
+     bridge_socket_path: Path | None = None,
++    draft_readonly: bool = False,
+ ) -> dict[str, str]:
+     """Build secret-free sandbox environment exposing ONLY the one-time loopback/Unix bridge endpoint."""
+     sess_real = session_dir.resolve()
+@@ -58,6 +59,7 @@ def build_extraction_sandbox_env(
+         "FREEHAND_SESSION": str(sess_real),
+         "EXTRACTION_BRIDGE_URL": bridge_url,
+         "EXTRACTION_BRIDGE_TOKEN": bridge_token,
++        "EXTRACTION_DRAFT_READONLY": "1" if draft_readonly else "0",
+     }
+ 
+ 
+@@ -237,6 +239,7 @@ def make_extraction_freehand_bash_wrapper(
+     corpus_dir: Path | None = None,
+     trace_dir: Path | None = None,
+     extra_deny_paths: list[Path] | None = None,
++    draft_readonly: bool = False,
+ ) -> Any:
+     """Return `Agent.bash_argv_wrapper` enforcing Seatbelt (macOS) or Bubblewrap (Linux)."""
+ 
+@@ -256,6 +259,7 @@ def make_extraction_freehand_bash_wrapper(
+             bridge_port=bridge_port,
+             bridge_token=bridge_token,
+             bridge_socket_path=bridge_socket_path if status.backend == "bwrap" else None,
++            draft_readonly=draft_readonly,
+         )
+         if len(argv) >= 3 and argv[1] == "-lc":
+             inner = [argv[0], "-c", argv[2]]
+diff --git a/backend/workbench/extraction/sandbox_cli.py b/backend/workbench/extraction/sandbox_cli.py
+index 10e6dbf..4aa9be2 100644
+--- a/backend/workbench/extraction/sandbox_cli.py
++++ b/backend/workbench/extraction/sandbox_cli.py
+@@ -582,6 +582,76 @@ def cmd_review_draft(args: argparse.Namespace) -> int:
+     return 0 if res.get("overall_approved") else 2
+ 
+ 
++def _is_draft_readonly() -> bool:
++    return (os.environ.get("EXTRACTION_DRAFT_READONLY") or "").strip().lower() in {"1", "true", "yes"}
++
++
++def _load_json_arg(raw_json: str | None, file_path: Path | None, use_stdin: bool) -> Any:
++    if use_stdin:
++        return json.loads(sys.stdin.read())
++    if file_path is not None:
++        return json.loads(file_path.read_text(encoding="utf-8-sig"))
++    if raw_json is not None:
++        return json.loads(raw_json)
++    raise ValueError("Provide --json, --file, or --stdin")
++
++
++def cmd_draft_show(args: argparse.Namespace) -> int:
++    from workbench.extraction.draft_ops import draft_show
++
++    res = draft_show(Path.cwd(), draft_rel=str(args.draft), codes=args.code, summary_only=bool(args.summary))
++    print(json.dumps(res, ensure_ascii=False, indent=2))
++    return 0 if res.get("ok") else 1
++
++
++def cmd_draft_upsert(args: argparse.Namespace) -> int:
++    from workbench.extraction.draft_ops import draft_upsert
++
++    try:
++        payload = _load_json_arg(args.json, args.file, bool(args.stdin))
++    except Exception as exc:  # noqa: BLE001
++        print(json.dumps({"ok": False, "error": f"invalid JSON input: {exc}"}, ensure_ascii=False, indent=2))
++        return 1
++    if args.group and isinstance(payload, dict) and "item" not in payload and "additions" not in payload:
++        payload = {"group": args.group, "item": payload}
++    res = draft_upsert(Path.cwd(), payload, draft_rel=str(args.draft), readonly_guarded=_is_draft_readonly())
++    print(json.dumps(res, ensure_ascii=False, indent=2))
++    return 0 if res.get("ok") or res.get("readonly_guarded") else 1
++
++
++def cmd_draft_patch(args: argparse.Namespace) -> int:
++    from workbench.extraction.draft_ops import draft_patch_fields
++
++    try:
++        payload = _load_json_arg(args.json, args.file, bool(args.stdin))
++    except Exception as exc:  # noqa: BLE001
++        print(json.dumps({"ok": False, "error": f"invalid JSON input: {exc}"}, ensure_ascii=False, indent=2))
++        return 1
++    if not isinstance(payload, dict):
++        print(json.dumps({"ok": False, "error": "patch payload must be a JSON object"}, ensure_ascii=False))
++        return 1
++    ev = payload.pop("evidence", None)
++    fields = payload.get("fields") if isinstance(payload.get("fields"), dict) else payload
++    res = draft_patch_fields(
++        Path.cwd(),
++        code=args.code,
++        fields=fields,
++        evidence=ev,
++        draft_rel=str(args.draft),
++        readonly_guarded=_is_draft_readonly(),
++    )
++    print(json.dumps(res, ensure_ascii=False, indent=2))
++    return 0 if res.get("ok") or res.get("readonly_guarded") else 1
++
++
++def cmd_draft_remove(args: argparse.Namespace) -> int:
++    from workbench.extraction.draft_ops import draft_remove
++
++    res = draft_remove(Path.cwd(), codes=args.code, draft_rel=str(args.draft), readonly_guarded=_is_draft_readonly())
++    print(json.dumps(res, ensure_ascii=False, indent=2))
++    return 0 if res.get("ok") or res.get("readonly_guarded") else 1
++
++
+ def build_parser() -> argparse.ArgumentParser:
+     p = argparse.ArgumentParser(description="Ontology Builder Sandbox CLI (Loopback Bridge)")
+     sub = p.add_subparsers(dest="cmd", required=True)
+@@ -668,6 +738,37 @@ def build_parser() -> argparse.ArgumentParser:
+     rev_p.add_argument("--draft", required=True, type=Path)
+     rev_p.set_defaults(func=cmd_review_draft)
+ 
++    # Atomic draft operations (`draft show | upsert | patch | remove`)
++    dr_p = sub.add_parser("draft", help="Atomic read/upsert/patch/remove on workspace draft.json with instant G09 check")
++    dr_sub = dr_p.add_subparsers(dest="draft_cmd", required=True)
++
++    d_show = dr_sub.add_parser("show", help="Inspect current draft.json (full, --summary, or --code CODE...)")
++    d_show.add_argument("--draft", type=Path, default=Path("draft.json"))
++    d_show.add_argument("--code", nargs="+")
++    d_show.add_argument("--summary", action="store_true")
++    d_show.set_defaults(func=cmd_draft_show)
++
++    d_up = dr_sub.add_parser("upsert", help="Atomically upsert single term or batch additions+evidence+analysis")
++    d_up.add_argument("--draft", type=Path, default=Path("draft.json"))
++    d_up.add_argument("--group", choices=list(GROUPS))
++    d_up.add_argument("--json")
++    d_up.add_argument("--file", type=Path)
++    d_up.add_argument("--stdin", action="store_true")
++    d_up.set_defaults(func=cmd_draft_upsert)
++
++    d_pat = dr_sub.add_parser("patch", help="Surgically patch fields/evidence of one existing code in draft.json")
++    d_pat.add_argument("--draft", type=Path, default=Path("draft.json"))
++    d_pat.add_argument("--code", required=True)
++    d_pat.add_argument("--json")
++    d_pat.add_argument("--file", type=Path)
++    d_pat.add_argument("--stdin", action="store_true")
++    d_pat.set_defaults(func=cmd_draft_patch)
++
++    d_rm = dr_sub.add_parser("remove", help="Atomically remove code(s) and cascade-clean evidence/dangling links")
++    d_rm.add_argument("--draft", type=Path, default=Path("draft.json"))
++    d_rm.add_argument("--code", nargs="+", required=True)
++    d_rm.set_defaults(func=cmd_draft_remove)
++
+     return p
+ 
+ 
+diff --git a/backend/workbench/extraction/session_extraction_turn.py b/backend/workbench/extraction/session_extraction_turn.py
+index 7e7d925..eb67c1d 100644
+--- a/backend/workbench/extraction/session_extraction_turn.py
++++ b/backend/workbench/extraction/session_extraction_turn.py
+@@ -20,6 +20,13 @@ from workbench.extraction.builder_commands import (
+     parse_builder_slash_command,
+     sync_candidates_to_workspace,
+ )
++from workbench.extraction.builder_guard_and_heal import (
++    ReadonlyDraftLock,
++    assistant_text_has_pending_proposal,
++    run_single_deterministic_self_heal_if_needed,
++    should_enforce_readonly_draft_guard,
++    update_pending_proposal_marker,
++)
+ from workbench.extraction.job_manager import (
+     ExtractionMode,
+     _prepare_freehand_extraction_agent,
+@@ -241,6 +248,13 @@ def _run_single_freehand_session_turn(
+         pre_draft_sha = file_sha256_no_symlink(session_dir, "draft.json")
+         pre_draft_state_sha = compute_draft_state_sha256(session_dir)
+         pre_candidates_sha = file_sha256_no_symlink(session_dir, "candidates.json")
++        readonly_guarded = should_enforce_readonly_draft_guard(
++            session=session,
++            session_dir=session_dir,
++            effective_cmd=effective_cmd,
++            user_text=user_text,
++            pre_draft_sha=pre_draft_sha,
++        )
+         synced_sha_rel = ".state/synced_draft.sha256"
+         try:
+             synced_draft_sha: str | None = (
+@@ -384,6 +398,7 @@ def _run_single_freehand_session_turn(
+                 max_turns=60,
+                 extra_deny_paths=[host_vault_dir, audit_dir],
+                 provider_override=effective_provider,
++                draft_readonly=readonly_guarded,
+             )
+             # Clear any stale cancel flag on the agent BEFORE exposing it to /stop,
+             # then invoke `agent.submit(..., clear_cancel=False)` so early /stop signals are never wiped!
+@@ -458,10 +473,15 @@ def _run_single_freehand_session_turn(
+             if _is_cancelled():
+                 fh_status, final_reply = "cancelled", ""
+             else:
+-                try:
+-                    fh_status, final_reply = agent.submit(prompt_to_send, clear_cancel=False)
+-                except fh_agent.Cancelled:
+-                    fh_status, final_reply = "cancelled", ""
++                with ReadonlyDraftLock(session_dir, active=readonly_guarded) as ro_lock:
++                    try:
++                        fh_status, final_reply = agent.submit(prompt_to_send, clear_cancel=False)
++                    except fh_agent.Cancelled:
++                        fh_status, final_reply = "cancelled", ""
++                if ro_lock.intercepted_mutation:
++                    progress_logs.append(
++                        f"[{utc_now_iso()}] 只读护栏拦截了普通对话轮次对 draft.json 的未授权修改并已还原。"
++                    )
+             if fh_status == "cancelled" or _is_cancelled():
+                 try:
+                     agent.interrupted()
+@@ -480,6 +500,40 @@ def _run_single_freehand_session_turn(
+             if fh_status in ("error", "context_full", "stopped_usage_limit"):
+                 raise RuntimeError(f"FreeHand 执行中断（{fh_status}）：{final_reply}")
+ 
++            # Single-shot hot-cache deterministic gate self-heal (at most 1 retry)
++            fh_status, final_reply, _did_heal = run_single_deterministic_self_heal_if_needed(
++                agent=agent,
++                session_dir=session_dir,
++                host_vault_dir=host_vault_dir,
++                baseline_bundle=baseline_bundle,
++                domain_manifest=domain_manifest,
++                topic_summary=topic_summary,
++                target_module_id=t_mod,
++                synced_draft_sha=synced_draft_sha,
++                readonly_guarded=readonly_guarded,
++                fh_status=fh_status,
++                final_reply=final_reply,
++                is_cancelled=_is_cancelled,
++                set_stage=_set_stage,
++            )
++            if fh_status == "cancelled" or _is_cancelled():
++                try:
++                    agent.interrupted()
++                except Exception:  # noqa: BLE001
++                    pass
++                return finalize_cancelled_session_turn(
++                    data_dir=data_dir,
++                    sid=sid,
++                    session=session,
++                    user_msg=user_msg,
++                    prev_stable_status=prev_stable_status,
++                    prev_stable_stage=prev_stable_stage,
++                    prev_stable_stage_label=prev_stable_stage_label,
++                    progress_logs=progress_logs,
++                )
++            if fh_status in ("error", "context_full", "stopped_usage_limit"):
++                raise RuntimeError(f"FreeHand 自愈执行中断（{fh_status}）：{final_reply}")
++
+             elapsed_s = round(time.monotonic() - t0, 2)
+             tot_in = int(agent.meta.get("input_tokens") or 0)
+             tot_cached = int(agent.meta.get("cached_tokens") or 0)
+@@ -516,7 +570,7 @@ def _run_single_freehand_session_turn(
+         finally:
+             bridge.stop()
+ 
+-        return finalize_completed_session_turn(
++        turn_out = finalize_completed_session_turn(
+             data_dir=data_dir,
+             sid=sid,
+             did=did,
+@@ -549,6 +603,14 @@ def _run_single_freehand_session_turn(
+             emit=emit,
+             is_cancelled=_is_cancelled,
+         )
++        if turn_out.get("turn_kind") == "discussion":
++            reply_content = str((turn_out.get("assistant_message") or {}).get("content") or "")
++            update_pending_proposal_marker(
++                session_dir, pending=assistant_text_has_pending_proposal(reply_content)
++            )
++        elif turn_out.get("turn_kind") in ("draft_build", "draft_refine"):
++            update_pending_proposal_marker(session_dir, pending=False)
++        return turn_out
+     except Exception as exc:
+         if _is_cancelled():
+             return finalize_cancelled_session_turn(
+diff --git a/backend/workbench/extraction/skills/workbench-ops/SKILL.md b/backend/workbench/extraction/skills/workbench-ops/SKILL.md
+index af0c319..1645bd9 100644
+--- a/backend/workbench/extraction/skills/workbench-ops/SKILL.md
++++ b/backend/workbench/extraction/skills/workbench-ops/SKILL.md
+@@ -1,51 +1,54 @@
+ ---
+ name: workbench-ops
+-description: Sandbox workspace layout, extraction_cli.py commands (search, fetch, papers, ont, validate), candidates.json / draft.json schemas, and zero-error deterministic validation gate.
++description: Sandbox workspace layout, extraction_cli.py atomic draft/search/fetch/papers/ont/validate commands, candidates.json / draft.json schemas, and zero-error deterministic validation gate.
+ ---
+ 
+ # Workbench Sandbox Operations (`workbench-ops`)
+ 
+-你在受控 Seatbelt 沙箱工作区执行行业通用本体（TBox）构建。公网直连已阻断，所有文献检索、全文拉取与校验均通过 `python3 extraction_cli.py` 调用本地回环桥完成；严禁自动发布。
++你在受控 Seatbelt 沙箱工作区执行行业通用本体（TBox）构建。公网直连已阻断，所有操作均在**当前工作目录 `.`** 内完成（**禁止 `cd ..` 访问上级目录或写入 `/tmp/`**）。
+ 
+-## 1. 工作区文件约定
+-- `baseline/ontology.json`：当前领域基线本体（冷启动为空骨架；禁止重写基线已有 `code`）。
+-- `TARGET.md`（若本会话锁定单模块 `M1–M8` 则自动挂载）：本模块范围、顶层标准锚点、留白清单与负边界红线。
+-- `domain-rules.txt`：领域抽取补充规则（冷启动建稿时必须写入非空规则）。
+-- `candidates.json`：候选文献 JSON 数组（前端据此渲染选文勾选卡）。
+-- `papers/<source_id>.md` 与 `literature-manifest.json`：带章节与 `[¶n]` 段落号的已解析全文及清单。
+-- `draft.json` 与 `modeling-notes.json`：本体增量提案草稿与建模说明（`validate` 通过后自动生成 `studio_bundle/`）。
++## 1. 工作区文件约定（全部位于当前目录 `.`）
++- `baseline/ontology.json`：当前领域已发布基线（用 `ontology_graph` 工具或 `extraction_cli.py ont` 查询；禁止重写基线已有 `code`）。
++- `TARGET.md`（若本会话锁定单模块 `M1–M8` 则自动挂载）：本模块范围、标准锚点与负边界红线。
++- `domain-rules.txt`：领域抽取补充规则（冷启动建稿必填）。
++- `papers/<source_id>.md` 与 `literature-manifest.json`：带 `[¶n]` 段落号的已解析全文及清单。
++- `draft.json`：当前私有草稿（**注意：`ontology_graph` 只查已发布基线，查私有草稿请一律用 `python3 extraction_cli.py draft show`！**）。
+ 
+-## 2. `extraction_cli.py` 核心命令
+-- 查基线本体：`python3 extraction_cli.py ont summary` ｜ `ont search --query "词1|词2"` ｜ `ont show --code CODE1`
+-- 四源检索并写出 `candidates.json`：`python3 extraction_cli.py search --query "<英文核心检索式>" [--limit 8] [--append]`
+-- 拉取全文至 `papers/`：`python3 extraction_cli.py fetch --selected`（或 `--candidate-id cand_xxx` / `--pmcid PMC...` / `--doi 10.xxxx/...` / `--arxiv ...` / `--oa-url ...`）
+-- 查看已挂载全文清单：`python3 extraction_cli.py papers`
+-- 毫秒级确定性门禁校验（`build_bundle.py` + G01–G10 结构与连续逐字引句核验 + 单模块锁定时的 `G12_MODULE_BOUNDARY` 负边界检测，不含慢速 G11）：`python3 extraction_cli.py validate`（结果同步写入 `last_validate_result.json`）
++## 2. `extraction_cli.py` 核心命令（优先使用原子命令，禁止手搓大型 Python 脚本写草稿）
++- **查看草稿**：
++  - `python3 extraction_cli.py draft show --summary`（查看结构索引与计数）
++  - `python3 extraction_cli.py draft show` 或 `draft show --code CODE1 CODE2`
++- **原子增量写入/更新草稿**（自动校验 JSON、必填字段并即时回显 `G09` 逐字引句命中状态）：
++  - 批量写入（推荐建稿）：`python3 extraction_cli.py draft upsert --stdin <<'JSON' ... JSON`（传入含 `analysis`/`extraction_rules_addition`/`additions`/`evidence`/`conflicts` 的标准 JSON）
++  - 单项写入：`python3 extraction_cli.py draft upsert --group entity_types --stdin <<'JSON' ... JSON`
++- **精准局部修改单个词项**（保留无关词项 `definition` 零误改，即时回显 `G09`）：
++  - `python3 extraction_cli.py draft patch --code CODE --json '{"name":"新名","units":["°"],"evidence":{"source_id":"...","quote":"...","modeling_reason":"..."}}'`
++- **原子删除词项**（自动级联清理关联 `evidence` 与悬空关系/属性）：
++  - `python3 extraction_cli.py draft remove --code CODE1 CODE2`
++- **查基线与文献**：
++  - `python3 extraction_cli.py ont summary` ｜ `ont search --query "词1|词2"` ｜ `ont show --code CODE1`
++  - `python3 extraction_cli.py papers` ｜ `search --query "<英文检索式>"` ｜ `fetch --selected`
++- **确定性门禁校验**（`build_bundle.py` + `G01–G10` + `G09` 逐字引句 + `G12` 单模块负边界）：
++  - `python3 extraction_cli.py validate`
+ 
+-## 2.5 单模块锁定规范（存在 `TARGET.md` 时强制执行）
+-- 先读取 `TARGET.md`，确认本次坐标键 `(材料/领域 × M_i)`、标准复用锚点与禁用负边界。
+-- `draft.json` 中所有新增词项的 `module` 字段统一写为 `M_i 模块名`（如 `M2 制备与工艺`）。
+-- 严禁把其他模块的术语混入当前单模块图谱（例如锁定 `M2 制备与工艺` 时，严禁纳入 `M6` 表征仪器、`M7` 表征检测活动、`M8` 观测数据集/判定记录或 `M5` 服役失效事件）。
+-- 若 `validate` 报告 `[G12_MODULE_BOUNDARY]` 错误，必须移除越界词项并留待目标模块独立会话构建。
++## 3. 单模块锁定与只读护栏
++- 存在 `TARGET.md` 时，所有新增词项 `module` 统一写为 `M_i 模块名`（如 `M2 制备与工艺`），严禁混入其他模块词项。
++- **普通对话只读轮次**（无 `/build`、无 `/refine` 且非确认上一轮方案）：系统自动对 `draft.json` 加只读保护锁，严禁修改草稿；请用 `draft show` 与读 `papers/*.md` 核查后，列出具体拟改方案并询问用户确认。
+ 
+-## 3. `candidates.json` 字段规范（顶层为 JSON 数组）
+-每项包含：`candidate_id`, `title`, `authors`, `year`, `venue`, `doi`, `pmcid`, `arxiv_id`, `oa_url`, `is_oa_fulltext`, `source`, `abstract`, `selected`, `relevance_reason`。`extraction_cli.py search` 会自动生成规范字段并保留已上传文献。
+-
+-## 4. `draft.json` 格式与 `validate` 零错误门禁
+-`draft.json` 采用 `domain-ontology-design` 标准增量结构（不要手写 `iri` 或 `upstream_refs`）：
++## 4. `draft.json` 标准结构（不要手写 `iri` 或 `upstream_refs`）
+ ```json
+ {
+   "analysis": {
+-    "scope": "本次 TBox 覆盖范围与明确排除边界（排除具体样品批号、商用型号与单次实验值）",
++    "scope": "TBox 覆盖范围与明确排除边界（排除具体样品批号、商用型号与单次实验值）",
+     "competency_questions": ["拟支撑回答的 2-5 个领域能力问题"],
+     "modeling_decisions": ["复用基线已有码、类/关系/属性/指标划分与排除实例的取舍理由"]
+   },
+-  "extraction_rules_addition": "冷启动必填的领域补充抽取规则（同时写入 domain-rules.txt）",
++  "extraction_rules_addition": "冷启动必填的领域补充抽取规则（draft upsert 会同步写入 domain-rules.txt）",
+   "additions": {
+-    "entity_types": [{"code": "PascalCase", "name": "中文类名", "definition": "显式工作定义", "parent": "父类code或null", "module": "模块"}],
+-    "relation_types": [{"code": "camelCase", "name": "中文关系名", "definition": "有向语义定义", "source": ["起点code"], "target": ["终点code"], "module": "领域关系"}],
+-    "properties": [{"code": "camelCase", "name": "中文属性名", "definition": "属性含义", "owners": ["归属实体code"], "datatype": "xsd:string 或 enum:A|B", "module": "数据属性"}],
+-    "parameter_catalog": [{"code": "camelCase", "name": "中文指标名", "definition": "测量口径定义", "units": ["原文有据物理单位，无量纲填1，禁填enum:..."], "module": "指标"}]
++    "entity_types": [{"code": "PascalCase", "name": "中文类名", "definition": "显式工作定义", "parent": "父类code或null", "module": "M_i 模块名"}],
++    "relation_types": [{"code": "camelCase", "name": "中文关系名", "definition": "有向语义定义", "source": ["起点code"], "target": ["终点code"], "module": "M_i 模块名"}],
++    "properties": [{"code": "camelCase", "name": "中文属性名", "definition": "属性含义", "owners": ["归属实体code"], "datatype": "xsd:string 或 enum:A|B", "module": "M_i 模块名"}],
++    "parameter_catalog": [{"code": "camelCase", "name": "中文指标名", "definition": "测量口径定义", "units": ["原文有据物理单位，无量纲填1，禁填enum:..."], "module": "M_i 模块名"}]
+   },
+   "evidence": [
+     {"code": "词项code", "source_id": "papers清单中的source_id（冷启动仅顶层抽象骨架<=14项可用S0，属性与指标禁用S0）", "quote": "从 papers/<source_id>.md 连续逐字复制的原句（严禁改写或含[¶n]前缀；指标须含单位依据）", "modeling_reason": "建模依据"}
+@@ -53,4 +56,4 @@ description: Sandbox workspace layout, extraction_cli.py commands (search, fetch
+   "conflicts": []
+ }
+ ```
+-每次创建或修改 `draft.json` 后，必须在当轮运行 `python3 extraction_cli.py validate`，修复所有结构错误直至退出码为 `0`（若提示某引句未逐字命中被降级，优先回查 `papers/*.md` 修正为精确连续原句）。
++每次创建或修改 `draft.json` 后，必须在当轮运行 `python3 extraction_cli.py validate`，修复所有结构错误直至退出码为 `0`。

@@ -1,0 +1,2 @@
+{"prompt_id": "ib_02_alu_m3_grain_texture", "rep": 0, "failure_class": "timeout", "attempts": 3, "error": "wall-clock ceiling 300s exceeded", "model": "bohrium:glm-5.4", "usage": null}
+{"prompt_id": "ib_02_alu_m3_grain_texture", "rep": 1, "failure_class": "timeout", "attempts": 2, "error": "wall-clock ceiling 300s exceeded", "model": "bohrium:glm-5.4", "usage": null}

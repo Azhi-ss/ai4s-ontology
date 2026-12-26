@@ -582,6 +582,77 @@ def cmd_review_draft(args: argparse.Namespace) -> int:
     return 0 if res.get("overall_approved") else 2
 
 
+def _is_draft_readonly() -> bool:
+    return (os.environ.get("EXTRACTION_DRAFT_READONLY") or "").strip().lower() in {"1", "true", "yes"}
+
+
+def _load_json_arg(raw_json: str | None, file_path: Path | None, use_stdin: bool) -> Any:
+    if use_stdin:
+        return json.loads(sys.stdin.read())
+    if file_path is not None:
+        from workbench.extraction.draft_ops import resolve_safe_draft_path
+        safe_p = resolve_safe_draft_path(Path.cwd(), str(file_path))
+        return json.loads(safe_p.read_text(encoding="utf-8-sig"))
+    if raw_json is not None:
+        return json.loads(raw_json)
+    raise ValueError("Provide --json, --file, or --stdin")
+
+
+def cmd_draft_show(args: argparse.Namespace) -> int:
+    from workbench.extraction.draft_ops import draft_show
+    try:
+        res = draft_show(Path.cwd(), draft_rel=str(args.draft), codes=args.code, summary_only=bool(args.summary))
+    except ValueError as exc:
+        print(json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False, indent=2))
+        return 1
+    print(json.dumps(res, ensure_ascii=False, indent=2))
+    return 0 if res.get("ok") else 1
+
+
+def cmd_draft_upsert(args: argparse.Namespace) -> int:
+    from workbench.extraction.draft_ops import draft_upsert
+    try:
+        payload = _load_json_arg(args.json, args.file, bool(args.stdin))
+        if args.group and isinstance(payload, dict) and "item" not in payload and "additions" not in payload:
+            payload = {"group": args.group, "item": payload}
+        res = draft_upsert(Path.cwd(), payload, draft_rel=str(args.draft), readonly_guarded=_is_draft_readonly())
+    except Exception as exc:  # noqa: BLE001
+        print(json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False, indent=2))
+        return 1
+    print(json.dumps(res, ensure_ascii=False, indent=2))
+    return 0 if res.get("ok") or res.get("readonly_guarded") else 1
+
+
+def cmd_draft_patch(args: argparse.Namespace) -> int:
+    from workbench.extraction.draft_ops import draft_patch_fields
+    try:
+        payload = _load_json_arg(args.json, args.file, bool(args.stdin))
+        if not isinstance(payload, dict):
+            raise ValueError("patch payload must be a JSON object")
+        ev = payload.pop("evidence", None)
+        fields = payload.get("fields") if isinstance(payload.get("fields"), dict) else payload
+        res = draft_patch_fields(
+            Path.cwd(), code=args.code, fields=fields, evidence=ev,
+            draft_rel=str(args.draft), readonly_guarded=_is_draft_readonly(),
+        )
+    except Exception as exc:  # noqa: BLE001
+        print(json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False, indent=2))
+        return 1
+    print(json.dumps(res, ensure_ascii=False, indent=2))
+    return 0 if res.get("ok") or res.get("readonly_guarded") else 1
+
+
+def cmd_draft_remove(args: argparse.Namespace) -> int:
+    from workbench.extraction.draft_ops import draft_remove
+    try:
+        res = draft_remove(Path.cwd(), codes=args.code, draft_rel=str(args.draft), readonly_guarded=_is_draft_readonly())
+    except ValueError as exc:
+        print(json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False, indent=2))
+        return 1
+    print(json.dumps(res, ensure_ascii=False, indent=2))
+    return 0 if res.get("ok") or res.get("readonly_guarded") else 1
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description="Ontology Builder Sandbox CLI (Loopback Bridge)")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -667,6 +738,37 @@ def build_parser() -> argparse.ArgumentParser:
     rev_p = sub.add_parser("review-draft", help="Legacy full G01-G10 + G11 review-draft command for batch jobs")
     rev_p.add_argument("--draft", required=True, type=Path)
     rev_p.set_defaults(func=cmd_review_draft)
+
+    # Atomic draft operations (`draft show | upsert | patch | remove`)
+    dr_p = sub.add_parser("draft", help="Atomic read/upsert/patch/remove on workspace draft.json with instant G09 check")
+    dr_sub = dr_p.add_subparsers(dest="draft_cmd", required=True)
+
+    d_show = dr_sub.add_parser("show", help="Inspect current draft.json (full, --summary, or --code CODE...)")
+    d_show.add_argument("--draft", type=Path, default=Path("draft.json"))
+    d_show.add_argument("--code", nargs="+")
+    d_show.add_argument("--summary", action="store_true")
+    d_show.set_defaults(func=cmd_draft_show)
+
+    d_up = dr_sub.add_parser("upsert", help="Atomically upsert single term or batch additions+evidence+analysis")
+    d_up.add_argument("--draft", type=Path, default=Path("draft.json"))
+    d_up.add_argument("--group", choices=list(GROUPS))
+    d_up.add_argument("--json")
+    d_up.add_argument("--file", type=Path)
+    d_up.add_argument("--stdin", action="store_true")
+    d_up.set_defaults(func=cmd_draft_upsert)
+
+    d_pat = dr_sub.add_parser("patch", help="Surgically patch fields/evidence of one existing code in draft.json")
+    d_pat.add_argument("--draft", type=Path, default=Path("draft.json"))
+    d_pat.add_argument("--code", required=True)
+    d_pat.add_argument("--json")
+    d_pat.add_argument("--file", type=Path)
+    d_pat.add_argument("--stdin", action="store_true")
+    d_pat.set_defaults(func=cmd_draft_patch)
+
+    d_rm = dr_sub.add_parser("remove", help="Atomically remove code(s) and cascade-clean evidence/dangling links")
+    d_rm.add_argument("--draft", type=Path, default=Path("draft.json"))
+    d_rm.add_argument("--code", nargs="+", required=True)
+    d_rm.set_defaults(func=cmd_draft_remove)
 
     return p
 
