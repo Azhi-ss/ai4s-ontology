@@ -91,8 +91,31 @@
 
 .atlas-grid {
   display: grid;
-  grid-template-columns: minmax(230px, 275px) minmax(0, 1fr) minmax(290px, 360px);
+  grid-template-columns: minmax(220px, 265px) minmax(0, 1fr) minmax(275px, 345px);
   min-height: 640px;
+}
+
+.atlas-grid.no-tree {
+  grid-template-columns: minmax(0, 1fr) minmax(275px, 345px);
+}
+
+.atlas-grid.no-inspector {
+  grid-template-columns: minmax(220px, 265px) minmax(0, 1fr);
+}
+
+.atlas-grid.no-tree.no-inspector {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.atlas-grid.no-inspector .atlas-graph-panel {
+  border-right: 0;
+}
+
+.atlas-detail-panel .code-id,
+.atlas-detail-panel strong,
+.atlas-detail-panel p {
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .atlas-tree-panel,

@@ -504,6 +504,36 @@ def append_extraction_session_message(
     return _deserialize_message_row(inserted)
 
 
+def update_extraction_session_message_logs(
+    data_dir: Path,
+    session_id: str,
+    message_id: str,
+    progress_logs: list[str],
+) -> dict[str, Any] | None:
+    """Update `progress_logs_json` on an existing session message (e.g. backfilling real logs on stop)."""
+    sid = validate_extraction_session_id(session_id)
+    sqlite_path = ensure_extraction_session_tables(data_dir)
+    now = utc_now_iso()
+    with get_db_connection(sqlite_path) as conn:
+        conn.execute(
+            """
+            UPDATE extraction_session_messages
+            SET progress_logs_json = ?
+            WHERE message_id = ? AND session_id = ?
+            """,
+            (json.dumps(progress_logs, ensure_ascii=False), message_id, sid),
+        )
+        conn.execute(
+            "UPDATE extraction_sessions SET updated_at = ? WHERE session_id = ?",
+            (now, sid),
+        )
+        row = conn.execute(
+            "SELECT * FROM extraction_session_messages WHERE message_id = ? AND session_id = ?",
+            (message_id, sid),
+        ).fetchone()
+    return _deserialize_message_row(row) if row is not None else None
+
+
 def delete_extraction_session_record(data_dir: Path, session_id: str) -> None:
     """Delete a multi-turn ontology-building session from SQLite and remove its workspace directory."""
     sid = validate_extraction_session_id(session_id)

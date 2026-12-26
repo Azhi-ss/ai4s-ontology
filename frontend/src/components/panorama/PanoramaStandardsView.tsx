@@ -172,7 +172,10 @@ export const PanoramaStandardsView: React.FC<PanoramaStandardsViewProps> = ({
         onMouseLeave={() => setHoveredEntityId(null)}
         onFocus={() => setHoveredEntityId(entity.id)}
         onBlur={() => setHoveredEntityId(null)}
-        onClick={() => setDrawerSelection({ kind: 'entity', entity })}
+        onClick={(e) => {
+          e.stopPropagation();
+          setDrawerSelection({ kind: 'entity', entity });
+        }}
         title={`${entity.title} (${entity.curie})`}
       >
         <span
@@ -194,8 +197,14 @@ export const PanoramaStandardsView: React.FC<PanoramaStandardsViewProps> = ({
     const entities = getModuleSlotEntities(moduleId, standardMode);
     const isTwoCol = moduleId === 'M3' || moduleId === 'M7' || moduleId === 'M8';
     const isHighlightedModule = highlightModuleId === moduleId;
+    const isSelectedModule =
+      drawerSelection?.kind === 'module' && drawerSelection.moduleId === moduleId;
     const isFocusDimmed = Boolean(focusedModuleId && !connectedModuleIds.has(moduleId));
     const isFocusLinked = Boolean(focusedModuleId && connectedModuleIds.has(moduleId));
+
+    const handleOpenModuleDrawer = () => {
+      setDrawerSelection({ kind: 'module', moduleId });
+    };
 
     return (
       <div
@@ -203,16 +212,24 @@ export const PanoramaStandardsView: React.FC<PanoramaStandardsViewProps> = ({
         ref={(node) => {
           moduleRefs.current[moduleId] = node;
         }}
-        className={`pano-module-box ${isOntic ? 'is-ontic' : 'is-epistemic'}${
+        className={`pano-module-box pano-module-box-clickable ${isOntic ? 'is-ontic' : 'is-epistemic'}${
           isHighlightedModule ? ' is-highlighted' : ''
-        }${isFocusDimmed ? ' is-focus-dimmed' : ''}${
-          isFocusLinked ? ' is-focus-linked' : ''
-        }`}
+        }${isSelectedModule ? ' is-selected' : ''}${
+          isFocusDimmed ? ' is-focus-dimmed' : ''
+        }${isFocusLinked ? ' is-focus-linked' : ''}`}
         tabIndex={0}
         role="group"
-        aria-label={`${meta.name} ${meta.en}`}
+        aria-label={`${meta.name} ${meta.en}（点击查看模块标准详情）`}
         data-module={moduleId}
         data-testid={`panorama-std-module-${moduleId}`}
+        onClick={handleOpenModuleDrawer}
+        onKeyDown={(e) => {
+          if (e.target !== e.currentTarget) return;
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            handleOpenModuleDrawer();
+          }
+        }}
         onMouseEnter={() => setFocusedModuleId(moduleId)}
         onMouseLeave={() => setFocusedModuleId(null)}
         onFocus={() => setFocusedModuleId(moduleId)}
@@ -447,6 +464,7 @@ export const PanoramaStandardsView: React.FC<PanoramaStandardsViewProps> = ({
         selection={drawerSelection}
         activeRelations={activeRelations}
         onClose={() => setDrawerSelection(null)}
+        onSelectEntity={(entity) => setDrawerSelection({ kind: 'entity', entity })}
       />
     </div>
   );

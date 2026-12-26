@@ -353,6 +353,9 @@
   border: 1px solid var(--accent-border);
   background-color: var(--accent-soft);
   color: var(--accent);
+  max-width: 100%;
+  white-space: normal;
+  word-break: break-word;
 }
 
 .qa-locked-scope-badge.is-epistemic {
@@ -482,35 +485,43 @@
 }
 
 .qa-redirect-question-preview {
-  padding: 7px 10px;
+  padding: 8px 11px;
   border-radius: var(--radius-control);
   border-left: 2px solid var(--line-strong);
   background-color: var(--bg-canvas);
   font-size: 12.5px;
-  line-height: 19px;
+  line-height: 20px;
   color: var(--text-secondary);
+  white-space: normal;
+  word-break: break-word;
   overflow-wrap: anywhere;
 }
 
 .qa-redirect-actions {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: stretch;
   gap: 8px;
   padding-top: 2px;
+  min-width: 0;
 }
 
 .qa-redirect-btn-primary {
   min-height: 36px;
-  padding: 6px 14px;
+  height: auto;
+  max-width: 100%;
+  padding: 7px 14px;
   border-radius: var(--radius-control);
   background-color: var(--accent);
   border: 1px solid var(--accent);
   color: var(--bg-panel);
   font-size: 13px;
+  line-height: 19px;
   font-weight: 600;
   text-align: left;
   white-space: normal;
+  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
 .qa-redirect-btn-primary:hover:not(:disabled) {
@@ -521,15 +532,20 @@
 
 .qa-redirect-btn-builder {
   min-height: 36px;
-  padding: 6px 14px;
+  height: auto;
+  max-width: 100%;
+  padding: 7px 14px;
   border-radius: var(--radius-control);
   background-color: var(--copper-ink);
   border: 1px solid var(--copper-ink);
   color: var(--bg-panel);
   font-size: 13px;
+  line-height: 19px;
   font-weight: 600;
   text-align: left;
   white-space: normal;
+  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
 .qa-redirect-btn-builder:hover:not(:disabled) {
@@ -540,14 +556,20 @@
 
 .qa-redirect-btn-secondary {
   min-height: 36px;
-  padding: 6px 12px;
+  height: auto;
+  max-width: 100%;
+  padding: 7px 12px;
   border-radius: var(--radius-control);
   background-color: var(--bg-panel);
   border: var(--border-1);
   color: var(--text-primary);
   font-size: 12.5px;
+  line-height: 19px;
   font-weight: 500;
+  text-align: left;
   white-space: normal;
+  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
 .qa-redirect-btn-secondary:hover:not(:disabled) {

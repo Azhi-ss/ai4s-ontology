@@ -1,12 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { apiClient } from '../api/client';
 import {
-  clearBuilderRun,
   getAgentRunSnapshot,
   getRunningBuilderSessionIds,
   setBuilderViewState,
-  startBuilderRun,
-  stopBuilderRun,
   syncBuilderSessionSnapshot,
   useAgentRunSnapshot,
 } from '../state/agentRunManager';
@@ -22,6 +19,7 @@ import type {
   PanoramaCoverageResponse,
 } from '../types/ontology';
 import { LiteratureReaderDrawer } from './LiteratureReaderDrawer';
+import { QaSplitResizer, useSplitPaneRatio } from './chat/QaSplitResizer';
 import { BuilderCanvasPane } from './builder/BuilderCanvasPane';
 import { BuilderMessageStream } from './builder/BuilderMessageStream';
 import {
@@ -29,12 +27,17 @@ import {
   SESSION_STATUS_LABELS,
 } from './builder/BuilderSessionSidebar';
 import { BuilderWorkspaceToolbar } from './builder/BuilderWorkspaceToolbar';
+import { BuilderSwitchTargetModal } from './builder/BuilderSwitchTargetModal';
+import { BuilderStatusBanners } from './builder/BuilderStatusBanners';
 import {
   buildBuilderStarterPrompts,
   type LegacyBuilderBridgeRequest,
 } from './builder/builderTargetHelpers';
 import { useBuilderDraftActions } from './builder/useBuilderDraftActions';
+import { useBuilderSessionActions } from './builder/useBuilderSessionActions';
+import { useBuilderSessionPrefill } from './builder/useBuilderSessionPrefill';
 import '../styles/builder-workspace-clean.css';
+import '../styles/builder-canvas-clean.css';
 
 export type { BuilderPrefillRequest, LegacyBuilderBridgeRequest };
 
@@ -70,6 +73,10 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
   onOpenSubmittedDraft,
 }) => {
   const runSnap = useAgentRunSnapshot();
+  const builderSplit = useSplitPaneRatio({
+    storageKey: 'builder-split-left-pct',
+    defaultPct: 56,
+  });
   const [showSessionCol, setShowSessionCol] = useState(() => runSnap.builderView.showSessionCol);
   const [showCanvas, setShowCanvas] = useState(false);
   const [userCollapsedCanvas, setUserCollapsedCanvas] = useState(false);
@@ -87,10 +94,12 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
     currentVersion || domains[0]?.head_version || '',
   );
   const [draftColdDomainId, setDraftColdDomainId] = useState<string>('');
+  const [draftColdIdIsCustom, setDraftColdIdIsCustom] = useState<boolean>(false);
   const [draftColdDomainName, setDraftColdDomainName] = useState<string>('');
   const [draftTargetModuleId, setDraftTargetModuleId] = useState<AtlasModuleId | ''>('M2');
   const [panoramaCoverage, setPanoramaCoverage] = useState<PanoramaCoverageResponse | null>(null);
   const [creatingSession, setCreatingSession] = useState(false);
+  const [switchTargetOpen, setSwitchTargetOpen] = useState(false);
 
   const [input, setInput] = useState('');
   const [isStartingTurn, setIsStartingTurn] = useState(false);
@@ -114,8 +123,14 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
     ? runSnap.builderRuns[activeSession.session_id] ?? null
     : null;
   const effectiveSession = activeRun?.sessionSnapshot ?? activeSession;
-  const runningTurn = isStartingTurn || Boolean(activeRun?.runningTurn);
-  const liveStageLabel = activeRun?.liveStageLabel ?? '';
+  const isServerRunning =
+    effectiveSession?.status === 'extracting' || effectiveSession?.status === 'searching';
+  const runningTurn = isStartingTurn || Boolean(activeRun?.runningTurn) || isServerRunning;
+  const stoppingTurn = Boolean(activeRun?.stopping);
+  const stoppedNotice = activeRun?.stoppedNotice ?? null;
+  const liveStageLabel =
+    activeRun?.liveStageLabel ||
+    (isServerRunning ? effectiveSession?.stage_label || '后台建本体执行中（可点击停止生成）' : '');
   const liveLogs = activeRun?.liveLogs ?? [];
   const liveMetrics = activeRun?.liveMetrics ?? null;
   const lockConflict = activeRun?.lockConflict ?? null;
@@ -125,62 +140,6 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
     effectiveSession &&
       (effectiveSession.target_locked || (effectiveSession.messages?.length ?? 0) > 0),
   );
-
-  const ensureSessionOnServer = async (): Promise<ExtractionSessionDetail> => {
-    if (activeSession) {
-      if (!isTargetLocked) {
-        const curMod = activeSession.target_module_id || '';
-        const needsPatch =
-          activeSession.mode !== draftMode ||
-          curMod !== draftTargetModuleId ||
-          (draftMode === 'incremental' &&
-            (activeSession.domain_id !== draftDomainId ||
-              activeSession.baseline_version !== draftBaselineVersion)) ||
-          (draftMode === 'cold_start' &&
-            (activeSession.domain_name !== draftColdDomainName.trim() ||
-              (draftColdDomainId.trim() && activeSession.domain_id !== draftColdDomainId.trim())));
-        const targetMod = draftTargetModuleId || 'M2';
-        if (needsPatch) {
-          const patched = await apiClient.patchExtractionSession(
-            activeSession.session_id,
-            draftMode === 'incremental'
-              ? { mode: 'incremental', domain_id: draftDomainId, baseline_version: draftBaselineVersion, target_module_id: targetMod }
-              : { mode: 'cold_start', domain_id: draftColdDomainId.trim(), domain_name: draftColdDomainName.trim(), target_module_id: targetMod },
-          );
-          setActiveSession(patched.session);
-          return patched.session;
-        }
-      }
-      return activeSession;
-    }
-
-    const targetMod = draftTargetModuleId || 'M2';
-    const created = await apiClient.createExtractionSession(
-      draftMode === 'incremental'
-        ? { mode: 'incremental', domain_id: draftDomainId, baseline_version: draftBaselineVersion, target_module_id: targetMod }
-        : { mode: 'cold_start', domain_id: draftColdDomainId.trim() || undefined, domain_name: draftColdDomainName.trim(), target_module_id: targetMod },
-    );
-    setActiveSession(created.session);
-    const listRes = await apiClient.listExtractionSessions();
-    setSessions(listRes.sessions ?? []);
-    return created.session;
-  };
-
-  const handleConfirmCreateSession = async () => {
-    if (runningTurn || creatingSession) return;
-    setCreatingSession(true);
-    setErrorBanner(null);
-    try {
-      const sess = await ensureSessionOnServer();
-      setBuilderViewState({ activeSessionId: sess.session_id });
-      const listRes = await apiClient.listExtractionSessions();
-      setSessions(listRes.sessions ?? []);
-    } catch (err) {
-      setErrorBanner(err instanceof Error ? err.message : '创建单模块建模会话失败');
-    } finally {
-      setCreatingSession(false);
-    }
-  };
 
   const setActiveSessionAndSync = useCallback(
     (
@@ -203,6 +162,76 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
     },
     [runSnap.builderRuns],
   );
+
+  const draftActionsStubRef = useRef<{
+    setSubmitConflict: (v: null) => void;
+    setUploadNotice: (v: string | null) => void;
+  }>({
+    setSubmitConflict: () => undefined,
+    setUploadNotice: () => undefined,
+  });
+  const setSubmitConflictStub = useCallback((v: null) => {
+    draftActionsStubRef.current.setSubmitConflict(v);
+  }, []);
+  const setUploadNoticeStub = useCallback((v: string | null) => {
+    draftActionsStubRef.current.setUploadNotice(v);
+  }, []);
+  const handlePrefillColdDomainId = useCallback((id: string) => {
+    setDraftColdDomainId(id);
+    setDraftColdIdIsCustom(Boolean(id.trim()));
+  }, []);
+
+  const {
+    syncFormWithSession,
+    ensureSessionOnServer,
+    handleConfirmSwitchTarget,
+    handleConfirmCreateSession,
+    handleStartNewSessionDraft,
+    handleSelectSession,
+    handleStopTurn,
+    handleDeleteSession,
+    executeTurn,
+  } = useBuilderSessionActions({
+    domains,
+    currentDomainId,
+    currentVersion,
+    sessions,
+    activeSession,
+    effectiveSession,
+    isTargetLocked,
+    runningTurn,
+    creatingSession,
+    runningSessionIds,
+    draftMode,
+    draftDomainId,
+    draftBaselineVersion,
+    draftColdDomainId,
+    draftColdIdIsCustom,
+    draftColdDomainName,
+    draftTargetModuleId,
+    input,
+    skipInitialAutoSelectRef,
+    setSessions,
+    setActiveSession,
+    setDraftMode,
+    setDraftDomainId,
+    setDraftBaselineVersion,
+    setDraftColdDomainId,
+    setDraftColdIdIsCustom,
+    setDraftColdDomainName,
+    setDraftTargetModuleId,
+    setShowSessionCol,
+    setShowCanvas,
+    setUserCollapsedCanvas,
+    setCanvasTab,
+    setCreatingSession,
+    setSwitchTargetOpen,
+    setIsStartingTurn,
+    setInput,
+    setErrorBanner,
+    setSubmitConflict: setSubmitConflictStub,
+    setUploadNotice: setUploadNoticeStub,
+  });
 
   const {
     uploadingFile,
@@ -228,6 +257,7 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
     setCanvasTab,
     setErrorBanner,
   });
+  draftActionsStubRef.current = { setSubmitConflict, setUploadNotice };
 
   const selectedDomainInfo = useMemo(
     () => domains.find((d) => d.id === draftDomainId) ?? domains[0] ?? null,
@@ -241,25 +271,6 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
       setDraftBaselineVersion(currentVersion || target.head_version);
     }
   }, [domains, currentDomainId, currentVersion, draftDomainId]);
-
-  const syncFormWithSession = useCallback((sess: ExtractionSessionDetail) => {
-    setDraftMode(sess.mode);
-    setDraftTargetModuleId((sess.target_module_id as AtlasModuleId | '') || '');
-    if (sess.mode === 'incremental') {
-      setDraftDomainId(sess.domain_id);
-      setDraftBaselineVersion(sess.baseline_version);
-      setDraftColdDomainId('');
-    } else {
-      setDraftColdDomainId(sess.domain_id || '');
-      setDraftColdDomainName(sess.domain_name || '');
-    }
-    const hasContent =
-      (sess.materials?.length ?? 0) > 0 || Boolean(sess.private_draft?.draft);
-    if (hasContent) {
-      setShowCanvas(true);
-      setUserCollapsedCanvas(false);
-    }
-  }, []);
 
   const loadSessions = useCallback(
     async (preferSessionId?: string | null) => {
@@ -278,6 +289,7 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
           }
           if (list.some((s) => s.session_id === targetSid)) {
             const detailRes = await apiClient.getExtractionSession(targetSid);
+            syncBuilderSessionSnapshot(detailRes.session);
             setActiveSession(detailRes.session);
             syncFormWithSession(detailRes.session);
             return;
@@ -286,6 +298,7 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
         if (!activeSession && !skipInitialAutoSelectRef.current && list.length > 0) {
           const detailRes = await apiClient.getExtractionSession(list[0].session_id);
           if (skipInitialAutoSelectRef.current) return;
+          syncBuilderSessionSnapshot(detailRes.session);
           setActiveSession(detailRes.session);
           setBuilderViewState({ activeSessionId: detailRes.session.session_id });
           syncFormWithSession(detailRes.session);
@@ -302,82 +315,27 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
     apiClient.getPanoramaCoverage().then(setPanoramaCoverage).catch(() => undefined);
   }, []);
 
-  // V1 Panorama / QA Redirect prefill (BuilderPrefillRequest)
-  useEffect(() => {
-    if (!prefillRequest) return;
-    if (prefillRequest.domain_id && domains.length === 0) return;
-    skipInitialAutoSelectRef.current = true;
-    setActiveSession(null);
-    setBuilderViewState({ activeSessionId: null });
-    setErrorBanner(null);
-    setSubmitConflict(null);
-    setUploadNotice(null);
-    setDraftTargetModuleId(prefillRequest.target_module_id);
-    const matchedDom = prefillRequest.domain_id
-      ? domains.find((d) => d.id === prefillRequest.domain_id)
-      : undefined;
-    if (matchedDom) {
-      setDraftMode('incremental');
-      setDraftDomainId(matchedDom.id);
-      setDraftBaselineVersion(matchedDom.head_version);
-      setDraftColdDomainId('');
-      setDraftColdDomainName('');
-    } else if (prefillRequest.domain_id || prefillRequest.domain_name) {
-      setDraftMode('cold_start');
-      setDraftColdDomainId(prefillRequest.domain_id || '');
-      setDraftColdDomainName(prefillRequest.domain_name || '');
-    }
-    if (prefillRequest.topic) setInput(prefillRequest.topic);
-    onConsumePrefillRequest?.();
-  }, [prefillRequest, domains, onConsumePrefillRequest, setSubmitConflict, setUploadNotice]);
-
-  // Legacy bridge & Releases "回到原建本体对话"
-  useEffect(() => {
-    if (!legacyPrefillRequest) return;
-    skipInitialAutoSelectRef.current = true;
-    if (legacyPrefillRequest.openSessionId) {
-      const targetSid = legacyPrefillRequest.openSessionId;
-      onConsumeLegacyPrefillRequest?.();
-      apiClient
-        .getExtractionSession(targetSid)
-        .then((res) => {
-          setActiveSession(res.session);
-          syncFormWithSession(res.session);
-          setErrorBanner(null);
-          setSubmitConflict(null);
-        })
-        .catch((err: unknown) => {
-          setErrorBanner(err instanceof Error ? err.message : '加载原建本体对话失败');
-        });
-      return;
-    }
-    setActiveSession(null);
-    setErrorBanner(null);
-    setSubmitConflict(null);
-    setUploadNotice(null);
-    const nextMode = legacyPrefillRequest.mode ?? 'incremental';
-    setDraftMode(nextMode);
-    if (nextMode === 'incremental') {
-      const dom =
-        domains.find((d) => d.id === legacyPrefillRequest.domainId) ??
-        domains.find((d) => d.id === currentDomainId) ??
-        domains[0];
-      if (dom) {
-        setDraftDomainId(dom.id);
-        setDraftBaselineVersion(
-          legacyPrefillRequest.baselineVersion &&
-            dom.release_versions.includes(legacyPrefillRequest.baselineVersion)
-            ? legacyPrefillRequest.baselineVersion
-            : dom.head_version,
-        );
-      }
-    } else {
-      setDraftColdDomainId('');
-      setDraftColdDomainName('');
-    }
-    if (legacyPrefillRequest.prompt) setInput(legacyPrefillRequest.prompt);
-    onConsumeLegacyPrefillRequest?.();
-  }, [legacyPrefillRequest, domains, currentDomainId, onConsumeLegacyPrefillRequest, syncFormWithSession, setSubmitConflict, setUploadNotice]);
+  useBuilderSessionPrefill({
+    domains,
+    currentDomainId,
+    prefillRequest,
+    onConsumePrefillRequest,
+    legacyPrefillRequest,
+    onConsumeLegacyPrefillRequest,
+    skipInitialAutoSelectRef,
+    setActiveSession,
+    setErrorBanner,
+    setSubmitConflict,
+    setUploadNotice,
+    setDraftMode,
+    setDraftDomainId,
+    setDraftBaselineVersion,
+    setDraftColdDomainId: handlePrefillColdDomainId,
+    setDraftColdDomainName,
+    setDraftTargetModuleId,
+    setInput,
+    syncFormWithSession,
+  });
 
   // Auto-expand right Canvas when materials or private draft arrive (unless user manually collapsed it)
   useEffect(() => {
@@ -395,131 +353,6 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
       messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
     }
   }, [effectiveSession?.messages?.length, runningTurn, liveStageLabel]);
-
-  const handleStartNewSessionDraft = () => {
-    skipInitialAutoSelectRef.current = true;
-    setActiveSession(null);
-    setShowSessionCol(true);
-    setBuilderViewState({ activeSessionId: null, showSessionCol: true });
-    setShowCanvas(false);
-    setUserCollapsedCanvas(false);
-    setErrorBanner(null);
-    setSubmitConflict(null);
-    setUploadNotice(null);
-    setInput('');
-    const dom = domains.find((d) => d.id === currentDomainId) ?? domains[0];
-    setDraftMode('incremental');
-    if (dom) {
-      setDraftDomainId(dom.id);
-      setDraftBaselineVersion(currentVersion || dom.head_version);
-    }
-    setDraftColdDomainId('');
-    setDraftColdDomainName('');
-    setDraftTargetModuleId('M2');
-  };
-
-  const handleSelectSession = async (sessionId: string) => {
-    setErrorBanner(null);
-    setSubmitConflict(null);
-    setUploadNotice(null);
-    setBuilderViewState({ activeSessionId: sessionId });
-    const snap = getAgentRunSnapshot();
-    const existingRun = snap.builderRuns[sessionId];
-    if (existingRun?.sessionSnapshot) {
-      setActiveSession(existingRun.sessionSnapshot);
-      syncFormWithSession(existingRun.sessionSnapshot);
-      if (existingRun.runningTurn) {
-        return;
-      }
-    }
-    try {
-      const res = await apiClient.getExtractionSession(sessionId);
-      if (getAgentRunSnapshot().builderView.activeSessionId !== sessionId) return;
-      setActiveSession(res.session);
-      syncFormWithSession(res.session);
-    } catch (err) {
-      setErrorBanner(err instanceof Error ? err.message : '加载建本体会话失败');
-    }
-  };
-
-  const handleDeleteSession = async (sessionId: string) => {
-    if (runningSessionIds.has(sessionId)) {
-      stopBuilderRun(sessionId);
-    }
-    clearBuilderRun(sessionId);
-    try {
-      await apiClient.deleteExtractionSession(sessionId);
-      const nextList = sessions.filter((s) => s.session_id !== sessionId);
-      setSessions(nextList);
-      if (activeSession?.session_id === sessionId) {
-        if (nextList.length > 0) {
-          await handleSelectSession(nextList[0].session_id);
-        } else {
-          handleStartNewSessionDraft();
-        }
-      }
-    } catch (err) {
-      setErrorBanner(err instanceof Error ? err.message : '删除建本体会话失败');
-    }
-  };
-
-  const executeTurn = async (opts: {
-    text: string;
-    action?: 'auto' | 'search_only' | 'start_extraction' | 'refine';
-  }) => {
-    const cleanText = opts.text.trim();
-    if ((!cleanText && opts.action !== 'start_extraction') || runningTurn) return;
-    setIsStartingTurn(true);
-    setErrorBanner(null);
-    setSubmitConflict(null);
-
-    try {
-      const sess = await ensureSessionOnServer();
-      setBuilderViewState({ activeSessionId: sess.session_id });
-      const isConfirmSelectionAction = opts.action === 'start_extraction';
-      const selectedIds = isConfirmSelectionAction
-        ? (sess.candidate_papers ?? []).filter((c) => c.selected).map((c) => c.candidate_id)
-        : undefined;
-      if (opts.text === input) {
-        setInput('');
-      }
-      setIsStartingTurn(false);
-
-      await startBuilderRun({
-        sessionId: sess.session_id,
-        initialSession: sess,
-        payload: {
-          content: cleanText || '确认选文并开始建本体',
-          action: opts.action ?? 'auto',
-          selected_candidate_ids: selectedIds,
-        },
-        onSessionDone: (doneSession, turnKind) => {
-          if (getAgentRunSnapshot().builderView.activeSessionId === doneSession.session_id) {
-            setActiveSession(doneSession);
-            syncFormWithSession(doneSession);
-            if (doneSession.private_draft?.draft) {
-              setShowCanvas(true);
-              if (turnKind === 'draft_build') {
-                setCanvasTab('graph');
-              }
-            }
-          }
-        },
-        onSessionsRefresh: async () => {
-          try {
-            const listRes = await apiClient.listExtractionSessions();
-            setSessions(listRes.sessions ?? []);
-          } catch {
-            // Ignore
-          }
-        },
-      });
-    } catch (err) {
-      setErrorBanner(err instanceof Error ? err.message : '建本体对话轮次启动失败');
-    } finally {
-      setIsStartingTurn(false);
-    }
-  };
 
   const privateDraft = effectiveSession?.private_draft ?? null;
   const addedEntries = useMemo(
@@ -584,7 +417,9 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
         showCanvas={showCanvas}
         statusLabel={
           effectiveSession
-            ? (SESSION_STATUS_LABELS[effectiveSession.status] ?? effectiveSession.status)
+            ? !runningTurn && effectiveSession.stage === 'stopped'
+              ? '已停止生成'
+              : (SESSION_STATUS_LABELS[effectiveSession.status] ?? effectiveSession.status)
             : null
         }
         submitDraft={
@@ -627,47 +462,13 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
         }}
       />
 
-      {lockConflict && (
-        <div
-          className="surface-toolbar banner-error"
-          data-testid="builder-lock-conflict-banner"
-          role="alert"
-        >
-          <div className="stack-sm">
-            <strong>409 Conflict · 当前建本体会话正在执行中</strong>
-            <span>{lockConflict.message}</span>
-            {lockConflict.runningJob && (
-              <span className="meta-text">
-                运行中任务：{lockConflict.runningJob.job_id}（
-                {lockConflict.runningJob.domain_name || lockConflict.runningJob.domain_id} ·{' '}
-                {lockConflict.runningJob.stage_label || lockConflict.runningJob.stage}）
-              </span>
-            )}
-          </div>
-        </div>
-      )}
-
-      {effectiveErrorBanner && (
-        <div className="surface-toolbar banner-error" role="alert">
-          <span>{effectiveErrorBanner}</span>
-          <button type="button" onClick={() => setErrorBanner(null)}>
-            关闭
-          </button>
-        </div>
-      )}
-
-      {uploadNotice && (
-        <div
-          className="surface-toolbar banner-success"
-          data-testid="builder-upload-notice"
-          role="status"
-        >
-          <span>{uploadNotice}</span>
-          <button type="button" onClick={() => setUploadNotice(null)}>
-            关闭
-          </button>
-        </div>
-      )}
+      <BuilderStatusBanners
+        lockConflict={lockConflict}
+        errorBanner={effectiveErrorBanner}
+        uploadNotice={uploadNotice}
+        onDismissError={() => setErrorBanner(null)}
+        onDismissUploadNotice={() => setUploadNotice(null)}
+      />
 
       {/* 3-Column Layout: Left Session History | Center Multi-Turn Chat | Right Real-Time Canvas */}
       <div className={gridClassName}>
@@ -679,12 +480,25 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
             onStartNewSessionDraft={handleStartNewSessionDraft}
             onSelectSession={(sid) => void handleSelectSession(sid)}
             onDeleteSession={(sid) => void handleDeleteSession(sid)}
+            onCollapseSidebar={() => {
+              setShowSessionCol(false);
+              setBuilderViewState({ showSessionCol: false });
+            }}
           />
         )}
 
         <div
+          ref={showCanvas ? builderSplit.containerRef : undefined}
           data-agent-main-stage="true"
           className={`agent-hub-main-stage builder-main-stage ${showCanvas ? 'with-canvas' : 'no-canvas'}`}
+          style={
+            showCanvas
+              ? ({
+                  '--builder-left-fr': `${builderSplit.leftPct}fr`,
+                  '--builder-right-fr': `${Math.round((100 - builderSplit.leftPct) * 10) / 10}fr`,
+                } as React.CSSProperties)
+              : undefined
+          }
         >
           <BuilderMessageStream
           target={{
@@ -700,14 +514,23 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
             panoramaCoverage,
             creatingSession,
             onStartNewSessionDraft: handleStartNewSessionDraft,
-            onChangeDraftMode: setDraftMode,
+            onRequestSwitchTarget: () => {
+              if (!runningTurn) setSwitchTargetOpen(true);
+            },
+            onChangeDraftMode: (nextMode) => {
+              setDraftMode(nextMode);
+              setErrorBanner(null);
+            },
             onChangeDraftDomain: (nextDid) => {
               setDraftDomainId(nextDid);
               const dom = domains.find((d) => d.id === nextDid);
               if (dom) setDraftBaselineVersion(dom.head_version);
             },
             onChangeDraftBaselineVersion: setDraftBaselineVersion,
-            onChangeDraftColdDomainId: setDraftColdDomainId,
+            onChangeDraftColdDomainId: (val) => {
+              setDraftColdDomainId(val);
+              setDraftColdIdIsCustom(Boolean(val.trim()));
+            },
             onChangeDraftColdDomainName: setDraftColdDomainName,
             onChangeTargetModuleId: setDraftTargetModuleId,
             onConfirmCreateSession: () => void handleConfirmCreateSession(),
@@ -719,6 +542,8 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
             selectedCandidateCount,
             primarySlot,
             runningTurn,
+            stoppingTurn,
+            stoppedNotice,
             liveStageLabel,
             liveLogs,
             liveMetrics,
@@ -738,11 +563,7 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
             onToggleCandidatePaper: (candId, checked) =>
               void handleToggleCandidatePaper(candId, checked),
             onExecuteTurn: (opts) => void executeTurn(opts),
-            onStopTurn: () => {
-              if (effectiveSession?.session_id) {
-                stopBuilderRun(effectiveSession.session_id);
-              }
-            },
+            onStopTurn: () => void handleStopTurn(),
             onOpenMaterialsTab: () => {
               setShowCanvas(true);
               setCanvasTab('materials');
@@ -750,6 +571,19 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
             onLocateInAtlas,
           }}
         />
+
+        {showCanvas && (
+          <QaSplitResizer
+            leftPct={builderSplit.leftPct}
+            isDragging={builderSplit.isDragging}
+            onPointerDown={builderSplit.handlePointerDown}
+            onKeyDown={builderSplit.handleKeyDown}
+            onReset={builderSplit.resetRatio}
+            onUnmount={builderSplit.cancelDrag}
+            testId="builder-split-resizer"
+            ariaLabel="调整建本体对话区与成果画板宽度比例"
+          />
+        )}
 
         {showCanvas && (
           <BuilderCanvasPane
@@ -767,10 +601,24 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
             }
             onResetExcludedCodes={handleResetExcludedCodes}
             onOpenLiterature={setLitRequest}
+            onCollapseCanvas={() => {
+              setShowCanvas(false);
+              setUserCollapsedCanvas(true);
+            }}
           />
         )}
         </div>
       </div>
+
+      <BuilderSwitchTargetModal
+        open={switchTargetOpen}
+        domains={domains}
+        currentSession={effectiveSession}
+        panoramaCoverage={panoramaCoverage}
+        busy={creatingSession}
+        onCancel={() => setSwitchTargetOpen(false)}
+        onConfirm={(sel) => void handleConfirmSwitchTarget(sel)}
+      />
 
       <LiteratureReaderDrawer
         request={litRequest}

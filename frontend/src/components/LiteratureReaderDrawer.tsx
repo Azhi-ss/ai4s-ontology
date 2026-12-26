@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, apiClient, getLiteraturePdfUrl } from '../api/client';
+import { ChromeIconButton, CloseModalIcon } from './common/ChromeIconButtons';
 import type {
   LiteratureBlock,
   LiteratureDetailResponse,
@@ -382,14 +383,13 @@ export const LiteratureReaderDrawer: React.FC<LiteratureReaderDrawerProps> = ({
                 )}
               </div>
             </div>
-            <button
-              type="button"
-              className="drawer-close-btn"
+            <ChromeIconButton
               data-testid="btn-close-lit-drawer"
+              label="关闭原文"
+              title="关闭文献原文抽屉"
+              icon={<CloseModalIcon size={16} />}
               onClick={onClose}
-            >
-              关闭原文
-            </button>
+            />
           </div>
 
           {locationDisplay && (

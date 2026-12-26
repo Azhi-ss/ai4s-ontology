@@ -202,16 +202,20 @@
   border-color: var(--sa-accent);
 }
 
-/* Conversation Dual Stage: Left 48% 65ch Reading Stream + Resizable Divider + Right 52% Research Canvas */
+/* Conversation Dual Stage: Elastic Reading Stream + Resizable Divider + Collapsible Research Canvas */
 .qa-dual-stage {
   display: grid;
   grid-template-columns:
-    minmax(280px, var(--qa-left-fr, 48fr))
+    minmax(260px, var(--qa-left-fr, 52fr))
     8px
-    minmax(300px, var(--qa-right-fr, 52fr));
+    minmax(260px, var(--qa-right-fr, 48fr));
   height: calc(100vh - 150px);
   min-height: 620px;
   min-width: 0;
+}
+
+.qa-dual-stage.no-canvas {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .qa-reading-pane {
@@ -236,12 +240,12 @@
 .qa-reading-scroll {
   flex: 1 1 auto;
   overflow-y: auto;
-  padding: 16px 20px 22px;
+  padding: 18px clamp(16px, 2.5vw, 32px) 24px;
   min-height: 0;
 }
 
 .qa-prose-measure {
-  max-inline-size: 65ch;
+  max-inline-size: min(100%, 1080px);
   width: 100%;
   margin: 0 auto;
   display: flex;
@@ -320,9 +324,15 @@
 
 /* Composer in Scholarly Atlas */
 .qa-atlas-surface .chat-composer-form.is-reading-composer {
-  padding: 10px 16px 12px;
+  padding: 10px clamp(16px, 2.5vw, 32px) 12px;
   background-color: var(--sa-canvas);
   border-top: 1px solid var(--sa-divider);
+}
+
+.qa-atlas-surface .chat-composer-form.is-reading-composer .chat-composer-box {
+  width: 100%;
+  max-width: min(100%, 1080px);
+  margin: 0 auto;
 }
 
 .qa-atlas-surface .chat-composer-form.is-home-composer {
@@ -582,205 +592,4 @@
   background-color: var(--sa-copper-soft);
   border-color: var(--sa-copper-border);
   color: var(--sa-copper-ink);
-}
-
-/* Prose Typography, Core Thesis Copper Block, KaTeX & Anchor Cards */
-.qa-atlas-surface .agent-answer-body {
-  font-size: 14px;
-  line-height: 23px;
-  color: var(--sa-ink);
-  gap: 10px;
-}
-
-.qa-atlas-surface .md-heading {
-  font-family: var(--sa-serif);
-  font-weight: 600;
-  color: var(--sa-ink);
-  margin-top: 6px;
-}
-
-.qa-core-thesis {
-  padding: 10px 14px;
-  background-color: var(--sa-thesis-bg);
-  border: 1px solid var(--sa-divider);
-  border-left: 3px solid var(--sa-copper);
-  border-radius: 9px;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
-.qa-core-thesis-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.qa-core-thesis-label {
-  font-family: var(--sa-serif);
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--sa-copper-ink);
-}
-
-.qa-core-thesis-hint {
-  font-size: 11px;
-  color: var(--sa-secondary);
-}
-
-.qa-core-thesis-body {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  font-size: 13.5px;
-  line-height: 22px;
-}
-
-.qa-math-inline {
-  display: inline-block;
-  max-width: 100%;
-  overflow-x: auto;
-  vertical-align: middle;
-  padding: 0 2px;
-}
-
-.qa-math-block {
-  width: 100%;
-  padding: 10px 12px;
-  background-color: var(--sa-canvas);
-  border: 1px solid var(--sa-divider);
-  border-radius: 9px;
-  overflow-x: auto;
-  text-align: center;
-  font-size: 0.9em;
-}
-
-.qa-math-block-inner {
-  display: inline-block;
-  min-width: 0;
-}
-
-.qa-figure-skeleton {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 14px;
-  border-radius: 9px;
-  background-color: var(--sa-canvas);
-  border: 1px dashed var(--sa-sage);
-  color: var(--sa-secondary);
-  font-size: 12.5px;
-  font-weight: 500;
-}
-
-.qa-skeleton-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background-color: var(--sa-copper);
-  flex-shrink: 0;
-}
-
-.qa-anchor-card {
-  width: 100%;
-  padding: 10px 13px;
-  background-color: var(--sa-canvas);
-  border: 1px solid var(--sa-sage);
-  border-radius: 10px;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 3px;
-  text-align: left;
-  white-space: normal;
-  transition: background-color 160ms ease, border-color 160ms ease;
-}
-
-.qa-anchor-card:hover:not(:disabled) {
-  background-color: var(--sa-hover);
-  border-color: var(--sa-accent);
-}
-
-.qa-atlas-surface button.qa-anchor-card.is-active,
-.qa-atlas-surface button.qa-anchor-card.is-active:hover:not(:disabled) {
-  background-color: var(--sa-selected-card-bg);
-  border: 2px solid var(--sa-selected-border);
-  box-shadow: var(--sa-selected-shadow);
-}
-
-.qa-anchor-top {
-  width: 100%;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.qa-anchor-badge {
-  font-family: var(--sa-serif);
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--sa-copper-ink);
-}
-
-.qa-anchor-status {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--sa-accent);
-}
-
-.qa-anchor-title {
-  font-size: 13.5px;
-  line-height: 20px;
-  color: var(--sa-ink);
-}
-
-.qa-anchor-desc {
-  font-size: 12px;
-  line-height: 17px;
-  color: var(--sa-secondary);
-}
-
-/* Citation [n] Badge & Ivory Hover Popover */
-.qa-cite-popover-anchor {
-  position: relative;
-  display: inline-flex;
-  vertical-align: baseline;
-}
-
-.qa-atlas-surface .qa-cite-ref {
-  font-family: var(--sa-num);
-  font-variant-numeric: lining-nums tabular-nums;
-  border-radius: 5px;
-  min-width: 22px;
-  min-height: 19px;
-}
-
-.qa-atlas-surface .qa-cite-ref.is-library {
-  background-color: var(--sa-accent-soft);
-  border: 1px solid var(--sa-sage);
-  color: var(--sa-accent);
-}
-
-.qa-atlas-surface .qa-cite-ref.is-library:hover,
-.qa-atlas-surface .qa-cite-ref.is-library.is-active {
-  background-color: var(--sa-accent);
-  border-color: var(--sa-accent);
-  color: var(--sa-on-accent);
-}
-
-.qa-atlas-surface .qa-cite-ref.is-web {
-  background-color: var(--sa-copper-soft);
-  border: 1px solid var(--sa-copper-border);
-  color: var(--sa-copper-ink);
-}
-
-.qa-atlas-surface .qa-cite-ref.is-web:hover,
-.qa-atlas-surface .qa-cite-ref.is-web.is-active {
-  background-color: var(--sa-copper-ink);
-  border-color: var(--sa-copper-ink);
-  color: var(--sa-on-accent);
 }

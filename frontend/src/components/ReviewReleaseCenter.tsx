@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { apiClient } from '../api/client';
+import { ChromeIconButton, SidebarLeftIcon } from './common/ChromeIconButtons';
 import type {
   ChangeProposal,
   DraftDetailResponse,
@@ -207,6 +208,7 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
   const [rebaseConflicts, setRebaseConflicts] = useState<RebaseConflict[]>([]);
   const [releaseSuccess, setReleaseSuccess] = useState<ReleaseResponse | null>(null);
   const [detailTab, setDetailTab] = useState<'diff' | 'graph' | 'source'>('diff');
+  const [showQueueCol, setShowQueueCol] = useState(true);
 
   const [importModalOpen, setImportModalOpen] = useState(false);
   const [importKind, setImportKind] = useState<'json' | 'archive'>('json');
@@ -562,11 +564,21 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
   return (
     <section className="page-surface" aria-label="变更与发版">
       <div className="surface-toolbar">
-        <div>
-          <h2 className="release-page-title">
-            {activeDomainName} · 变更与发版
-          </h2>
-          <p className="release-page-subtitle">审阅待发布变更，确认无误后发布新版本</p>
+        <div className="release-toolbar-left">
+          <ChromeIconButton
+            data-testid="btn-toggle-release-queue"
+            active={showQueueCol}
+            aria-expanded={showQueueCol}
+            label={showQueueCol ? '收起待处理队列' : '展开待处理队列'}
+            icon={<SidebarLeftIcon open={showQueueCol} />}
+            onClick={() => setShowQueueCol((prev) => !prev)}
+          />
+          <div>
+            <h2 className="release-page-title">
+              {activeDomainName} · 变更与发版
+            </h2>
+            <p className="release-page-subtitle">审阅待发布变更，确认无误后发布新版本</p>
+          </div>
         </div>
 
         <div className="row-wrap">
@@ -581,25 +593,27 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
 
       <LifecycleOverview onOpenAtlasDomain={onOpenAtlasDomain} />
 
-      <div className="releases-layout release-center-layout">
-        <ReleaseQueueSidebar
-          activeDrafts={activeDrafts}
-          activeProposals={activeProposals}
-          activeHeadVersion={activeHeadVersion}
-          effectiveDraftId={effectiveDraftId}
-          selectedProposalId={selectedProposal?.proposal_id ?? null}
-          isImportPrimary={activeStepPrimary === 'import'}
-          loading={!overrideCtx && loading}
-          onOpenImportModal={() => {
-            setImportError(null);
-            setImportModalOpen(true);
-          }}
-          onSelectDraftId={handleSelectActiveDraftId}
-          onSelectProposalId={(propId) => {
-            setSelectedProposalId(propId);
-            setProposalActionError(null);
-          }}
-        />
+      <div className={`releases-layout release-center-layout ${showQueueCol ? '' : 'no-queue'}`}>
+        {showQueueCol && (
+          <ReleaseQueueSidebar
+            activeDrafts={activeDrafts}
+            activeProposals={activeProposals}
+            activeHeadVersion={activeHeadVersion}
+            effectiveDraftId={effectiveDraftId}
+            selectedProposalId={selectedProposal?.proposal_id ?? null}
+            isImportPrimary={activeStepPrimary === 'import'}
+            loading={!overrideCtx && loading}
+            onOpenImportModal={() => {
+              setImportError(null);
+              setImportModalOpen(true);
+            }}
+            onSelectDraftId={handleSelectActiveDraftId}
+            onSelectProposalId={(propId) => {
+              setSelectedProposalId(propId);
+              setProposalActionError(null);
+            }}
+          />
+        )}
 
         <div className="releases-flow-pane">
           {selectedProposal ? (

@@ -76,6 +76,7 @@ export function useQaWorkspaceController({
 }: UseQaWorkspaceControllerArgs) {
   const runSnap = useAgentRunSnapshot();
   const [showSessionCol, setShowSessionCol] = useState(() => runSnap.qaView.showSessionCol);
+  const [showCanvas, setShowCanvas] = useState(true);
   const [sessions, setSessions] = useState<AgentSessionSummary[]>([]);
   const [panoramaCoverage, setPanoramaCoverage] = useState<PanoramaCoverageResponse | null>(null);
   const [activeRunKey, setActiveRunKey] = useState<string | null>(() =>
@@ -426,6 +427,7 @@ export function useQaWorkspaceController({
 
   const handleSelectFigureAnchor = useCallback(
     (messageId: string, targetTab: ResearchCanvasTabId, figureId: string) => {
+      setShowCanvas(true);
       setBoundMessageId(messageId);
       setFocusedFigureId(figureId);
       setManualTabByMsgId((prev) => ({ ...prev, [messageId]: targetTab }));
@@ -439,6 +441,7 @@ export function useQaWorkspaceController({
   );
 
   const handleBindTurnToCanvas = useCallback((messageId: string) => {
+    setShowCanvas(true);
     setBoundMessageId(messageId);
     setFocusedFigureId(null);
     setHighlightedRef(null);
@@ -468,10 +471,6 @@ export function useQaWorkspaceController({
       const latestSnap = getAgentRunSnapshot();
       if (latestSnap.qaView.activeSessionId !== sessionId) return;
       applyLoadedSession(det.session);
-      if ((det.session.messages ?? []).length > 0) {
-        setShowSessionCol(false);
-        setQaViewState({ showSessionCol: false });
-      }
     } catch {
       // Ignore
     }
@@ -614,8 +613,6 @@ export function useQaWorkspaceController({
     setHighlightedRef(null);
     setBoundMessageId(null);
     setFocusedFigureId(null);
-    setShowSessionCol(false);
-    setQaViewState({ showSessionCol: false });
 
     const sid = effectiveSessionId;
     const runKey =
@@ -672,6 +669,7 @@ export function useQaWorkspaceController({
 
   const handleHighlightCitationRef = useCallback(
     (refNum: number, messageId?: string) => {
+      setShowCanvas(true);
       const targetMsgId = messageId ?? activeAssistantMsg?.id ?? null;
       if (targetMsgId) {
         setBoundMessageId(targetMsgId);
@@ -709,6 +707,8 @@ export function useQaWorkspaceController({
         return resolved;
       });
     },
+    showCanvas,
+    setShowCanvas,
     sessions,
     activeSessionId: effectiveSessionId,
     streamingSessionIds,

@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 
-const DEFAULT_SPLIT_PCT = 48;
-const MIN_SPLIT_PCT = 28;
-const MAX_SPLIT_PCT = 72;
+const DEFAULT_SPLIT_PCT = 52;
+const MIN_SPLIT_PCT = 26;
+const MAX_SPLIT_PCT = 76;
 const STORAGE_KEY = 'qa-split-left-pct';
 
 function clampPct(value: number, min = MIN_SPLIT_PCT, max = MAX_SPLIT_PCT): number {
@@ -10,30 +10,34 @@ function clampPct(value: number, min = MIN_SPLIT_PCT, max = MAX_SPLIT_PCT): numb
   return Math.round(Math.min(max, Math.max(min, value)) * 10) / 10;
 }
 
-function readStoredPct(): number {
+function readStoredPct(storageKey: string, defaultPct: number): number {
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return DEFAULT_SPLIT_PCT;
+    const raw = window.localStorage.getItem(storageKey);
+    if (!raw) return defaultPct;
     const parsed = Number.parseFloat(raw);
-    return Number.isFinite(parsed) ? clampPct(parsed) : DEFAULT_SPLIT_PCT;
+    return Number.isFinite(parsed) ? clampPct(parsed) : defaultPct;
   } catch {
-    return DEFAULT_SPLIT_PCT;
+    return defaultPct;
   }
 }
 
-export function useSplitPaneRatio() {
-  const [leftPct, setLeftPct] = useState<number>(() => readStoredPct());
+export function useSplitPaneRatio(opts?: { storageKey?: string; defaultPct?: number }) {
+  const storageKey = opts?.storageKey ?? STORAGE_KEY;
+  const defaultPct = opts?.defaultPct ?? DEFAULT_SPLIT_PCT;
+  const [leftPct, setLeftPct] = useState<number>(() =>
+    readStoredPct(storageKey, defaultPct),
+  );
   const [isDragging, setIsDragging] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const cleanupRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     try {
-      window.localStorage.setItem(STORAGE_KEY, String(leftPct));
+      window.localStorage.setItem(storageKey, String(leftPct));
     } catch {
       // Ignore storage quota / privacy mode errors
     }
-  }, [leftPct]);
+  }, [leftPct, storageKey]);
 
   useEffect(() => {
     return () => {
@@ -42,7 +46,11 @@ export function useSplitPaneRatio() {
   }, []);
 
   const resetRatio = useCallback(() => {
-    setLeftPct(DEFAULT_SPLIT_PCT);
+    setLeftPct(defaultPct);
+  }, [defaultPct]);
+
+  const cancelDrag = useCallback(() => {
+    cleanupRef.current?.();
   }, []);
 
   const handlePointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
@@ -52,6 +60,14 @@ export function useSplitPaneRatio() {
     e.preventDefault();
 
     cleanupRef.current?.();
+    const captureTarget = e.currentTarget;
+    const pointerId = e.pointerId;
+    try {
+      captureTarget.setPointerCapture(pointerId);
+    } catch {
+      // Ignore unsupported synthetic pointer capture
+    }
+
     setIsDragging(true);
     const prevUserSelect = document.body.style.userSelect;
     const prevCursor = document.body.style.cursor;
@@ -73,6 +89,14 @@ export function useSplitPaneRatio() {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', cleanup);
       window.removeEventListener('pointercancel', cleanup);
+      window.removeEventListener('blur', cleanup);
+      try {
+        if (captureTarget.hasPointerCapture(pointerId)) {
+          captureTarget.releasePointerCapture(pointerId);
+        }
+      } catch {
+        // Ignore already-released pointer capture
+      }
       document.body.style.userSelect = prevUserSelect;
       document.body.style.cursor = prevCursor;
       setIsDragging(false);
@@ -83,6 +107,7 @@ export function useSplitPaneRatio() {
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', cleanup);
     window.addEventListener('pointercancel', cleanup);
+    window.addEventListener('blur', cleanup);
   }, []);
 
   const handleKeyDown = useCallback(
@@ -112,6 +137,7 @@ export function useSplitPaneRatio() {
     isDragging,
     containerRef,
     resetRatio,
+    cancelDrag,
     handlePointerDown,
     handleKeyDown,
   };
@@ -123,6 +149,9 @@ interface QaSplitResizerProps {
   onPointerDown: (e: React.PointerEvent<HTMLDivElement>) => void;
   onKeyDown: (e: React.KeyboardEvent<HTMLDivElement>) => void;
   onReset: () => void;
+  onUnmount?: () => void;
+  testId?: string;
+  ariaLabel?: string;
 }
 
 export const QaSplitResizer: React.FC<QaSplitResizerProps> = ({
@@ -131,18 +160,26 @@ export const QaSplitResizer: React.FC<QaSplitResizerProps> = ({
   onPointerDown,
   onKeyDown,
   onReset,
+  onUnmount,
+  testId = 'qa-split-resizer',
+  ariaLabel = '调整左右阅读区与科研画板宽度比例',
 }) => {
+  useEffect(() => {
+    return () => {
+      onUnmount?.();
+    };
+  }, [onUnmount]);
   const rightPct = Math.round((100 - leftPct) * 10) / 10;
   return (
     <div
       role="separator"
       aria-orientation="vertical"
-      aria-label="调整左右阅读区与科研画板宽度比例"
+      aria-label={ariaLabel}
       aria-valuenow={Math.round(leftPct)}
       aria-valuemin={MIN_SPLIT_PCT}
       aria-valuemax={MAX_SPLIT_PCT}
       tabIndex={0}
-      data-testid="qa-split-resizer"
+      data-testid={testId}
       className={`qa-split-resizer ${isDragging ? 'is-dragging' : ''}`}
       title={`当前比例 ${Math.round(leftPct)}% / ${Math.round(rightPct)}%（左右拖拽调整，双击恢复默认）`}
       onPointerDown={onPointerDown}

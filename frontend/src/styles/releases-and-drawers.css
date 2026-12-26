@@ -1,7 +1,7 @@
 /* 3. Changes & Releases Merged 2-Column Flow */
 .releases-layout {
   display: grid;
-  grid-template-columns: 320px minmax(0, 1fr);
+  grid-template-columns: clamp(250px, 24vw, 330px) minmax(0, 1fr);
   min-height: 460px;
 }
 
@@ -74,6 +74,10 @@
   gap: 5px;
   padding: 10px 12px;
   text-align: left;
+  white-space: normal;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  height: auto;
   border: var(--border-1);
   border-radius: var(--radius-inner);
   background-color: var(--bg-panel);
@@ -89,6 +93,10 @@
   width: 100%;
   padding: 8px 10px;
   text-align: left;
+  white-space: normal;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  height: auto;
   border: var(--border-1);
   border-radius: var(--radius-inner);
   background-color: var(--bg-canvas);
@@ -140,6 +148,8 @@
   border-bottom: var(--border-1);
   text-align: left;
   vertical-align: top;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .diff-table th {

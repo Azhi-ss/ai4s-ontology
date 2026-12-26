@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { ChromeIconButton, CloseModalIcon } from './common/ChromeIconButtons';
 import {
   ATLAS_V1_MODULES,
   ATLAS_V1_MODULE_MAP,
@@ -85,13 +86,12 @@ export const AppGovernanceModals: React.FC<AppGovernanceModalsProps> = ({
                 </h2>
                 <p className="meta-text">绑定发布版：{selectedVersion}</p>
               </div>
-              <button
-                type="button"
-                className="drawer-close-btn"
+              <ChromeIconButton
+                label="关闭"
+                title="关闭抽取规则抽屉"
+                icon={<CloseModalIcon size={16} />}
                 onClick={onCloseRulesDrawer}
-              >
-                关闭
-              </button>
+              />
             </div>
 
             {rulesLoading ? (

@@ -412,6 +412,76 @@ def _stage_workspace_environment(
     return list(materials_by_sid.values())
 
 
+_STOPPED_NOTICE_TEXT = "本轮建本体已停止生成。已保留当前对话与已执行步骤，可继续输入调整或重新发送。"
+
+
+def _persist_stopped_session_state(
+    data_dir: Path,
+    sid: str,
+    *,
+    has_private_draft: bool,
+    prefer_awaiting_selection: bool,
+    progress_logs: list[str] | None = None,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Shared idempotent persistence for stopped builder turns (updates logs if richer trace arrives)."""
+    from workbench.extraction.session_store import (
+        append_extraction_session_message,
+        get_extraction_session_record,
+        update_extraction_session_message_logs,
+        update_extraction_session_record,
+    )
+    from workbench.extraction.session_target_and_vault import SESSION_STAGE_LABELS
+    from workbench.governance.store import utc_now_iso
+
+    restored_status = (
+        "draft_ready"
+        if has_private_draft
+        else ("awaiting_selection" if prefer_awaiting_selection else "idle")
+    )
+    stopped_label = SESSION_STAGE_LABELS.get("stopped", "已停止生成")
+    latest = get_extraction_session_record(data_dir, sid)
+    msgs = latest.get("messages") or []
+    stop_logs = [*(progress_logs or []), f"[{utc_now_iso()}] 用户已停止本轮生成。"]
+
+    update_extraction_session_record(
+        data_dir,
+        sid,
+        {
+            "status": restored_status,
+            "stage": "stopped",
+            "stage_label": stopped_label,
+            "last_error": None,
+        },
+    )
+
+    last_msg = msgs[-1] if msgs else None
+    already_stopped_notice = bool(
+        last_msg
+        and last_msg.get("role") == "assistant"
+        and last_msg.get("turn_kind") == "system_notice"
+        and "已停止生成" in str(last_msg.get("content") or "")
+    )
+    if already_stopped_notice and last_msg is not None:
+        existing_logs = list(last_msg.get("progress_logs") or [])
+        if len(stop_logs) > len(existing_logs):
+            updated_msg = update_extraction_session_message_logs(
+                data_dir, sid, str(last_msg["message_id"]), stop_logs
+            )
+            notice_msg = updated_msg or last_msg
+        else:
+            notice_msg = last_msg
+    else:
+        notice_msg = append_extraction_session_message(
+            data_dir,
+            sid,
+            role="assistant",
+            turn_kind="system_notice",
+            content=_STOPPED_NOTICE_TEXT,
+            progress_logs=stop_logs,
+        )
+    return notice_msg, get_extraction_session_record(data_dir, sid)
+
+
 def finalize_cancelled_session_turn(
     *,
     data_dir: Path,
@@ -423,51 +493,36 @@ def finalize_cancelled_session_turn(
     prev_stable_stage_label: str,
     progress_logs: list[str],
 ) -> dict[str, Any]:
-    """Restore stable session state and append a system notice when a turn is cancelled."""
-    from workbench.extraction.session_store import (
-        append_extraction_session_message,
-        get_extraction_session_record,
-        update_extraction_session_record,
-    )
-    from workbench.extraction.session_target_and_vault import SESSION_STAGE_LABELS
-    from workbench.governance.store import utc_now_iso
-
-    restored_status = (
-        "draft_ready"
-        if session.get("has_private_draft")
-        else (
-            "awaiting_selection"
-            if prev_stable_status == "awaiting_selection"
-            else "idle"
-        )
-    )
-    restored_stage = (
-        prev_stable_stage
-        if prev_stable_stage not in ("running_freehand", "refining_freehand", "initializing")
-        else restored_status
-    )
-    restored_label = SESSION_STAGE_LABELS.get(restored_stage, prev_stable_stage_label)
-    update_extraction_session_record(
+    """Restore stable session state and persist stopped notice + real progress logs when a turn is cancelled."""
+    _ = (prev_stable_stage, prev_stable_stage_label)
+    notice_msg, updated_sess = _persist_stopped_session_state(
         data_dir,
         sid,
-        {
-            "status": restored_status,
-            "stage": restored_stage,
-            "stage_label": restored_label,
-            "last_error": None,
-        },
-    )
-    append_extraction_session_message(
-        data_dir,
-        sid,
-        role="assistant",
-        turn_kind="system_notice",
-        content="本轮建本体已停止生成。",
-        progress_logs=[*progress_logs, f"[{utc_now_iso()}] 用户已停止本轮生成。"],
+        has_private_draft=bool(session.get("has_private_draft")),
+        prefer_awaiting_selection=(prev_stable_status == "awaiting_selection"),
+        progress_logs=progress_logs,
     )
     return {
         "user_message": user_msg,
-        "turn_kind": "discussion",
-        "assistant_message": None,
-        "session": get_extraction_session_record(data_dir, sid),
+        "turn_kind": "system_notice",
+        "assistant_message": notice_msg,
+        "session": updated_sess,
     }
+
+
+def force_stop_stale_session_record(data_dir: Path, sid: str) -> dict[str, Any]:
+    """Ensure a stopped session with no active worker never remains stuck in `searching`/`extracting` status."""
+    from workbench.extraction.session_store import get_extraction_session_record
+
+    latest = get_extraction_session_record(data_dir, sid)
+    if latest.get("status") not in ("searching", "extracting"):
+        return latest
+
+    _notice, updated_sess = _persist_stopped_session_state(
+        data_dir,
+        sid,
+        has_private_draft=bool(latest.get("has_private_draft")),
+        prefer_awaiting_selection=bool(latest.get("candidate_papers") or []),
+        progress_logs=[],
+    )
+    return updated_sess

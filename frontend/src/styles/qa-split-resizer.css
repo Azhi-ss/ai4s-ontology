@@ -55,7 +55,7 @@
   outline-offset: -1px;
 }
 
-@media (max-width: 1150px) {
+@media (max-width: 1180px) {
   .qa-split-resizer {
     display: none;
   }

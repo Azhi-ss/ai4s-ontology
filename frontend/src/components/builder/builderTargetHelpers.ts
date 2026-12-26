@@ -14,6 +14,14 @@ export interface LegacyBuilderBridgeRequest {
   openSessionId?: string;
 }
 
+const COLD_START_SLUG_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+
+export function isValidColdStartSlug(value: string): boolean {
+  const trimmed = value.trim();
+  if (!trimmed) return true;
+  return COLD_START_SLUG_RE.test(trimmed);
+}
+
 export function isValidAtlasModule(value: string | null | undefined): value is AtlasModuleId {
   if (!value) return false;
   return value in ATLAS_V1_MODULE_MAP;

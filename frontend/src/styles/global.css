@@ -8,9 +8,11 @@
 @import "./agent-builder-and-responsive.css";
 @import "./builder-layered-review.css";
 @import "./qa-split-layout-and-stream.css";
+@import "./qa-prose-and-anchors.css";
 @import "./qa-research-canvas-widgets.css";
 @import "./qa-split-resizer.css";
 @import "./panorama-v1.css";
 @import "./panorama-narrow-inline.css";
 @import "./qa-module-redirect.css";
 @import "./agent-hub-frame.css";
+@import "./chrome-icon-buttons.css";

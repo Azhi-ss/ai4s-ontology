@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { apiClient } from '../api/client';
 import type { AuthUser } from '../types/ontology';
 import { BrandLogo } from './BrandLogo';
+import { ChromeIconButton, CloseModalIcon } from './common/ChromeIconButtons';
 
 const EyeIcon: React.FC = () => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -288,9 +289,12 @@ export const AccountAndTeamModal: React.FC<AccountAndTeamModalProps> = ({
               @{user.username} · {isAdmin ? '领域负责人（可配全局模型/发版/管成员）' : '团队成员'}
             </div>
           </div>
-          <button type="button" onClick={onClose}>
-            关闭
-          </button>
+          <ChromeIconButton
+            label="关闭"
+            title="关闭账号与团队弹窗"
+            icon={<CloseModalIcon size={16} />}
+            onClick={onClose}
+          />
         </div>
 
         {isAdmin && (

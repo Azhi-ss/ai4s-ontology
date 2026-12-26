@@ -1,5 +1,14 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { apiClient } from '../../api/client';
+import {
+  ArrowLeftIcon,
+  ChromeIconButton,
+  CloseModalIcon,
+  NewChatComposeIcon,
+  SidebarLeftIcon,
+  SidebarRightIcon,
+  SlidersSettingsIcon,
+} from '../common/ChromeIconButtons';
 import type {
   AgentConfigStatus,
   AgentScope,
@@ -204,8 +213,32 @@ export const ChatModelSettingsForm: React.FC<ChatModelSettingsFormProps> = ({
   onSaveConfig,
   onClose,
 }) => {
+  const formRef = useRef<HTMLFormElement | null>(null);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    const handlePointerDown = (e: PointerEvent) => {
+      const target = e.target;
+      if (!(target instanceof Element)) return;
+      if (formRef.current?.contains(target)) return;
+      if (target.closest('[data-testid="btn-agent-settings"]')) return;
+      onClose();
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('pointerdown', handlePointerDown);
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('pointerdown', handlePointerDown);
+    };
+  }, [onClose]);
+
   return (
     <form
+      ref={formRef}
       className="surface-pane pane-divider-top form-grid"
       data-testid="agent-settings-panel"
       onSubmit={onSaveConfig}
@@ -310,6 +343,7 @@ interface ChatSessionSidebarProps {
   onStartNewDraft: () => void;
   onSelectSession: (sessionId: string) => void;
   onDeleteSession: (sessionId: string) => void;
+  onCollapseSidebar?: () => void;
   formatCompactScopes: (scopes: AgentScope[]) => string;
 }
 
@@ -329,13 +363,19 @@ export const ChatSessionSidebar: React.FC<ChatSessionSidebarProps> = ({
       data-agent-sidebar="true"
       aria-label="会话列表"
     >
-      <button
-        type="button"
-        data-testid="btn-new-session"
-        onClick={onStartNewDraft}
-      >
-        ＋ 新建对话
-      </button>
+      <div className="qa-sidebar-head">
+        <span className="qa-sidebar-head-title">
+          历史会话
+          <span className="qa-sessions-count-pill">{sessions.length}</span>
+        </span>
+        <ChromeIconButton
+          size="sm"
+          label="新建对话"
+          data-testid="btn-new-session"
+          icon={<NewChatComposeIcon size={16} />}
+          onClick={onStartNewDraft}
+        />
+      </div>
 
       <div className="chat-session-list" data-testid="chat-session-list">
         {sessions.length === 0 ? (
@@ -389,16 +429,14 @@ export const ChatSessionSidebar: React.FC<ChatSessionSidebarProps> = ({
                     )}
                   </div>
                 </button>
-                <button
-                  type="button"
-                  className="btn-ghost"
+                <ChromeIconButton
+                  size="sm"
+                  className="chrome-row-delete"
                   data-testid={`btn-delete-session-${s.session_id}`}
-                  aria-label={`删除会话 ${s.title}`}
+                  label={`删除会话 ${s.title}`}
+                  icon={<CloseModalIcon size={14} />}
                   onClick={() => onDeleteSession(s.session_id)}
-                  style={{ padding: '2px 8px' }}
-                >
-                  ×
-                </button>
+                />
               </div>
             );
           })
@@ -410,6 +448,8 @@ export const ChatSessionSidebar: React.FC<ChatSessionSidebarProps> = ({
 
 export interface ChatWorkspaceHeaderProps {
   showSessionCol: boolean;
+  showCanvas: boolean;
+  inConversation: boolean;
   sessionCount: number;
   showSettings: boolean;
   webSearchEnabled: boolean;
@@ -417,12 +457,15 @@ export interface ChatWorkspaceHeaderProps {
   agentConfig: AgentConfigStatus | null;
   onBackToAgents?: () => void;
   onToggleSessionCol: () => void;
+  onToggleCanvas: () => void;
   onStartNewDraft: () => void;
   onToggleSettings: () => void;
 }
 
 export const ChatWorkspaceHeader: React.FC<ChatWorkspaceHeaderProps> = ({
   showSessionCol,
+  showCanvas,
+  inConversation,
   sessionCount,
   showSettings,
   webSearchEnabled,
@@ -430,6 +473,7 @@ export const ChatWorkspaceHeader: React.FC<ChatWorkspaceHeaderProps> = ({
   agentConfig,
   onBackToAgents,
   onToggleSessionCol,
+  onToggleCanvas,
   onStartNewDraft,
   onToggleSettings,
 }) => (
@@ -441,27 +485,45 @@ export const ChatWorkspaceHeader: React.FC<ChatWorkspaceHeaderProps> = ({
       {onBackToAgents && (
         <button
           type="button"
-          className="agent-hub-toolbar-btn agent-hub-back-btn"
+          className="chrome-ghost-action"
           data-testid="btn-back-to-agents"
+          aria-label="返回智能体广场"
+          title="返回智能体广场"
           onClick={onBackToAgents}
         >
-          ← 返回智能体
+          <ArrowLeftIcon size={15} />
+          <span>智能体</span>
         </button>
       )}
+      <ChromeIconButton
+        data-testid="btn-toggle-session-col"
+        active={showSessionCol}
+        aria-expanded={showSessionCol}
+        label={showSessionCol ? '收起历史会话侧栏' : '展开历史会话侧栏'}
+        badge={!showSessionCol && sessionCount > 0 ? sessionCount : null}
+        icon={<SidebarLeftIcon open={showSessionCol} />}
+        onClick={onToggleSessionCol}
+      />
       {!showSessionCol && (
-        <button
-          type="button"
-          className="qa-toolbar-new-btn"
+        <ChromeIconButton
           data-testid="btn-new-session"
+          label="新建对话"
+          icon={<NewChatComposeIcon />}
           onClick={onStartNewDraft}
-        >
-          ＋ 新建对话
-        </button>
+        />
       )}
+      <span className="chrome-toolbar-divider" aria-hidden="true" />
       <h2 className="qa-toolbar-title agent-hub-toolbar-title">知识问答</h2>
-      <span className="tag agent-hub-tag-primary" data-testid="qa-toolbar-scope-summary">
+      <span
+        className="tag agent-hub-tag-primary qa-toolbar-scope-summary"
+        data-testid="qa-toolbar-scope-summary"
+        title={toolbarScopeSummary}
+      >
         {toolbarScopeSummary}
       </span>
+    </div>
+
+    <div className="agent-hub-toolbar-right">
       <span className="tag agent-hub-tag-sandbox" data-testid="agent-sandbox-status">
         {agentConfig?.sandbox?.available
           ? `沙箱已启用 (${agentConfig.sandbox.backend})`
@@ -472,7 +534,7 @@ export const ChatWorkspaceHeader: React.FC<ChatWorkspaceHeaderProps> = ({
       </span>
       <details className="qa-runtime-details agent-hub-tag-secondary">
         <summary className="tag qa-runtime-summary">
-          {webSearchEnabled ? '馆藏优先 · 联网补充' : '只读馆藏 · 离线'}
+          {webSearchEnabled ? '馆藏优先 · 联网' : '只读馆藏 · 离线'}
         </summary>
         <div className="qa-runtime-details-body">
           <strong>运行环境</strong>
@@ -483,27 +545,25 @@ export const ChatWorkspaceHeader: React.FC<ChatWorkspaceHeaderProps> = ({
           </span>
         </div>
       </details>
-    </div>
-
-    <div className="agent-hub-toolbar-right">
-      <button
-        type="button"
-        className={`qa-sessions-drawer-btn agent-hub-toolbar-btn ${showSessionCol ? 'is-open' : ''}`}
-        data-testid="btn-toggle-session-col"
-        aria-expanded={showSessionCol}
-        onClick={onToggleSessionCol}
-      >
-        <span>{showSessionCol ? '收起会话栏' : '历史会话'}</span>
-        <span className="qa-sessions-count-pill">{sessionCount}</span>
-      </button>
-      <button
-        type="button"
+      <ChromeIconButton
         data-testid="btn-agent-settings"
-        className={`agent-hub-toolbar-btn ${showSettings ? 'is-selected' : ''}`}
+        active={showSettings}
+        accentActive
+        aria-expanded={showSettings}
+        label="模型与检索设置"
+        icon={<SlidersSettingsIcon />}
         onClick={onToggleSettings}
-      >
-        模型设置
-      </button>
+      />
+      {inConversation && (
+        <ChromeIconButton
+          data-testid="btn-toggle-qa-canvas"
+          active={showCanvas}
+          aria-expanded={showCanvas}
+          label={showCanvas ? '收起右侧证据画板' : '展开右侧证据画板'}
+          icon={<SidebarRightIcon open={showCanvas} />}
+          onClick={onToggleCanvas}
+        />
+      )}
     </div>
   </div>
 );

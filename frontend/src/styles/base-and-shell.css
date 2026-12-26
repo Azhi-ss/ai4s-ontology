@@ -391,8 +391,7 @@ textarea::placeholder {
     font-size: 12px;
   }
 
-  .header-scope-hint,
-  .shell-right {
+  .header-scope-hint {
     display: none;
   }
 

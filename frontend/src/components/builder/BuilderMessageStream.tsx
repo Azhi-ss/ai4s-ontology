@@ -1,4 +1,5 @@
 import React, { useRef, useState } from 'react';
+import { EditTargetIcon } from '../common/ChromeIconButtons';
 import {
   ATLAS_V1_MODULE_MAP,
   type AtlasModuleId,
@@ -33,6 +34,7 @@ export interface BuilderTargetConfigGroup {
   panoramaCoverage: PanoramaCoverageResponse | null;
   creatingSession?: boolean;
   onStartNewSessionDraft: () => void;
+  onRequestSwitchTarget: () => void;
   onChangeDraftMode: (mode: ExtractionMode) => void;
   onChangeDraftDomain: (domainId: string) => void;
   onChangeDraftBaselineVersion: (ver: string) => void;
@@ -49,6 +51,8 @@ export interface BuilderTurnStatusGroup {
   selectedCandidateCount: number;
   primarySlot: 'confirm_papers' | 'submit_draft' | 'send';
   runningTurn: boolean;
+  stoppingTurn?: boolean;
+  stoppedNotice?: string | null;
   liveStageLabel: string;
   liveLogs: string[];
   liveMetrics: ExtractionJobMetrics | null;
@@ -102,7 +106,7 @@ export const BuilderMessageStream: React.FC<BuilderMessageStreamProps> = ({
     draftTargetModuleId,
     panoramaCoverage,
     creatingSession = false,
-    onStartNewSessionDraft,
+    onRequestSwitchTarget,
     onChangeDraftMode,
     onChangeDraftDomain,
     onChangeDraftBaselineVersion,
@@ -118,6 +122,8 @@ export const BuilderMessageStream: React.FC<BuilderMessageStreamProps> = ({
     selectedCandidateCount,
     primarySlot,
     runningTurn,
+    stoppingTurn = false,
+    stoppedNotice = null,
     liveStageLabel,
     liveLogs,
     liveMetrics,
@@ -203,11 +209,18 @@ export const BuilderMessageStream: React.FC<BuilderMessageStreamProps> = ({
             </div>
             <button
               type="button"
-              className="btn-ghost builder-locked-switch"
+              className="chrome-ghost-action builder-locked-switch"
               data-testid="btn-builder-switch-target-new"
-              onClick={onStartNewSessionDraft}
+              disabled={runningTurn}
+              title={
+                runningTurn
+                  ? '请先停止当前生成后再切换目标'
+                  : '在当前页选择新材料/模块并开启新目标会话'
+              }
+              onClick={onRequestSwitchTarget}
             >
-              切换目标
+              <EditTargetIcon size={14} />
+              <span>切换目标</span>
             </button>
           </div>
           {lockedModMeta && (
@@ -463,7 +476,13 @@ export const BuilderMessageStream: React.FC<BuilderMessageStreamProps> = ({
                 )}
 
                 {(msg.progress_logs?.length ?? 0) > 0 && (
-                  <details className="agent-tool-trace">
+                  <details
+                    className="agent-tool-trace"
+                    open={
+                      msg.turn_kind === 'system_notice' &&
+                      msg.content.includes('已停止')
+                    }
+                  >
                     <summary>
                       <span>执行阶段轨迹（{msg.progress_logs!.length} 条记录）</span>
                     </summary>
@@ -536,6 +555,17 @@ export const BuilderMessageStream: React.FC<BuilderMessageStreamProps> = ({
                 <span>耗时 {liveMetrics.elapsed_sec}s</span>
               </div>
             )}
+          </div>
+        )}
+        {!runningTurn && (stoppedNotice || activeSession?.stage === 'stopped') && (
+          <div
+            className="builder-stopped-banner"
+            data-testid="builder-stopped-banner"
+            role="status"
+          >
+            <span>
+              {stoppedNotice || '已停止生成，已保留当前对话与已执行步骤，可继续输入调整或重新发送。'}
+            </span>
           </div>
         )}
         <div ref={messagesEndRef} />
@@ -659,9 +689,10 @@ export const BuilderMessageStream: React.FC<BuilderMessageStreamProps> = ({
                 type="button"
                 className="btn-danger-ghost"
                 data-testid="btn-builder-stop"
+                disabled={stoppingTurn}
                 onClick={onStopTurn}
               >
-                停止生成
+                {stoppingTurn ? '正在停止…' : '停止生成'}
               </button>
             )}
             <button

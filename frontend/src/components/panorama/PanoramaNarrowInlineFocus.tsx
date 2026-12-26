@@ -276,6 +276,12 @@ export const PanoramaNarrowInlineFocus: React.FC<PanoramaNarrowInlineFocusProps>
     const isConnected = Boolean(activeFocusId && connectedIds.has(entity.id));
     const isDimmed = Boolean(activeFocusId && !connectedIds.has(entity.id));
 
+    const handleOpenEntity = (e: React.MouseEvent | React.KeyboardEvent) => {
+      e.stopPropagation();
+      setPinnedEntityId(entity.id);
+      onOpenDrawer({ kind: 'entity', entity });
+    };
+
     return (
       <div
         key={entity.id}
@@ -289,13 +295,14 @@ export const PanoramaNarrowInlineFocus: React.FC<PanoramaNarrowInlineFocusProps>
           if (!pinnedEntityId) setHoveredEntityId(entity.id);
         }}
         onMouseLeave={() => setHoveredEntityId(null)}
-        onClick={() => setPinnedEntityId((prev) => (prev === entity.id ? null : entity.id))}
+        onClick={handleOpenEntity}
         role="button"
         tabIndex={0}
         onKeyDown={(e) => {
+          if (e.target !== e.currentTarget) return;
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
-            setPinnedEntityId((prev) => (prev === entity.id ? null : entity.id));
+            handleOpenEntity(e);
           }
         }}
       >
@@ -315,10 +322,7 @@ export const PanoramaNarrowInlineFocus: React.FC<PanoramaNarrowInlineFocusProps>
             type="button"
             className="pano-narrow-detail-btn"
             data-testid={`pano-narrow-detail-${entity.id}`}
-            onClick={(e) => {
-              e.stopPropagation();
-              onOpenDrawer({ kind: 'entity', entity });
-            }}
+            onClick={handleOpenEntity}
           >
             详情
           </button>
@@ -364,11 +368,22 @@ export const PanoramaNarrowInlineFocus: React.FC<PanoramaNarrowInlineFocusProps>
     return (
       <div
         key={moduleId}
-        className={`pano-module-box ${isOntic ? 'is-ontic' : 'is-epistemic'}${
+        className={`pano-module-box pano-module-box-clickable ${isOntic ? 'is-ontic' : 'is-epistemic'}${
           highlightModuleId === moduleId ? ' is-highlighted' : ''
         }`}
+        tabIndex={0}
+        role="group"
+        aria-label={`${meta.name} ${meta.en}（点击查看模块标准详情）`}
         data-module={moduleId}
         data-testid={`panorama-std-module-${moduleId}`}
+        onClick={() => onOpenDrawer({ kind: 'module', moduleId })}
+        onKeyDown={(e) => {
+          if (e.target !== e.currentTarget) return;
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            onOpenDrawer({ kind: 'module', moduleId });
+          }
+        }}
       >
         <div className="pano-module-head">
           <div className="pano-module-title-row">

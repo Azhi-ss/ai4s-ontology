@@ -1,0 +1,298 @@
+/* ============================================================================
+ * Builder Outcome Canvas & Responsive Rules (split from builder-workspace-clean.css)
+ * Scoped to .builder-clean-root (OntologyBuilderWorkspace only).
+ * Consumes Scholarly Atlas tokens exclusively (zero hardcoded hex).
+ * ========================================================================== */
+
+/* ---------- Right outcome workbench: one calm surface, underline tabs ---------- */
+.builder-clean-root .builder-canvas-pane {
+  background: var(--bg-panel);
+  border-left: 1px solid var(--line);
+}
+
+.builder-clean-root .builder-canvas-header {
+  gap: 14px;
+  padding: 20px 20px 0;
+  border-bottom: 0;
+}
+
+.builder-clean-root .builder-canvas-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
+.builder-clean-root .builder-canvas-title-group {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.builder-clean-root .builder-canvas-title-row strong {
+  font-size: 15px;
+  line-height: 21px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--text-primary);
+}
+
+.builder-clean-root .builder-canvas-status {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--text-tertiary);
+}
+
+.builder-clean-root .builder-canvas-status.is-success {
+  color: var(--success);
+}
+
+.builder-clean-root .builder-canvas-status.is-draft {
+  color: var(--accent);
+}
+
+.builder-clean-root .builder-canvas-tabs {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: 20px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  overflow-x: auto;
+}
+
+.builder-clean-root .builder-canvas-tabs button {
+  min-height: 0;
+  padding: 10px 0;
+  margin-bottom: -1px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.builder-clean-root .builder-canvas-tabs button:hover:not(:disabled) {
+  background: transparent;
+  border-color: transparent;
+  border-bottom-color: transparent;
+  color: var(--text-primary);
+}
+
+.builder-clean-root .builder-canvas-tabs button.is-selected {
+  background: transparent;
+  border-color: transparent;
+  border-bottom-color: var(--accent);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.builder-clean-root .builder-canvas-body {
+  gap: 18px;
+  padding: 18px 20px 24px;
+  max-height: min(78vh, 760px);
+}
+
+/* Flatten nested boxes inside the canvas (<= 2 border layers) */
+.builder-clean-root .builder-canvas-body .subtle-region {
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+
+.builder-clean-root .builder-empty-hint {
+  max-width: 46ch;
+  padding: 8px 0;
+  font-size: 13px;
+  line-height: 21px;
+  color: var(--text-tertiary);
+}
+
+.builder-clean-root .summary-jump-pill {
+  min-height: 30px;
+  padding: 4px 11px;
+  font-size: 12.5px;
+  font-weight: 500;
+  border-radius: 999px;
+  border-color: var(--line);
+  background: var(--bg-panel);
+  color: var(--text-secondary);
+}
+
+.builder-clean-root .summary-jump-pill:hover:not(:disabled) {
+  background: var(--bg-hover);
+  border-color: transparent;
+}
+
+.builder-clean-root .summary-jump-pill.is-selected,
+.builder-clean-root .summary-jump-pill.is-selected:hover:not(:disabled) {
+  background: var(--accent-soft);
+  border-color: transparent;
+  color: var(--accent);
+}
+
+.builder-clean-root .builder-view-segment {
+  padding: 2px;
+  gap: 2px;
+  background: var(--bg-subtle);
+  border: 0;
+  border-radius: 8px;
+}
+
+.builder-clean-root .builder-view-segment button {
+  min-height: 28px;
+  padding: 4px 12px;
+  font-size: 12.5px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+}
+
+.builder-clean-root .builder-view-segment button.is-selected {
+  background: var(--bg-panel);
+  border-color: transparent;
+  color: var(--text-primary);
+  box-shadow: var(--shadow-subtle);
+}
+
+.builder-clean-root .builder-canvas-body .tag {
+  border-color: transparent;
+  font-size: 12px;
+}
+
+.builder-clean-root .builder-canvas-body .banner {
+  border-radius: 10px;
+}
+
+/* Materials list: plain divided rows instead of stacked cards */
+.builder-clean-root .builder-canvas-body [data-testid='builder-materials-list'] > .subtle-region {
+  padding: 14px 0;
+  border-radius: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+}
+
+.builder-clean-root .builder-canvas-body [data-testid='builder-materials-list'] > .subtle-region:last-child {
+  border-bottom: 0;
+}
+
+.builder-clean-root .builder-canvas-body [data-testid='builder-materials-list'] > .subtle-region > div:nth-of-type(1) > strong {
+  font-size: 13.5px;
+  line-height: 20px;
+  font-weight: 600;
+}
+
+/* ---------- Inline target-switch modal (OW-30) ---------- */
+.builder-switch-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: var(--backdrop-modal);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.builder-switch-modal-card {
+  width: min(760px, 100%);
+  max-height: min(88vh, 720px);
+  overflow-y: auto;
+  background: var(--bg-panel);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--sa-popover-shadow);
+  padding: 20px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.builder-switch-modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.builder-switch-modal-head h3 {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 16px;
+  line-height: 22px;
+  color: var(--text-primary);
+}
+
+.builder-switch-modal-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+
+.builder-stopped-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--warning-soft);
+  border: 1px solid var(--warning-border);
+  color: var(--copper-ink);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+/* ---------- Responsive ---------- */
+@media (max-width: 960px) {
+  .builder-clean-root .builder-toolbar {
+    padding: 10px 16px;
+  }
+
+  .builder-clean-root .chat-main-stream {
+    padding: 16px 18px;
+  }
+
+  .builder-clean-root .builder-canvas-header {
+    padding: 18px 18px 0;
+  }
+
+  .builder-clean-root .builder-canvas-body {
+    padding: 16px 18px 20px;
+  }
+}
+
+@media (max-width: 640px) {
+  .builder-clean-root .builder-toolbar {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 10px 12px;
+  }
+
+  .builder-clean-root .builder-toolbar-left {
+    flex: 1 1 100%;
+  }
+
+  .builder-clean-root .builder-toolbar-status {
+    display: none;
+  }
+
+  .builder-clean-root .builder-toolbar-right {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+}

@@ -5,6 +5,12 @@ import {
   type AtlasModuleFilterId,
   type PatchEntry,
 } from '../../types/ontology';
+import {
+  ChromeIconButton,
+  DownloadExportIcon,
+  SidebarLeftIcon,
+  SidebarRightIcon,
+} from '../common/ChromeIconButtons';
 import { ATLAS_MODULE_FILTER_LABELS } from '../termHelpers';
 
 interface AtlasTopToolbarProps {
@@ -23,6 +29,10 @@ interface AtlasTopToolbarProps {
   onShowDeprecatedChange: (checked: boolean) => void;
   deprecatedCount: number;
   gapCount: number;
+  showTreeCol?: boolean;
+  showInspectorCol?: boolean;
+  onToggleTreeCol?: () => void;
+  onToggleInspectorCol?: () => void;
   onOpenGapDrawer: () => void;
   onOpenDomainRules: () => void;
   diffEntries: PatchEntry[];
@@ -60,6 +70,10 @@ export const AtlasTopToolbar: React.FC<AtlasTopToolbarProps> = ({
   onShowDeprecatedChange,
   deprecatedCount,
   gapCount,
+  showTreeCol = true,
+  showInspectorCol = true,
+  onToggleTreeCol,
+  onToggleInspectorCol,
   onOpenGapDrawer,
   onOpenDomainRules,
   diffEntries,
@@ -94,18 +108,84 @@ export const AtlasTopToolbar: React.FC<AtlasTopToolbarProps> = ({
         </div>
       )}
 
-      <div className="atlas-toolbar">
-        <div className="atlas-toolbar-left">
-          <input
-            type="search"
-            className="atlas-search-input"
-            data-testid="atlas-search-input"
-            placeholder="搜索编码、名称、定义或引句…"
-            value={searchQuery}
-            onChange={(e) => onSearchQueryChange(e.target.value)}
-            aria-label="检索本体条目"
-          />
+      <div className="atlas-toolbar atlas-toolbar-stacked">
+        <div className="atlas-toolbar-top-row">
+          <div className="atlas-toolbar-search-group">
+            {onToggleTreeCol && (
+              <ChromeIconButton
+                data-testid="btn-atlas-toggle-tree"
+                active={showTreeCol}
+                aria-expanded={showTreeCol}
+                label={showTreeCol ? '收起左侧概念目录' : '展开左侧概念目录'}
+                icon={<SidebarLeftIcon open={showTreeCol} />}
+                onClick={onToggleTreeCol}
+              />
+            )}
+            <input
+              type="search"
+              className="atlas-search-input"
+              data-testid="atlas-search-input"
+              placeholder="搜索编码、名称、定义或引句…"
+              value={searchQuery}
+              onChange={(e) => onSearchQueryChange(e.target.value)}
+              aria-label="检索本体条目"
+            />
+          </div>
 
+          <div className="atlas-toolbar-right">
+            <button
+              type="button"
+              className="chrome-ghost-action"
+              data-testid="btn-gap-drawer"
+              onClick={onOpenGapDrawer}
+            >
+              <span>缺口候选</span>
+              {gapCount > 0 && (
+                <span className="tag" data-testid="gap-actionable-badge">
+                  {gapCount}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              className="chrome-ghost-action"
+              data-testid="btn-domain-rules"
+              onClick={onOpenDomainRules}
+            >
+              抽取规则
+            </button>
+
+            {domainId && selectedVersion && (
+              <a
+                className="chrome-ghost-action"
+                data-testid="btn-export-offline-html"
+                href={getExportHtmlUrl(domainId, selectedVersion)}
+                download={`${domainId}-${selectedVersion}-atlas.html`}
+                title="导出单文件离线交互图谱 HTML"
+              >
+                <DownloadExportIcon size={14} />
+                <span>导出离线图谱</span>
+              </a>
+            )}
+
+            {onToggleInspectorCol && (
+              <>
+                <span className="chrome-toolbar-divider" aria-hidden="true" />
+                <ChromeIconButton
+                  data-testid="btn-atlas-toggle-inspector"
+                  active={showInspectorCol}
+                  aria-expanded={showInspectorCol}
+                  label={showInspectorCol ? '收起右侧术语详情' : '展开右侧术语详情'}
+                  icon={<SidebarRightIcon open={showInspectorCol} />}
+                  onClick={onToggleInspectorCol}
+                />
+              </>
+            )}
+          </div>
+        </div>
+
+        <div className="atlas-toolbar-filter-row">
           <div
             className="atlas-m-filter-group"
             role="group"
@@ -167,40 +247,6 @@ export const AtlasTopToolbar: React.FC<AtlasTopToolbarProps> = ({
             />
             <span>显示已废弃 ({deprecatedCount})</span>
           </label>
-        </div>
-
-        <div className="atlas-toolbar-right">
-          <button
-            type="button"
-            data-testid="btn-gap-drawer"
-            onClick={onOpenGapDrawer}
-          >
-            <span>缺口候选</span>
-            {gapCount > 0 && (
-              <span className="tag" data-testid="gap-actionable-badge">
-                {gapCount}
-              </span>
-            )}
-          </button>
-
-          <button
-            type="button"
-            data-testid="btn-domain-rules"
-            onClick={onOpenDomainRules}
-          >
-            抽取规则
-          </button>
-
-          {domainId && selectedVersion && (
-            <a
-              className="btn-link"
-              data-testid="btn-export-offline-html"
-              href={getExportHtmlUrl(domainId, selectedVersion)}
-              download={`${domainId}-${selectedVersion}-atlas.html`}
-            >
-              导出离线图谱
-            </a>
-          )}
         </div>
       </div>
     </>

@@ -622,7 +622,7 @@ export function useAtlasStageModel({
     setDraggedVersion((v) => v + 1);
   }, []);
 
-  const chartHostRef = useAtlasG6Controller({
+  const { chartHostRef, handleZoomIn, handleZoomOut } = useAtlasG6Controller({
     isG6Lens,
     g6Graph,
     fitTriggerKey,
@@ -697,6 +697,8 @@ export function useAtlasStageModel({
     g6Graph,
     chartHostRef,
     handleFitView,
+    handleZoomIn,
+    handleZoomOut,
     activeStages,
     activeAtlasModules,
     activePrimaryAtlasModule,

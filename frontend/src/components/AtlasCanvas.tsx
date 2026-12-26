@@ -68,6 +68,8 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
   error,
 }) => {
   const [litRequest, setLitRequest] = useState<LiteratureOpenRequest | null>(null);
+  const [showTreeCol, setShowTreeCol] = useState(true);
+  const [showInspectorCol, setShowInspectorCol] = useState(true);
   const [internalModuleFilter, setInternalModuleFilter] =
     useState<AtlasModuleFilterId>('all');
 
@@ -150,6 +152,10 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
         onShowDeprecatedChange={stage.setShowDeprecated}
         deprecatedCount={stage.deprecatedCount}
         gapCount={gapCount}
+        showTreeCol={showTreeCol}
+        showInspectorCol={showInspectorCol}
+        onToggleTreeCol={() => setShowTreeCol((prev) => !prev)}
+        onToggleInspectorCol={() => setShowInspectorCol((prev) => !prev)}
         onOpenGapDrawer={onOpenGapDrawer}
         onOpenDomainRules={onOpenDomainRules}
         diffEntries={diffEntries}
@@ -157,25 +163,31 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
         onClearDiffPreview={onClearDiffPreview}
       />
 
-      {/* Three Continuous Columns */}
-      <div className="atlas-grid">
-        <AtlasConceptTreePane
-          allTermsCount={stage.allTerms.length}
-          filteredTermsCount={stage.filteredTerms.length}
-          filteredEntitiesCount={stage.filteredEntities.length}
-          entityTreeRows={stage.entityTreeRows}
-          filteredRelations={stage.filteredRelations}
-          filteredProperties={stage.filteredProperties}
-          filteredParameters={stage.filteredParameters}
-          activeCode={stage.activeTerm?.code ?? null}
-          hasChildEntities={stage.hasChildEntities}
-          collapsedCodes={stage.effectiveCollapsedIds}
-          searchQuery={stage.searchQuery}
-          stageFilter={stageFilter}
-          atlasModuleFilter={effectiveModuleFilter}
-          onSelectCode={stage.handleSelectCodeWithAutoUnfold}
-          onToggleCollapse={stage.toggleCollapse}
-        />
+      {/* Three Continuous Columns (left tree & right inspector independently collapsible) */}
+      <div
+        className={`atlas-grid ${showTreeCol ? '' : 'no-tree'} ${
+          showInspectorCol ? '' : 'no-inspector'
+        }`.trim()}
+      >
+        {showTreeCol && (
+          <AtlasConceptTreePane
+            allTermsCount={stage.allTerms.length}
+            filteredTermsCount={stage.filteredTerms.length}
+            filteredEntitiesCount={stage.filteredEntities.length}
+            entityTreeRows={stage.entityTreeRows}
+            filteredRelations={stage.filteredRelations}
+            filteredProperties={stage.filteredProperties}
+            filteredParameters={stage.filteredParameters}
+            activeCode={stage.activeTerm?.code ?? null}
+            hasChildEntities={stage.hasChildEntities}
+            collapsedCodes={stage.effectiveCollapsedIds}
+            searchQuery={stage.searchQuery}
+            stageFilter={stageFilter}
+            atlasModuleFilter={effectiveModuleFilter}
+            onSelectCode={stage.handleSelectCodeWithAutoUnfold}
+            onToggleCollapse={stage.toggleCollapse}
+          />
+        )}
 
         <AtlasStudioStagePane
           activeLens={stage.activeLens}
@@ -201,25 +213,29 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
           showAllLabels={stage.showAllLabels}
           onShowAllLabelsChange={stage.setShowAllLabels}
           onFitView={stage.handleFitView}
+          onZoomIn={stage.handleZoomIn}
+          onZoomOut={stage.handleZoomOut}
           onSelectCodeWithAutoUnfold={stage.handleSelectCodeWithAutoUnfold}
           g6Graph={stage.g6Graph}
           chartHostRef={stage.chartHostRef}
         />
 
-        <AtlasTermInspector
-          bundle={bundle}
-          domainId={domainId}
-          activeTerm={stage.activeTerm}
-          activeStages={stage.activeStages}
-          primaryAtlasModule={stage.activePrimaryAtlasModule}
-          assignedAtlasModules={stage.activeAtlasModules}
-          termByCode={stage.termByCode}
-          sourceMap={stage.sourceMap}
-          onSelectCode={stage.handleSelectCodeWithAutoUnfold}
-          onProposeFromNode={onProposeFromNode}
-          onAskFromNode={onAskFromNode}
-          onOpenLiterature={setLitRequest}
-        />
+        {showInspectorCol && (
+          <AtlasTermInspector
+            bundle={bundle}
+            domainId={domainId}
+            activeTerm={stage.activeTerm}
+            activeStages={stage.activeStages}
+            primaryAtlasModule={stage.activePrimaryAtlasModule}
+            assignedAtlasModules={stage.activeAtlasModules}
+            termByCode={stage.termByCode}
+            sourceMap={stage.sourceMap}
+            onSelectCode={stage.handleSelectCodeWithAutoUnfold}
+            onProposeFromNode={onProposeFromNode}
+            onAskFromNode={onAskFromNode}
+            onOpenLiterature={setLitRequest}
+          />
+        )}
       </div>
 
       <LiteratureReaderDrawer
