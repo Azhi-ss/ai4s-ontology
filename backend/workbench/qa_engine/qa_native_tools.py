@@ -106,6 +106,7 @@ SUBMIT_CITATIONS_SPEC: dict[str, Any] = {
                             "description": "Exact continuous verbatim sentence copied from parsed text (preserve symbols/spacing).",
                         },
                         "summary": {"type": "string", "description": "Concise Chinese summary of the cited evidence."},
+                        "claim": {"type": "string", "description": "Optional short Chinese sentence stating which conclusion in the answer this citation supports."},
                         "title": {"type": "string", "description": "Web page/paper title (web only)."},
                         "url": {"type": "string", "description": "Verified http/https URL (web only)."},
                         "snippet": {"type": "string", "description": "Web snippet (web only)."},

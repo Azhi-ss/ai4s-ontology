@@ -160,12 +160,11 @@ export const QaCitationPopoverBadge: React.FC<QaCitationPopoverBadgeProps> = ({
       : cite.domain_id
     : '';
   const metaLine = isWeb
-    ? [cite.source_label || '外部检索来源', cite.doi ? `DOI: ${cite.doi}` : null]
+    ? [cite.source_label || '外部网页 / 学术检索', cite.doi ? `DOI: ${cite.doi}` : null]
         .filter(Boolean)
         .join(' · ')
     : [
         domainLabel ? `${domainLabel}${cite.version ? ` · ${cite.version}` : ''}` : null,
-        sourceId || null,
         cite.location || (cite.pdf_page ? `物理第 ${cite.pdf_page} 页` : null),
       ]
         .filter(Boolean)
@@ -187,7 +186,7 @@ export const QaCitationPopoverBadge: React.FC<QaCitationPopoverBadgeProps> = ({
           href={safeUrl}
           target="_blank"
           rel="noopener noreferrer"
-          aria-label={`引用 [${refNum}] 外部检索：${title}`}
+          aria-label={`引用 [${refNum}] 外部网页：${title}`}
           onClick={() => onHighlightRef?.(refNum)}
         >
           [{refNum}]
@@ -197,7 +196,7 @@ export const QaCitationPopoverBadge: React.FC<QaCitationPopoverBadgeProps> = ({
           type="button"
           className={`qa-cite-ref is-library ${isHighlighted ? 'is-active' : ''}`}
           data-testid={`qa-inline-ref-${refNum}`}
-          aria-label={`引用 [${refNum}] 馆藏文献：${title}`}
+          aria-label={`引用 [${refNum}] 本地文献：${title}`}
           onClick={(e) => {
             e.stopPropagation();
             onHighlightRef?.(refNum);
@@ -224,11 +223,11 @@ export const QaCitationPopoverBadge: React.FC<QaCitationPopoverBadgeProps> = ({
               [{refNum}]
             </span>
             <span className={`qa-source-pill ${isWeb ? 'is-web' : 'is-library'}`}>
-              {isWeb ? '外部检索' : '馆藏文献'}
+              {isWeb ? '外部网页 / 学术检索' : '本地文献'}
             </span>
             {!isWeb && (
               <span className="qa-source-pill is-neutral">
-                {isVerbatim ? '原文引句' : '来源摘要'}
+                {isVerbatim ? '原文实证' : '页码定位'}
               </span>
             )}
             {cite.doi && !isWeb && (

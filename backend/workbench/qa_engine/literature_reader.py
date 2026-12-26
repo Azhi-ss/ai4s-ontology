@@ -36,6 +36,8 @@ from workbench.qa_engine.literature_locator import (
     extract_pdf_page_from_location,
 )
 
+from workbench.qa_engine.reader_coalescer import coalesce_reader_blocks
+
 SourceFormat = Literal["XML", "PDF", "HTML", "OTHER"]
 
 
@@ -677,6 +679,11 @@ def read_included_paper(
         "page_summary_only": page_summary_only,
         "toc": out_toc,
         "blocks": selected_blocks,
+        "display_groups": coalesce_reader_blocks(
+            selected_blocks,
+            target_block_index=None if page_summary_only else target_idx,
+            doc_title=entry.title,
+        ),
     }
     if not compact_toc:
         payload_out["sections"] = out_toc if len(out_toc) <= 60 else []

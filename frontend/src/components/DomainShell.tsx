@@ -1,6 +1,8 @@
 import React from 'react';
 import type { AuthUser, DomainInfo } from '../types/ontology';
 import { BrandLogo } from './BrandLogo';
+import { AtlasSelect } from './common/AtlasSelect';
+import { formatDisplayVersion, formatVersionTitle } from '../utils/versionFormat';
 
 const GitHubIcon = () => (
   <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -45,34 +47,40 @@ export const DomainContextBar: React.FC<DomainContextBarProps> = ({
     <div className="page-context-bar" aria-label="当前本体上下文">
       <span className="page-context-label">本体上下文</span>
       <div className="header-selects">
-        <select
-          aria-label="选择材料领域"
-          data-testid="domain-selector"
+        <AtlasSelect
+          ariaLabel="选择材料领域"
+          testId="domain-selector"
           className="header-select"
           value={selectedDomainId}
-          onChange={(e) => onSelectDomain(e.target.value)}
-        >
-          {domains.map((d) => (
-            <option key={d.id} value={d.id}>
-              {d.id === 'steel' || d.display_name === '钢铁' ? '钢铁制备与工艺' :
-                d.id === 'alu' || d.display_name === '铝合金' ? '铝合金制备与工艺' : d.display_name} ({d.head_version})
-            </option>
-          ))}
-        </select>
-        <select
+          options={domains.map((d) => {
+            const labelName =
+              d.id === 'steel' || d.display_name === '钢铁'
+                ? '钢铁制备与工艺'
+                : d.id === 'alu' || d.display_name === '铝合金'
+                  ? '铝合金制备与工艺'
+                  : d.display_name;
+            const displayVer = formatDisplayVersion(d.head_version);
+            return {
+              value: d.id,
+              label: `${labelName} (${displayVer})`,
+              title: formatVersionTitle(d.head_version, `${labelName} (${displayVer})`),
+            };
+          })}
+          onChange={onSelectDomain}
+        />
+        <AtlasSelect
           id="version-selector"
-          aria-label="选择发布版本"
-          data-testid="version-selector"
+          ariaLabel="选择发布版本"
+          testId="version-selector"
           className="header-select"
           value={selectedVersion}
-          onChange={(e) => onSelectVersion(e.target.value)}
-        >
-          {versions.map((ver) => (
-            <option key={ver} value={ver}>
-              {ver}
-            </option>
-          ))}
-        </select>
+          options={versions.map((ver) => ({
+            value: ver,
+            label: formatDisplayVersion(ver),
+            title: formatVersionTitle(ver),
+          }))}
+          onChange={onSelectVersion}
+        />
       </div>
       <span className="page-context-hint">作用于当前页面的数据与图谱</span>
     </div>

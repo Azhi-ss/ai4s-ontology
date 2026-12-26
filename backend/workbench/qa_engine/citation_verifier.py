@@ -20,6 +20,10 @@ from workbench.meta_schema.verbatim_matcher import (
     locate_quote_in_document,
     normalize_doi_string,
 )
+from workbench.qa_engine.citation_helpers import (
+    expand_quote_to_sentence_bounds,
+    extract_claim_for_ref,
+)
 from workbench.qa_engine.graph_explorer import is_placeholder_source
 from workbench.qa_engine.graph_loader import load_optional_bundle
 from workbench.qa_engine.literature_reader import (
@@ -397,6 +401,10 @@ def _verify_library_item(
                 b_idx = _match_location_to_block_index(blocks, vm.location)
                 if b_idx is not None and 0 <= b_idx < len(blocks):
                     pdf_page = blocks[b_idx]["pdf_page"] or extract_pdf_page_from_location(vm.location)
+                    verified_quote = expand_quote_to_sentence_bounds(
+                        str(blocks[b_idx].get("text") or ""),
+                        verified_quote,
+                    )
                 else:
                     pdf_page = extract_pdf_page_from_location(vm.location)
                 break
@@ -771,6 +779,8 @@ def verify_turn_citations_json(
             )
 
         if res is not None:
+            raw_claim = str(item.get("claim") or "").strip()
+            res["claim"] = raw_claim or extract_claim_for_ref(answer_text, ref_num)
             used_refs.add(ref_num)
             verified.append(res)
 

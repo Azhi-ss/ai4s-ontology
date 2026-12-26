@@ -1,11 +1,12 @@
 import { expect, type Page } from '@playwright/test';
+import { expectAtlasValue, selectAtlasOption } from './atlasSelectHelper';
 
 export async function runAtlasFullOverviewAndFocusE2E(page: Page) {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
   await page.getByTestId('nav-atlas').click();
-  await page.getByTestId('domain-selector').selectOption('alu');
-  await expect(page.getByTestId('version-selector')).toHaveValue('1.0.0+import.15');
+  await selectAtlasOption(page, page.getByTestId('domain-selector'), 'alu');
+  await expectAtlasValue(page.getByTestId('version-selector'), '1.0.0+import.15');
   await expect(page.getByTestId('atlas-m-filter-all')).toHaveAttribute('aria-pressed', 'true');
 
   const graphPanel = page.locator('.atlas-graph-panel');

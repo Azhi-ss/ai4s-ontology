@@ -440,6 +440,21 @@
   font-weight: 600;
 }
 
+.qa-trace-expand-label {
+  font-size: 11px;
+  color: var(--sa-secondary);
+}
+
+.qa-trace-group-count {
+  font-family: var(--sa-num);
+  font-size: 10.5px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background-color: var(--sa-canvas);
+  border: 1px solid var(--sa-divider);
+  color: var(--sa-secondary);
+}
+
 .qa-trace-chevron {
   font-size: 12px;
   color: var(--sa-copper-ink);
@@ -580,12 +595,21 @@
 }
 
 .qa-trace-hit-pill {
-  padding: 1px 6px;
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 1px 7px;
   border-radius: 4px;
   background-color: var(--sa-subtle);
   border: 1px solid var(--sa-divider);
   font-size: 11px;
   color: var(--sa-ink);
+}
+
+.qa-trace-hit-pill.is-more {
+  background-color: var(--sa-canvas);
+  color: var(--sa-secondary);
 }
 
 .qa-trace-hit-pill.is-web {

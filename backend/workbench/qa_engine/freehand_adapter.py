@@ -432,13 +432,9 @@ def stream_freehand_agent_chat(
                 active_tool["completed"] = False
                 active_tool["trace_step"] = None
                 preview_trace = extract_trace_step(
-                    step=tool_counter,
-                    command=cmd,
-                    description=desc,
-                    duration_ms=0,
-                    data_dir=data_dir,
-                    repo_root=repo_root,
-                    session_dir=sdir,
+                    step=tool_counter, command=cmd, description=desc, duration_ms=0,
+                    data_dir=data_dir, repo_root=repo_root, session_dir=sdir,
+                    tool_name=tool_name, tool_args=args, scopes=persisted_scopes,
                 )
                 active_tool["trace_step"] = preview_trace
                 ev_queue.put(
@@ -477,14 +473,10 @@ def stream_freehand_agent_chat(
                     args.get("description") or active_tool.get("description") or ""
                 )
                 final_trace = extract_trace_step(
-                    step=step_no,
-                    command=cmd_summary,
-                    description=desc_text,
-                    output=result_text,
-                    duration_ms=dur_ms,
-                    data_dir=data_dir,
-                    repo_root=repo_root,
-                    session_dir=sdir,
+                    step=step_no, command=cmd_summary, description=desc_text,
+                    output=result_text, duration_ms=dur_ms,
+                    data_dir=data_dir, repo_root=repo_root, session_dir=sdir,
+                    tool_name=tool_name, tool_args=args, scopes=persisted_scopes,
                 )
                 trace_steps.append(final_trace)
                 active_tool["completed"] = True

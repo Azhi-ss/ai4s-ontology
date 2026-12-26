@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, apiClient, getLiteraturePdfUrl } from '../api/client';
 import { ChromeIconButton, CloseModalIcon } from './common/ChromeIconButtons';
+import { LiteratureReaderBlocks } from './LiteratureReaderBlocks';
+import { coalesceReaderBlocks } from './literatureReaderCoalescer';
 import type {
   LiteratureBlock,
   LiteratureDetailResponse,
@@ -34,32 +36,6 @@ export function resolvePdfUnavailableMessage(opts: {
     return '该文献为 XML 全文入库，请查看解析原文';
   }
   return '论文库未随包提供原版 PDF，请查看解析原文';
-}
-
-function renderHighlightedParagraph(
-  text: string,
-  highlightQuote?: string | null,
-): React.ReactNode {
-  const needle = (highlightQuote ?? '').trim();
-  if (!needle || needle.length < 4) {
-    return text;
-  }
-  const idx = text.toLowerCase().indexOf(needle.toLowerCase());
-  if (idx < 0) {
-    return text;
-  }
-  const before = text.slice(0, idx);
-  const matched = text.slice(idx, idx + needle.length);
-  const after = text.slice(idx + needle.length);
-  return (
-    <>
-      {before}
-      <mark className="lit-quote-mark" data-testid="lit-quote-highlight">
-        {matched}
-      </mark>
-      {after}
-    </>
-  );
 }
 
 function mergeSortedBlocks(
@@ -96,7 +72,7 @@ export const LiteratureReaderDrawer: React.FC<LiteratureReaderDrawerProps> = ({
   const [selectedSectionIdx, setSelectedSectionIdx] = useState<string>('window');
 
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
-  const targetBlockRef = useRef<HTMLDivElement | null>(null);
+  const targetBlockRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     if (!request) return undefined;
@@ -224,6 +200,16 @@ export const LiteratureReaderDrawer: React.FC<LiteratureReaderDrawerProps> = ({
       page: effectivePdfPage,
     });
   }, [request, detail, effectivePdfPage]);
+
+  const displayGroups = useMemo(
+    () =>
+      coalesceReaderBlocks(blocks, {
+        targetBlockIndex: detail?.target_block_index ?? null,
+        pageSummaryOnly: Boolean(detail?.page_summary_only),
+        docTitle: detail?.title ?? '',
+      }),
+    [blocks, detail?.target_block_index, detail?.page_summary_only, detail?.title],
+  );
 
   if (!request) return null;
 
@@ -572,61 +558,16 @@ export const LiteratureReaderDrawer: React.FC<LiteratureReaderDrawerProps> = ({
                   </div>
                 )}
 
-                <div className="lit-blocks-list" data-testid="lit-blocks-list">
-                  {blocks.map((blk, idx) => {
-                    const prevSec = idx > 0 ? blocks[idx - 1].section_title : null;
-                    const showSectionHeading = blk.section_title !== prevSec;
-                    const isTarget =
-                      !detail.page_summary_only &&
-                      (blk.is_target === true ||
-                        (detail.target_block_index != null &&
-                          blk.block_index === detail.target_block_index));
-                    return (
-                      <React.Fragment key={blk.block_index}>
-                        {showSectionHeading && (
-                          <h3 className="lit-section-heading wrap-anywhere">
-                            {blk.section_title}
-                          </h3>
-                        )}
-                        <div
-                          ref={isTarget ? targetBlockRef : undefined}
-                          className={`lit-para-block ${isTarget ? 'is-highlighted' : ''}`}
-                          data-block-index={blk.block_index}
-                          data-testid={
-                            isTarget ? 'lit-block-highlighted' : 'lit-block-item'
-                          }
-                        >
-                          <div className="lit-para-meta">
-                            <span style={{ fontWeight: 600 }}>{blk.para_label}</span>
-                            {blk.pdf_page != null && (
-                              <span className="meta-text">第 {blk.pdf_page} 页</span>
-                            )}
-                            {isTarget && (
-                              <span
-                                className="tag tag-selected"
-                                data-testid="lit-target-badge"
-                              >
-                                命中段落
-                              </span>
-                            )}
-                          </div>
-                          <p className="lit-para-text prose-measure wrap-anywhere">
-                            {isTarget
-                              ? renderHighlightedParagraph(
-                                  blk.text,
-                                  blk.highlight_quote ??
-                                    detail.highlight_quote ??
-                                    (request.quoteKind === 'source_summary'
-                                      ? undefined
-                                      : request.quote),
-                                )
-                              : blk.text}
-                          </p>
-                        </div>
-                      </React.Fragment>
-                    );
-                  })}
-                </div>
+                <LiteratureReaderBlocks
+                  displayGroups={displayGroups}
+                  fallbackQuote={
+                    detail.highlight_quote ??
+                    (request.quoteKind === 'source_summary'
+                      ? undefined
+                      : request.quote)
+                  }
+                  targetBlockRef={targetBlockRef}
+                />
 
                 {hasNext && (
                   <div className="row-wrap" style={{ justifyContent: 'space-between' }}>

@@ -5,6 +5,7 @@ import {
   type DraftSummary,
 } from '../../types/ontology';
 import { DRAFT_STATUS_LABELS, SOURCE_MODE_LABELS } from '../termHelpers';
+import { formatDisplayVersion, formatVersionTitle } from '../../utils/versionFormat';
 import { getProposalStatusTone, PROPOSAL_STATUS_LABELS } from './ProposalDetailPanel';
 
 interface ReleaseQueueSidebarProps {
@@ -81,7 +82,9 @@ export const ReleaseQueueSidebar: React.FC<ReleaseQueueSidebarProps> = ({
         <div className="row-wrap meta-text">
           <span>{SOURCE_MODE_LABELS[d.generation_mode] ?? d.generation_mode}</span>
           <span>·</span>
-          <span>基线 {d.baseline_version}</span>
+          <span title={formatVersionTitle(d.baseline_version)}>
+            基线 {formatDisplayVersion(d.baseline_version)}
+          </span>
           <span>·</span>
           <span>{d.draft_label}</span>
         </div>
@@ -121,7 +124,9 @@ export const ReleaseQueueSidebar: React.FC<ReleaseQueueSidebarProps> = ({
             </>
           )}
           <span>·</span>
-          <span>基线 {prop.baseline_version || activeHeadVersion}</span>
+          <span title={formatVersionTitle(prop.baseline_version || activeHeadVersion)}>
+            基线 {formatDisplayVersion(prop.baseline_version || activeHeadVersion)}
+          </span>
         </div>
       </button>
     );

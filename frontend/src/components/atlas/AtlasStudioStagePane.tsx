@@ -6,6 +6,7 @@ import {
   ZoomInIcon,
   ZoomOutIcon,
 } from '../common/ChromeIconButtons';
+import { AtlasSelect } from '../common/AtlasSelect';
 import type {
   AtlasG6GraphResult,
   AtlasLensMode,
@@ -157,20 +158,21 @@ export const AtlasStudioStagePane: React.FC<AtlasStudioStagePaneProps> = ({
           </div>
 
           <div className="atlas-lens-subbar">
-            <select
-              aria-label="按业务关系筛选胶囊连线"
-              data-testid="atlas-rel-filter-select"
+            <AtlasSelect
+              size="sm"
+              ariaLabel="按业务关系筛选胶囊连线"
+              testId="atlas-rel-filter-select"
               className="atlas-rel-select"
               value={effectiveRelFilter}
-              onChange={(e) => onRelFilterChange(e.target.value)}
-            >
-              <option value="all">当前实体的全部允许关系</option>
-              {yongxinIndex.relations.map((r) => (
-                <option key={r.code} value={r.code}>
-                  按关系查看：{r.name} ({r.code})
-                </option>
-              ))}
-            </select>
+              options={[
+                { value: 'all', label: '当前实体的全部允许关系' },
+                ...yongxinIndex.relations.map((r) => ({
+                  value: r.code,
+                  label: `按关系查看：${r.name} (${r.code})`,
+                })),
+              ]}
+              onChange={onRelFilterChange}
+            />
 
             <span className="atlas-sub-hint">
               点击任意周边青瓷胶囊，即可切换以该实体为中心继续巡航

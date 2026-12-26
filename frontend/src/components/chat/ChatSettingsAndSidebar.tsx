@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { apiClient } from '../../api/client';
+import { AtlasSelect } from '../common/AtlasSelect';
 import {
   ArrowLeftIcon,
   ChromeIconButton,
@@ -225,6 +226,7 @@ export const ChatModelSettingsForm: React.FC<ChatModelSettingsFormProps> = ({
       const target = e.target;
       if (!(target instanceof Element)) return;
       if (formRef.current?.contains(target)) return;
+      if (target.closest('[data-atlas-select-portal="true"]')) return;
       if (target.closest('[data-testid="btn-agent-settings"]')) return;
       onClose();
     };
@@ -248,17 +250,20 @@ export const ChatModelSettingsForm: React.FC<ChatModelSettingsFormProps> = ({
           <label className="field-label" htmlFor="agent-mode-select">
             推理模式（沙箱始终强制开启）
           </label>
-          <select
+          <AtlasSelect
             id="agent-mode-select"
+            ariaLabel="推理模式"
+            fullWidth
             value={cfgMode}
-            onChange={(e) => onChangeCfgMode(e.target.value)}
-          >
-            <option value="auto">自动探测本机 OpenAI 配置</option>
-            <option value="deepseek_flash">DeepSeek-V4.1-Flash-1017（GpuGeek）</option>
-            <option value="pi_candidate">选择本机已配置候选模型</option>
-            <option value="custom">自定义 OpenAI 兼容接口</option>
-            <option value="offline">仅使用沙箱离线工具回退</option>
-          </select>
+            options={[
+              { value: 'auto', label: '自动探测本机 OpenAI 配置' },
+              { value: 'deepseek_flash', label: 'DeepSeek-V4.1-Flash-1017（GpuGeek）' },
+              { value: 'pi_candidate', label: '选择本机已配置候选模型' },
+              { value: 'custom', label: '自定义 OpenAI 兼容接口' },
+              { value: 'offline', label: '仅使用沙箱离线工具回退' },
+            ]}
+            onChange={onChangeCfgMode}
+          />
         </div>
 
         {cfgMode === 'pi_candidate' &&
@@ -267,17 +272,17 @@ export const ChatModelSettingsForm: React.FC<ChatModelSettingsFormProps> = ({
               <label className="field-label" htmlFor="agent-candidate-select">
                 候选模型
               </label>
-              <select
+              <AtlasSelect
                 id="agent-candidate-select"
+                ariaLabel="候选模型"
+                fullWidth
                 value={cfgCandidateId}
-                onChange={(e) => onChangeCfgCandidateId(e.target.value)}
-              >
-                {agentConfig!.candidate_models.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.label}
-                  </option>
-                ))}
-              </select>
+                options={agentConfig!.candidate_models.map((c) => ({
+                  value: c.id,
+                  label: c.label,
+                }))}
+                onChange={onChangeCfgCandidateId}
+              />
             </div>
           )}
       </div>

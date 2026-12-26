@@ -136,10 +136,13 @@ def _build_clean_env(
     tmp_dir = sess_real / ".tmp"
     tmp_dir.mkdir(parents=True, exist_ok=True)
     venv_bin = (repo_root.resolve() / "backend" / ".venv" / "bin")
+    active_py_bin = Path(sys.executable).parent
     sys_bin = Path(sys.executable).resolve().parent
-    path_parts = [str(venv_bin)]
-    if str(sys_bin) != str(venv_bin):
-        path_parts.append(str(sys_bin))
+    path_parts: list[str] = []
+    for cand in (venv_bin, active_py_bin, sys_bin):
+        s_cand = str(cand)
+        if s_cand and s_cand not in path_parts:
+            path_parts.append(s_cand)
     path_parts.append("/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin")
     env = {
         "PATH": ":".join(path_parts),
@@ -163,13 +166,22 @@ def _build_seatbelt_profile(
     allowed_scopes: list[dict[str, str]] | None = None,
     corpus_dir: Path | None = None,
 ) -> str:
+    import sys
+
     data_real = data_dir.resolve()
     repo_real = repo_root.resolve()
     sess_real = session_dir.resolve()
     venv_dir = repo_real / "backend" / ".venv"
     venv_py = venv_dir / "bin" / "python"
-    py_real_dir = venv_py.resolve().parents[1] if venv_py.exists() else venv_py.parent
-    venv_real_dir = venv_dir.resolve() if venv_dir.exists() else py_real_dir
+    active_prefix = Path(sys.prefix).resolve()
+    active_py_real = Path(sys.executable).resolve().parents[1]
+    py_real_dir = venv_py.resolve().parents[1] if venv_py.exists() else active_py_real
+    venv_real_dir = venv_dir.resolve() if venv_dir.exists() else active_prefix
+    extra_py_allows: list[str] = []
+    for extra_p in (active_prefix, active_py_real):
+        if extra_p not in (py_real_dir, venv_real_dir) and extra_p.exists():
+            extra_py_allows.append(f'  (subpath "{_sbpl_path(extra_p)}")')
+    extra_py_allow_str = ("\n" + "\n".join(extra_py_allows)) if extra_py_allows else ""
 
     deny_paths: list[Path] = [
         data_real / ".git",
@@ -201,7 +213,7 @@ def _build_seatbelt_profile(
   (subpath "/private/var/select")
   (subpath "/dev")
   (subpath "{py_real_dir}")
-  (subpath "{venv_real_dir}")
+  (subpath "{venv_real_dir}"){extra_py_allow_str}
   (subpath "{repo_real}")
   (subpath "{data_real}")
   (subpath "{sess_real}")
@@ -342,10 +354,13 @@ def build_strict_env(
     tmp_dir = sess_real / ".tmp"
     tmp_dir.mkdir(parents=True, exist_ok=True)
     venv_bin = repo_root.resolve() / "backend" / ".venv" / "bin"
+    active_py_bin = Path(sys.executable).parent
     sys_bin = Path(sys.executable).resolve().parent
-    path_parts = [str(venv_bin)]
-    if str(sys_bin) != str(venv_bin):
-        path_parts.append(str(sys_bin))
+    path_parts: list[str] = []
+    for cand in (venv_bin, active_py_bin, sys_bin):
+        s_cand = str(cand)
+        if s_cand and s_cand not in path_parts:
+            path_parts.append(s_cand)
     path_parts.append("/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin")
     env = {
         "PATH": ":".join(path_parts),
@@ -396,9 +411,9 @@ def build_strict_seatbelt_profile(
         py_dirs.append(venv_py.resolve().parents[1])
         if venv_dir.resolve() not in py_dirs:
             py_dirs.append(venv_dir.resolve())
-    sys_py = Path(sys.executable).resolve().parents[1]
-    if sys_py not in py_dirs:
-        py_dirs.append(sys_py)
+    for extra_py in (Path(sys.prefix).resolve(), Path(sys.executable).resolve().parents[1]):
+        if extra_py.exists() and extra_py not in py_dirs:
+            py_dirs.append(extra_py)
 
     py_rules = "\n".join(f'  (subpath "{_sbpl_path(p)}")' for p in py_dirs)
 

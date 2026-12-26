@@ -30,6 +30,7 @@ export interface QaResearchCanvasProps {
   onSelectTab: (tab: ResearchCanvasTabId) => void;
   parsedRich: ParsedAssistantRichAnswer;
   activeCitations: AgentCitation[];
+  activeAnswerContent?: string;
   hasAssistantTurn: boolean;
   isStreamingTurn: boolean;
   boundTurnLabel?: string | null;
@@ -47,6 +48,7 @@ export const QaResearchCanvas: React.FC<QaResearchCanvasProps> = ({
   onSelectTab,
   parsedRich,
   activeCitations,
+  activeAnswerContent = '',
   hasAssistantTurn,
   isStreamingTurn,
   boundTurnLabel,
@@ -211,6 +213,7 @@ export const QaResearchCanvas: React.FC<QaResearchCanvasProps> = ({
         >
           <ChatEvidenceSidebar
             activeCitations={activeCitations}
+            activeAnswerContent={activeAnswerContent}
             hasAssistantTurn={hasAssistantTurn}
             highlightedRef={highlightedRef}
             selectedScopes={selectedScopes}

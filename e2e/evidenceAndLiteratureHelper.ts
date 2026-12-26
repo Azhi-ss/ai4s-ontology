@@ -1,12 +1,13 @@
 import { expect, type Page } from '@playwright/test';
+import { expectAtlasValue, selectAtlasOption } from './atlasSelectHelper';
 
 export async function runEvidenceQuoteKindAndG09E2E(page: Page) {
   await page.goto('/');
   await page.getByTestId('nav-atlas').click();
 
   // 1. Verbatim quote display on LFP 1.0.0+import.13 (喷雾干燥 E28ec1092f3)
-  await page.getByTestId('domain-selector').selectOption('lfp');
-  await page.getByTestId('version-selector').selectOption('1.0.0+import.13');
+  await selectAtlasOption(page, page.getByTestId('domain-selector'), 'lfp');
+  await selectAtlasOption(page, page.getByTestId('version-selector'), '1.0.0+import.13');
   await page.getByTestId('atlas-search-input').fill('喷雾干燥');
   await page.getByTestId('atlas-tree').getByText('喷雾干燥', { exact: true }).first().click();
 
@@ -27,8 +28,8 @@ export async function runEvidenceQuoteKindAndG09E2E(page: Page) {
   expect(lfpSummaryText.trim().startsWith('“')).toBe(false);
   expect(lfpSummaryText.trim().endsWith('”')).toBe(false);
 
-  await page.getByTestId('domain-selector').selectOption('steel');
-  await expect(page.getByTestId('version-selector')).toHaveValue('0.4');
+  await selectAtlasOption(page, page.getByTestId('domain-selector'), 'steel');
+  await expectAtlasValue(page.getByTestId('version-selector'), '0.4');
   await page.getByTestId('atlas-search-input').fill('材料批次');
   await page.getByTestId('atlas-tree').getByText('材料批次', { exact: true }).first().click();
   await expect(evidenceSection.getByTestId('badge-source-summary').first()).toHaveText('来源摘要');
@@ -42,8 +43,8 @@ export async function runEvidenceQuoteKindAndG09E2E(page: Page) {
   await page.getByTestId('atlas-search-input').fill('');
 
   // 3. Split gap counts on Aluminum 1.0.0+import.15
-  await page.getByTestId('domain-selector').selectOption('alu');
-  await expect(page.getByTestId('version-selector')).toHaveValue('1.0.0+import.15');
+  await selectAtlasOption(page, page.getByTestId('domain-selector'), 'alu');
+  await expectAtlasValue(page.getByTestId('version-selector'), '1.0.0+import.15');
   await expect(page.getByTestId('gap-actionable-badge')).toHaveText('25');
   await page.getByTestId('btn-gap-drawer').click();
   const aluDrawer = page.getByTestId('gap-drawer');
@@ -58,7 +59,7 @@ export async function runEvidenceQuoteKindAndG09E2E(page: Page) {
   await aluDrawer.getByRole('button', { name: '关闭' }).click();
 
   // 4. G09 verbatim gate auto-downgrades an unverified formal term in a new draft to 设计候选
-  await page.getByTestId('domain-selector').selectOption('lfp');
+  await selectAtlasOption(page, page.getByTestId('domain-selector'), 'lfp');
   await page.getByTestId('nav-releases').click();
   await page.getByTestId('btn-open-import-modal').click();
   const summaryDraftPayload = {
@@ -102,8 +103,8 @@ export async function runEvidenceQuoteKindAndG09E2E(page: Page) {
 export async function runLiteratureCitationDrawerE2E(page: Page) {
   await page.goto('/');
   await page.getByTestId('nav-chat').click();
-  await page.getByTestId('domain-selector').selectOption('lfp');
-  await page.getByTestId('version-selector').selectOption('1.0.0+import.13');
+  await selectAtlasOption(page, page.getByTestId('domain-selector'), 'lfp');
+  await selectAtlasOption(page, page.getByTestId('version-selector'), '1.0.0+import.13');
   await page.getByTestId('btn-new-session').click();
 
   await page.getByTestId('agent-chat-input').fill('喷雾干燥的定义与制备参数原文依据是什么？');
@@ -182,7 +183,7 @@ export async function runLiteratureCitationDrawerE2E(page: Page) {
   await drawer.getByTestId('btn-close-lit-drawer').click();
   await expect(drawer).toBeHidden();
 
-  await page.getByTestId('domain-selector').selectOption('steel');
+  await selectAtlasOption(page, page.getByTestId('domain-selector'), 'steel');
   await page.getByTestId('btn-new-session').click();
   await page.getByTestId('agent-chat-input').fill('请说明 材料批次 的定义与来源依据');
   await page.getByTestId('btn-agent-send').click();

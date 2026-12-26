@@ -17,6 +17,7 @@ import {
   extractFirstEmpiricalAnchor,
   summarizeTermObject,
 } from '../termHelpers';
+import { formatDisplayVersion, formatVersionTitle } from '../../utils/versionFormat';
 
 interface DraftGateAndDiffSectionProps {
   detail: DraftDetailResponse;
@@ -74,9 +75,13 @@ export const DraftGateAndDiffSection: React.FC<DraftGateAndDiffSectionProps> = (
         <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
           <div>
             <h3 style={{ fontSize: '16px', fontWeight: 700 }}>{detail.draft.title}</h3>
-            <p className="meta-text wrap-anywhere">
+            <p
+              className="meta-text wrap-anywhere"
+              title={formatVersionTitle(detail.draft.baseline_version)}
+            >
               来源：{SOURCE_MODE_LABELS[detail.draft.generation_mode] ?? detail.draft.generation_mode} ·
-              标签 {detail.draft.draft_label} · 基线 {detail.draft.baseline_version} · 模式{' '}
+              标签 {detail.draft.draft_label} · 基线{' '}
+              {formatDisplayVersion(detail.draft.baseline_version)} · 模式{' '}
               {detail.draft.import_mode}
             </p>
             <p className="meta-text code-id">{detail.draft.draft_id}</p>
@@ -185,10 +190,10 @@ export const DraftGateAndDiffSection: React.FC<DraftGateAndDiffSectionProps> = (
             detail.is_stale_baseline ? 'banner-warning' : 'banner-subtle'
           }`}
         >
-          <strong>
+          <strong title={formatVersionTitle(activeHeadVersion)}>
             {detail.is_stale_baseline
-              ? `基线落后：基于 ${detail.draft.baseline_version}，当前最新 HEAD 为 ${activeHeadVersion}`
-              : `基线已对齐最新 HEAD (${activeHeadVersion})`}
+              ? `基线落后：基于 ${formatDisplayVersion(detail.draft.baseline_version)}，当前最新 HEAD 为 ${formatDisplayVersion(activeHeadVersion)}`
+              : `基线已对齐最新 HEAD (${formatDisplayVersion(activeHeadVersion)})`}
           </strong>
           <button
             type="button"
