@@ -1,0 +1,193 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 300" width="1040" height="300" role="img" aria-label="AI4S Ontology Scholarly Atlas Desk Flat-Lay">
+  <defs>
+    <pattern id="desk-grid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <path d="M 24 0 L 0 0 0 24" fill="none" stroke="#263b3a" stroke-opacity="0.045" stroke-width="0.8"/>
+    </pattern>
+    <pattern id="card-dots" width="12" height="12" patternUnits="userSpaceOnUse">
+      <circle cx="6" cy="6" r="0.7" fill="#296b68" fill-opacity="0.18"/>
+    </pattern>
+    <clipPath id="desk-clip">
+      <rect x="0.5" y="0.5" width="1039" height="299" rx="16"/>
+    </clipPath>
+  </defs>
+
+  <!-- Warm Oatmeal Archival Drafting Desk Surface -->
+  <g clip-path="url(#desk-clip)">
+    <rect x="0.5" y="0.5" width="1039" height="299" rx="16" fill="#f4f1ea"/>
+    <rect x="0.5" y="0.5" width="1039" height="299" fill="url(#desk-grid)"/>
+
+    <!-- Soft Diagonal Morning Window Sunbeam & Dappled Leaf Wash -->
+    <polygon points="0,0 440,0 240,300 0,300" fill="#fffdf8" fill-opacity="0.38"/>
+    <polygon points="510,0 790,0 590,300 310,300" fill="#fffdf8" fill-opacity="0.30"/>
+    <ellipse cx="92" cy="46" rx="68" ry="22" transform="rotate(-18 92 46)" fill="#263b3a" fill-opacity="0.025"/>
+    <ellipse cx="164" cy="24" rx="52" ry="16" transform="rotate(-12 164 24)" fill="#263b3a" fill-opacity="0.022"/>
+
+    <!-- Subtle Archival Registration Marks in Corners -->
+    <g stroke="#b57750" stroke-opacity="0.42" stroke-width="1" fill="none">
+      <path d="M 22 34 V 22 H 34"/>
+      <path d="M 1018 34 V 22 H 1006"/>
+      <path d="M 22 266 V 278 H 34"/>
+      <path d="M 1018 266 V 278 H 1006"/>
+    </g>
+
+    <!-- 1. LEFT: Hexagonal Crystal-Lattice x Ontology Hierarchy Drafting Plate (Echoing Official Logo) -->
+    <g transform="translate(54, 42) rotate(-2.5 105 108)">
+      <rect x="0" y="0" width="210" height="216" rx="12" fill="#fffcf6" stroke="#dddcd2" stroke-width="1.2"/>
+      <rect x="10" y="10" width="190" height="196" rx="8" fill="url(#card-dots)" stroke="#e9e6dc" stroke-width="0.8"/>
+      <!-- Washi Masking Tape at Top -->
+      <rect x="76" y="-8" width="58" height="16" rx="2" fill="#e9dfc9" fill-opacity="0.82" stroke="#d8cbb0" stroke-width="0.7"/>
+      <!-- Drafting Compass Guide Circles -->
+      <circle cx="105" cy="108" r="68" fill="none" stroke="#b57750" stroke-opacity="0.28" stroke-width="0.9" stroke-dasharray="4 3"/>
+      <circle cx="105" cy="108" r="48" fill="none" stroke="#296b68" stroke-opacity="0.20" stroke-width="0.8"/>
+      <!-- Scaled AI4S Ontology Hexagonal Lattice & Hierarchy Tree -->
+      <g transform="translate(41, 44) scale(2.66)">
+        <polygon points="24,4.8 40.63,14.4 40.63,33.6 24,43.2 7.37,33.6 7.37,14.4" fill="#e9f0e9" fill-opacity="0.35" stroke="#296b68" stroke-width="1.7" stroke-linejoin="round"/>
+        <g stroke="#296b68" stroke-width="1.5" stroke-linecap="round">
+          <line x1="24" y1="15.2" x2="16.4" y2="24"/>
+          <line x1="24" y1="15.2" x2="31.6" y2="24"/>
+          <line x1="16.4" y1="24" x2="13.8" y2="32.8"/>
+          <line x1="16.4" y1="24" x2="24" y2="33.4"/>
+          <line x1="31.6" y1="24" x2="24" y2="33.4"/>
+          <line x1="31.6" y1="24" x2="34.2" y2="32.8"/>
+        </g>
+        <g fill="#fffcf6" stroke="#296b68" stroke-width="1.4">
+          <circle cx="24" cy="4.8" r="2.1"/>
+          <circle cx="40.63" cy="14.4" r="2.1"/>
+          <circle cx="40.63" cy="33.6" r="2.1"/>
+          <circle cx="24" cy="43.2" r="2.1"/>
+          <circle cx="7.37" cy="33.6" r="2.1"/>
+          <circle cx="7.37" cy="14.4" r="2.1"/>
+        </g>
+        <g fill="#296b68">
+          <circle cx="16.4" cy="24" r="2.5"/>
+          <circle cx="31.6" cy="24" r="2.5"/>
+          <circle cx="13.8" cy="32.8" r="2.2"/>
+          <circle cx="24" cy="33.4" r="2.3"/>
+          <circle cx="34.2" cy="32.8" r="2.2"/>
+        </g>
+        <circle cx="24" cy="15.2" r="3.6" fill="#b57750"/>
+      </g>
+    </g>
+
+    <!-- 2. CENTER-LEFT: Pinned TBox Index Cards Linked by Celadon Silk Threads -->
+    <!-- Connecting Silk Threads -->
+    <path d="M 382 88 C 414 96, 422 146, 444 166" fill="none" stroke="#296b68" stroke-width="1.4" stroke-dasharray="3 2"/>
+    <path d="M 366 196 C 402 196, 418 182, 444 176" fill="none" stroke="#b57750" stroke-width="1.3"/>
+    <path d="M 552 172 C 578 168, 594 148, 616 142" fill="none" stroke="#296b68" stroke-width="1.3"/>
+
+    <!-- Index Card A (Ontic C-PSPP Swatch) -->
+    <g transform="translate(292, 44) rotate(2.2 52 38)">
+      <rect width="108" height="74" rx="8" fill="#fffcf6" stroke="#dddcd2" stroke-width="1.1"/>
+      <rect x="8" y="8" width="92" height="22" rx="4" fill="#e9f0e9"/>
+      <circle cx="19" cy="19" r="3.8" fill="#4d8d87"/>
+      <line x1="29" y1="19" x2="84" y2="19" stroke="#296b68" stroke-width="2" stroke-linecap="round"/>
+      <line x1="14" y1="44" x2="90" y2="44" stroke="#dddcd2" stroke-width="1.6" stroke-linecap="round"/>
+      <line x1="14" y1="57" x2="68" y2="57" stroke="#dddcd2" stroke-width="1.6" stroke-linecap="round"/>
+      <circle cx="96" cy="44" r="3.5" fill="#b57750"/>
+    </g>
+
+    <!-- Index Card B (Epistemic Observation Swatch) -->
+    <g transform="translate(284, 154) rotate(-1.8 52 40)">
+      <rect width="112" height="78" rx="8" fill="#fffcf6" stroke="#dddcd2" stroke-width="1.1"/>
+      <rect x="8" y="8" width="96" height="22" rx="4" fill="#f5ece0"/>
+      <rect x="15.5" y="15.5" width="7" height="7" fill="#bd865b" transform="rotate(45 19 19)"/>
+      <line x1="30" y1="19" x2="88" y2="19" stroke="#b57750" stroke-width="2" stroke-linecap="round"/>
+      <!-- Mini Spectral Waveform -->
+      <polyline points="14,60 26,58 34,42 42,63 52,49 64,57 82,46 96,58" fill="none" stroke="#296b68" stroke-width="1.6" stroke-linejoin="round"/>
+      <circle cx="96" cy="19" r="3.2" fill="#b57750"/>
+    </g>
+
+    <!-- Index Card C (Coordinate Lock Hub Card) -->
+    <g transform="translate(432, 118) rotate(1.2 62 52)">
+      <rect width="124" height="98" rx="9" fill="#fffcf6" stroke="#b18a51" stroke-width="1.7"/>
+      <rect x="10" y="10" width="104" height="24" rx="5" fill="#f5ece0"/>
+      <circle cx="23" cy="22" r="4" fill="none" stroke="#8a9264" stroke-width="1.8"/>
+      <line x1="34" y1="22" x2="98" y2="22" stroke="#965c39" stroke-width="2" stroke-linecap="round"/>
+      <!-- 4-Shape Orthogonal Palette Row -->
+      <circle cx="28" cy="54" r="5" fill="#4d8d87"/>
+      <rect x="49" y="49" width="10" height="10" fill="#bd865b" transform="rotate(45 54 54)"/>
+      <rect x="73" y="49" width="10" height="10" rx="2" fill="#8588aa"/>
+      <circle cx="100" cy="54" r="5" fill="#fffcf6" stroke="#8a9264" stroke-width="2"/>
+      <rect x="14" y="74" width="96" height="12" rx="3" fill="#e9f0e9"/>
+    </g>
+
+    <!-- Precision Vernier Caliper Ruler Strip Below Cards -->
+    <g transform="translate(310, 246) rotate(-0.8 110 12)">
+      <rect x="0" y="4" width="224" height="18" rx="3" fill="#e7e4da" stroke="#b8b5aa" stroke-width="1"/>
+      <g stroke="#5c6b66" stroke-width="0.9">
+        <line x1="16" y1="4" x2="16" y2="12"/><line x1="28" y1="4" x2="28" y2="9"/><line x1="40" y1="4" x2="40" y2="12"/>
+        <line x1="52" y1="4" x2="52" y2="9"/><line x1="64" y1="4" x2="64" y2="12"/><line x1="76" y1="4" x2="76" y2="9"/>
+        <line x1="88" y1="4" x2="88" y2="12"/><line x1="100" y1="4" x2="100" y2="9"/><line x1="112" y1="4" x2="112" y2="12"/>
+        <line x1="124" y1="4" x2="124" y2="9"/><line x1="136" y1="4" x2="136" y2="12"/><line x1="148" y1="4" x2="148" y2="9"/>
+        <line x1="160" y1="4" x2="160" y2="12"/><line x1="172" y1="4" x2="172" y2="9"/><line x1="184" y1="4" x2="184" y2="12"/>
+        <line x1="196" y1="4" x2="196" y2="9"/><line x1="208" y1="4" x2="208" y2="12"/>
+      </g>
+      <rect x="60" y="1" width="38" height="24" rx="2.5" fill="#f5ece0" stroke="#b57750" stroke-width="1.1"/>
+      <line x1="79" y1="4" x2="79" y2="22" stroke="#b57750" stroke-width="1.2"/>
+    </g>
+
+    <!-- 3. RIGHT-CENTER: Open Scientific Monograph Folio with Copper Bookmark Ribbon -->
+    <g transform="translate(596, 46) rotate(1.4 128 104)">
+      <!-- Book Cover -->
+      <rect x="-6" y="-5" width="264" height="206" rx="10" fill="#296b68" stroke="#215855" stroke-width="1.2"/>
+      <!-- Left Page -->
+      <path d="M 2 4 H 124 Q 128 4 128 10 V 192 Q 124 188 2 192 Z" fill="#fffcf6" stroke="#dddcd2" stroke-width="0.9"/>
+      <!-- Right Page -->
+      <path d="M 250 4 H 128 Q 128 4 128 10 V 192 Q 132 188 250 192 Z" fill="#fffdf8" stroke="#dddcd2" stroke-width="0.9"/>
+      <!-- Spine Crease & Oxidized Copper Silk Bookmark Ribbon -->
+      <line x1="128" y1="4" x2="128" y2="193" stroke="#d5d2c6" stroke-width="1.4"/>
+      <path d="M 125 4 H 132 V 214 L 128.5 207 L 125 214 Z" fill="#b57750"/>
+
+      <!-- Left Page: Geometric Phase Diagram Illustration -->
+      <rect x="18" y="22" width="92" height="72" rx="4" fill="#f4f1ea" stroke="#dddcd2" stroke-width="0.9"/>
+      <polygon points="64,32 94,82 34,82" fill="#e9f0e9" stroke="#296b68" stroke-width="1.2"/>
+      <line x1="64" y1="32" x2="64" y2="82" stroke="#296b68" stroke-width="0.8" stroke-dasharray="2 2"/>
+      <circle cx="64" cy="58" r="3.5" fill="#b57750"/>
+      <line x1="18" y1="112" x2="108" y2="112" stroke="#d8d6cc" stroke-width="2" stroke-linecap="round"/>
+      <line x1="18" y1="126" x2="102" y2="126" stroke="#d8d6cc" stroke-width="2" stroke-linecap="round"/>
+      <line x1="18" y1="140" x2="86" y2="140" stroke="#d8d6cc" stroke-width="2" stroke-linecap="round"/>
+
+      <!-- Right Page: Verbatim Highlighted Citation Strip (G09 Provenance Motif) -->
+      <rect x="144" y="26" width="90" height="44" rx="4" fill="#f5ece0"/>
+      <line x1="144" y1="26" x2="144" y2="70" stroke="#b57750" stroke-width="2.5"/>
+      <line x1="154" y1="40" x2="222" y2="40" stroke="#965c39" stroke-width="2" stroke-linecap="round"/>
+      <line x1="154" y1="54" x2="210" y2="54" stroke="#b57750" stroke-width="2" stroke-linecap="round"/>
+
+      <line x1="144" y1="90" x2="230" y2="90" stroke="#d8d6cc" stroke-width="2" stroke-linecap="round"/>
+      <line x1="144" y1="104" x2="226" y2="104" stroke="#d8d6cc" stroke-width="2" stroke-linecap="round"/>
+      <!-- Sealed Verification Stamp Circle on Page -->
+      <circle cx="208" cy="152" r="18" fill="#e9f0e9" stroke="#296b68" stroke-width="1.2"/>
+      <polygon points="208,141 217,146.5 217,157.5 208,163 199,157.5 199,146.5" fill="none" stroke="#296b68" stroke-width="1.1"/>
+      <circle cx="208" cy="152" r="3" fill="#b57750"/>
+    </g>
+
+    <!-- 4. FAR RIGHT: Celadon Glazed Teacup & Fountain Pen -->
+    <!-- Saucer & Celadon Cup -->
+    <g transform="translate(894, 40)">
+      <circle cx="52" cy="52" r="44" fill="#fffcf6" stroke="#dddcd2" stroke-width="1.3"/>
+      <circle cx="52" cy="52" r="31" fill="#e9f0e9" stroke="#296b68" stroke-width="1.4"/>
+      <!-- Cup Handle -->
+      <path d="M 81 45 H 91 A 6 6 0 0 1 91 59 H 81" fill="none" stroke="#296b68" stroke-width="3" stroke-linecap="round"/>
+      <!-- Tea Liquid -->
+      <circle cx="52" cy="52" r="24" fill="#5e3c23" fill-opacity="0.82"/>
+      <path d="M 38 42 A 18 18 0 0 1 64 38" fill="none" stroke="#fffcf6" stroke-opacity="0.45" stroke-width="2" stroke-linecap="round"/>
+    </g>
+
+    <!-- Dark Pine-Soot & Brass Fountain Pen -->
+    <g transform="translate(918, 152) rotate(24 20 62)">
+      <!-- Barrel -->
+      <rect x="14" y="0" width="12" height="92" rx="5" fill="#263b3a"/>
+      <!-- Brass Ring & Clip -->
+      <rect x="14" y="22" width="12" height="4" fill="#b18a51"/>
+      <rect x="19" y="4" width="2.2" height="36" rx="1" fill="#b18a51"/>
+      <!-- Grip & Nib -->
+      <polygon points="15,92 25,92 23,106 17,106" fill="#3a4f4d"/>
+      <polygon points="17,106 23,106 20,122" fill="#b57750"/>
+      <line x1="20" y1="110" x2="20" y2="122" stroke="#263b3a" stroke-width="0.8"/>
+    </g>
+  </g>
+
+  <!-- Crisp Outer Hairline Border -->
+  <rect x="0.5" y="0.5" width="1039" height="299" rx="16" fill="none" stroke="#dddcd2" stroke-width="1"/>
+</svg>

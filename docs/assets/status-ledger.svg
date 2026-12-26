@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="132" viewBox="0 0 880 132" role="img" aria-labelledby="title desc">
+  <title id="title">AI4S Ontology v1.1.0 Archival Status Ledger</title>
+  <desc id="desc">Scholarly Atlas archival status card summarizing the locked Panorama V1.0 M1-M8 orthogonal skeleton, boundary discipline, deterministic engineering guardrails, and current platform baseline.</desc>
+  <defs>
+    <pattern id="atlas-dot-matrix" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="10" cy="10" r="0.8" fill="#263b3a" fill-opacity="0.08"/>
+    </pattern>
+    <clipPath id="card-clip">
+      <rect x="0.5" y="0.5" width="879" height="131" rx="15"/>
+    </clipPath>
+  </defs>
+
+  <rect x="0.5" y="0.5" width="879" height="131" rx="15" fill="#f4f1ea" stroke="#dddcd2" stroke-width="1"/>
+  <rect x="0.5" y="0.5" width="879" height="131" rx="15" fill="url(#atlas-dot-matrix)" clip-path="url(#card-clip)"/>
+
+  <g id="status-header">
+    <circle cx="29" cy="30" r="8.5" fill="#296b68" fill-opacity="0.18"/>
+    <circle cx="29" cy="30" r="4.5" fill="#296b68"/>
+
+    <text x="46" y="34.5"
+          font-family="'Noto Serif SC', 'Songti SC', 'STSong', Georgia, serif"
+          font-size="12.5"
+          font-weight="600"
+          fill="#263b3a">Panorama V1.0 M1–M8 正交骨架已锁定 · 双断网沙箱智能体与双仓受控发版全链路就绪</text>
+
+    <g id="edition-stamp">
+      <rect x="686" y="17" width="174" height="26" rx="4" fill="#f5ece0" stroke="#b57750" stroke-width="1"/>
+      <rect x="689" y="20" width="168" height="20" rx="2.5" fill="none" stroke="#b57750" stroke-width="0.6" stroke-opacity="0.6"/>
+      <text x="773" y="33.5"
+            text-anchor="middle"
+            font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+            font-size="9.5"
+            font-weight="600"
+            letter-spacing="0.4"
+            fill="#965c39">AI4S ONTOLOGY · v1.1.0</text>
+    </g>
+  </g>
+
+  <line x1="20" y1="53" x2="860" y2="53" stroke="#dddcd2" stroke-width="1"/>
+
+  <g id="well-1">
+    <rect x="20" y="64" width="272" height="54" rx="9" fill="#fffcf6" stroke="#dddcd2" stroke-width="1"/>
+    <rect x="33.5" y="72.7" width="5.2" height="5.2" fill="#a64438" transform="rotate(45 36.1 75.3)"/>
+    <text x="45" y="79"
+          font-family="'Noto Serif SC', 'Songti SC', Georgia, serif"
+          font-size="10.5"
+          font-weight="600"
+          fill="#a64438">严禁越界混杂</text>
+    <text x="32" y="95"
+          font-family="'Inter', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif"
+          font-size="9.5"
+          fill="#5c6b66">客观物性与实验表征混写 · 无据幻觉外链</text>
+    <text x="32" y="109"
+          font-family="'Inter', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif"
+          font-size="9.5"
+          fill="#5c6b66">平台代码仓混入领域专属规则与私有资产</text>
+  </g>
+
+  <g id="well-2">
+    <rect x="304" y="64" width="272" height="54" rx="9" fill="#fffcf6" stroke="#dddcd2" stroke-width="1"/>
+    <circle cx="320" cy="75.3" r="2.8" fill="#215855"/>
+    <text x="329" y="79"
+          font-family="'Noto Serif SC', 'Songti SC', Georgia, serif"
+          font-size="10.5"
+          font-weight="600"
+          fill="#215855">工程硬护栏</text>
+    <text x="316" y="95"
+          font-family="'Inter', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif"
+          font-size="9.5"
+          fill="#5c6b66">(领域 × M_i) 单模块锁 · StructuralGate</text>
+    <text x="316" y="109"
+          font-family="'Inter', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif"
+          font-size="9.5"
+          fill="#5c6b66">确定性门禁 · Seatbelt / bwrap 断网沙箱</text>
+  </g>
+
+  <g id="well-3">
+    <rect x="588" y="64" width="272" height="54" rx="9" fill="#fffcf6" stroke="#dddcd2" stroke-width="1"/>
+    <circle cx="604" cy="75.3" r="2.7" fill="none" stroke="#965c39" stroke-width="1.4"/>
+    <text x="613" y="79"
+          font-family="'Noto Serif SC', 'Songti SC', Georgia, serif"
+          font-size="10.5"
+          font-weight="600"
+          fill="#965c39">当前平台底座</text>
+    <text x="600" y="95"
+          font-family="'Inter', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif"
+          font-size="9.5"
+          fill="#5c6b66">M1–M8 两域八模块 · AntV G6 5 正交谱系</text>
+    <text x="600" y="109"
+          font-family="'Inter', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif"
+          font-size="9.5"
+          fill="#5c6b66">受控团队登录 · 零外链单文件离线 HTML</text>
+  </g>
+</svg>

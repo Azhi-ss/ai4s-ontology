@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 264" width="1040" height="264" role="img" aria-labelledby="title desc">
+  <title id="title">AI4S Ontology v1.1.0 Dual-Repository Governance Topology</title>
+  <desc id="desc">Scholarly Atlas architectural diagram showing the generic platform code repository (ai4s-ontology), StructuralGate deterministic governance gate, and decoupled asset data repository (ai4s-ontology-data) with read-only corpus (ai4s-ontology-corpus).</desc>
+
+  <defs>
+    <pattern id="atlas-dots" width="14" height="14" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="0.85" fill="#d9d3c4" opacity="0.68"/>
+    </pattern>
+  </defs>
+
+  <rect x="0.5" y="0.5" width="1039" height="263" rx="16" fill="#f4f1ea" stroke="#dddcd2" stroke-width="1"/>
+
+  <g id="header">
+    <rect x="24" y="23" width="3.5" height="16" rx="1.5" fill="#296b68"/>
+    <text x="35" y="36" font-family="'Noto Serif SC', 'Songti SC', 'STSong', Georgia, serif" font-size="15.5" font-weight="600" fill="#263b3a">双仓物理分离 · 确定性门禁发版 · 容器沙箱拓扑</text>
+    <text x="1016" y="35" text-anchor="end" font-family="'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11.5" font-weight="500" fill="#965c39">ONTOLOGY_DATA_DIR 解耦 · 按 Git Tag 发布回滚</text>
+    <line x1="24" y1="54" x2="1016" y2="54" stroke="#dddcd2" stroke-width="1"/>
+  </g>
+
+  <g id="zone-code-repo">
+    <rect x="24" y="68" width="312" height="176" rx="14" fill="#fffcf6" stroke="#296b68" stroke-width="1.2"/>
+
+    <rect x="38" y="80" width="154" height="20" rx="4" fill="#e9f0e9" stroke="#c7d9d3" stroke-width="0.75"/>
+    <text x="47" y="93.5" font-family="'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="9.8" font-weight="600" fill="#215855" letter-spacing="0.25">CODE REPO · 零领域硬编码</text>
+    <text x="322" y="94" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.5" font-weight="600" fill="#5c6b66">01</text>
+
+    <text x="38" y="118" font-family="'Noto Serif SC', 'Songti SC', Georgia, serif" font-size="13" font-weight="600" fill="#263b3a">通用平台代码仓 <tspan font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.8" font-weight="500" fill="#5c6b66">(ai4s-ontology)</tspan></text>
+
+    <rect x="38" y="131" width="284" height="44" rx="8" fill="#f4f1ea" stroke="#dddcd2" stroke-width="0.9"/>
+    <rect x="45" y="139" width="3" height="28" rx="1.5" fill="#296b68"/>
+    <text x="56" y="149" font-family="'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11.2" font-weight="600" fill="#263b3a">Caddy 2 反代 (零缓冲 SSE 透传)</text>
+    <text x="56" y="166" font-family="'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="10.2" font-weight="400" fill="#5c6b66">scrypt + HMAC 受控团队登录</text>
+
+    <rect x="38" y="183" width="284" height="47" rx="8" fill="#f4f1ea" stroke="#dddcd2" stroke-width="0.9"/>
+    <rect x="45" y="192" width="3" height="29" rx="1.5" fill="#296b68"/>
+    <text x="56" y="202" font-family="'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11.2" font-weight="600" fill="#263b3a">FastAPI + AntV G6 5 前端</text>
+    <text x="56" y="219" font-family="'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="10.2" font-weight="400" fill="#5c6b66">Seatbelt / bwrap 断网沙箱</text>
+  </g>
+
+  <g id="conn-1-2">
+    <line x1="336" y1="147" x2="357" y2="147" stroke="#296b68" stroke-width="1.5"/>
+    <polygon points="356,143 364,147 356,151" fill="#296b68"/>
+    <line x1="364" y1="167" x2="343" y2="167" stroke="#b57750" stroke-width="1.5"/>
+    <polygon points="344,163 336,167 344,171" fill="#b57750"/>
+  </g>
+
+  <g id="zone-structural-gate">
+    <rect x="364" y="68" width="312" height="176" rx="14" fill="#fffdf7" stroke="#b18a51" stroke-width="1.8"/>
+    <rect x="365" y="69" width="310" height="174" rx="13" fill="url(#atlas-dots)"/>
+
+    <rect x="378" y="80" width="174" height="20" rx="4" fill="#f5ece0" stroke="#dfc6a8" stroke-width="0.75"/>
+    <text x="387" y="93.5" font-family="'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="9.8" font-weight="600" fill="#965c39" letter-spacing="0.2">GOVERNANCE · 增量并表与变基</text>
+    <text x="662" y="94" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.5" font-weight="600" fill="#965c39">02</text>
+
+    <text x="378" y="118" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.2" font-weight="700" fill="#263b3a">StructuralGate <tspan font-family="'Noto Serif SC', 'Songti SC', Georgia, serif" font-size="13" font-weight="600" fill="#263b3a">受控演进门禁</tspan></text>
+
+    <rect x="378" y="128" width="284" height="22" rx="5" fill="#fffaf0" stroke="#dec9aa" stroke-width="0.8"/>
+    <text x="520" y="142.5" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.8" font-weight="600" fill="#965c39">subgraph_upsert (零误删) / Auto-Rebase</text>
+
+    <rect x="378" y="156" width="284" height="24" rx="5" fill="#edf5f0" stroke="#c6dfd2" stroke-width="0.8"/>
+    <text x="388" y="171.5" font-family="'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="10.2" font-weight="500" fill="#25634d">✓ 编码唯一与历史不可变锁 · 继承 DAG 无环</text>
+
+    <rect x="378" y="185" width="284" height="24" rx="5" fill="#edf5f0" stroke="#c6dfd2" stroke-width="0.8"/>
+    <text x="388" y="200.5" font-family="'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="10.2" font-weight="500" fill="#25634d">✓ 引用闭合 · 逐字文献引句核验 · 软废弃隔离</text>
+
+    <rect x="378" y="215" width="138" height="19" rx="4" fill="#e7f3ec" stroke="#bdd8c9" stroke-width="0.75"/>
+    <text x="447" y="228" text-anchor="middle" font-family="'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="9.8" font-weight="600" fill="#1f5c43">+ 新增词项</text>
+    <rect x="524" y="215" width="138" height="19" rx="4" fill="#f9eeeb" stroke="#e3c3bc" stroke-width="0.75"/>
+    <text x="593" y="228" text-anchor="middle" font-family="'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="9.8" font-weight="600" fill="#9c4237">~ 软废弃演进</text>
+  </g>
+
+  <g id="conn-2-3">
+    <path d="M 676 139 L 697 139" fill="none" stroke="#296b68" stroke-width="1.6"/>
+    <polygon points="696,135 704,139 696,143" fill="#296b68"/>
+    <path d="M 676 172 C 689 172, 687 204, 697 204" fill="none" stroke="#b57750" stroke-width="1.4" stroke-dasharray="3,2"/>
+    <polygon points="696,200 704,204 696,208" fill="#b57750"/>
+  </g>
+
+  <g id="zone-data-corpus">
+    <rect x="704" y="68" width="312" height="176" rx="14" fill="#fffcf6" stroke="#296b68" stroke-width="1.2"/>
+
+    <rect x="718" y="80" width="194" height="20" rx="4" fill="#e9f0e9" stroke="#c7d9d3" stroke-width="0.75"/>
+    <text x="727" y="93.5" font-family="'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="9.8" font-weight="600" fill="#215855" letter-spacing="0.15">DATA &amp; CORPUS · 独立资产与只读库</text>
+    <text x="1002" y="94" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.5" font-weight="600" fill="#5c6b66">03</text>
+
+    <rect x="718" y="108" width="284" height="61" rx="8" fill="#f4f1ea" stroke="#296b68" stroke-width="0.9" stroke-opacity="0.55"/>
+    <rect x="725" y="116" width="3" height="45" rx="1.5" fill="#296b68"/>
+    <text x="736" y="126" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.8" font-weight="700" fill="#215855">ai4s-ontology-data <tspan font-family="'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="10" font-weight="600" fill="#263b3a">独立 Git 仓</tspan></text>
+    <text x="736" y="143" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.6" font-weight="400" fill="#5c6b66">bundle.json · kg-ontology-1</text>
+    <text x="736" y="159" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.2" font-weight="400" fill="#5c6b66">git tag &lt;domain&gt;/&lt;ver&gt; <tspan font-family="'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="9.4" fill="#5c6b66">· 单文件离线 atlas.html</tspan></text>
+
+    <rect x="718" y="177" width="284" height="53" rx="8" fill="#f4f1ea" stroke="#b57750" stroke-width="0.9" stroke-opacity="0.6"/>
+    <rect x="725" y="185" width="3" height="37" rx="1.5" fill="#b57750"/>
+    <text x="736" y="194" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.6" font-weight="700" fill="#965c39">ai4s-ontology-corpus <tspan font-family="'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="10" font-weight="600" fill="#263b3a">只读论文库</tspan></text>
+    <text x="736" y="210" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.3" font-weight="400" fill="#5c6b66">.workbench/state.sqlite3 (WAL / FTS5)</text>
+    <text x="736" y="224" font-family="'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="9.6" font-weight="400" fill="#5c6b66">按清单受控只读解析 PDF / JATS XML</text>
+  </g>
+</svg>

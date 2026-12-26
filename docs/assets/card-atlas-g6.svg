@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 280" width="520" height="280" role="img" aria-label="AI4S Ontology Scholarly Atlas and AntV G6 Inspector">
+  <defs>
+    <pattern id="atlas-dots" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="10" cy="10" r="0.75" fill="#cad2c5"/>
+    </pattern>
+    <clipPath id="atlas-parent-clip"><rect x="72" y="78" width="160" height="70" rx="10"/></clipPath>
+    <clipPath id="atlas-child1-clip"><rect x="30" y="176" width="116" height="58" rx="9"/></clipPath>
+    <clipPath id="atlas-child2-clip"><rect x="158" y="176" width="116" height="58" rx="9"/></clipPath>
+    <marker id="tree-arrow" viewBox="0 0 8 8" refX="6.5" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M1,1 L6.5,4 L1,7 Z" fill="#296b68"/>
+    </marker>
+  </defs>
+
+  <rect x="0.5" y="0.5" width="519" height="279" rx="16" fill="#f4f1ea" stroke="#dddcd2" stroke-width="1"/>
+
+  <text x="20" y="31" font-family="'Noto Serif SC', 'Songti SC', Georgia, serif" font-size="15" font-weight="600" fill="#263b3a">正交继承谱系与术语审视</text>
+
+  <text x="20" y="49.5" font-family="'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="9.5" font-weight="600" fill="#296b68">继承与属性树</text>
+  <text x="94" y="49.5" font-family="'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="9.5" font-weight="500" fill="#5c6b66">实体关系图</text>
+
+  <circle cx="322" cy="36" r="3.8" fill="#4d8d87"/>
+  <text x="329" y="39.5" font-family="'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="8.8" font-weight="500" fill="#5c6b66">实体</text>
+
+  <rect x="364.75" y="32.75" width="6.5" height="6.5" fill="#bd865b" transform="rotate(45 368 36)"/>
+  <text x="375" y="39.5" font-family="'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="8.8" font-weight="500" fill="#5c6b66">关系</text>
+
+  <rect x="410.5" y="32.5" width="7" height="7" rx="1.5" fill="#8588aa"/>
+  <text x="421" y="39.5" font-family="'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="8.8" font-weight="500" fill="#5c6b66">属性</text>
+
+  <circle cx="460" cy="36" r="3.8" fill="#fffcf6" stroke="#8a9264" stroke-width="1.8"/>
+  <text x="467" y="39.5" font-family="'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="8.8" font-weight="500" fill="#5c6b66">指标</text>
+
+  <line x1="20" y1="56" x2="500" y2="56" stroke="#dddcd2" stroke-width="1"/>
+  <line x1="20" y1="56" x2="77" y2="56" stroke="#296b68" stroke-width="2"/>
+
+  <rect x="20" y="66" width="264" height="196" rx="15" fill="#fffdf7" stroke="#dddcd2" stroke-width="1"/>
+  <rect x="20" y="66" width="264" height="196" rx="15" fill="url(#atlas-dots)"/>
+
+  <g clip-path="url(#atlas-parent-clip)">
+    <rect x="72" y="78" width="160" height="70" fill="#fffcf6"/>
+    <rect x="72" y="78" width="160" height="23" fill="#f5ece0"/>
+    <line x1="72" y1="101" x2="232" y2="101" stroke="#e4d2bc" stroke-width="1"/>
+  </g>
+  <rect x="72" y="78" width="160" height="70" rx="10" fill="none" stroke="#b18a51" stroke-width="2"/>
+  <circle cx="85" cy="89.5" r="3.8" fill="#4d8d87"/>
+  <text x="94" y="92.8" font-family="'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="9.2" font-weight="600" fill="#263b3a">材料批次 · MaterialBatch</text>
+
+  <rect x="82" y="110" width="7" height="7" rx="1.5" fill="#8588aa"/>
+  <text x="94" y="117" font-family="'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="8.8" fill="#263b3a">稳定标识</text>
+  <text x="222" y="117" text-anchor="end" font-family="'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="7.8" font-weight="600" fill="#965c39">[本类]</text>
+  <line x1="82" y1="125" x2="222" y2="125" stroke="#ece8de" stroke-width="0.9"/>
+
+  <rect x="82" y="130" width="7" height="7" rx="1.5" fill="#8588aa"/>
+  <text x="94" y="137" font-family="'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="8.8" fill="#263b3a">材料批号原文</text>
+  <text x="222" y="137" text-anchor="end" font-family="'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="7.8" font-weight="600" fill="#965c39">[本类]</text>
+
+  <path d="M152 148 L152 162" fill="none" stroke="#296b68" stroke-width="1.4"/>
+  <path d="M88 174.5 L88 166 Q88 162 92 162 L212 162 Q216 162 216 166 L216 174.5" fill="none" stroke="#296b68" stroke-width="1.4" marker-start="url(#tree-arrow)" marker-end="url(#tree-arrow)"/>
+  <rect x="148.75" y="158.75" width="6.5" height="6.5" fill="#bd865b" transform="rotate(45 152 162)"/>
+
+  <g clip-path="url(#atlas-child1-clip)">
+    <rect x="30" y="176" width="116" height="58" fill="#fffcf6"/>
+    <rect x="30" y="176" width="116" height="20" fill="#e9f0e9"/>
+    <line x1="30" y1="196" x2="146" y2="196" stroke="#c8d8ca" stroke-width="0.9"/>
+  </g>
+  <rect x="30" y="176" width="116" height="58" rx="9" fill="none" stroke="#b6c9ba" stroke-width="1"/>
+  <circle cx="42" cy="186" r="3.4" fill="#4d8d87"/>
+  <text x="50" y="189.2" font-family="'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="9.5" font-weight="600" fill="#215855">检验批</text>
+  <text x="40" y="211" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="8.2" font-weight="600" fill="#263b3a">InspectionLot</text>
+  <text x="40" y="224.5" font-family="'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="7.6" fill="#5c6b66">抽检与质控单元</text>
+
+  <g clip-path="url(#atlas-child2-clip)">
+    <rect x="158" y="176" width="116" height="58" fill="#fffcf6"/>
+    <rect x="158" y="176" width="116" height="20" fill="#e9f0e9"/>
+    <line x1="158" y1="196" x2="274" y2="196" stroke="#c8d8ca" stroke-width="0.9"/>
+  </g>
+  <rect x="158" y="176" width="116" height="58" rx="9" fill="none" stroke="#b6c9ba" stroke-width="1"/>
+  <circle cx="170" cy="186" r="3.4" fill="#4d8d87"/>
+  <text x="178" y="189.2" font-family="'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="9.5" font-weight="600" fill="#215855">熔炼炉号</text>
+  <text x="168" y="211" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="8.2" font-weight="600" fill="#263b3a">HeatLot</text>
+  <text x="168" y="224.5" font-family="'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="7.6" fill="#5c6b66">炉次成分追溯单元</text>
+
+  <text x="30" y="250.5" font-family="'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="7.5" fill="#7a8782">AntV G6 5 · 类谱系与属性继承</text>
+  <text x="274" y="250.5" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="7.4" fill="#7a8782">AtlasTermInspector</text>
+
+  <rect x="296" y="66" width="204" height="196" rx="14" fill="#fffcf6" stroke="#dddcd2" stroke-width="1"/>
+
+  <rect x="310" y="79" width="78" height="16" rx="4" fill="#f5ece0" stroke="#e2d1be" stroke-width="0.8"/>
+  <text x="349" y="89.8" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="7.8" font-weight="700" fill="#965c39">EMMO:Material</text>
+
+  <rect x="394" y="79" width="48" height="16" rx="4" fill="#e9f0e9" stroke="#c2d2c5" stroke-width="0.8"/>
+  <text x="418" y="89.8" text-anchor="middle" font-family="'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="7.8" font-weight="600" fill="#215855">DOI 锚点</text>
+
+  <line x1="311" y1="104" x2="311" y2="156" stroke="#b57750" stroke-width="2"/>
+  <text x="321" y="118.5" font-family="'Noto Serif SC', 'Songti SC', Georgia, serif" font-size="9.8" fill="#263b3a">同牌号不同炉次的成分与</text>
+  <text x="321" y="134.5" font-family="'Noto Serif SC', 'Songti SC', Georgia, serif" font-size="9.8" fill="#263b3a">处理历史不能合并。</text>
+  <text x="321" y="152" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="8" font-weight="600" fill="#965c39">Nat. Commun. · ¶27-31</text>
+
+  <line x1="310" y1="168" x2="486" y2="168" stroke="#ece8de" stroke-width="1"/>
+
+  <circle cx="314.5" cy="182" r="3.2" fill="#fffcf6" stroke="#8a9264" stroke-width="1.6"/>
+  <text x="324" y="185" font-family="'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="8.4" fill="#5c6b66">证据状态</text>
+  <text x="486" y="185" text-anchor="end" font-family="'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="8.4" font-weight="600" fill="#215855">原文与 PDF 可回溯</text>
+
+  <rect x="311.75" y="196.25" width="5.5" height="5.5" fill="#bd865b" transform="rotate(45 314.5 199)"/>
+  <text x="324" y="202" font-family="'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="8.4" fill="#5c6b66">继承结构</text>
+  <text x="486" y="202" text-anchor="end" font-family="'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="8.4" font-weight="500" fill="#263b3a">2 子类 · 2 本类属性</text>
+
+  <rect x="310" y="222" width="84" height="26" rx="7" fill="#296b68"/>
+  <text x="352" y="238.2" text-anchor="middle" font-family="'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="9" font-weight="600" fill="#fffcf6">就该节点提问</text>
+
+  <rect x="402" y="222" width="84" height="26" rx="7" fill="#fffcf6" stroke="#dddcd2" stroke-width="1"/>
+  <text x="444" y="238.2" text-anchor="middle" font-family="'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="9" font-weight="600" fill="#263b3a">针对节点提改</text>
+</svg>

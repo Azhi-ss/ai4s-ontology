@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 280" width="520" height="280" role="img" aria-label="AGENT 01 文献建本体工作区">
+  <defs>
+    <pattern id="dot-grid-builder" x="0" y="0" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="10" cy="10" r="0.9" fill="#cad2c5" opacity="0.65"/>
+    </pattern>
+    <clipPath id="clip-right-panel-builder">
+      <rect x="244" y="66" width="256" height="196" rx="14"/>
+    </clipPath>
+  </defs>
+
+  <rect x="0.5" y="0.5" width="519" height="279" rx="16" fill="#f4f1ea" stroke="#dddcd2" stroke-width="1"/>
+
+  <text x="20" y="40" font-family="'Noto Serif SC', 'Songti SC', Georgia, serif" font-size="15" font-weight="600" fill="#263b3a">AGENT 01 · 文献建本体工作区</text>
+
+  <rect x="342" y="24" width="158" height="22" rx="4" fill="#f5ece0" stroke="#dfc6aa" stroke-width="0.9"/>
+  <text x="421" y="38.5" text-anchor="middle" font-family="'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="9.5" font-weight="600" fill="#965c39">锁定: LFP × M2 制备与工艺</text>
+
+  <line x1="20" y1="56" x2="500" y2="56" stroke="#dddcd2" stroke-width="1"/>
+
+  <rect x="20" y="66" width="212" height="196" rx="14" fill="#fffcf6" stroke="#dddcd2" stroke-width="1"/>
+  <text x="32" y="85" font-family="'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="10" font-weight="600" fill="#5c6b66">指令与对话流</text>
+  <text x="220" y="84.5" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="8" font-weight="500" fill="#7c8a85">3 STEPS</text>
+  <line x1="32" y1="93" x2="220" y2="93" stroke="#ece8de" stroke-width="1"/>
+
+  <rect x="32" y="101" width="188" height="36" rx="8" fill="#f4f1ea" stroke="#dddcd2" stroke-width="0.8"/>
+  <rect x="38" y="108" width="50" height="22" rx="4" fill="#e9f0e9" stroke="#c7dad4" stroke-width="0.7"/>
+  <text x="63" y="122.2" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9" font-weight="600" fill="#215855">/search</text>
+  <text x="95" y="117" font-family="'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="10" font-weight="600" fill="#263b3a">受控检索与文献筛选</text>
+  <text x="95" y="129.5" font-family="'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="8" fill="#5c6b66">DOI 清单核准与解析入库</text>
+
+  <rect x="32" y="143" width="188" height="36" rx="8" fill="#fffdf7" stroke="#296b68" stroke-width="1"/>
+  <rect x="32" y="149" width="3" height="24" rx="1.5" fill="#296b68"/>
+  <rect x="38" y="150" width="50" height="22" rx="4" fill="#296b68"/>
+  <text x="63" y="164.2" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9" font-weight="600" fill="#fffcf6">/build</text>
+  <text x="95" y="159" font-family="'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="10" font-weight="600" fill="#263b3a">确认建模方案生成草案</text>
+  <text x="95" y="171.5" font-family="'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="8" fill="#5c6b66">TBox 节点 + 指标约束绑定</text>
+
+  <rect x="32" y="185" width="188" height="36" rx="8" fill="#f4f1ea" stroke="#dddcd2" stroke-width="0.8"/>
+  <rect x="38" y="192" width="50" height="22" rx="4" fill="#e9f0e9" stroke="#c7dad4" stroke-width="0.7"/>
+  <text x="63" y="206.2" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9" font-weight="600" fill="#215855">/refine</text>
+  <text x="95" y="201" font-family="'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="10" font-weight="600" fill="#263b3a">分层审校与增量修订</text>
+  <text x="95" y="213.5" font-family="'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="8" fill="#5c6b66">规则校验与差异补丁回写</text>
+
+  <rect x="32" y="229" width="188" height="24" rx="6" fill="#f5f3ec" stroke="#dddcd2" stroke-width="0.8"/>
+  <path d="M46 235.5 L51 237.2 V241.5 C51 244.2 48.8 245.8 46 246.7 C43.2 245.8 41 244.2 41 241.5 V237.2 Z" fill="none" stroke="#25634d" stroke-width="1.2" stroke-linejoin="round"/>
+  <path d="M44.1 241.1 L45.5 242.5 L48.1 239.7" fill="none" stroke="#25634d" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="56" y="244" font-family="ui-monospace, 'PingFang SC', 'Microsoft YaHei', monospace, sans-serif" font-size="8.6" font-weight="500" fill="#263b3a">Seatbelt / bwrap 断网沙箱</text>
+
+  <rect x="244" y="66" width="256" height="196" rx="14" fill="#fffdf7" stroke="#b18a51" stroke-width="1.6"/>
+  <g clip-path="url(#clip-right-panel-builder)">
+    <rect x="244" y="66" width="256" height="196" fill="url(#dot-grid-builder)"/>
+  </g>
+  <rect x="244" y="66" width="256" height="196" rx="14" fill="none" stroke="#b18a51" stroke-width="1.6"/>
+
+  <text x="256" y="85.5" font-family="'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="10" font-weight="600" fill="#263b3a">分层结构审阅表 · TopicDraftBundle</text>
+  <rect x="448" y="73.5" width="40" height="16" rx="4" fill="#f5ece0" stroke="#dfc6aa" stroke-width="0.7"/>
+  <text x="468" y="84.5" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="7.5" font-weight="600" fill="#965c39">DRAFT</text>
+  <line x1="256" y1="94" x2="488" y2="94" stroke="#e6dcc6" stroke-width="1"/>
+
+  <rect x="256" y="102" width="232" height="34" rx="6" fill="#fffcf6" stroke="#dddcd2" stroke-width="0.8"/>
+  <circle cx="267" cy="119" r="3" fill="#296b68"/>
+  <text x="276" y="122.5" font-family="'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="10" font-weight="600" fill="#263b3a">高温烧结工序</text>
+  <text x="348" y="122.2" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="7.8" fill="#5c6b66">process_node</text>
+  <rect x="444" y="110" width="36" height="18" rx="4" fill="#e9f0e9" stroke="#c7dad4" stroke-width="0.6"/>
+  <text x="462" y="122" text-anchor="middle" font-family="'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="8.8" font-weight="600" fill="#215855">实体</text>
+
+  <rect x="256" y="142" width="232" height="34" rx="6" fill="#fffcf6" stroke="#dddcd2" stroke-width="0.8"/>
+  <circle cx="267" cy="159" r="3" fill="#b57750"/>
+  <text x="276" y="162.5" font-family="'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="10" font-weight="600" fill="#263b3a">烧结温区 °C</text>
+  <text x="348" y="162.2" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="7.8" fill="#5c6b66">metric · 720-800</text>
+  <rect x="444" y="150" width="36" height="18" rx="4" fill="#f5ece0" stroke="#dfc6aa" stroke-width="0.6"/>
+  <text x="462" y="162" text-anchor="middle" font-family="'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="8.8" font-weight="600" fill="#965c39">指标</text>
+
+  <rect x="256" y="182" width="232" height="37" rx="6" fill="#edf5f0" stroke="#bdd8c9" stroke-width="0.9"/>
+  <circle cx="268" cy="200.5" r="5.5" fill="#25634d"/>
+  <path d="M265.4 200.6 L267.3 202.5 L270.8 198.6" fill="none" stroke="#edf5f0" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="280" y="197.5" font-family="'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="9.5" font-weight="600" fill="#25634d">G12 负边界拦截: 剔除 XRD 越界项</text>
+  <text x="280" y="210.5" font-family="'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="7.8" fill="#2e6e58">跨模块仪器项自动剥离 · 门禁校验通过</text>
+
+  <rect x="256" y="227" width="232" height="26" rx="7" fill="#296b68"/>
+  <text x="372" y="243.5" text-anchor="middle" font-family="'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="10.2" font-weight="600" fill="#fffcf6">提交正式治理队列</text>
+</svg>

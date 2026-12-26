@@ -1,214 +1,116 @@
 <div align="center">
 
-<img src="./frontend/public/logo.svg" alt="AI4S Ontology Logo" width="76" height="76" />
+<img src="./docs/assets/hero-atlas-desk.svg" alt="AI4S Ontology — Scholarly Atlas Drafting Desk" width="100%" />
+
+<br/>
+
+<img src="./frontend/public/logo.svg" alt="AI4S Ontology Logo" width="56" height="56" />
 
 # AI4S Ontology
 
-**Controlled Scientific Ontology Construction, Interactive Atlas & Evolution Platform for AI for Science**
+**Compile scientific literature and engineering standards into verifiable, gated, Git-versioned living ontologies**
 
 [简体中文](./README.md) · [English](./README_EN.md)
 
-[![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-296b68?style=flat-square)](#quick-start)
-[![React 18 + Vite](https://img.shields.io/badge/Frontend-React%2018%20%2B%20Vite-296b68?style=flat-square)](#tech-stack)
-[![AntV G6 5](https://img.shields.io/badge/Graph-AntV%20G6%205-b57750?style=flat-square)](#2-interactive-ontology-atlas-scholarly-atlas--antv-g6)
-[![Docker + bwrap](https://img.shields.io/badge/Sandbox-Seatbelt%20%2F%20bwrap%20%2F%20Docker-5c6b66?style=flat-square)](#docker--team-deployment-tag-based-release--rollback)
+`Panorama V1.0 (M1–M8)` · `Scholarly Atlas & AntV G6` · `Seatbelt / bwrap Air-Gapped Sandboxes` · `Dual-Repo Git-Tag Governance`
+
+<br/>
+
+<img src="./docs/assets/status-ledger.svg" alt="AI4S Ontology v1.1.0 Status Ledger" width="100%" />
 
 </div>
 
----
+## 🧭 Core Workspaces & Dual-Repo Governance
 
-**AI4S Ontology** is a TBox ontology engineering platform built for AI for Science and materials research teams. It unifies a top-level **M1–M8 scientific ontology skeleton**, **interactive multi-domain graph inspection**, an **evidence-grounded dual-agent harness**, and **dual-repository controlled release governance** under the restrained **Scholarly Atlas** design system (Warm Paper `#f4f1ea` · Ivory `#fffcf6` · Celadon `#296b68` · Copper `#b57750`).
+Inspect the platform directly through its five foundational engineering views:
 
-## Interface Showcase
+<table>
+<tr>
+<td width="50%" valign="top">
+<a href="./docs/ARCHITECTURE.md"><img src="./docs/assets/card-panorama-m1-m8.svg" alt="Panorama V1.0 M1–M8 Orthogonal Skeleton" width="100%" /></a>
+<br/><b>Panorama V1.0 · Orthogonal M1–M8 Spine</b> <sub><a href="./docs/ARCHITECTURE.md">Architecture</a> · <a href="./docs/images/panorama-m1-m8.png">Live Shot</a></sub>
+<br/><sub>Decouples physical causality <code>OnticDomain (M1–M5)</code> from observational provenance <code>EpistemicDomain (M6–M8)</code> along strict <code>(Domain × Single Module)</code> coordinates aligned with <code>CHAMEO / SOSA / Pure L0</code>, keeping unbuilt slots explicitly blank.</sub>
+</td>
+<td width="50%" valign="top">
+<a href="./docs/UI-SPEC.md"><img src="./docs/assets/card-atlas-g6.svg" alt="Scholarly Atlas and AntV G6 Graph" width="100%" /></a>
+<br/><b>Scholarly Atlas &amp; AntV G6 Graph</b> <sub><a href="./docs/UI-SPEC.md">UI Spec</a> · <a href="./docs/images/ontology-atlas-g6.png">Live Shot</a></sub>
+<br/><sub>Renders orthogonal class-inheritance trees, native/inherited attribute cards, and relation topologies on AntV G6 5; <code>AtlasTermInspector</code> unifies modeling rationale, <code>EMMO</code> alignments, verbatim DOI/page anchors, and an inline PDF reader drawer.</sub>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<a href="./docs/EXTRACTION-SPEC.md"><img src="./docs/assets/card-builder-agent.svg" alt="AGENT 01 Ontology Builder" width="100%" /></a>
+<br/><b>Ontology Builder · AGENT 01</b> <sub><a href="./docs/EXTRACTION-SPEC.md">Extraction Spec</a> · <a href="./docs/images/dual-agent-workspace.png">Live Shot</a></sub>
+<br/><sub>Locks each authoring session to a single module coordinate and loads modeling skills on demand through <code>/search → /build → /refine</code>; enforces <code>G12</code> negative boundary checks and layered review tables before emitting a structured <code>TopicDraftBundle</code>.</sub>
+</td>
+<td width="50%" valign="top">
+<a href="./docs/EXTRACTION-SPEC.md"><img src="./docs/assets/card-qa-agent.svg" alt="AGENT 02 Citation-Bound Knowledge QA" width="100%" /></a>
+<br/><b>Citation-Bound Knowledge QA · AGENT 02</b> <sub><a href="./docs/EXTRACTION-SPEC.md">QA Spec</a> · <a href="./docs/images/dual-agent-workspace.png">Live Shot</a></sub>
+<br/><sub>Pairs a streaming reading column with a 3-tab research canvas (Evidence Cards / Graph Locator / Full-Text &amp; PDF), combining TBox multi-hop traversal with controlled academic search, deterministic <code>citations.json</code> checks, zero-evidence refusal, and cross-module routing.</sub>
+</td>
+</tr>
+<tr>
+<td colspan="2" valign="top">
+<a href="./docs/DEPLOYMENT.md"><img src="./docs/assets/card-dual-repo-governance.svg" alt="Dual-Repo Separation, StructuralGate and Container Sandbox Topology" width="100%" /></a>
+<br/><b>Dual-Repo Separation, StructuralGate &amp; Tag-Gated Releases</b> <sub><a href="./docs/ARCHITECTURE.md">Dual-Repo Spec</a> · <a href="./docs/DEPLOYMENT.md">Deployment</a></sub>
+<br/><sub>Decouples domain-agnostic engine code (<code>ai4s-ontology</code>) from versioned ontology assets (<code>ai4s-ontology-data</code>) via <code>ONTOLOGY_DATA_DIR</code>; validates <code>subgraph_upsert</code> patches and auto-rebases through six deterministic <code>StructuralGate</code> rules before stamping immutable <code>git tag &lt;domain&gt;/&lt;version&gt;</code> releases and compiling zero-link single-file offline <code>atlas.html</code> snapshots.</sub>
+</td>
+</tr>
+</table>
 
-### Panorama V1.0 Skeleton (`M1–M8`)
-![AI4S Ontology Panorama V1.0](./docs/images/panorama-m1-m8.png)
+<details>
+<summary><b>📸 Live High-Resolution Interface Screenshots (Panorama · AntV G6 Atlas · Domain Agents · Team Sign-In)</b></summary>
+<br/>
+<table>
+<tr>
+<td width="50%" valign="top">
+<img src="./docs/images/panorama-m1-m8.png" alt="Panorama V1.0 Live Screenshot" width="100%" />
+<br/><sub><b>Panorama V1.0</b> · <code>OnticDomain × EpistemicDomain</code> orthogonal alignment view</sub>
+</td>
+<td width="50%" valign="top">
+<img src="./docs/images/ontology-atlas-g6.png" alt="Interactive Ontology Atlas Live Screenshot" width="100%" />
+<br/><sub><b>Scholarly Atlas</b> · AntV G6 inheritance tree &amp; <code>AtlasTermInspector</code> verbatim provenance</sub>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<img src="./docs/images/dual-agent-workspace.png" alt="Domain Agents Plaza Live Screenshot" width="100%" />
+<br/><sub><b>Domain Agents Hub</b> · Ontology Builder &amp; Citation-Bound Knowledge QA entry</sub>
+</td>
+<td width="50%" valign="top">
+<img src="./docs/images/formal-login.png" alt="Formal Team Sign-In Live Screenshot" width="100%" />
+<br/><sub><b>Controlled Team Sign-In</b> · Server-hosted API keys &amp; admin-governed access</sub>
+</td>
+</tr>
+</table>
+</details>
 
-### Interactive Ontology Atlas (Scholarly Atlas & AntV G6)
-![AI4S Ontology Interactive Atlas](./docs/images/ontology-atlas-g6.png)
+## ⚡ Quick Start & Deployment
 
-### Dual-Agent Workspace (Ontology Builder & Knowledge QA)
-![AI4S Ontology Dual-Agent Workspace](./docs/images/dual-agent-workspace.png)
-
----
-
-## System Architecture
-
-The platform enforces **Dual-Repo Physical Separation** and **least-privilege OS sandboxing**: this repository (`ai4s-ontology`) contains strictly domain-agnostic engine code, UI, and validation contracts, while domain ontology snapshots, domain-specific extraction rules, and immutable Git release tags live in a dedicated external asset repository (`ai4s-ontology-data`).
-
-```mermaid
-flowchart LR
-    subgraph Client["Frontend Workbench (React 18 + TypeScript + AntV G6)"]
-        UI1["Panorama Skeleton (V1.0 M1-M8)"]
-        UI2["Ontology Atlas (Scholarly Atlas & Inspector)"]
-        UI3["Dual Agents (QA Split Canvas & Builder)"]
-        UI4["Review & Release (Diff & Release Center)"]
-    end
-
-    subgraph Backend["FastAPI Backend (Python 3.12 + SQLite WAL/FTS5)"]
-        Auth["Team Auth (scrypt + HMAC Cookie)"]
-        Meta["Meta-Schema & Gates (StructuralGate)"]
-        Gov["Governance Engine (Review & Git Tagging)"]
-        Harness["Dual-Agent Harness (Session Isolation + OS Sandbox)"]
-        Export["Offline Compiler (Zero-Link Single-File HTML)"]
-    end
-
-    subgraph Storage["Dual-Repo Separated Storage"]
-        DataRepo["Domain Asset Repo (ai4s-ontology-data)"]
-        Corpus["Read-Only Corpus (External Paper Corpus)"]
-        StateDB["Index & Review State (.workbench/state.sqlite3)"]
-    end
-
-    Client --> Auth
-    Auth --> Meta
-    Auth --> Gov
-    Auth --> Harness
-    Meta --> Export
-    Gov --> DataRepo
-    Gov --> StateDB
-    Harness --> DataRepo
-    Harness -. "Manifest-Gated Read-Only" .-> Corpus
-```
-
----
-
-## Four Core Capabilities
-
-### 1. Panorama V1.0 Ontology Skeleton (`M1–M8`)
-- **Orthogonal Ontic ⊥ Epistemic Decoupling**: Separates `OnticDomain` (**M1 Composition → M2 Process → M3 Structure → M4 Property → M5 Performance**) from `EpistemicDomain` (**M6 MethodTool → M7 CognitiveActivity → M8 ObservationData**).
-- **`(Domain × Single Module)` Coordinate System**: Mounts cross-domain materials graphs (e.g., steel, aluminum alloys, LFP cathodes, and future domains) cleanly by module alongside upper-level standard alignments (CHAMEO / SOSA / Pure L0), keeping unbuilt modules explicitly blank.
-
-### 2. Interactive Ontology Atlas (Scholarly Atlas & AntV G6)
-- **Orthogonal Hierarchy Tree & Relation Topology**: Powered by **AntV G6 5** to visualize class inheritance chains, native vs. inherited attribute cards, and cross-module shared objects with instant M1–M8 module filtering.
-- **Evidence-First Term Inspector (`AtlasTermInspector`)**: Displays term definitions, modeling rationale, external standard IRI alignments (e.g., EMMO), verbatim DOI evidence anchors with page/paragraph locations, an inline literature reader/PDF drawer, and one-click actions to ask questions or file change proposals from any node.
-
-### 3. Minimalist Dual-Agent Harness
-- **Per-Session Isolation & OS Sandboxing**: Concurrent sessions are isolated by `session_id` and executed inside network-isolated OS sandboxes (**macOS Seatbelt** or **Linux/Docker `bubblewrap`**), protecting server secrets and unincluded corpus files.
-- **Knowledge QA Agent**: Split research canvas pairing a streaming reading view with a tabbed evidence/graph/literature workbench; uses the ontology graph as a silent retrieval backbone supplemented by controlled academic web search, strictly citing verifiable evidence and refusing unsupported claims.
-- **Ontology Builder Agent**: On-demand skill loading with a `/search` → `/build` → `/refine` workflow that confirms modeling design before generating structured `TopicDraftBundle` drafts for formal review.
-
-### 4. Dual-Repo Separation & Controlled Release Governance
-- **Physical Code/Data Boundary**: Mounts `ai4s-ontology-data` via `ONTOLOGY_DATA_DIR`, allowing new scientific domains to onboard without touching platform code.
-- **Deterministic Structural Gates & Git-Tagged Releases**: Supports `subgraph_upsert` incremental merges and `full_snapshot` reconciliation, automatic patch rebasing, six deterministic `StructuralGate` checks (including verbatim evidence verification), owner approval/rejection audit trails, and automatic `git tag <domain>/<version>` releases.
-- **Zero-External-Link Offline HTML Compiler**: Compiles any release or draft into a self-contained single-file interactive HTML snapshot usable completely offline.
-
----
-
-## Tech Stack
-
-| Layer | Technologies |
-| --- | --- |
-| **Frontend** | React 18 · TypeScript 5 · Vite 5 · AntV G6 5 · KaTeX · Scholarly Atlas CSS Tokens |
-| **Backend** | Python 3.12 · FastAPI · Pydantic v2 · SQLite (WAL + FTS5) · Uvicorn |
-| **Security & Isolation** | `scrypt` password hashing + HMAC-SHA256 `HttpOnly` cookies · macOS Seatbelt / Linux `bubblewrap` |
-| **Deployment** | Multi-arch Docker (`linux/amd64`, `linux/arm64`) · Caddy 2 (unbuffered SSE) · Git-tag deploy script |
-
----
-
-## Repository Layout
-
-```text
-ai4s-ontology/
-├── backend/                     # FastAPI backend & core ontology engines
-│   ├── pyproject.toml           # Python package metadata (ai4s-ontology)
-│   ├── workbench/
-│   │   ├── main.py              # FastAPI entry point, API routes & SPA hosting
-│   │   ├── auth.py              # Built-in team authentication, RBAC & rate limiting
-│   │   ├── config.py            # Environment settings & smooth path fallback
-│   │   ├── meta_schema/         # Meta-Schema contracts, Atlas V1, gates & offline HTML
-│   │   ├── governance/          # Snapshot store, SQLite WAL/FTS5, proposals & Git releases
-│   │   ├── extraction/          # Builder agent session runtime, academic search & sandbox
-│   │   ├── qa_engine/           # QA agent, in-memory graph tool, sandbox bridge & LLM config
-│   │   └── plugin_host/         # TopicDraftBundle importer & on-demand modeling skills
-│   └── tests/                   # Backend unit & contract regression test suite
-├── frontend/                    # React + Vite + TypeScript web application
-│   ├── public/                  # Vector emblem (logo.svg) & browser icon (favicon.svg)
-│   └── src/
-│       ├── components/          # Panorama, AntV G6 Atlas, Dual Agents, Auth & Releases
-│       └── styles/              # Scholarly Atlas unified CSS tokens & stylesheets
-├── e2e/                         # Playwright end-to-end verification suite
-├── docs/                        # Architecture blueprint, deployment guide, ADRs & screenshots
-├── Dockerfile                   # Multi-arch production container (with bwrap & poppler-utils)
-├── docker-compose.yml           # Dual-container stack (ai4s-ontology + Caddy)
-├── deploy.sh                    # Tag-based deployment & rollback script
-└── Makefile                     # Common dev, build, and test targets
-```
-
----
-
-## Quick Start
-
-### Prerequisites
-- Python `>= 3.11` (`3.12` + `uv` recommended)
-- Node.js `>= 20` (`22` recommended)
-- `poppler-utils` (`pdftotext` for PDF parsing) and `ripgrep` (`rg`)
-
-### Local Development
+Tag-pinned multi-arch Docker deployment (`ai4s-ontology + Caddy 2` with unbuffered SSE) for Linux servers or Apple Silicon Mac mini (OrbStack):
 
 ```bash
-# 1. Clone the platform repository
-git clone https://github.com/Azhi-ss/ai4s-ontology.git
-cd ai4s-ontology
-
-# 2. Install backend virtualenv, frontend, and E2E dependencies
-make install
-
-# 3. (Optional) Bootstrap a standalone ontology asset repository from read-only materials
-backend/.venv/bin/python -m workbench.cli bootstrap-data \
-  --materials-dir /path/to/materials \
-  --data-dir /path/to/ai4s-ontology-data
-
-# 4. Build the frontend bundle and launch the same-origin full-stack server
-make build
-ONTOLOGY_DATA_DIR=/path/to/ai4s-ontology-data \
-  backend/.venv/bin/uvicorn workbench.main:app --host 127.0.0.1 --port 8000
+./deploy.sh                  # 1. Initialize .env with random admin password & HMAC signing secret
+$EDITOR .env                 # 2. Configure LLM endpoint/key plus HOST_DATA_DIR & HOST_CORPUS_DIR
+./deploy.sh                  # 3. Build from latest Git tag, start stack & run fail-closed bwrap check
+./deploy.sh v1.1.0           # 4. Deploy a specific release tag or roll back in one command
 ```
 
-> **Backward-Compatible Configuration Paths**: LLM and search configuration resolves `ONTOLOGY_CONFIG_DIR` first, then defaults to `~/.ai4s-ontology/` with automatic fallback to `~/.ontology-workbench/` if present. Sibling data and corpus defaults similarly prefer `ai4s-ontology-data` / `ai4s-ontology-corpus` while falling back to legacy directory names.
-
----
-
-## Testing & Verification
+Local single-user development (auth-free by default, protected by macOS Seatbelt sandboxing) and verification:
 
 ```bash
-# Frontend TypeScript check & production build
-npm --prefix frontend run build
-
-# Full backend unit & contract test suite
-make test
-# or: backend/.venv/bin/python -m pytest backend/tests -v
-
-# Full Playwright E2E suite (runs on an isolated ephemeral port)
-make e2e
+make install                 # Create Python 3.12 venv and install backend, frontend & Playwright deps
+make bootstrap               # (Optional) Idempotently initialize ../ai4s-ontology-data from materials
+make build && make dev-backend
+make test && make e2e        # Run backend contract tests & isolated-port Playwright E2E suite
 ```
 
----
+- **Controlled Team Access**: Enabling `WORKBENCH_AUTH_ENABLED=true` enforces admin-managed team accounts (`scrypt` + HMAC `HttpOnly` cookies) while keeping all LLM and search API keys strictly on the server.
+- **Smooth Path Compatibility**: Configuration resolves `ONTOLOGY_CONFIG_DIR` first, then `~/.ai4s-ontology/` (with automatic fallback to `~/.ontology-workbench/`), while sibling data and corpus paths default to `../ai4s-ontology-data` and `../ai4s-ontology-corpus`.
 
-## Docker & Team Deployment (Tag-Based Release / Rollback)
-
-With `WORKBENCH_AUTH_ENABLED=true`, the platform presents a formal Scholarly Atlas sign-in gate backed by built-in team accounts while keeping all LLM/search API keys strictly server-side.
-
-![AI4S Ontology Formal Sign-In](./docs/images/formal-login.png)
-
-```bash
-# 1. First run: generates .env with random admin password and signing secret
-./deploy.sh
-
-# 2. Edit .env to configure LLM endpoints/keys and HOST_DATA_DIR / HOST_CORPUS_DIR
-$EDITOR .env
-
-# 3. Build and deploy from the latest Git release tag with health & bwrap fail-closed checks
-./deploy.sh
-
-# 4. Deploy a pinned tag or roll back to a previous release tag
-./deploy.sh v1.1.0
-```
-
-For full deployment topology, automatic HTTPS via Caddy, AppArmor troubleshooting, and backup procedures, see [docs/DEPLOYMENT.md](./docs/DEPLOYMENT.md).
-
-## Documentation
-
-- [GLOSSARY.md](./GLOSSARY.md) — Domain terminology & bounded contexts
-- [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) — Architecture blueprint & dual-repo spec
-- [docs/DEPLOYMENT.md](./docs/DEPLOYMENT.md) — Team Docker deployment & migration guide
-- [CHANGELOG.md](./CHANGELOG.md) — Release history
+<div align="center">
+<br/>
+<img src="./docs/assets/archival-strip.svg" alt="AI4S Ontology Archival Monograph Emblems" width="92%" />
+<br/><br/>
+<sub>Deep Dives → <a href="./GLOSSARY.md">Glossary</a> · <a href="./docs/ARCHITECTURE.md">Architecture Blueprint</a> · <a href="./docs/EXTRACTION-SPEC.md">Extraction &amp; Verbatim Gate Spec</a> · <a href="./docs/UI-SPEC.md">UI Spec</a> · <a href="./docs/DEPLOYMENT.md">Docker Deployment</a> · <a href="./docs/adr/">ADR 0001–0016</a> · <a href="./CHANGELOG.md">Changelog (v1.1.0)</a></sub>
+</div>

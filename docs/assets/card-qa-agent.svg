@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 280" width="520" height="280" role="img" aria-label="AGENT 02 循证科学问答画布">
+  <defs>
+    <pattern id="dot-grid-qa" x="0" y="0" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="10" cy="10" r="0.9" fill="#cad2c5" opacity="0.65"/>
+    </pattern>
+    <clipPath id="clip-right-panel-qa">
+      <rect x="264" y="66" width="236" height="196" rx="14"/>
+    </clipPath>
+    <marker id="arrow-celadon" viewBox="0 0 8 8" refX="6.5" refY="4" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+      <path d="M0.8 1.2 L6.6 4 L0.8 6.8" fill="none" stroke="#296b68" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+  </defs>
+
+  <rect x="0.5" y="0.5" width="519" height="279" rx="16" fill="#f4f1ea" stroke="#dddcd2" stroke-width="1"/>
+
+  <text x="20" y="40" font-family="'Noto Serif SC', 'Songti SC', Georgia, serif" font-size="15" font-weight="600" fill="#263b3a">AGENT 02 · 循证科学问答画布</text>
+
+  <rect x="352" y="24" width="148" height="22" rx="4" fill="#edf5f0" stroke="#bdd8c9" stroke-width="0.9"/>
+  <circle cx="363" cy="35" r="3" fill="#25634d"/>
+  <text x="372" y="38.5" font-family="ui-monospace, 'PingFang SC', 'Microsoft YaHei', monospace, sans-serif" font-size="9" font-weight="600" fill="#25634d">citations.json 确定性核验</text>
+
+  <line x1="20" y1="56" x2="500" y2="56" stroke="#dddcd2" stroke-width="1"/>
+
+  <rect x="20" y="66" width="232" height="196" rx="14" fill="#fffcf6" stroke="#dddcd2" stroke-width="1"/>
+
+  <rect x="32" y="77" width="208" height="30" rx="6" fill="#f4f1ea" stroke="#e4e0d5" stroke-width="0.8"/>
+  <rect x="38" y="85" width="14" height="14" rx="3" fill="#263b3a"/>
+  <text x="45" y="95.2" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="8.5" font-weight="700" fill="#fffcf6">Q</text>
+  <text x="58" y="95.5" font-family="'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="9.5" font-weight="600" fill="#263b3a">球磨粒径如何影响 LFP 倍率性能？</text>
+
+  <text x="32" y="124" font-family="'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="8.5" font-weight="600" fill="#296b68">循证机制回答</text>
+  <text x="240" y="124" text-anchor="end" font-family="ui-monospace, 'PingFang SC', monospace, sans-serif" font-size="7.8" fill="#5c6b66">M2 · 证据已对齐</text>
+  <line x1="32" y1="130" x2="240" y2="130" stroke="#ece8de" stroke-width="0.9"/>
+
+  <text x="32" y="145" font-family="'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="9.2" fill="#263b3a">优化球磨分散可显著细化 LFP 一次粒径，</text>
+  <text x="32" y="161" font-family="'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="9.2" fill="#263b3a">缩短 Li⁺ 固相扩散路径，提升倍率放电</text>
+  <rect x="206" y="150.5" width="20" height="13" rx="4" fill="#e9f0e9" stroke="#c7dad4" stroke-width="0.6"/>
+  <text x="216" y="159.8" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="7.6" font-weight="700" fill="#215855">[1]</text>
+
+  <text x="32" y="177" font-family="'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="9.2" fill="#263b3a">容量保持率；过度球磨则易诱发表面缺陷</text>
+  <text x="32" y="193" font-family="'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="9.2" fill="#263b3a">并增大界面副反应阻抗。</text>
+  <rect x="140" y="182.5" width="20" height="13" rx="4" fill="#e9f0e9" stroke="#c7dad4" stroke-width="0.6"/>
+  <text x="150" y="191.8" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="7.6" font-weight="700" fill="#215855">[2]</text>
+
+  <rect x="32" y="209" width="208" height="42" rx="8" fill="#f5ece0" stroke="#dfc6aa" stroke-width="0.9"/>
+  <rect x="40" y="216" width="96" height="13" rx="3" fill="#fffcf6" stroke="#dfc6aa" stroke-width="0.6"/>
+  <text x="88" y="225.2" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="7.2" font-weight="600" fill="#965c39">qa-module-redirect</text>
+  <text x="232" y="225.2" text-anchor="end" font-family="'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="7.5" fill="#965c39">拒答越界臆测</text>
+  <text x="40" y="242.8" font-family="'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="9.4" font-weight="700" fill="#965c39">跨模块分流 → M6 工具与手段</text>
+
+  <rect x="264" y="66" width="236" height="196" rx="14" fill="#fffdf7" stroke="#296b68" stroke-width="1.4"/>
+  <g clip-path="url(#clip-right-panel-qa)">
+    <rect x="264" y="66" width="236" height="196" fill="url(#dot-grid-qa)"/>
+  </g>
+  <rect x="264" y="66" width="236" height="196" rx="14" fill="none" stroke="#296b68" stroke-width="1.4"/>
+
+  <line x1="276" y1="93" x2="488" y2="93" stroke="#dddcd2" stroke-width="1"/>
+  <text x="304" y="85" text-anchor="middle" font-family="'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="9.8" font-weight="700" fill="#215855">证据卡</text>
+  <line x1="278" y1="93" x2="330" y2="93" stroke="#296b68" stroke-width="2"/>
+  <text x="372" y="85" text-anchor="middle" font-family="'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="9.8" font-weight="500" fill="#5c6b66">图谱定位</text>
+  <text x="448" y="85" text-anchor="middle" font-family="'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="9.8" font-weight="500" fill="#5c6b66">原文 PDF</text>
+
+  <rect x="276" y="103" width="212" height="70" rx="6" fill="#fffcf6" stroke="#ece6da" stroke-width="0.8"/>
+  <rect x="276" y="103" width="2.5" height="70" rx="1" fill="#b57750"/>
+  <rect x="285" y="110" width="18" height="12" rx="3" fill="#e9f0e9" stroke="#c7dad4" stroke-width="0.5"/>
+  <text x="294" y="118.6" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="7.4" font-weight="700" fill="#215855">[1]</text>
+  <text x="308" y="118.8" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="7.4" fill="#5c6b66">doi:10.1016/j.jpowsour.2023…</text>
+  <text x="285" y="135.5" font-family="'Noto Serif SC', 'Songti SC', Georgia, serif" font-size="8.6" fill="#263b3a">“D50 由 1.8 μm 降至 0.45 μm 后，5C</text>
+  <text x="285" y="149.5" font-family="'Noto Serif SC', 'Songti SC', Georgia, serif" font-size="8.6" fill="#263b3a">放电比容量从 98 升至 124 mAh/g。”</text>
+  <text x="285" y="164.5" font-family="'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="7.6" font-weight="500" fill="#965c39">p.4 · 表 2 · 原文逐字锚定</text>
+
+  <rect x="276" y="181" width="212" height="69" rx="8" fill="#f4f1ea" stroke="#dddcd2" stroke-width="0.8"/>
+  <text x="285" y="195" font-family="'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="8.2" font-weight="600" fill="#5c6b66">多跳 TBox 骨架对齐</text>
+  <text x="479" y="194.8" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="7.4" font-weight="600" fill="#215855">2-HOP</text>
+
+  <rect x="284" y="205" width="54" height="27" rx="6" fill="#e9f0e9" stroke="#296b68" stroke-width="1"/>
+  <text x="311" y="221.8" text-anchor="middle" font-family="'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="8.5" font-weight="600" fill="#215855">球磨分散</text>
+
+  <line x1="338" y1="218.5" x2="354" y2="218.5" stroke="#296b68" stroke-width="1.2" marker-end="url(#arrow-celadon)"/>
+  <text x="346.5" y="242" text-anchor="middle" font-family="'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="7" fill="#5c6b66">调控</text>
+
+  <rect x="355" y="205" width="54" height="27" rx="6" fill="#fffcf6" stroke="#b18a51" stroke-width="1"/>
+  <text x="382" y="221.8" text-anchor="middle" font-family="'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="8.5" font-weight="600" fill="#263b3a">一次粒径</text>
+
+  <line x1="409" y1="218.5" x2="425" y2="218.5" stroke="#296b68" stroke-width="1.2" marker-end="url(#arrow-celadon)"/>
+  <text x="417.5" y="242" text-anchor="middle" font-family="'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="7" fill="#5c6b66">决定</text>
+
+  <rect x="426" y="205" width="54" height="27" rx="6" fill="#edf5f0" stroke="#25634d" stroke-width="1"/>
+  <text x="453" y="221.8" text-anchor="middle" font-family="'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="8.5" font-weight="600" fill="#25634d">倍率容量</text>
+</svg>
