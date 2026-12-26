@@ -7,6 +7,8 @@ import {
   type DomainInfo,
   type PanoramaCoverageResponse,
 } from '../../types/ontology';
+import { AtlasSelect } from '../common/AtlasSelect';
+import { formatDisplayVersion, formatVersionTitle } from '../../utils/versionFormat';
 import { isAtlasModuleId } from './qaScopeHelpers';
 
 const ONTIC_MODULES = ATLAS_V1_MODULES.filter((m) => m.domain === 'ontic');
@@ -128,20 +130,20 @@ export const QaScopeSelectorPanel: React.FC<QaScopeSelectorPanelProps> = ({
                 </span>
                 <span className="wrap-anywhere">{dom.display_name}</span>
               </button>
-              <select
+              <AtlasSelect
+                size="sm"
                 className="qa-scope-version-select"
-                data-testid={`qa-scope-version-${dom.id}`}
-                aria-label={`${dom.display_name} 版本`}
+                testId={`qa-scope-version-${dom.id}`}
+                ariaLabel={`${dom.display_name} 版本`}
                 value={chosenVersion}
                 disabled={streaming}
-                onChange={(e) => onChangeScopeVersion(dom, e.target.value)}
-              >
-                {versions.map((ver) => (
-                  <option key={ver} value={ver}>
-                    {ver}
-                  </option>
-                ))}
-              </select>
+                options={versions.map((ver) => ({
+                  value: ver,
+                  label: formatDisplayVersion(ver),
+                  title: formatVersionTitle(ver),
+                }))}
+                onChange={(nextVer) => onChangeScopeVersion(dom, nextVer)}
+              />
             </div>
           );
         })}

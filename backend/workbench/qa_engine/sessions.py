@@ -14,6 +14,7 @@ from typing import Any
 from workbench.meta_schema.atlas_v1 import normalize_module_id
 from workbench.qa_engine.freehand_runtime.calltrace import trace_dir as freehand_trace_dir
 from workbench.qa_engine.trace_extractor import build_trace_steps_from_tools
+from workbench.qa_engine.trace_title_resolver import enrich_trace_steps_with_titles
 
 _VALID_SESSION_RE = re.compile(r"^[A-Za-z0-9_-]{4,64}$")
 _RESERVED_SESSION_FILES = frozenset(
@@ -285,35 +286,51 @@ def _enrich_legacy_trace_steps(
     *,
     data_dir: Path | None = None,
     session_dir: Path | None = None,
+    domain_ids: list[str] | None = None,
 ) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     for msg in messages:
         if not isinstance(msg, dict):
             continue
-        if (
-            msg.get("role") == "assistant"
-            and not msg.get("trace_steps")
-            and isinstance(msg.get("tools"), list)
-            and msg.get("tools")
-        ):
-            enriched = dict(msg)
-            enriched["trace_steps"] = build_trace_steps_from_tools(
-                msg["tools"], data_dir=data_dir, session_dir=session_dir
-            )
-            out.append(enriched)
+        if msg.get("role") == "assistant":
+            existing_traces = msg.get("trace_steps")
+            if (
+                not existing_traces
+                and isinstance(msg.get("tools"), list)
+                and msg.get("tools")
+            ):
+                enriched = dict(msg)
+                enriched["trace_steps"] = build_trace_steps_from_tools(
+                    msg["tools"], data_dir=data_dir, session_dir=session_dir
+                )
+                out.append(enriched)
+            elif isinstance(existing_traces, list) and existing_traces and data_dir is not None:
+                enriched = dict(msg)
+                enriched["trace_steps"] = enrich_trace_steps_with_titles(
+                    existing_traces, data_dir=data_dir, domain_ids=domain_ids
+                )
+                out.append(enriched)
+            else:
+                out.append(msg)
         else:
             out.append(msg)
     return out
 
 
-def read_ui_messages(session_dir: Path, data_dir: Path | None = None) -> list[dict[str, Any]]:
+def read_ui_messages(
+    session_dir: Path,
+    data_dir: Path | None = None,
+    domain_ids: list[str] | None = None,
+) -> list[dict[str, Any]]:
     """Read UI chat display messages (.ui_messages.json), with fallback for legacy list transcripts."""
     ui_path = session_dir / _UI_MESSAGES_FILE
     if ui_path.is_file():
         try:
             raw = json.loads(ui_path.read_text(encoding="utf-8"))
             if isinstance(raw, list):
-                return _enrich_legacy_trace_steps(raw, data_dir=data_dir, session_dir=session_dir)
+                return _enrich_legacy_trace_steps(
+                    raw, data_dir=data_dir, session_dir=session_dir, domain_ids=domain_ids
+                )
         except Exception:
             pass
     tpath = session_dir / "transcript.json"
@@ -321,7 +338,9 @@ def read_ui_messages(session_dir: Path, data_dir: Path | None = None) -> list[di
         try:
             raw = json.loads(tpath.read_text(encoding="utf-8"))
             if isinstance(raw, list):
-                return _enrich_legacy_trace_steps(raw, data_dir=data_dir, session_dir=session_dir)
+                return _enrich_legacy_trace_steps(
+                    raw, data_dir=data_dir, session_dir=session_dir, domain_ids=domain_ids
+                )
         except Exception:
             pass
     return []
@@ -377,7 +396,12 @@ def get_session(data_dir: Path, session_id: str) -> dict[str, Any]:
     if not (sdir / "meta.json").is_file():
         raise FileNotFoundError(f"Session not found: {session_id}")
     meta = read_session_meta(sdir)
-    messages = read_ui_messages(sdir, data_dir=data_dir)
+    dom_ids = [
+        str(sc.get("domain_id") or "").strip()
+        for sc in (meta.get("scopes") or [])
+        if isinstance(sc, dict) and str(sc.get("domain_id") or "").strip()
+    ]
+    messages = read_ui_messages(sdir, data_dir=data_dir, domain_ids=dom_ids or None)
     if len(messages) > int(meta.get("message_count") or 0):
         meta["message_count"] = len(messages)
         meta["scope_locked"] = True

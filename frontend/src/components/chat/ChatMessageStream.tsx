@@ -332,6 +332,11 @@ export const ChatMessageStream: React.FC<ChatMessageStreamProps> = ({
             const parsed = parsedByMsgId.get(msg.id);
             const isTurnBound = msg.id === activeCanvasMsgId;
             const turnIdx = assistantMessages.findIndex((m) => m.id === msg.id) + 1;
+            const hasRedirectBlock = Boolean(
+              parsed?.proseBlocks.some(
+                (blk) => blk.kind === 'module_redirect' || blk.kind === 'pending_redirect',
+              ),
+            );
 
             return (
               <div
@@ -345,6 +350,7 @@ export const ChatMessageStream: React.FC<ChatMessageStreamProps> = ({
                   citations={msg.citations}
                   metrics={msg.metrics}
                   streaming={msg.streaming}
+                  hasAnswerProse={Boolean((msg.content || '').trim())}
                 />
 
                 {hasMultipleAssistantTurns && (
@@ -370,9 +376,9 @@ export const ChatMessageStream: React.FC<ChatMessageStreamProps> = ({
                   </div>
                 )}
 
-                {msg.refused && (
+                {msg.refused && !hasRedirectBlock && (
                   <div>
-                    <span className="tag tag-warning">馆藏未覆盖说明</span>
+                    <span className="tag tag-warning">本地文献未覆盖说明</span>
                   </div>
                 )}
 

@@ -1,10 +1,11 @@
 import { expect, type Page } from '@playwright/test';
+import { selectAtlasOption } from './atlasSelectHelper';
 
 export async function runPureKnowledgeQaWebSearchAndMultiPageE2E(page: Page) {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
   await page.getByTestId('nav-chat').click();
-  await page.getByTestId('domain-selector').selectOption('steel');
+  await selectAtlasOption(page, page.getByTestId('domain-selector'), 'steel');
   await page.getByTestId('btn-new-session').click();
 
   // 1. Verify clean pure-knowledge QA composer: scope selector + Web Search toggle ON by default + zero upload/slash clutter

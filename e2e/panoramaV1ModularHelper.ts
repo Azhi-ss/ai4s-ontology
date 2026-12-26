@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test';
+import { expectAtlasValue, selectAtlasOption } from './atlasSelectHelper';
 
 export async function runPanoramaV1ModularE2E(page: Page) {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -55,7 +56,7 @@ export async function runPanoramaV1ModularE2E(page: Page) {
   // 3. View 1 -> Atlas deep-link (`查看图谱` switches domain & filters M2)
   await page.getByTestId('panorama-card-atlas-steel-M2').click();
   await expect(page.getByTestId('nav-atlas')).toHaveAttribute('aria-current', 'page');
-  await expect(page.getByTestId('domain-selector')).toHaveValue('steel');
+  await expectAtlasValue(page.getByTestId('domain-selector'), 'steel');
   await expect(page.getByTestId('atlas-m-filter-M2')).toHaveAttribute('aria-pressed', 'true');
   for (const mod of ['M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7', 'M8']) {
     const pill = page.getByTestId(`atlas-m-filter-${mod}`);
@@ -82,7 +83,7 @@ export async function runPanoramaV1ModularE2E(page: Page) {
 
   // Also test creating a locked single-module Builder session (steel + M2) and verify bypass pill removed
   await expect(page.getByTestId('builder-module-pill-all')).toHaveCount(0);
-  await page.getByTestId('builder-target-domain-select').selectOption('steel');
+  await selectAtlasOption(page, page.getByTestId('builder-target-domain-select'), 'steel');
   await page.getByTestId('builder-module-pill-M2').click();
   await expect(page.getByTestId('builder-module-mode-indicator')).toContainText('增量扩充');
   await page.getByTestId('builder-create-session-confirm').click();

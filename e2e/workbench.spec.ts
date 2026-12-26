@@ -11,6 +11,7 @@ import { runPureKnowledgeQaWebSearchAndMultiPageE2E } from './qaPureKnowledgeAnd
 import { runSplitResearchCanvasVariantBE2E } from './qaSplitResearchCanvasHelper';
 import { runReleaseAndGateWorkflowE2E } from './releaseWorkflowHelper';
 import { runConcurrentIsolatedSessionsE2E } from './concurrentSessionsHelper';
+import { expectAtlasValue, selectAtlasOption } from './atlasSelectHelper';
 
 const MATERIALS_DIR =
   process.env.ONTOLOGY_MATERIALS_DIR || '/Users/dp/.orca/bots/ontology-workbench/materials';
@@ -55,20 +56,20 @@ test.describe.serial('AI4S Ontology End-to-End Verification (E2E-01 to E2E-06)',
     const domainSelect = page.getByTestId('domain-selector');
     await expect(domainSelect).toBeVisible();
 
-    await domainSelect.selectOption('steel');
-    await expect(page.getByTestId('version-selector')).toHaveValue('0.4');
+    await selectAtlasOption(page, domainSelect, 'steel');
+    await expectAtlasValue(page.getByTestId('version-selector'), '0.4');
     await expect(page.getByTestId('atlas-tree')).toBeVisible();
     await expect(page.getByTestId('atlas-orthogonal-tree-view')).toBeVisible();
     await page.getByTestId('btn-atlas-mode-full').click();
     await expect(page.getByTestId('atlas-echarts-canvas').locator('canvas').first()).toBeVisible();
     await page.getByTestId('btn-atlas-lens-tree').click();
 
-    await domainSelect.selectOption('alu');
-    await expect(page.getByTestId('version-selector')).toHaveValue('1.0.0+import.15');
+    await selectAtlasOption(page, domainSelect, 'alu');
+    await expectAtlasValue(page.getByTestId('version-selector'), '1.0.0+import.15');
     await expect(page.getByTestId('atlas-tree')).toContainText('制造对象');
 
-    await domainSelect.selectOption('lfp');
-    await expect(page.getByTestId('version-selector')).toHaveValue('1.0.0+import.13');
+    await selectAtlasOption(page, domainSelect, 'lfp');
+    await expectAtlasValue(page.getByTestId('version-selector'), '1.0.0+import.13');
 
     // Verify unified Scholarly Atlas theme (#f4f1ea warm paper + #296b68 celadon accent) & unified sans-serif typography
     await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(244, 241, 234)');
@@ -149,8 +150,8 @@ test.describe.serial('AI4S Ontology End-to-End Verification (E2E-01 to E2E-06)',
     await page.getByTestId('nav-atlas').click();
 
     // Steel 0.4: 425 all-candidate entries collapse into 1 domain-level actionable gap (not 473)
-    await page.getByTestId('domain-selector').selectOption('steel');
-    await expect(page.getByTestId('version-selector')).toHaveValue('0.4');
+    await selectAtlasOption(page, page.getByTestId('domain-selector'), 'steel');
+    await expectAtlasValue(page.getByTestId('version-selector'), '0.4');
     await expect(page.getByTestId('gap-actionable-badge')).toHaveText('1');
 
     await page.getByTestId('btn-gap-drawer').click();
@@ -164,8 +165,8 @@ test.describe.serial('AI4S Ontology End-to-End Verification (E2E-01 to E2E-06)',
 
     // LFP 1.0.0+import.13: 14 actionable gaps (8 pending_expert_review + 6 historical),
     // while 34 in_graph_missing_anchor and 6 missing_source_file are counted separately (never mixed)
-    await page.getByTestId('domain-selector').selectOption('lfp');
-    await expect(page.getByTestId('version-selector')).toHaveValue('1.0.0+import.13');
+    await selectAtlasOption(page, page.getByTestId('domain-selector'), 'lfp');
+    await expectAtlasValue(page.getByTestId('version-selector'), '1.0.0+import.13');
     await expect(page.getByTestId('gap-actionable-badge')).toHaveText('14');
 
     await page.getByTestId('btn-gap-drawer').click();
@@ -225,8 +226,8 @@ test.describe.serial('AI4S Ontology End-to-End Verification (E2E-01 to E2E-06)',
     await page.goto('/');
     // Verify LFP V0.1 demo topic is integrated inside 变更与发版 queue
     await page.getByTestId('nav-releases').click();
-    await page.getByTestId('domain-selector').selectOption('lfp');
-    await expect(page.getByTestId('version-selector')).toHaveValue('1.0.0+import.13');
+    await selectAtlasOption(page, page.getByTestId('domain-selector'), 'lfp');
+    await expectAtlasValue(page.getByTestId('version-selector'), '1.0.0+import.13');
     const demoBanner = page.getByTestId('lfp-demo-banner');
     await expect(demoBanner).toBeVisible();
     await expect(demoBanner).toContainText('V0.1');
@@ -357,7 +358,7 @@ test.describe.serial('AI4S Ontology End-to-End Verification (E2E-01 to E2E-06)',
   }) => {
     await page.goto('/');
     await page.getByTestId('nav-chat').click();
-    await page.getByTestId('domain-selector').selectOption('lfp');
+    await selectAtlasOption(page, page.getByTestId('domain-selector'), 'lfp');
 
     // 1. Existing LFP sessions from E2E-04 remain visible even after switching global top-bar domain to steel/alu
     const sessionList = page.getByTestId('chat-session-list');
@@ -365,7 +366,7 @@ test.describe.serial('AI4S Ontology End-to-End Verification (E2E-01 to E2E-06)',
     const initialSessionCount = await sessionList.locator('.chat-session-item').count();
     expect(initialSessionCount).toBeGreaterThanOrEqual(1);
 
-    await page.getByTestId('domain-selector').selectOption('steel');
+    await selectAtlasOption(page, page.getByTestId('domain-selector'), 'steel');
     await expect(sessionList).toContainText('喷雾干燥到水分测定');
 
     // 2. Repeated clicks on "新建对话" enter clean unlocked draft without creating duplicate empty sessions
@@ -382,8 +383,8 @@ test.describe.serial('AI4S Ontology End-to-End Verification (E2E-01 to E2E-06)',
     await expect(page.getByTestId('qa-scope-module-all')).toHaveCount(0);
     await expect(page.getByTestId('qa-scope-option-steel')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByTestId('qa-scope-option-lfp')).toHaveAttribute('aria-pressed', 'false');
-    await expect(page.getByTestId('qa-scope-version-steel')).toHaveValue('0.4');
-    await expect(page.getByTestId('qa-scope-version-lfp')).toHaveValue('1.0.0+import.13');
+    await expectAtlasValue(page.getByTestId('qa-scope-version-steel'), '0.4');
+    await expectAtlasValue(page.getByTestId('qa-scope-version-lfp'), '1.0.0+import.13');
 
     // Verify starter prompt cards contain authentic domain QA examples and zero dev/governance jargon
     const starterBtns = page.getByTestId('agent-starter-prompt');
@@ -487,7 +488,7 @@ test.describe.serial('AI4S Ontology End-to-End Verification (E2E-01 to E2E-06)',
     await page.setViewportSize({ width: 1440, height: 900 });
 
     // 5. Switch global top bar to alu -> session & locked bar stay intact; clicking `[1]` opens the Steel literature drawer
-    await page.getByTestId('domain-selector').selectOption('alu');
+    await selectAtlasOption(page, page.getByTestId('domain-selector'), 'alu');
     await expect(lockedBar).toBeVisible();
     await expect(citationsCol).toContainText('馆藏文献');
     await page.getByTestId('agent-answer-body').last().getByTestId('qa-inline-ref-1').click();
@@ -515,7 +516,7 @@ test.describe.serial('AI4S Ontology End-to-End Verification (E2E-01 to E2E-06)',
 
       await page.reload();
       await page.getByTestId('nav-chat').click();
-      await page.getByTestId('domain-selector').selectOption('steel');
+      await selectAtlasOption(page, page.getByTestId('domain-selector'), 'steel');
       await page.getByTestId('btn-new-session').click();
 
       const curatedBtns = page.getByTestId('agent-starter-prompt');

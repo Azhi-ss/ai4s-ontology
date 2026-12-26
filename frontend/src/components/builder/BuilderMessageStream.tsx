@@ -20,6 +20,7 @@ import {
 } from './BuilderSlashCommandBar';
 import { BuilderTargetPicker } from './BuilderTargetPicker';
 import { formatBuilderModuleBadge, isValidAtlasModule } from './builderTargetHelpers';
+import { formatDisplayVersion, formatVersionTitle } from '../../utils/versionFormat';
 
 export interface BuilderTargetConfigGroup {
   domains: DomainInfo[];
@@ -201,10 +202,17 @@ export const BuilderMessageStream: React.FC<BuilderMessageStreamProps> = ({
               >
                 {formatBuilderModuleBadge(lockedModId)}
               </span>
-              <span className="builder-locked-scope">
+              <span
+                className="builder-locked-scope"
+                title={
+                  activeSession.mode === 'cold_start'
+                    ? undefined
+                    : formatVersionTitle(activeSession.baseline_version)
+                }
+              >
                 {activeSession.mode === 'cold_start'
                   ? `从零建新领域 · ${activeSession.domain_name || activeSession.domain_id}`
-                  : `已有领域增量 · ${activeSession.domain_name || activeSession.domain_id} @ ${activeSession.baseline_version}`}
+                  : `已有领域增量 · ${activeSession.domain_name || activeSession.domain_id} @ ${formatDisplayVersion(activeSession.baseline_version)}`}
               </span>
             </div>
             <button

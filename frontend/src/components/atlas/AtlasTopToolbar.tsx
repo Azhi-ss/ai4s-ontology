@@ -11,6 +11,7 @@ import {
   SidebarLeftIcon,
   SidebarRightIcon,
 } from '../common/ChromeIconButtons';
+import { AtlasSelect } from '../common/AtlasSelect';
 import { ATLAS_MODULE_FILTER_LABELS } from '../termHelpers';
 
 interface AtlasTopToolbarProps {
@@ -222,20 +223,17 @@ export const AtlasTopToolbar: React.FC<AtlasTopToolbarProps> = ({
           </div>
 
           {modules.length > 0 && (
-            <select
-              aria-label="原图谱内模块筛选"
-              data-testid="atlas-module-select"
+            <AtlasSelect
+              size="sm"
+              ariaLabel="原图谱内模块筛选"
+              testId="atlas-module-select"
               value={moduleFilter}
-              onChange={(e) => onModuleFilterChange(e.target.value)}
-              style={{ width: 'auto', minWidth: '130px' }}
-            >
-              <option value="all">全部子模块 ({modules.length})</option>
-              {modules.map((m) => (
-                <option key={m} value={m}>
-                  {m}
-                </option>
-              ))}
-            </select>
+              options={[
+                { value: 'all', label: `全部子模块 (${modules.length})` },
+                ...modules.map((m) => ({ value: m, label: m })),
+              ]}
+              onChange={onModuleFilterChange}
+            />
           )}
 
           <label className="switch-label">

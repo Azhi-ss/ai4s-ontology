@@ -7,6 +7,7 @@ import {
   type DomainRulesResponse,
   type ProcessStageId,
 } from '../types/ontology';
+import { formatDisplayVersion, formatVersionTitle } from '../utils/versionFormat';
 
 export interface ProposalDraftState {
   target_code: string | null;
@@ -84,7 +85,12 @@ export const AppGovernanceModals: React.FC<AppGovernanceModalsProps> = ({
                 <h2 style={{ fontSize: '18px', fontWeight: 700 }}>
                   {domainName} · 抽取规则 (domain-rules.txt)
                 </h2>
-                <p className="meta-text">绑定发布版：{selectedVersion}</p>
+                <p
+                  className="meta-text"
+                  title={formatVersionTitle(selectedVersion)}
+                >
+                  绑定发布版：{formatDisplayVersion(selectedVersion)}
+                </p>
               </div>
               <ChromeIconButton
                 label="关闭"

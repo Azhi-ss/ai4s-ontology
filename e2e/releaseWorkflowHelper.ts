@@ -2,6 +2,7 @@ import { expect, type BrowserContext, type APIRequestContext, type Page, type Te
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { expectAtlasValue, selectAtlasOption } from './atlasSelectHelper';
 
 export async function runReleaseAndGateWorkflowE2E(
   page: Page,
@@ -12,8 +13,8 @@ export async function runReleaseAndGateWorkflowE2E(
 ) {
   await page.goto('/');
   await page.getByTestId('nav-releases').click();
-  await page.getByTestId('domain-selector').selectOption('lfp');
-  await expect(page.getByTestId('version-selector')).toHaveValue('1.0.0+import.13');
+  await selectAtlasOption(page, page.getByTestId('domain-selector'), 'lfp');
+  await expectAtlasValue(page.getByTestId('version-selector'), '1.0.0+import.13');
 
   // 1. Open Import Modal -> bad inheritance cycle draft -> StructuralGate blocks
   await page.getByTestId('btn-open-import-modal').click();
@@ -143,7 +144,7 @@ export async function runReleaseAndGateWorkflowE2E(
   await expect(page.getByTestId('btn-approve-release')).toBeEnabled();
   await page.getByTestId('btn-approve-release').click();
 
-  await expect(page.getByTestId('version-selector')).toHaveValue('1.0.0+import.14');
+  await expectAtlasValue(page.getByTestId('version-selector'), '1.0.0+import.14');
   await expect(page.getByTestId('git-release-timeline')).toContainText('lfp/1.0.0+import.14');
   await expect(page.getByTestId('git-release-timeline')).toContainText('draft:e2e-good-nano-grain');
 
@@ -168,10 +169,10 @@ export async function runReleaseAndGateWorkflowE2E(
   await page.getByTestId('atlas-search-input').fill('纳米一次晶粒');
   await expect(page.getByTestId('atlas-tree')).toContainText('纳米一次晶粒');
 
-  await page.getByTestId('version-selector').selectOption('1.0.0+import.13');
+  await selectAtlasOption(page, page.getByTestId('version-selector'), '1.0.0+import.13');
   await expect(page.getByTestId('atlas-tree')).not.toContainText('纳米一次晶粒');
 
-  await page.getByTestId('version-selector').selectOption('1.0.0+import.14');
+  await selectAtlasOption(page, page.getByTestId('version-selector'), '1.0.0+import.14');
   await expect(page.getByTestId('atlas-tree')).toContainText('纳米一次晶粒');
 
   const [download] = await Promise.all([

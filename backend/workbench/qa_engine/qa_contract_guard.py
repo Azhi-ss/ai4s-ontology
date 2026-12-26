@@ -15,7 +15,10 @@ from workbench.meta_schema.atlas_v1 import normalize_module_id
 from workbench.qa_engine.citation_verifier import verify_turn_citations_json
 from workbench.qa_engine.freehand_runtime import providers as fh_providers
 from workbench.qa_engine.graph_loader import load_optional_bundle
-from workbench.qa_engine.module_guard import extract_primary_locked_module
+from workbench.qa_engine.module_guard import (
+    BANNED_BOUNDARY_JARGON,
+    extract_primary_locked_module,
+)
 from workbench.qa_engine.offline_bash import sse_frame
 from workbench.qa_engine.trace_extractor import build_scopes_context_block
 
@@ -116,9 +119,10 @@ def build_harness_prompt_addendum(
         "【契约零失误铁律】\n"
         "1. 诚实拒答零凑引文与零借用无关数值：若用户核心询问的特定牌号、标准号、材料体系或工艺在已锁定领域的入库馆藏中确实未覆盖（0 命中），"
         "请直接诚实说明「当前所选领域的入库文献未涉及该内容」，清空引文（`[]`），正文中**不加 `[k]` 角标、不硬凑无关替代工艺/文献的具体数值、表格或图表**。\n"
-        f"2. 分流块严格边界：仅当问题核心明确归属不同于当前锁定模块（{lock_id or '当前模块'}）的其他模块时，才输出 ```qa-module-redirect 并拒绝代答；"
-        "严禁输出 `target_module_id == current_module_id` 的自分流，也严禁在已正常作答或本模块馆藏空白拒答的正文末尾附带 `qa-module-redirect`。\n"
-        "3. 零内部泄露：最终回答正文中严禁出现 `citations.json`、`CATALOG.md`、`qa_search.py`、`qa_cite.py`、`library_read`、`submit_citations`、`parsed/` 等内部文件名、工具名或英文驼峰本体类名。\n"
+        f"2. 分流块严格边界：仅当问题核心明确归属不同于当前知识库专题（{lock_id or '当前专题'}）的其他专题时，才输出 ```qa-module-redirect 引导切换；"
+        "严禁输出 `target_module_id == current_module_id` 的自分流，也严禁在已正常作答或本专题馆藏空白拒答的正文末尾附带 `qa-module-redirect`。\n"
+        "3. 零内部泄露与零工程黑话：最终回答正文中严禁出现 `citations.json`、`CATALOG.md`、`qa_search.py`、`qa_cite.py`、`library_read`、`submit_citations`、`parsed/` 等内部文件名、工具名或英文驼峰本体类名；"
+        "也严禁出现「本会话锁定的是」「锁定范围」「越界代答」「表征执行事件」「被观测的制备工艺动作」「客观本体域」「认知观测域」「Ontic」「Epistemic」等生硬内部黑话，一律用自然平实的工程师语言表达。\n"
     )
     return "\n" + tool_rules + boundary_rules
 
@@ -238,6 +242,16 @@ def check_qa_turn_contract(
         issues.append(
             f"internal_leak(tokens={leaked_toks}, codes={leaked_codes[:4]}): 正文泄露了内部文件名或英文驼峰本体类名，"
             "请全部改写为自然专业中文并删除所有内部文件名/脚本名提及。"
+        )
+
+    # 4b. Robotic internal scope/boundary jargon ban (SA-10)
+    jargon_hits = [
+        tok for tok in BANNED_BOUNDARY_JARGON if tok.lower() in prose.lower()
+    ]
+    if jargon_hits:
+        issues.append(
+            f"boundary_jargon_leak(terms={jargon_hits[:4]}): 正文使用了生硬内部工程/本体术语 {jargon_hits[:4]}，"
+            "请全部改写为自然平实的工程师中文（例如「当前打开的是『…』知识库，完整内容收录在『…』知识库，可点下方建议条切换查看」）。"
         )
 
     # 5. Library verbatim quote health check (only when [k] + citations.json are used)

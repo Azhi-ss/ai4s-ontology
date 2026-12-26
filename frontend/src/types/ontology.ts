@@ -452,12 +452,18 @@ export type AgentTraceStepKind =
   | '联网检索'
   | '数据分析';
 
+export interface AgentTraceHitTitle {
+  source_id: string;
+  title: string;
+}
+
 export interface AgentTraceStep {
   step: number;
   kind: AgentTraceStepKind;
   command_summary: string;
   duration_ms: number;
   library_hits: string[];
+  library_hit_titles?: AgentTraceHitTitle[];
   web_query?: string;
 }
 
@@ -497,6 +503,7 @@ export interface AgentCitation {
   location?: string;
   quote?: string;
   quote_kind?: QuoteKind;
+  claim?: string | null;
   source_note?: string;
   source_format?: 'XML' | 'PDF' | 'HTML' | 'OTHER' | null;
   has_pdf?: boolean | null;

@@ -10,6 +10,7 @@ import {
   type PanoramaCoverageResponse,
   type PanoramaModuleCoverageItem,
 } from '../../types/atlasV1';
+import { formatDisplayVersion, formatVersionTitle } from '../../utils/versionFormat';
 
 interface PanoramaMountedDomainsViewProps {
   activeDomainId?: string;
@@ -169,8 +170,11 @@ export const PanoramaMountedDomainsView: React.FC<PanoramaMountedDomainsViewProp
                       {card.domain_name === '钢铁' ? '钢铁制备与工艺' :
                         card.domain_name === '铝合金' ? '铝合金制备与工艺' : card.domain_name}
                     </strong>
-                    <span className="pano-card-version" title="绑定发布版本">
-                      {card.version}
+                    <span
+                      className="pano-card-version"
+                      title={formatVersionTitle(card.version, '绑定发布版本')}
+                    >
+                      {formatDisplayVersion(card.version)}
                     </span>
                   </div>
 

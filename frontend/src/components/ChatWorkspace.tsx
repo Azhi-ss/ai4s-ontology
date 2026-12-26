@@ -19,6 +19,7 @@ import {
 import { QaResearchCanvas } from './chat/QaResearchCanvas';
 import { QaSplitResizer, useSplitPaneRatio } from './chat/QaSplitResizer';
 import { formatLockedScopeBadge } from './chat/qaScopeHelpers';
+import { formatDisplayVersion } from '../utils/versionFormat';
 import { useQaWorkspaceController } from './chat/useQaWorkspaceController';
 
 interface ChatWorkspaceProps {
@@ -85,7 +86,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
                 qa.selectedScopes[0].module_id,
               )
             : qa.getDomainDisplayName(qa.selectedScopes[0].domain_id)
-        } · ${qa.selectedScopes[0].version}`
+        } · ${formatDisplayVersion(qa.selectedScopes[0].version)}`
       : qa.selectedScopes.length > 1
         ? `已选 ${qa.selectedScopes.length} 个知识库`
         : '未选知识库';
@@ -229,6 +230,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
               onSelectTab={qa.handleSelectCanvasTab}
               parsedRich={qa.activeParsedRich}
               activeCitations={qa.activeCitations}
+              activeAnswerContent={qa.activeAssistantMsg?.content ?? ''}
               hasAssistantTurn={Boolean(
                 qa.activeAssistantMsg && !qa.activeAssistantMsg.streaming,
               )}

@@ -202,3 +202,28 @@
   border-color: var(--sa-copper-ink);
   color: var(--sa-on-accent);
 }
+
+/* Citation Card Support Claim Callout (SA-15) */
+.qa-citation-claim-box {
+  padding: 6px 9px;
+  border-radius: var(--radius-control);
+  background-color: var(--sa-accent-soft);
+  border-left: 3px solid var(--sa-accent);
+  font-size: 12.5px;
+  line-height: 19px;
+  color: var(--sa-ink);
+}
+
+.qa-citation-card.is-web-card .qa-citation-claim-box {
+  background-color: var(--sa-copper-soft);
+  border-left-color: var(--sa-copper);
+}
+
+.qa-citation-claim-label {
+  font-weight: 700;
+  color: var(--sa-accent);
+}
+
+.qa-citation-card.is-web-card .qa-citation-claim-label {
+  color: var(--sa-copper-ink);
+}

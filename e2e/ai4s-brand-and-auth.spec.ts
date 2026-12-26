@@ -109,8 +109,8 @@ test.describe('AI4S Ontology Branding & Formal Auth Gate Verification', () => {
       }
 
       authProc = spawn(
-        path.join(repoRoot, 'backend/.venv/bin/uvicorn'),
-        ['workbench.main:app', '--host', '127.0.0.1', '--port', String(port)],
+        path.join(repoRoot, 'backend/.venv/bin/python'),
+        ['-m', 'uvicorn', 'workbench.main:app', '--host', '127.0.0.1', '--port', String(port)],
         {
           cwd: repoRoot,
           stdio: 'ignore',

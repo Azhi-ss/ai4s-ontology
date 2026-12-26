@@ -36,7 +36,7 @@ export default defineConfig({
     viewport: { width: 1440, height: 900 },
   },
   webServer: {
-    command: `${path.join(repoRoot, 'backend/.venv/bin/uvicorn')} workbench.main:app --host 127.0.0.1 --port ${e2ePort}`,
+    command: `${path.join(repoRoot, 'backend/.venv/bin/python')} -m uvicorn workbench.main:app --host 127.0.0.1 --port ${e2ePort}`,
     cwd: repoRoot,
     url: `http://127.0.0.1:${e2ePort}/api/v1/health`,
     reuseExistingServer: false,

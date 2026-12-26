@@ -4,6 +4,7 @@ import {
   type AtlasModuleId,
   type ChangeProposal,
 } from '../../types/ontology';
+import { formatDisplayVersion, formatVersionTitle } from '../../utils/versionFormat';
 
 export const PROPOSAL_STATUS_LABELS: Record<ChangeProposal['status'], string> = {
   open: '待处理',
@@ -68,8 +69,11 @@ export const ProposalDetailPanel: React.FC<ProposalDetailPanelProps> = ({
               {PROPOSAL_STATUS_LABELS[proposal.status] ?? proposal.status}
             </span>
             <span className="tag code-id">{proposal.proposal_id}</span>
-            <span className="tag">
-              基线 {proposal.baseline_version || activeHeadVersion}
+            <span
+              className="tag"
+              title={formatVersionTitle(proposal.baseline_version || activeHeadVersion)}
+            >
+              基线 {formatDisplayVersion(proposal.baseline_version || activeHeadVersion)}
             </span>
             {proposal.module_id && (
               <span className="tag tag-selected">

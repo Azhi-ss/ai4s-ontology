@@ -9,6 +9,11 @@ from urllib.parse import urlparse
 
 from workbench.meta_schema.atlas_v1 import module_label, normalize_module_id
 from workbench.qa_engine.module_guard import build_module_lock_prompt_rules
+from workbench.qa_engine.trace_title_resolver import (
+    build_source_title_map,
+    format_native_tool_trace_step,
+    resolve_library_hit_titles,
+)
 
 TraceStepKind = Literal["馆藏目录", "馆藏检索", "原文精读", "联网检索", "数据分析"]
 
@@ -18,6 +23,7 @@ _HEREDOC_BLOCK_RE = re.compile(
 )
 _PARSED_MD_ID_RE = re.compile(r"(?:parsed|raw/[A-Za-z0-9_-]+)/([A-Za-z0-9_.-]+)\.(?:md|pdf|xml)\b")
 _JSON_SOURCE_ID_RE = re.compile(r'"source_id"\s*:\s*"([A-Za-z0-9_.-]+)"')
+_KV_SOURCE_ID_RE = re.compile(r"\bsource_id=([A-Za-z0-9_.-]+)")
 _QA_SEARCH_QUERY_RE = re.compile(
     r"""qa_search\.py\s+search\s+(?:"([^"]+)"|'([^']+)'|([^\s"'-][^\s"']*))"""
 )
@@ -79,6 +85,13 @@ def _extract_library_hits(command: str, output: str = "") -> list[str]:
             if sid not in seen:
                 seen.add(sid)
                 found.append(sid)
+        for match in _KV_SOURCE_ID_RE.finditer(blob):
+            sid = match.group(1).strip()
+            if not sid or sid.upper() in _IGNORED_SOURCE_IDS:
+                continue
+            if sid not in seen:
+                seen.add(sid)
+                found.append(sid)
     return found[:12]
 
 
@@ -107,7 +120,7 @@ def classify_bash_step(command: str) -> TraceStepKind:
         return "联网检索"
 
     has_catalog = "CATALOG.md" in cmd
-    has_parsed = ("parsed/" in cmd) or (".md" in cmd and not cmd.endswith("CATALOG.md"))
+    has_parsed = ("parsed/" in cmd) or bool(re.search(r"(?<!CATALOG)\.md\b", cmd))
     has_cli_query = "workbench.cli" in cmd and "query" in cmd
 
     if has_catalog and not has_parsed and not has_cli_query and not _WRITES_CITATIONS_RE.search(cmd):
@@ -132,11 +145,32 @@ def extract_trace_step(
     data_dir: Path | None = None,
     repo_root: Path | None = None,
     session_dir: Path | None = None,
+    tool_name: str = "bash",
+    tool_args: dict[str, Any] | None = None,
+    scopes: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Build a sanitized, persistable `trace_steps` item for SSE streaming and `.ui_messages.json`."""
+    domain_ids = [
+        str(s.get("domain_id") or "").strip()
+        for s in (scopes or [])
+        if isinstance(s, dict) and str(s.get("domain_id") or "").strip()
+    ]
+    title_map = build_source_title_map(data_dir, domain_ids or None)
+
+    native_step = format_native_tool_trace_step(
+        step=step,
+        tool_name=tool_name,
+        tool_args=tool_args,
+        output=output,
+        duration_ms=duration_ms,
+        title_map=title_map,
+    )
+    if native_step is not None:
+        return native_step
+
     kind = classify_bash_step(command)
     web_query, is_fetch = _extract_web_query(command)
-    library_hits = _extract_library_hits(command, output)
+    library_hits = [] if kind == "馆藏目录" else _extract_library_hits(command, output)
     clean_cmd = sanitize_command_summary(
         command,
         data_dir=data_dir,
@@ -156,11 +190,11 @@ def extract_trace_step(
     elif _WRITES_CITATIONS_RE.search(command or "") and kind == "数据分析":
         summary = "整理并核验本轮引文出处台账 (citations.json)"
     elif kind == "馆藏目录" and ("&&" not in clean_cmd and ";" not in clean_cmd):
-        summary = clean_desc or "查阅已锁定领域馆藏文献目录 (CATALOG.md)"
+        summary = clean_desc or "查阅领域文献目录"
     elif clean_desc and (clean_cmd.startswith("python3 -") or len(clean_cmd) > 84):
         summary = clean_desc
     else:
-        summary = clean_cmd or clean_desc or "执行领域知识核查"
+        summary = clean_cmd or clean_desc or "核查领域文献与数据"
 
     record: dict[str, Any] = {
         "step": int(max(1, step)),
@@ -169,6 +203,8 @@ def extract_trace_step(
         "duration_ms": int(max(0, duration_ms)),
         "library_hits": library_hits,
     }
+    if library_hits and title_map:
+        record["library_hit_titles"] = resolve_library_hit_titles(library_hits, title_map)
     if web_query:
         record["web_query"] = web_query
     return record
@@ -180,6 +216,7 @@ def build_trace_steps_from_tools(
     data_dir: Path | None = None,
     repo_root: Path | None = None,
     session_dir: Path | None = None,
+    scopes: list[dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
     """Synthesize `trace_steps` for legacy persisted messages that only stored raw `tools`."""
     out: list[dict[str, Any]] = []
@@ -196,6 +233,9 @@ def build_trace_steps_from_tools(
                 data_dir=data_dir,
                 repo_root=repo_root,
                 session_dir=session_dir,
+                tool_name=str(item.get("tool") or "bash"),
+                tool_args=item.get("args") if isinstance(item.get("args"), dict) else None,
+                scopes=scopes,
             )
         )
     return out

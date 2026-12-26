@@ -24,6 +24,7 @@ import {
 import { ReleaseQueueSidebar } from './releases/ReleaseQueueSidebar';
 import { LifecycleOverview } from './releases/LifecycleOverview';
 import { parseDependencyConflictError } from './termHelpers';
+import { formatDisplayVersion, formatVersionTitle } from '../utils/versionFormat';
 import '../styles/release-center-clean.css';
 
 const SAMPLE_SUBGRAPH_JSON = JSON.stringify(
@@ -587,7 +588,9 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
               返回顶栏当前域 ({domainName})
             </button>
           )}
-          <span className="tag">当前 HEAD：{activeHeadVersion}</span>
+          <span className="tag" title={formatVersionTitle(activeHeadVersion)}>
+            当前 HEAD：{formatDisplayVersion(activeHeadVersion)}
+          </span>
         </div>
       </div>
 

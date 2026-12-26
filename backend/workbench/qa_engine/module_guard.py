@@ -109,12 +109,39 @@ def extract_primary_locked_module(scopes: list[dict[str, Any]]) -> dict[str, str
     return None
 
 
+_MODULE_PLAIN_FOCUS: dict[str, str] = {
+    "M1": "侧重材料化学成分、原料配比与牌号配方",
+    "M2": "侧重制备路线、烧结/热处理温区曲线、装备与工艺参数",
+    "M3": "侧重晶体结构、相组成与多尺度显微组织",
+    "M4": "侧重力学、电化学与热学等本征性能指标",
+    "M5": "侧重长期服役、老化衰减、腐蚀与失效规律",
+    "M6": "侧重检测仪器、表征设备、传感器与分析模型",
+    "M7": "侧重取样制样、表征测试流程与实验步骤",
+    "M8": "侧重原始谱图、检验报告与验收合格判据",
+}
+
+BANNED_BOUNDARY_JARGON: tuple[str, ...] = (
+    "本会话锁定的是",
+    "当前锁定范围",
+    "锁定范围",
+    "锁定模块",
+    "越界代答",
+    "表征执行事件",
+    "被观测的制备工艺动作",
+    "客观本体域",
+    "认知观测域",
+    "职责边界",
+    "Ontic",
+    "Epistemic",
+)
+
+
 def build_module_lock_prompt_rules(
     scopes: list[dict[str, Any]],
     *,
     web_search_enabled: bool = True,
 ) -> str:
-    """Generate concise pure-Chinese single-module boundary & redirect prompt block."""
+    """Generate concise pure-Chinese single-module boundary & redirect prompt block (SA-9 / SA-10)."""
     locked = extract_primary_locked_module(scopes)
     if locked is None:
         return ""
@@ -123,25 +150,32 @@ def build_module_lock_prompt_rules(
     dname = locked["display_name"]
     did = locked["domain_id"]
     mod = ATLAS_MODULE_BY_ID[mid]
+    plain_focus = _MODULE_PLAIN_FOCUS.get(mid, mod["boundary_summary"])
     ws_note = (
-        "（即使本轮「联网补充」已开启，也不得对跨模块问题调用联网检索脚本！）"
+        "（即使本轮「联网补充」已开启，跨模块问题也不要调用联网检索脚本。）"
         if web_search_enabled
         else ""
     )
     return (
-        "\n【单模块严格边界与跨模块分流铁律（高于一切补充检索规则）】\n"
-        f"- 当前会话唯一锁定范围：**{dname} · {mid} {mname}**。\n"
-        f"- 本模块允许回答的范围：{mod['boundary_summary']}\n"
-        f"- 本模块严禁越界代答的范围：{mod['negative_boundary']}\n"
-        "- 当用户提问明确落在其他独立模块（对照 `./CATALOG.md` 第一层八模块职责表判定）：\n"
-        f"  1. **严禁越界代答**{ws_note}，**严禁**调用联网检索工具补充跨模块内容；\n"
-        f"  2. 直接对照《材料学顶层全景本体（M1–M8）》说明该问题归属的目标模块 `M_target`，并依据 `./CATALOG.md` 第一层平台覆盖矩阵说明 `{dname} · M_target` 当前是已建图还是未建图；\n"
-        "  3. 在回复末尾**必须**输出一个标准 ```qa-module-redirect JSON 代码块（仅使用中文名称与模块编号，严禁英文驼峰类名）：\n"
+        "\n【知识库专题范围与跨库引导规范】\n"
+        f"- 当前打开的知识库专题：**{dname} · {mid} {mname}**（{plain_focus}）。\n"
+        f"- 本专题覆盖重点：{mod['boundary_summary']}\n"
+        f"- 不在本专题展开的内容：{mod['negative_boundary']}\n"
+        "- 当用户问题主干明显属于同材料的另一个知识库专题（对照 `./CATALOG.md` 第一层八模块说明判定）时，按以下 4 步处理：\n"
+        "  1. **专有术语先查本域文献定准义，绝不望文生义臆测**：若问题包含行业专有术语或工艺俗称（如「一烧」「二烧」「在线淬火」「固溶时效」等），"
+        "由于同材料本地文献已对 `library_read` 开放，请先调 1 次 `library_read(action='search', ...)`（可用相关核心工程词如烧结/预烧/成相/热处理检索）核实该术语在本材料领域的准确含义与路线区分，"
+        "严禁不查文献按字面臆测成泛化词（例如严禁把磷酸铁锂行业里的「一烧」笼统答成泛化的「一次烧结工序」，而应准确点明它是相对「先低温预烧再高温二次烧结（二烧）」而言的**单次直接高温成相烧结**路线）。\n"
+        f"  2. **简洁准确作定性说明（2–3 句）+ 不展开长篇参数/图解**{ws_note}：基于核实结果，用 2–3 句平实准确的工程语言点清核心定义与关键区分；"
+        "不展开详尽工艺参数表/图解，且**不在正文中写 `[1]` 角标、将引文保持为空 `[]`**（调用 `submit_citations(citations=[])`）。\n"
+        "  3. **用一句自然工程师语言引导切换（严禁内部黑话）**：\n"
+        "     - 严禁输出「本会话锁定的是…范围」「锁定范围」「锁定模块」「越界代答」「职责边界」「表征执行事件」「被观测的…动作本身」「客观本体域」「认知观测域」「Ontic」「Epistemic」等内部术语；\n"
+        f"     - 只需一句自然直白的话，例如：「当前打开的是『{mname}』知识库（{plain_focus}）；完整的温区曲线、设备工况与工艺对比收录在『目标专题』知识库，可点击下方建议条一键切换查看。」（若 `./CATALOG.md` 覆盖矩阵显示该目标专题尚未建库，则自然说明尚未建库、可点下方建议条前往新建）。\n"
+        "  4. **在回复末尾必须输出标准 ```qa-module-redirect JSON 代码块**（仅用中文名称与模块编号，严禁英文驼峰类名，`reason` 用简短自然人话）：\n"
         "```qa-module-redirect\n"
-        f'{{"domain_id":"{did}","domain_name":"{dname}","current_module_id":"{mid}","current_module_name":"{mname}","target_module_id":"M6","target_module_name":"工具与手段","target_status":"mounted","target_version":"{locked["version"]}","target_term_count":0,"target_session_id":null,"reason":"说明归属原因","question":"原问题"}}\n'
+        f'{{"domain_id":"{did}","domain_name":"{dname}","current_module_id":"{mid}","current_module_name":"{mname}","target_module_id":"<目标模块编号 M1..M8，严禁填 {mid}>","target_module_name":"<对应中文模块名称>","target_status":"<严格按 ./CATALOG.md 覆盖矩阵填写 mounted 或 unbuilt>","target_version":"<已建填对应版本号，未建填空串>","target_term_count":0,"target_session_id":null,"reason":"<一句话自然中文说明为何建议切换该知识库>","question":"<用户原问题>"}}\n'
         "```\n"
-        "  （其中 `target_status` 为 `mounted` 当且仅当 `./CATALOG.md` 覆盖矩阵显示该材料目标模块词项数 > 0，否则填 `unbuilt`。）\n"
-        "- 仅当用户问题确实属于当前锁定模块内部时，才按下方正常馆藏检索与作答流程执行；「联网补充」也仅限补充当前锁定模块范围内的细节。\n"
+        "  （`target_status` 为 `mounted` 当且仅当 `./CATALOG.md` 覆盖矩阵显示该材料目标专题词项数 > 0，否则填 `unbuilt`。）\n"
+        "- 当用户问题确实属于当前专题内部时，按正常本地文献检索与逐字引文核验流程完整作答。\n"
     )
 
 
@@ -182,8 +216,8 @@ def detect_out_of_module_redirect(
             "target_session_id": None,
             "same_module_unbuilt": True,
             "reason": (
-                f"当前锁定的「{dname} · {cur_mid} {cur_name}」模块图谱尚未建本体（馆藏 0 项知识条目）。"
-                "为避免在无馆藏支撑下直接输出外部占位或无依据结论，请先启动该模块建本体；若您仅需参考公开资料，可点击下方按钮显式仅查外网。"
+                f"「{dname} · {cur_name}」知识库目前尚未建立（0 项词条），暂未收录相关本地文献依据。"
+                "建议先前往新建该专题知识库；如只需参考外部公开资料，可点击下方按钮单独检索外网。"
             ),
             "question": q,
         }
@@ -240,10 +274,10 @@ def detect_out_of_module_redirect(
 
     tgt_name = module_label(target_mid)
     cur_name = locked["module_name"]
-    tgt_boundary = ATLAS_MODULE_BY_ID[target_mid]["boundary_summary"]
+    tgt_focus = _MODULE_PLAIN_FOCUS.get(target_mid, ATLAS_MODULE_BY_ID[target_mid]["boundary_summary"])
     reason = (
-        f"您询问的内容涉及「{tgt_name}」（{tgt_boundary}），"
-        f"超出了当前会话锁定的「{dname} · {cur_mid} {cur_name}」职责边界。"
+        f"该问题主要涉及「{tgt_name}」（{tgt_focus}），"
+        f"完整内容未收录在当前打开的「{dname} · {cur_name}」知识库中。"
     )
     return {
         "domain_id": did,
@@ -262,7 +296,7 @@ def detect_out_of_module_redirect(
 
 
 def format_module_redirect_markdown(redirect: dict[str, Any]) -> str:
-    """Format pure-Chinese cross-module refusal explanation plus fenced `qa-module-redirect` block."""
+    """Format natural engineer-facing cross-module guidance plus fenced `qa-module-redirect` block."""
     dname = redirect["domain_name"]
     cur_id = redirect["current_module_id"]
     cur_name = redirect["current_module_name"]
@@ -271,24 +305,23 @@ def format_module_redirect_markdown(redirect: dict[str, Any]) -> str:
     status = redirect["target_status"]
     cnt = int(redirect.get("target_term_count") or 0)
     ver = str(redirect.get("target_version") or "").strip()
+    cur_focus = _MODULE_PLAIN_FOCUS.get(cur_id, "当前专题内容")
 
     if status == "mounted":
-        ver_note = f"（版本 {ver}，已收录 {cnt} 项知识条目）" if ver else f"（已收录 {cnt} 项知识条目）"
+        ver_note = f"（版本 {ver}，已收录 {cnt} 项词条）" if ver else f"（已收录 {cnt} 项词条）"
         status_line = (
-            f"对照平台馆藏总览，**「{dname} · {tgt_id} {tgt_name}」**模块图谱当前**已建图**{ver_note}。"
-            "请点击下方分流卡片切换到该模块独立问答会话继续查询。"
+            f"当前打开的是「{dname} · {cur_name}」知识库（{cur_focus}），未收录该问题的完整内容；"
+            f"相关细节收录在「{dname} · {tgt_name}」知识库{ver_note}，可点击下方建议条一键切换查看。"
         )
     else:
         status_line = (
-            f"对照平台馆藏总览，**「{dname} · {tgt_id} {tgt_name}」**模块图谱当前**尚未建图（未建）**。"
-            "请点击下方分流卡片前往「建本体」启动该模块图谱构建（已自动为您预填锁定材料、目标模块与当前问题议题）。"
+            f"当前打开的是「{dname} · {cur_name}」知识库（{cur_focus}），未收录该问题的完整内容；"
+            f"「{dname} · {tgt_name}」知识库目前尚未建立，可点击下方建议条前往新建。"
         )
 
     payload_json = json.dumps(redirect, ensure_ascii=False, indent=2)
     return (
-        f"无法回答该跨模块问题：当前会话锁定范围为 **{dname} · {cur_id} {cur_name}**。\n\n"
-        f"对照**材料学顶层全景本体（M1–M8）**职责划分：{redirect['reason']}"
-        f"即使开启联网补充，单模块问答也不越界代答其他模块的技术问题。\n\n"
+        f"{redirect['reason']}\n\n"
         f"{status_line}\n\n"
         f"```qa-module-redirect\n{payload_json}\n```"
     )
@@ -365,6 +398,7 @@ def render_panorama_overview_catalog_layer(data_dir: Path, scopes: list[dict[str
 
 
 __all__ = [
+    "BANNED_BOUNDARY_JARGON",
     "build_module_lock_prompt_rules",
     "detect_out_of_module_redirect",
     "extract_primary_locked_module",

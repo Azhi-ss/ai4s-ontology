@@ -1,6 +1,7 @@
 import React from 'react';
 import type { AgentCitation, AgentScope } from '../../types/ontology';
 import { resolvePdfUnavailableMessage } from '../LiteratureReaderDrawer';
+import { extractClaimSentenceForRef } from './citationClaimExtractor';
 
 export const SAFE_HTTP_URL_RE = /^https?:\/\//i;
 
@@ -33,6 +34,7 @@ export function filterVisibleCitations(citations: AgentCitation[]): AgentCitatio
 
 interface ChatEvidenceSidebarProps {
   activeCitations: AgentCitation[];
+  activeAnswerContent?: string;
   hasAssistantTurn: boolean;
   highlightedRef: number | null;
   selectedScopes: AgentScope[];
@@ -43,6 +45,7 @@ interface ChatEvidenceSidebarProps {
 
 export const ChatEvidenceSidebar: React.FC<ChatEvidenceSidebarProps> = ({
   activeCitations,
+  activeAnswerContent = '',
   hasAssistantTurn,
   highlightedRef,
   selectedScopes,
@@ -66,14 +69,17 @@ export const ChatEvidenceSidebar: React.FC<ChatEvidenceSidebarProps> = ({
         {visibleCitations.length === 0 ? (
           <p className="meta-text" data-testid="qa-citations-empty-state">
             {hasAssistantTurn
-              ? '本轮回答未引用馆藏文献或外部网页出处。'
-              : '回答引用的馆藏论文/标准（支持查看解析段落与原版 PDF）及外部检索链接将展示在此。'}
+              ? '本轮回答未引用本地文献或外部网页出处。'
+              : '回答引用的本地论文/标准（支持查看解析段落与原版 PDF）及外部网页/学术检索链接将展示在此。'}
           </p>
         ) : (
           visibleCitations.map((cite, idx) => {
             const refNum = typeof cite.ref === 'number' && cite.ref >= 1 ? cite.ref : idx + 1;
             const isHighlighted = highlightedRef === refNum;
             const isWeb = cite.source_type === 'web' || cite.citation_type === 'web';
+            const supportClaim =
+              (cite.claim || '').trim() ||
+              extractClaimSentenceForRef(activeAnswerContent, refNum);
 
             if (isWeb) {
               const safeUrl = (cite.url || '').trim();
@@ -97,9 +103,19 @@ export const ChatEvidenceSidebar: React.FC<ChatEvidenceSidebarProps> = ({
                       <strong className="wrap-anywhere">{webTitle}</strong>
                     </div>
                     <span className="tag qa-tag-web-source" data-testid="qa-badge-web-source">
-                      外部检索
+                      外部网页 / 学术检索
                     </span>
                   </div>
+
+                  {supportClaim && (
+                    <div
+                      className="qa-citation-claim-box wrap-anywhere"
+                      data-testid="qa-citation-claim"
+                    >
+                      <span className="qa-citation-claim-label">支撑结论：</span>
+                      <span>{supportClaim}</span>
+                    </div>
+                  )}
 
                   <div className="row-wrap">
                     <span className="meta-text wrap-anywhere">{webSourceLabel}</span>
@@ -163,6 +179,7 @@ export const ChatEvidenceSidebar: React.FC<ChatEvidenceSidebarProps> = ({
                 className={`evidence-anchor-item qa-citation-card is-library-card ${
                   isHighlighted ? 'is-highlighted' : ''
                 }`}
+                data-source-id={effectiveSourceId}
                 data-testid={
                   isVerbatim ? 'qa-citation-item-verbatim' : 'qa-citation-item-summary'
                 }
@@ -172,14 +189,16 @@ export const ChatEvidenceSidebar: React.FC<ChatEvidenceSidebarProps> = ({
                     <span className="qa-cite-card-num" data-testid={`qa-cite-num-${refNum}`}>
                       [{refNum}]
                     </span>
-                    <strong className="wrap-anywhere">{cardTitle}</strong>
+                    <strong className="wrap-anywhere" title={effectiveSourceId || undefined}>
+                      {cardTitle}
+                    </strong>
                   </div>
                   <div className="row-wrap">
                     <span
                       className="tag qa-tag-library-source"
                       data-testid="qa-badge-library-source"
                     >
-                      馆藏文献
+                      本地文献
                     </span>
                     <span
                       className="tag"
@@ -187,10 +206,20 @@ export const ChatEvidenceSidebar: React.FC<ChatEvidenceSidebarProps> = ({
                         isVerbatim ? 'qa-badge-verbatim-quote' : 'qa-badge-source-summary'
                       }
                     >
-                      {isVerbatim ? '原文引句' : '来源摘要'}
+                      {isVerbatim ? '原文实证' : '页码定位'}
                     </span>
                   </div>
                 </div>
+
+                {supportClaim && (
+                  <div
+                    className="qa-citation-claim-box wrap-anywhere"
+                    data-testid="qa-citation-claim"
+                  >
+                    <span className="qa-citation-claim-label">支撑结论：</span>
+                    <span>{supportClaim}</span>
+                  </div>
+                )}
 
                 <div className="row-wrap">
                   {(citeDomainLabel || cite.domain_id) && (
@@ -199,13 +228,8 @@ export const ChatEvidenceSidebar: React.FC<ChatEvidenceSidebarProps> = ({
                       {cite.version ? ` · ${cite.version}` : ''}
                     </span>
                   )}
-                  {effectiveSourceId && (
-                    <span className="meta-text code-id wrap-anywhere">
-                      {effectiveSourceId}
-                    </span>
-                  )}
                   {cite.doi && (
-                    <span className="meta-text wrap-anywhere">DOI: {cite.doi}</span>
+                    <span className="meta-text wrap-anywhere">· DOI: {cite.doi}</span>
                   )}
                 </div>
 
@@ -214,7 +238,7 @@ export const ChatEvidenceSidebar: React.FC<ChatEvidenceSidebarProps> = ({
                     className="meta-text wrap-anywhere"
                     data-testid="qa-citation-location"
                   >
-                    位置：{cite.location || `物理第 ${cite.pdf_page} 页`}
+                    页码定位：{cite.location || `物理第 ${cite.pdf_page} 页`}
                     {cite.pdf_page &&
                     cite.location &&
                     !cite.location.includes(`${cite.pdf_page}`)

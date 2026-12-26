@@ -7,6 +7,8 @@ import {
   type ExtractionMode,
   type PanoramaCoverageResponse,
 } from '../../types/ontology';
+import { AtlasSelect } from '../common/AtlasSelect';
+import { formatDisplayVersion, formatVersionTitle } from '../../utils/versionFormat';
 import {
   getMountedTermCount,
   isValidAtlasModule,
@@ -183,38 +185,35 @@ export const BuilderTargetPicker: React.FC<BuilderTargetPickerProps> = ({
 
           {draftMode === 'incremental' ? (
             <>
-              <select
+              <AtlasSelect
                 id="builder-domain-select"
-                aria-label="增量目标领域"
-                data-testid="builder-target-domain-select"
+                ariaLabel="增量目标领域"
+                testId="builder-target-domain-select"
                 className="header-select"
                 value={draftDomainId}
                 disabled={disabled}
-                onChange={(e) => onChangeDraftDomain(e.target.value)}
-              >
-                {domains.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.display_name}
-                  </option>
-                ))}
-              </select>
-              <select
-                aria-label="锁定基线版本"
-                data-testid="builder-target-version-select"
+                options={domains.map((d) => ({
+                  value: d.id,
+                  label: d.display_name,
+                }))}
+                onChange={onChangeDraftDomain}
+              />
+              <AtlasSelect
+                ariaLabel="锁定基线版本"
+                testId="builder-target-version-select"
                 className="header-select"
                 value={draftBaselineVersion}
                 disabled={disabled}
-                onChange={(e) => onChangeDraftBaselineVersion(e.target.value)}
-              >
-                {(selectedDomainInfo?.release_versions?.length
+                options={(selectedDomainInfo?.release_versions?.length
                   ? selectedDomainInfo.release_versions
                   : [draftBaselineVersion]
-                ).map((ver) => (
-                  <option key={ver} value={ver}>
-                    基线 {ver}
-                  </option>
-                ))}
-              </select>
+                ).map((ver) => ({
+                  value: ver,
+                  label: `基线 ${formatDisplayVersion(ver)}`,
+                  title: formatVersionTitle(ver),
+                }))}
+                onChange={onChangeDraftBaselineVersion}
+              />
             </>
           ) : (
             <div className="builder-cold-inputs-row">

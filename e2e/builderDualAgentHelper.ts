@@ -1,11 +1,12 @@
 import { expect, type Page } from '@playwright/test';
+import { expectAtlasValue, selectAtlasOption } from './atlasSelectHelper';
 
 export async function runDualAgentBuilderE2E(page: Page) {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
   // 1. Verify 变更与发版 has ZERO embedded extraction form/tab
   await page.getByTestId('nav-releases').click();
-  await page.getByTestId('domain-selector').selectOption('lfp');
+  await selectAtlasOption(page, page.getByTestId('domain-selector'), 'lfp');
   await expect(page.getByTestId('tab-online-extraction')).toHaveCount(0);
   await expect(page.getByTestId('online-extraction-workspace')).toHaveCount(0);
 
@@ -33,7 +34,7 @@ export async function runDualAgentBuilderE2E(page: Page) {
   // 3. Start a clean incremental LFP modeling session & upload local JATS XML into material box
   await page.getByTestId('btn-new-builder-session').click();
   await expect(page.getByTestId('builder-target-picker')).toBeVisible();
-  await page.getByTestId('builder-target-domain-select').selectOption('lfp');
+  await selectAtlasOption(page, page.getByTestId('builder-target-domain-select'), 'lfp');
   await expect(page.locator('button.btn-primary')).toHaveCount(1);
 
   const sampleJatsXml = `<?xml version="1.0" encoding="UTF-8"?>
@@ -211,7 +212,7 @@ export async function runDualAgentBuilderE2E(page: Page) {
   await page.getByTestId('release-version-input').fill('1.0.0+import.15');
   await page.getByTestId('btn-approve-release').click();
 
-  await expect(page.getByTestId('version-selector')).toHaveValue('1.0.0+import.15');
+  await expectAtlasValue(page.getByTestId('version-selector'), '1.0.0+import.15');
   await expect(page.getByTestId('git-release-timeline')).toContainText('lfp/1.0.0+import.15');
 
   await page.getByTestId('nav-atlas').click();

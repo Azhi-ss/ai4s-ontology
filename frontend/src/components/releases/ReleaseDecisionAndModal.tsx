@@ -6,6 +6,7 @@ import type {
   ReleasesResponse,
 } from '../../types/ontology';
 import type { DependencyConflictState } from '../termHelpers';
+import { formatDisplayVersion, formatVersionTitle } from '../../utils/versionFormat';
 
 export type { DependencyConflictState };
 
@@ -289,7 +290,9 @@ export const ReleaseHistoryTimeline: React.FC<ReleaseHistoryTimelineProps> = ({
                   className="row-wrap"
                   style={{ justifyContent: 'space-between' }}
                 >
-                  <strong>v{String(rel.version ?? '')}</strong>
+                  <strong title={formatVersionTitle(String(rel.version ?? ''))}>
+                    v{formatDisplayVersion(String(rel.version ?? ''))}
+                  </strong>
                   <span className="meta-text">
                     {rel.released_by ? `${String(rel.released_by)}` : ''}
                     {rel.release_notes ? ` · ${String(rel.release_notes)}` : ''}
@@ -391,8 +394,11 @@ export const DraftImportModal: React.FC<DraftImportModalProps> = ({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
-          <h3 style={{ fontSize: '16px', fontWeight: 700 }}>
-            导入本体草稿（基线 {activeHeadVersion}）
+          <h3
+            style={{ fontSize: '16px', fontWeight: 700 }}
+            title={formatVersionTitle(activeHeadVersion)}
+          >
+            导入本体草稿（基线 {formatDisplayVersion(activeHeadVersion)}）
           </h3>
           <ChromeIconButton
             label="关闭"
