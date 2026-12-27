@@ -604,7 +604,14 @@ def test_deadline_monotonic_truncates_retry_and_aborts_self_heal(
     assert p1.calls <= 2
 
     # 3. Exhausted deadline before self-heal aborts repair turn without calling model again
-    monkeypatch.setattr("workbench.qa_engine.qa_contract_guard.time.monotonic", _time.monotonic)
+    real_monotonic = _time.monotonic
+    clock_offset = [0.0]
+
+    def _shifted_monotonic() -> float:
+        return real_monotonic() + clock_offset[0]
+
+    monkeypatch.setattr("workbench.qa_engine.qa_contract_guard.time.monotonic", _shifted_monotonic)
+    monkeypatch.setattr("workbench.qa_engine.freehand_adapter.time.monotonic", _shifted_monotonic)
     status = detect_sandbox_status()
     if not status.available:
         pytest.skip("OS sandbox unavailable")
@@ -617,7 +624,8 @@ def test_deadline_monotonic_truncates_retry_and_aborts_self_heal(
 
         def send(self, agent: Any, token: str | None, kind: str) -> dict[str, Any]:
             self.calls += 1
-            _time.sleep(0.25)
+            # Deterministically exhaust the remaining deadline budget right after turn 1
+            clock_offset[0] += 60.0
             return {
                 "output": {"role": "assistant", "content": "含悬空引用 [1]，且泄露 citations.json。"},
                 "usage": {"input_tokens": 50, "output_tokens": 15},
@@ -636,7 +644,7 @@ def test_deadline_monotonic_truncates_retry_and_aborts_self_heal(
             web_search_enabled=False,
             provider_override=prov,
             harness_variant="v2",
-            deadline_monotonic=_time.monotonic() + 0.6,
+            deadline_monotonic=real_monotonic() + 30.0,
         )
     )
     assert prov.calls == 1, "Self-heal should not invoke a second model call when deadline budget is exhausted"
