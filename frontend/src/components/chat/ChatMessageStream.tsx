@@ -5,7 +5,6 @@ import {
   type QaAttachmentItem,
 } from '../../types/agentSession';
 import {
-  ATLAS_V1_MODULE_MAP,
   type AgentChatMessage,
   type AgentCitation,
   type AgentConfigStatus,
@@ -21,7 +20,7 @@ import { MarkdownAnswer } from '../MarkdownAnswer';
 import { QaArchivalTraceBar } from './QaArchivalTraceBar';
 import { QaModuleRedirectCard } from './QaModuleRedirectCard';
 import { QaScopeSelectorPanel } from './QaScopeSelectorPanel';
-import { formatLockedScopeBadge, isAtlasModuleId } from './qaScopeHelpers';
+import { formatLockedScopeBadge } from './qaScopeHelpers';
 import type {
   ParsedAssistantRichAnswer,
   ResearchCanvasTabId,
@@ -194,22 +193,16 @@ export const ChatMessageStream: React.FC<ChatMessageStreamProps> = ({
     >
       <div className="row-wrap" style={{ minWidth: 0, flex: '1 1 auto' }}>
         <span className="field-label">已锁定知识库：</span>
-        {selectedScopes.map((sc) => {
-          const scMod = sc.module_id && isAtlasModuleId(sc.module_id) ? sc.module_id : '';
-          const modMeta = scMod ? ATLAS_V1_MODULE_MAP[scMod] : null;
-          return (
+        {selectedScopes.map((sc) => (
             <span
-              key={`${sc.domain_id}@${sc.version}#${scMod}`}
-              className={`qa-locked-scope-badge ${
-                modMeta?.domain === 'epistemic' ? 'is-epistemic' : ''
-              }`}
+              key={`${sc.domain_id}@${sc.version}`}
+              className="qa-locked-scope-badge"
               data-testid="qa-locked-scope-badge"
             >
-              {formatLockedScopeBadge(getDomainDisplayName(sc.domain_id), scMod)}
+              {formatLockedScopeBadge(getDomainDisplayName(sc.domain_id))}
               {sc.version ? ` · ${sc.version}` : ''}
             </span>
-          );
-        })}
+          ))}
       </div>
       <button
         type="button"

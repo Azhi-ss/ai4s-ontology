@@ -648,6 +648,7 @@ class TopicDraftBundle(BaseModel):
     reviewed_by: str | None = None
     reviewed_at: str | None = None
     released_version: str | None = None
+    module_reviews: dict[str, dict[str, Any]] = Field(default_factory=dict)
 
     def declared_upserted_codes(self) -> set[str]:
         """Return every `code` explicitly present in `upserts` (including unchanged closure parents)."""

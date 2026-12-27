@@ -5,6 +5,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { fetchDomainHeads } from './domainContextHelper';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '..');
@@ -81,7 +82,10 @@ test.describe('AI4S Ontology Branding & Formal Auth Gate Verification', () => {
     }
 
     // Offline HTML export carries AI4S Ontology branding
-    const offlineResp = await request.get('/api/v1/domains/steel/export-html?version=0.4');
+    const heads = await fetchDomainHeads(request);
+    const offlineResp = await request.get(
+      `/api/v1/domains/steel/export-html?version=${encodeURIComponent(heads.steel)}`,
+    );
     expect(offlineResp.status()).toBe(200);
     const offlineHtml = await offlineResp.text();
     expect(offlineHtml).toContain('AI4S Ontology · 离线图谱快照');

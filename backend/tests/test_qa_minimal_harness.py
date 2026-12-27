@@ -216,7 +216,7 @@ def test_contract_guard_checks_all_objective_violations(tmp_path: Path) -> None:
     joined = "\n".join(issues)
     assert "dangling_refs=[2]" in joined
     assert "broken_qa-chart_json" in joined
-    assert "self_redirect" in joined
+    assert "same_domain_redirect_forbidden" in joined
     assert "mixed_redirect_and_citations" in joined
     assert "internal_leak" in joined
     assert "non_verbatim_quotes(refs=[1])" in joined

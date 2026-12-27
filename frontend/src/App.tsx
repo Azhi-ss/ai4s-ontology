@@ -211,7 +211,7 @@ export const App: React.FC = () => {
     }
   };
 
-  const handleOpenAtlasFromPanorama = (domainId: string, moduleId: AtlasModuleId) => {
+  const handleOpenAtlasFromPanorama = (domainId: string, moduleId: AtlasModuleFilterId) => {
     const dom = domains.find((d) => d.id === domainId);
     setStageFilter('all');
     setSelectedDomainId(domainId);
@@ -220,14 +220,14 @@ export const App: React.FC = () => {
     setActiveNav('atlas');
   };
 
-  const handleOpenQaFromPanorama = (domainId: string, moduleId: AtlasModuleId) => {
+  const handleOpenQaFromPanorama = (domainId: string, _moduleId?: AtlasModuleId | '') => {
     const dom = domains.find((d) => d.id === domainId);
     setSelectedDomainId(domainId);
     if (dom) setSelectedVersion(dom.head_version);
     setQaPrefill({
       request_id: makeReqId('qa-pano'),
       domain_id: domainId,
-      module_id: moduleId,
+      module_id: '',
       prefer_existing_session: true,
       source: 'panorama',
     });
@@ -528,22 +528,21 @@ export const App: React.FC = () => {
                 atlasModuleAssignments={bundleData?.atlas_module_assignments}
                 atlasPrimaryModule={bundleData?.atlas_primary_module}
                 atlasModuleCounts={bundleData?.atlas_module_counts}
+                moduleMaturity={bundleData?.module_maturity}
+                crossModuleEdgeCount={bundleData?.cross_module_edge_count}
                 atlasModuleFilter={atlasModuleFilter}
                 onAtlasModuleFilterChange={setAtlasModuleFilter}
+                onExpandModuleInBuilder={(modId) =>
+                  handleOpenBuilderFromPanorama(modId, selectedDomainId)
+                }
                 selectedCode={selectedCode}
                 onSelectCode={(code) => setSelectedCode(code)}
                 onProposeFromNode={handleProposeFromNode}
                 onAskFromNode={(term) => {
-                  const assignedMods =
-                    bundleData?.atlas_module_assignments?.[term.code] ?? [];
-                  const targetMod: AtlasModuleId =
-                    bundleData?.atlas_primary_module?.[term.code] ??
-                    assignedMods[0] ??
-                    (atlasModuleFilter !== 'all' ? atlasModuleFilter : 'M2');
                   setQaPrefill({
                     request_id: makeReqId('qa-atlas'),
                     domain_id: selectedDomainId,
-                    module_id: targetMod,
+                    module_id: '',
                     question: `${domainName}领域的「${term.name}」是什么？有哪些关键约束、典型工艺或性能参数以及文献依据？`,
                     prefer_existing_session: false,
                     source: 'atlas',

@@ -1,4 +1,4 @@
-"""Builder single-module boundary locking, `TARGET.md` generator, `G12_MODULE_BOUNDARY` gate, and stub adaptation."""
+"""Builder multi-module target contract (`1..8` partitions), `TARGET.md` generator, `G12_MODULE_BOUNDARY` gate, and stub adaptation."""
 
 from __future__ import annotations
 
@@ -15,9 +15,11 @@ from workbench.extraction.path_safety import (
 )
 from workbench.meta_schema.atlas_v1 import (
     ATLAS_MODULE_BY_ID,
+    ATLAS_MODULE_IDS,
     module_label,
     module_tag,
     normalize_module_id,
+    normalize_module_ids,
     validate_module_id,
 )
 from workbench.meta_schema.models import OntologyBundle
@@ -105,17 +107,40 @@ _BOUNDARY_FORBIDDEN_CUES: dict[str, tuple[tuple[str, str, tuple[str, ...]], ...]
 }
 
 
+def format_module_ids_tag(
+    target_module_ids: list[str] | str | None = None,
+    target_module_id: str | None = None,
+) -> str:
+    """Format compact bracketed prefix for 1..8 selected modules."""
+    mids = normalize_module_ids(target_module_ids, target_module_id)
+    if not mids:
+        return ""
+    if len(mids) == 1:
+        return module_tag(mids[0])
+    if len(mids) == len(ATLAS_MODULE_IDS):
+        return "[全8模块]"
+    if mids == ["M1", "M2", "M3", "M4", "M5"]:
+        return "[C-PSPP 5模块]"
+    if mids == ["M6", "M7", "M8"]:
+        return "[认知观测域 3模块]"
+    if len(mids) <= 3:
+        return f"[{'+'.join(mids)}]"
+    return f"[{'+'.join(mids[:2])}等{len(mids)}模块]"
+
+
 def format_module_session_title(
     domain_name: str,
     mode: str,
     target_module_id: str | None = None,
+    *,
+    target_module_ids: list[str] | None = None,
 ) -> str:
-    """Format default Builder session title including `[M_i 模块名]` when module-locked."""
-    mid = validate_module_id(target_module_id)
+    """Format default Builder session title including selected module partition prefix."""
+    tag = format_module_ids_tag(target_module_ids, target_module_id)
     base_domain = (domain_name or "").strip() or ("新领域" if mode == "cold_start" else "领域")
-    suffix = "冷启动建模" if mode == "cold_start" else "增量建模"
-    if mid:
-        return f"{module_tag(mid)} {base_domain} {suffix}"
+    suffix = "冷启动建模" if mode == "cold_start" else "增量融合"
+    if tag:
+        return f"{tag} {base_domain} {suffix}"
     return f"{base_domain} {suffix}"
 
 
@@ -123,12 +148,14 @@ def format_locked_topic_title(
     domain_name: str,
     topic_summary: str,
     target_module_id: str | None = None,
+    *,
+    target_module_ids: list[str] | None = None,
 ) -> str:
-    """Format topic-based default title after first message, preserving `[M_i 模块名]` prefix."""
-    mid = validate_module_id(target_module_id)
+    """Format topic-based default title after first message, preserving selected module prefix."""
+    tag = format_module_ids_tag(target_module_ids, target_module_id)
     short_topic = (topic_summary or "").strip()[:24]
-    if mid:
-        return f"{module_tag(mid)} {domain_name}：{short_topic}"
+    if tag:
+        return f"{tag} {domain_name}：{short_topic}"
     return f"{domain_name}：{short_topic}"
 
 
@@ -138,45 +165,92 @@ def render_builder_target_markdown(
     domain_id: str,
     domain_name: str,
     baseline_version: str,
-    target_module_id: str,
+    target_module_id: str = "",
+    target_module_ids: list[str] | None = None,
 ) -> str:
-    """Render `TARGET.md` staged into the Builder sandbox when `target_module_id` is locked."""
-    mid = validate_module_id(target_module_id)
-    if not mid:
+    """Render `TARGET.md` staged into the Builder sandbox for 1..8 selected modules."""
+    mids = normalize_module_ids(target_module_ids, target_module_id)
+    if not mids:
         return ""
-    mod = ATLAS_MODULE_BY_ID[mid]
-    row_label = "客观本体域 (C-PSPP)" if mod["domain"] == "ontic" else "认知观测域"
-    anchors_lines = "\n".join(f"- `{a}`" for a in mod["standard_anchors"])
-    forbidden_groups = _BOUNDARY_FORBIDDEN_CUES.get(mid, ())
-    forbidden_lines = "\n".join(
-        f"- 严禁混入 **`{other_mid} {label}`**（典型禁用词例：{', '.join(cues[:6])}）"
-        for other_mid, label, cues in forbidden_groups
-    ) or "- 严格围绕本模块核心语义建类，避免跨模块冗余。"
+    allowed_set = set(mids)
+    mode_label = (
+        "冷启动新建材料统一大图（V0.1）"
+        if mode == "cold_start"
+        else f"已有材料统一大图增量融合（完整基线 {baseline_version}）"
+    )
+    selected_labels = "、".join(f"{m} {module_label(m)}" for m in mids)
+    section_lines: list[str] = []
+    for mid in mids:
+        mod = ATLAS_MODULE_BY_ID[mid]
+        row_label = "客观本体域 (C-PSPP)" if mod["domain"] == "ontic" else "认知观测域"
+        anchors = " / ".join(f"`{a}`" for a in mod["standard_anchors"])
+        section_lines.extend(
+            [
+                f"### {mid} {mod['name']}（`{mod['en']}` · {row_label}）",
+                f"- **核心范围**：{mod['boundary_summary']}",
+                f"- **顶层标准复用锚点**：{anchors}",
+                f"- **领域留白自建**：{mod['blank_summary']}",
+                f"- **`module` 字段规范写法**：`{mid} {mod['name']}`",
+                "",
+            ]
+        )
 
-    mode_label = "冷启动新建 V0.1" if mode == "cold_start" else f"基线增量演进（基线 {baseline_version}）"
+    unselected_mids = [m for m in ATLAS_MODULE_IDS if m not in allowed_set]
+    forbidden_lines: list[str] = []
+    seen_forbidden: set[str] = set()
+    for mid in mids:
+        for other_mid, label, cues in _BOUNDARY_FORBIDDEN_CUES.get(mid, ()):
+            if other_mid in allowed_set or other_mid in seen_forbidden:
+                continue
+            seen_forbidden.add(other_mid)
+            forbidden_lines.append(
+                f"- 严禁混入未勾选分区 **`{other_mid} {label}`**（典型禁用词例：{', '.join(cues[:6])}）"
+            )
+    if not unselected_mids:
+        forbidden_lines = [
+            "- 本会话已勾选全 8 个模块（C-PSPP + 认知观测域全开放），允许在统一材料大图中完整建模并建立跨分区关联边；每个词项请按实际语义标注准确的 `M1`..`M8` `module` 字段。"
+        ]
+    elif not forbidden_lines:
+        forbidden_lines = ["- 严格围绕上述已勾选分区核心语义建模，避免向未勾选分区越界。"]
+
+    fusion_lines = (
+        [
+            "## 2. 统一大图增量融合与 T-Box 稳定性红线（`G13_TBOX_STABILITY`）",
+            f"- 当前 `baseline/ontology.json` 已装载「{domain_name or domain_id}」的完整统一大图，**严禁另起割裂新图或覆盖丢弃其他已建分区**。",
+            "- **T-Box 稳定 / A-Box 持续叠加**：保持基线既有顶层核心类骨架与未勾选分区概念稳定不变，禁止删除或改写基线核心类的父类；在本次勾选分区内增量新增子类、具体工况/参数/实证词项（A-Box），并建立与既有分区的跨模块语义关联边（如 `M1 成分 → M2 工艺 → M3 结构 → M4 性能 → M5 服役` 及 `M6–M8` 观测衔接）。",
+            "",
+        ]
+        if mode == "incremental"
+        else [
+            "## 2. 多分区连通建图原则（World Model）",
+            f"- 为「{domain_name or domain_id}」构建同一张连通的领域本体大图：已勾选的 {len(mids)} 个模块是同一张大图的分区，鼓励建立跨分区因果与观测衔接关系，而非彼此孤立的散点。",
+            "",
+        ]
+    )
+
+    header_title = (
+        f"# 建本体多模块统一大图契约：{format_module_ids_tag(mids)}"
+        if len(mids) > 1
+        else f"# 建本体模块契约：{module_tag(mids[0])}"
+    )
     return "\n".join(
         [
-            f"# 建本体单模块锁定契约：{module_tag(mid)}",
+            header_title,
             "",
             f"- **目标材料/领域**：{domain_name or domain_id} (`{domain_id}`)",
-            f"- **建模坐标键**：`({domain_id}, {mid})` — {mode_label}",
-            f"- **顶层域归属**：{row_label}",
-            f"- **模块英文定位**：`{mod['en']}`",
-            f"- **本模块核心范围**：{mod['boundary_summary']}",
+            f"- **建模模式**：{mode_label}",
+            f"- **本次勾选分区（{len(mids)}/8）**：{selected_labels}",
             "",
-            "## 1. 顶层标准复用锚点（Ontology Atlas V1.0）",
-            anchors_lines,
+            "## 1. 已勾选分区职责与标准锚点",
             "",
-            "## 2. 本行业留白待自建内容",
-            f"- {mod['blank_summary']}",
+            *section_lines,
+            *fusion_lines,
+            "## 3. 未勾选分区负边界红线（`G12_MODULE_BOUNDARY` 确定性门禁）",
+            *forbidden_lines,
             "",
-            "## 3. 负边界红线（`G12_MODULE_BOUNDARY` 确定性门禁拦截）",
-            f"- {mod['negative_boundary']}",
-            forbidden_lines,
-            "",
-            "## 4. `draft.json` 填写要求",
-            f"- 新增词项的 `module` 字段请统一填写：`{mid} {mod['name']}`",
-            "- 运行 `python3 extraction_cli.py validate` 时会自动执行 `G12_MODULE_BOUNDARY` 跨模块混入检测；如命中其他模块负边界词项，请移除或留待对应目标模块独立会话建模。",
+            "## 4. `draft.json` 填写与校验要求",
+            f"- 每个新增词项的 `module` 字段请准确填写为已勾选分区之一（如 `{mids[0]} {module_label(mids[0])}`）；跨分区关联边可连接任意已勾选分区或基线既有核心概念。",
+            "- 运行 `python3 extraction_cli.py validate` 时会自动执行 `G01–G10`、`G12_MODULE_BOUNDARY` 与 `G13_TBOX_STABILITY` 确定性门禁校验。",
             "",
         ]
     )
@@ -189,40 +263,52 @@ def write_builder_target_file(
     domain_id: str,
     domain_name: str,
     baseline_version: str,
-    target_module_id: str,
+    target_module_id: str = "",
+    target_module_ids: list[str] | None = None,
 ) -> None:
-    """Write or update `TARGET.md` inside Builder `session_dir` when `target_module_id` is locked."""
-    mid = validate_module_id(target_module_id)
-    if not mid:
+    """Write or update `TARGET.md` inside Builder `session_dir` for 1..8 selected modules."""
+    mids = normalize_module_ids(target_module_ids, target_module_id)
+    if not mids:
         return
     content = render_builder_target_markdown(
         mode=mode,
         domain_id=domain_id,
         domain_name=domain_name,
         baseline_version=baseline_version,
-        target_module_id=mid,
+        target_module_ids=mids,
     )
     safe_write_bytes_no_symlink(session_dir, "TARGET.md", content.encode("utf-8"))
 
 
 def check_g12_module_boundary(
     additions: dict[str, Any],
-    target_module_id: str | None,
+    target_module_id: str | None = None,
+    *,
+    target_module_ids: list[str] | None = None,
 ) -> tuple[list[str], list[str]]:
-    """Deterministic `G12_MODULE_BOUNDARY` gate checking extracted additions against negative boundary.
+    """Deterministic `G12_MODULE_BOUNDARY` gate checking extracted additions against UNSELECTED modules.
 
-    Returns `(errors, warnings)`. Never blocks legacy unlocked sessions (`target_module_id == ""`).
+    Returns `(errors, warnings)`. Never blocks unlocked sessions or full 8-module World Model sessions.
+    Allows cross-module relations connecting any selected modules (or existing baseline anchors).
     """
-    mid = normalize_module_id(target_module_id)
-    if not mid:
+    mids = normalize_module_ids(target_module_ids, target_module_id)
+    if not mids or len(mids) >= len(ATLAS_MODULE_IDS):
         return [], []
-    forbidden_groups = _BOUNDARY_FORBIDDEN_CUES.get(mid, ())
-    if not forbidden_groups:
-        return [], []
+    allowed_set = set(mids)
+    cur_label = "、".join(f"{m} {module_label(m)}" for m in mids)
+
+    # Build combined negative cues strictly for UNSELECTED modules
+    unselected_cues: list[tuple[str, str, tuple[str, ...]]] = []
+    seen_other: set[str] = set()
+    for mid in mids:
+        for other_mid, other_label, cues in _BOUNDARY_FORBIDDEN_CUES.get(mid, ()):
+            if other_mid in allowed_set or other_mid in seen_other:
+                continue
+            seen_other.add(other_mid)
+            unselected_cues.append((other_mid, other_label, cues))
 
     errors: list[str] = []
     warnings: list[str] = []
-    cur_label = f"{mid} {module_label(mid)}"
 
     for grp in ("entity_types", "relation_types", "properties", "parameter_catalog"):
         for item in additions.get(grp) or []:
@@ -234,25 +320,26 @@ def check_g12_module_boundary(
             if not code and not name:
                 continue
 
-            # Explicit mismatch on `module` field (e.g. "M6 工具与手段" while locked to "M2")
             declared_mid = normalize_module_id(mod_raw)
-            if declared_mid and declared_mid != mid:
+            if declared_mid and declared_mid not in allowed_set:
                 errors.append(
-                    f"[G12_MODULE_BOUNDARY] ({code or name}) 当前会话锁定「{cur_label}」，"
-                    f"但词项「{name or code}」声明归属「{declared_mid} {module_label(declared_mid)}」；请移除或改至目标模块独立会话建模。"
+                    f"[G12_MODULE_BOUNDARY] ({code or name}) 当前会话勾选范围「{cur_label}」，"
+                    f"但词项「{name or code}」声明归属未勾选分区「{declared_mid} {module_label(declared_mid)}」；请移除或勾选对应分区后再融合。"
                 )
                 continue
 
-            # Strong keyword/name/code negative-boundary check
+            # Allow cross-module relations to reference cues cleanly when multiple modules are active
+            if grp == "relation_types" and len(mids) >= 2:
+                continue
+
             hay_code = code.lower()
             hay_name = name.lower()
             hay_mod = mod_raw.lower()
             matched_violation: tuple[str, str, str] | None = None
-            for other_mid, other_label, cues in forbidden_groups:
+            for other_mid, other_label, cues in unselected_cues:
                 for cue in cues:
                     cue_low = cue.lower()
                     if cue_low in hay_name or cue_low in hay_code:
-                        # Avoid short ASCII false-positive substrings (e.g. "sem" in "assembly")
                         if cue_low.isascii() and len(cue_low) <= 4:
                             if not re.search(rf"(?:^|[^a-z]){re.escape(cue_low)}(?:$|[^a-z])", f"{hay_code} {hay_name}"):
                                 continue
@@ -265,9 +352,9 @@ def check_g12_module_boundary(
                 other_mid, other_label, cue = matched_violation
                 errors.append(
                     f"[G12_MODULE_BOUNDARY] ({code or name}) 词项「{name or code}」命中负边界词「{cue}」，"
-                    f"疑似属于「{other_mid} {other_label}」，不得混入当前锁定模块「{cur_label}」。"
+                    f"疑似属于未勾选分区「{other_mid} {other_label}」，不得混入当前勾选范围「{cur_label}」。"
                 )
-            elif mid == "M2" and any(k in hay_mod for k in ("表征", "检测", "仪器", "观测数据", "服役")):
+            elif mids == ["M2"] and any(k in hay_mod for k in ("表征", "检测", "仪器", "观测数据", "服役")):
                 warnings.append(
                     f"[G12_MODULE_BOUNDARY] ({code or name}) 词项「{name or code}」的 module 字段「{mod_raw}」疑似跨出「{cur_label}」，建议核实并改为「{cur_label}」。"
                 )
@@ -277,11 +364,13 @@ def check_g12_module_boundary(
 
 def inject_target_module_into_ontology_json(
     ontology_path: Path,
-    target_module_id: str | None,
+    target_module_id: str | None = None,
+    *,
+    target_module_ids: list[str] | None = None,
 ) -> None:
-    """Persist `metadata.target_module_id` into a compiled `studio_bundle/ontology.json`."""
-    mid = validate_module_id(target_module_id)
-    if not mid or not ontology_path.is_file():
+    """Persist `metadata.target_module_ids` and `metadata.target_module_id` into compiled `ontology.json`."""
+    mids = normalize_module_ids(target_module_ids, target_module_id)
+    if not mids or not ontology_path.is_file():
         return
     try:
         payload = json.loads(ontology_path.read_text(encoding="utf-8"))
@@ -290,8 +379,10 @@ def inject_target_module_into_ontology_json(
     if not isinstance(payload, dict):
         return
     meta = payload.get("metadata") if isinstance(payload.get("metadata"), dict) else {}
-    meta["target_module_id"] = mid
-    meta["target_module_name"] = module_label(mid)
+    meta["target_module_id"] = mids[0]
+    meta["target_module_name"] = module_label(mids[0])
+    meta["target_module_ids"] = mids
+    meta["target_module_names"] = [module_label(m) for m in mids]
     payload["metadata"] = meta
     ontology_path.write_text(
         json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
@@ -302,22 +393,24 @@ def inject_target_module_in_studio_dirs(
     auth_vault: Path,
     ws_real: Path,
     out_rel: str,
-    target_module_id: str | None,
+    target_module_id: str | None = None,
+    *,
+    target_module_ids: list[str] | None = None,
 ) -> None:
-    """Persist `metadata.target_module_id` into both vault and mirrored workspace `ontology.json`."""
-    mid = validate_module_id(target_module_id)
-    if not mid:
+    """Persist `metadata.target_module_ids` into both vault and mirrored workspace `ontology.json`."""
+    mids = normalize_module_ids(target_module_ids, target_module_id)
+    if not mids:
         return
     try:
         vault_ont = resolve_contained_no_symlink(
             auth_vault, f"{out_rel}/ontology.json", must_exist=False
         )
-        inject_target_module_into_ontology_json(vault_ont, mid)
+        inject_target_module_into_ontology_json(vault_ont, target_module_ids=mids)
         if auth_vault != ws_real:
             ws_ont = resolve_contained_no_symlink(
                 ws_real, "studio_bundle/ontology.json", must_exist=False
             )
-            inject_target_module_into_ontology_json(ws_ont, mid)
+            inject_target_module_into_ontology_json(ws_ont, target_module_ids=mids)
     except UnsafeWorkspacePathError:
         return
 
@@ -325,25 +418,26 @@ def inject_target_module_in_studio_dirs(
 def adapt_stub_draft_for_target_module(
     stub_draft: dict[str, Any],
     *,
-    target_module_id: str | None,
+    target_module_id: str | None = None,
+    target_module_ids: list[str] | None = None,
     baseline_bundle: OntologyBundle,
     source_id: str,
     quotes: list[str],
     suffix: str,
 ) -> dict[str, Any]:
-    """Ensure offline stub Builder drafts strictly conform to `target_module_id` and pass `G12_MODULE_BOUNDARY`."""
-    mid = normalize_module_id(target_module_id)
-    if not mid:
+    """Ensure offline stub Builder drafts strictly conform to 1..8 selected modules and pass G12/G13."""
+    mids = normalize_module_ids(target_module_ids, target_module_id)
+    if not mids:
         return stub_draft
 
     adapted = copy.deepcopy(stub_draft)
     additions = adapted.setdefault("additions", {})
     tag = re.sub(r"[^A-Za-z0-9]", "", suffix)[:6].capitalize() or "A1"
-    mod_tag = f"{mid} {module_label(mid)}"
+    primary_mid = mids[0]
+    mod_tag = f"{primary_mid} {module_label(primary_mid)}"
     q0 = quotes[0] if quotes else "Controlled thermal conditioning stage."
 
-    if mid == "M2":
-        # Replace any default M7 inspection entity with an M2 process stage while preserving parent depth & relation count.
+    if mids == ["M2"]:
         orig_ents = list(additions.get("entity_types") or [])
         removed_ents = [
             e
@@ -439,11 +533,35 @@ def adapt_stub_draft_for_target_module(
         adapted["evidence"] = evs
         return adapted
 
-    # For other locked modules, tag all non-root additions cleanly to `mod_tag`
-    for grp in ("entity_types", "relation_types", "properties", "parameter_catalog"):
-        for it in additions.get(grp) or []:
+    # For single non-M2 or multi-module (2..8) targets, assign valid selected modules and avoid unselected-module cues
+    allowed_set = set(mids)
+    ents = list(additions.get("entity_types") or [])
+    non_root_ents = [e for e in ents if e.get("code") != "ManufacturingActivityRoot"]
+    for idx, ent in enumerate(non_root_ents):
+        chosen_mid = mids[idx % len(mids)]
+        ent["module"] = f"{chosen_mid} {module_label(chosen_mid)}"
+        if "M7" not in allowed_set and (
+            "inspection" in str(ent.get("code") or "").lower() or "表征" in str(ent.get("name") or "")
+        ):
+            old_code = str(ent["code"])
+            new_code = f"PartitionConcept{chosen_mid}{tag}"
+            ent["code"] = new_code
+            ent["name"] = f"{module_label(chosen_mid)}核心概念{tag}"
+            ent["definition"] = f"归属于「{chosen_mid} {module_label(chosen_mid)}」分区的领域核心概念。"
+            for r in additions.get("relation_types") or []:
+                r["source"] = [new_code if s == old_code else s for s in (r.get("source") or [])]
+                r["target"] = [new_code if t == old_code else t for t in (r.get("target") or [])]
+            for p in additions.get("properties") or []:
+                p["owners"] = [new_code if o == old_code else o for o in (p.get("owners") or [])]
+            for ev in adapted.get("evidence") or []:
+                if ev.get("code") == old_code:
+                    ev["code"] = new_code
+
+    for grp in ("relation_types", "properties", "parameter_catalog"):
+        for idx, it in enumerate(additions.get(grp) or []):
             if it.get("code") != "ManufacturingActivityRoot":
-                it["module"] = mod_tag
+                chosen_mid = mids[idx % len(mids)]
+                it["module"] = f"{chosen_mid} {module_label(chosen_mid)}"
     return adapted
 
 
@@ -451,6 +569,7 @@ __all__ = [
     "adapt_stub_draft_for_target_module",
     "check_g12_module_boundary",
     "format_locked_topic_title",
+    "format_module_ids_tag",
     "format_module_session_title",
     "inject_target_module_in_studio_dirs",
     "inject_target_module_into_ontology_json",

@@ -8,7 +8,7 @@ import type {
   PanoramaCoverageResponse,
 } from '../../types/ontology';
 import { BuilderTargetPicker } from './BuilderTargetPicker';
-import { isValidColdStartSlug } from './builderTargetHelpers';
+import { isValidColdStartSlug, normalizeTargetModuleIds } from './builderTargetHelpers';
 
 export interface SwitchTargetSelection {
   mode: ExtractionMode;
@@ -16,7 +16,7 @@ export interface SwitchTargetSelection {
   baselineVersion: string;
   coldDomainId: string;
   coldDomainName: string;
-  targetModuleId: AtlasModuleId;
+  targetModuleIds: AtlasModuleId[];
 }
 
 interface BuilderSwitchTargetModalProps {
@@ -45,7 +45,7 @@ export const BuilderSwitchTargetModal: React.FC<BuilderSwitchTargetModalProps> =
   );
   const [coldDomainId, setColdDomainId] = useState<string>('');
   const [coldDomainName, setColdDomainName] = useState<string>('');
-  const [targetModuleId, setTargetModuleId] = useState<AtlasModuleId | ''>('M2');
+  const [targetModuleIds, setTargetModuleIds] = useState<AtlasModuleId[]>(['M2']);
   const wasOpenRef = useRef(false);
 
   // Initialize form state ONLY on false -> true transition so background refreshes never wipe user input
@@ -55,7 +55,11 @@ export const BuilderSwitchTargetModal: React.FC<BuilderSwitchTargetModalProps> =
     if (!justOpened) return;
     if (currentSession) {
       setMode(currentSession.mode);
-      setTargetModuleId((currentSession.target_module_id as AtlasModuleId | '') || 'M2');
+      const restored = normalizeTargetModuleIds(
+        currentSession.target_module_ids,
+        currentSession.target_module_id,
+      );
+      setTargetModuleIds(restored.length > 0 ? restored : ['M2']);
       if (currentSession.mode === 'incremental') {
         setDomainId(currentSession.domain_id || domains[0]?.id || '');
         setBaselineVersion(currentSession.baseline_version || domains[0]?.head_version || '');
@@ -89,7 +93,7 @@ export const BuilderSwitchTargetModal: React.FC<BuilderSwitchTargetModalProps> =
   const coldSlugInvalid =
     mode === 'cold_start' && !isValidColdStartSlug(coldDomainId);
 
-  const canConfirm = Boolean(targetModuleId) && !coldSlugInvalid && !busy;
+  const canConfirm = targetModuleIds.length > 0 && !coldSlugInvalid && !busy;
 
   return (
     <div
@@ -127,7 +131,7 @@ export const BuilderSwitchTargetModal: React.FC<BuilderSwitchTargetModalProps> =
           draftBaselineVersion={baselineVersion}
           draftColdDomainId={coldDomainId}
           draftColdDomainName={coldDomainName}
-          draftTargetModuleId={targetModuleId}
+          draftTargetModuleIds={targetModuleIds}
           panoramaCoverage={panoramaCoverage}
           disabled={busy}
           onChangeDraftMode={setMode}
@@ -139,7 +143,7 @@ export const BuilderSwitchTargetModal: React.FC<BuilderSwitchTargetModalProps> =
           onChangeDraftBaselineVersion={setBaselineVersion}
           onChangeDraftColdDomainId={setColdDomainId}
           onChangeDraftColdDomainName={setColdDomainName}
-          onChangeTargetModuleId={setTargetModuleId}
+          onChangeTargetModuleIds={setTargetModuleIds}
         />
 
         <div className="builder-switch-modal-foot">
@@ -158,14 +162,14 @@ export const BuilderSwitchTargetModal: React.FC<BuilderSwitchTargetModalProps> =
             data-testid="btn-builder-switch-confirm"
             disabled={!canConfirm}
             onClick={() => {
-              if (!targetModuleId) return;
+              if (targetModuleIds.length === 0) return;
               onConfirm({
                 mode,
                 domainId,
                 baselineVersion,
                 coldDomainId: coldDomainId.trim(),
                 coldDomainName: coldDomainName.trim(),
-                targetModuleId,
+                targetModuleIds,
               });
             }}
           >

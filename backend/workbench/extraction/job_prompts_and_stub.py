@@ -424,6 +424,7 @@ def _prepare_freehand_extraction_agent(
     domain_manifest: LiteratureAlignmentManifest | None = None,
     topic_prompt: str = "",
     target_module_id: str = "",
+    target_module_ids: list[str] | None = None,
     enable_native_draft_tools: bool = False,
 ) -> fh_agent.Agent:
     """Create a Builder Agent with controlled bash and baseline-scoped read-only graph queries."""
@@ -498,6 +499,7 @@ def _prepare_freehand_extraction_agent(
             domain_manifest=domain_manifest,
             topic_prompt=topic_prompt,
             target_module_id=target_module_id,
+            target_module_ids=target_module_ids,
         )
     agent.bash_argv_wrapper = make_extraction_freehand_bash_wrapper(
         repo_root=repo_root,

@@ -185,27 +185,12 @@ def _render_domain_section(
 ) -> str:
     manifest = read_domain_literature_manifest(data_dir, domain_id)
     bundle: OntologyBundle | None = load_optional_bundle(data_dir, domain_id, version)
-    norm_mid = normalize_module_id(module_id) or ""
+    # OW-34: Always unify all M1–M8 partitions and all included literature within the same material,
+    # even when a legacy session carries a historical `module_id`.
+    _ = normalize_module_id(module_id)
     allowed_codes: set[str] | None = None
     allowed_source_ids: set[str] | None = None
-    if norm_mid and bundle is not None:
-        assignments, _primary, _counts = classify_domain_bundle_readonly(
-            data_dir, domain_id, bundle
-        )
-        allowed_codes = {c for c, mids in assignments.items() if norm_mid in mids}
-        ph_ids = {s.id for s in bundle.sources if is_placeholder_source(s)}
-        cited: set[str] = set()
-        for grp in (bundle.entity_types, bundle.relation_types, bundle.properties, bundle.parameter_catalog):
-            for term in grp:
-                if term.lifecycle_status == "deprecated" or term.code not in allowed_codes:
-                    continue
-                for ev in term.evidence:
-                    if ev.source_id and ev.source_id not in ph_ids:
-                        cited.add(ev.source_id)
-        allowed_source_ids = cited
-        heading = f"## 二、当前锁定范围：{display_name} · {norm_mid} {module_label(norm_mid)}（domain_id: `{domain_id}`）"
-    else:
-        heading = f"## 领域：{display_name}（domain_id: `{domain_id}`）"
+    heading = f"## 二、当前材料统一知识库：{display_name}（domain_id: `{domain_id}` · 全域打通）"
 
     lines: list[str] = [heading, ""]
 
@@ -374,8 +359,8 @@ def build_session_catalog_markdown(
         "# 领域知识库馆藏导航目录（只读 CATALOG.md）",
         "",
         "使用说明：",
-        "1. 第一层为全平台全景八模块职责边界与已建/未建覆盖总览，用于判定跨模块问题是否归属当前会话范围；",
-        "2. 第二层为当前锁定范围内的馆藏文献与业务术语线索，先定位 `source_id` 与 `parsed/*.md` 路径，再用 `rg -n` / `sed -n` 精读原文段落与具体技术数值；",
+        "1. 第一层为全平台全景八分区覆盖总览；同一材料下的八个分区已全域打通，可直接跨分区连贯作答，绝不因模块划分拒答或要求切换；",
+        "2. 第二层为当前材料全部已入库馆藏文献与业务术语线索，先定位 `source_id` 与 `parsed/*.md` 路径，再用 `library_read` 或 `rg -n` / `sed -n` 精读原文段落与具体技术数值；",
         "3. 标记 `[仅题录/标准号]` 的来源未随包附带解析全文，优先在具备 `parsed/*.md` 路径的馆藏手册/论文中核查原文；",
         "4. 下方术语表仅作行业概念与文献页码导航，作答时直接阐述行业知识本身，切勿提及知识库结构或内部字段。",
         "",

@@ -45,6 +45,7 @@ class GateEvalContext:
     downgraded_codes: list[str]
     add_error: Callable[..., None]
     add_warning: Callable[..., None]
+    major_rebuild: bool = False
 
 
 def evaluate_evidence_and_deprecation_rules(ctx: GateEvalContext) -> None:
@@ -231,27 +232,28 @@ def evaluate_evidence_and_deprecation_rules(ctx: GateEvalContext) -> None:
     # ------------------------------------------------------------------
     # G10: 软废弃隔离与整包对账确认
     # ------------------------------------------------------------------
-    if patch.pending_deprecations:
-        sample = ", ".join(patch.pending_deprecations[:5])
-        suffix = "..." if len(patch.pending_deprecations) > 5 else ""
-        add_error(
-            "G10",
-            (
-                f"Full snapshot reconciliation has {len(patch.pending_deprecations)} unconfirmed "
-                f"deprecation candidate(s) ({sample}{suffix}); owner must approve or retain each item before release (pending_deprecations)."
-            ),
-            code=patch.pending_deprecations[0],
-            pending_count=len(patch.pending_deprecations),
-        )
-    if baseline is not None:
-        baseline_codes = {term.code for _k, term in iter_bundle_terms(baseline)}
-        for entry in patch.entries:
-            if entry.op == "delete" and entry.code in baseline_codes:
-                add_error(
-                    "G10",
-                    f"Published code '{entry.code}' cannot be physically deleted; mark lifecycle_status='deprecated'.",
-                    code=entry.code,
-                )
+    if not ctx.major_rebuild:
+        if patch.pending_deprecations:
+            sample = ", ".join(patch.pending_deprecations[:5])
+            suffix = "..." if len(patch.pending_deprecations) > 5 else ""
+            add_error(
+                "G10",
+                (
+                    f"Full snapshot reconciliation has {len(patch.pending_deprecations)} unconfirmed "
+                    f"deprecation candidate(s) ({sample}{suffix}); owner must approve or retain each item before release (pending_deprecations)."
+                ),
+                code=patch.pending_deprecations[0],
+                pending_count=len(patch.pending_deprecations),
+            )
+        if baseline is not None:
+            baseline_codes = {term.code for _k, term in iter_bundle_terms(baseline)}
+            for entry in patch.entries:
+                if entry.op == "delete" and entry.code in baseline_codes:
+                    add_error(
+                        "G10",
+                        f"Published code '{entry.code}' cannot be physically deleted; mark lifecycle_status='deprecated'.",
+                        code=entry.code,
+                    )
 
     deprecated_codes = {
         term.code

@@ -231,6 +231,7 @@ def make_freehand_validate_draft_handler(
     domain_manifest: LiteratureAlignmentManifest | None,
     topic_prompt: str,
     target_module_id: str,
+    target_module_ids: list[str] | None = None,
     on_validate: Callable[[dict[str, Any]], None] | None = None,
 ) -> Callable[[dict[str, Any], int], str]:
     """Build FreeHand handler for `validate_draft` running deterministic gates directly in host memory."""
@@ -253,6 +254,7 @@ def make_freehand_validate_draft_handler(
                 allow_auto_downgrade=True,
                 include_offline_auto_review=False,
                 target_module_id=target_module_id,
+                target_module_ids=target_module_ids,
             )
         except ValueError as exc:
             res = {

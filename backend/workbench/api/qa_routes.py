@@ -88,19 +88,27 @@ def _resolve_and_validate_scopes(
     data_dir: Path,
     raw_scopes: list[ScopeInput],
     *,
-    require_module_id: bool = True,
+    require_module_id: bool = False,
+    enforce_single_domain: bool = True,
     fallback_module_id: str | None = None,
 ) -> list[dict[str, str]]:
-    """Validate every requested (domain_id, version, module_id) against registered releases and M1–M8."""
+    """Validate requested (domain_id, version, optional module_id) against registered releases.
+
+    OW-34: Within a single material/domain, all M1–M8 partitions are unified for QA.
+    `module_id` is optional (empty or `"ALL"` means full-material unified scope); invalid non-empty
+    values (e.g. `"M9"`) still return HTTP 422, and cross-material mixing in a new session returns 422.
+    """
     if not raw_scopes:
         raise HTTPException(status_code=400, detail="请至少选择一个本体图谱")
     resolved: list[dict[str, str]] = []
-    seen: set[tuple[str, str, str]] = set()
+    seen: set[tuple[str, str]] = set()
     for item in raw_scopes:
         did = (item.domain_id or "").strip()
         if not did:
             raise HTTPException(status_code=400, detail="domain_id 不能为空")
         raw_mid = (item.module_id or "").strip() or (fallback_module_id or "").strip()
+        if raw_mid.upper() == "ALL":
+            raw_mid = ""
         try:
             mid = require_valid_module_id(raw_mid) if require_module_id else validate_module_id(raw_mid)
         except ValueError as exc:
@@ -113,7 +121,7 @@ def _resolve_and_validate_scopes(
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
-        key = (bundle.domain_id, bundle.version, mid)
+        key = (bundle.domain_id, bundle.version)
         if key in seen:
             continue
         seen.add(key)
@@ -127,10 +135,10 @@ def _resolve_and_validate_scopes(
         resolved.append(entry)
     if not resolved:
         raise HTTPException(status_code=400, detail="请至少选择一个本体图谱")
-    if require_module_id and len(resolved) != 1:
+    if enforce_single_domain and len({s["domain_id"] for s in resolved}) != 1:
         raise HTTPException(
             status_code=422,
-            detail="新建问答会话必须锁定单一（材料/领域 × M1–M8 模块）坐标，不支持跨材料混选。",
+            detail="新建问答会话需选定单一材料/领域（该材料下 M1–M8 全域打通），暂不支持跨材料混选。",
         )
     return resolved
 
@@ -146,16 +154,11 @@ def _strip_scope_display_names(resolved: list[dict[str, str]]) -> list[dict[str,
 
 
 def _build_default_session_title(resolved: list[dict[str, str]]) -> str:
-    if len(resolved) == 1 and resolved[0].get("module_id"):
-        s0 = resolved[0]
-        dname = s0.get("display_name") or s0["domain_id"]
-        mid = s0["module_id"]
-        return f"{dname} · {mid} {module_label(mid)}"
     names = [s.get("display_name") or s["domain_id"] for s in resolved]
     if not names:
         return "新对话"
     if len(names) == 1:
-        return f"{names[0]} 新对话"
+        return f"{names[0]} 全域问答"
     if len(names) <= 3:
         return f"{' + '.join(names)} 新对话"
     return f"{names[0]} + {names[1]} 等 {len(names)} 个图谱 新对话"
@@ -230,7 +233,8 @@ def post_agent_session(
     resolved = _resolve_and_validate_scopes(
         settings.data_dir,
         raw_scopes,
-        require_module_id=True,
+        require_module_id=False,
+        enforce_single_domain=True,
         fallback_module_id=body.module_id,
     )
     persisted_scopes = _strip_scope_display_names(resolved)
@@ -282,14 +286,15 @@ def patch_agent_session(
     if body.scopes is None:
         if body.module_id is not None:
             if existing.get("scope_locked") or int(existing.get("message_count") or 0) > 0:
-                raise HTTPException(status_code=409, detail="该会话已锁定图谱范围与模块，发送首问后不可修改；请新建对话切换模块。")
+                raise HTTPException(status_code=409, detail="该会话已锁定材料图谱范围，发送首问后不可修改；请新建对话切换材料。")
+            raw_patch_mid = "" if body.module_id.strip().upper() == "ALL" else body.module_id.strip()
             try:
-                strict_mid = require_valid_module_id(body.module_id)
+                norm_mid = validate_module_id(raw_patch_mid)
             except ValueError as exc:
                 raise HTTPException(status_code=422, detail=str(exc)) from exc
             existing = update_session_scopes(
                 settings.data_dir, session_id, scopes=existing.get("scopes") or [],
-                module_id=strict_mid, web_search_enabled=body.web_search_enabled,
+                module_id=norm_mid, web_search_enabled=body.web_search_enabled,
             )
         if body.title is not None or body.pinned is not None or body.web_search_enabled is not None:
             try:
@@ -310,7 +315,8 @@ def patch_agent_session(
     resolved = _resolve_and_validate_scopes(
         settings.data_dir,
         body.scopes,
-        require_module_id=True,
+        require_module_id=False,
+        enforce_single_domain=True,
         fallback_module_id=body.module_id,
     )
     persisted_scopes = _strip_scope_display_names(resolved)
@@ -458,7 +464,9 @@ def _prepare_chat_session_and_scopes(
                 update_session_web_search(data_dir, existing["session_id"], web_search_enabled=eff_ws)
             if existing.get("scope_locked") or int(existing.get("message_count") or 0) > 0:
                 if requested_scopes is not None:
-                    req_resolved = _resolve_and_validate_scopes(data_dir, requested_scopes, require_module_id=False)
+                    req_resolved = _resolve_and_validate_scopes(
+                        data_dir, requested_scopes, require_module_id=False, enforce_single_domain=False
+                    )
                     try:
                         lock_session_scope(
                             data_dir, existing["session_id"], scopes=_strip_scope_display_names(req_resolved),
@@ -473,11 +481,15 @@ def _prepare_chat_session_and_scopes(
                     )
                     for s in (existing.get("scopes") or [])
                 ]
-                resolved = _resolve_and_validate_scopes(data_dir, locked_inputs, require_module_id=False)
+                resolved = _resolve_and_validate_scopes(
+                    data_dir, locked_inputs, require_module_id=False, enforce_single_domain=False
+                )
                 return str(existing["session_id"]), resolved, eff_ws, cancel_ev
 
             if requested_scopes is not None:
-                resolved = _resolve_and_validate_scopes(data_dir, requested_scopes, require_module_id=True)
+                resolved = _resolve_and_validate_scopes(
+                    data_dir, requested_scopes, require_module_id=False, enforce_single_domain=True
+                )
             else:
                 existing_inputs = [
                     ScopeInput(
@@ -487,7 +499,9 @@ def _prepare_chat_session_and_scopes(
                     )
                     for s in (existing.get("scopes") or [])
                 ]
-                resolved = _resolve_and_validate_scopes(data_dir, existing_inputs, require_module_id=True)
+                resolved = _resolve_and_validate_scopes(
+                    data_dir, existing_inputs, require_module_id=False, enforce_single_domain=True
+                )
             try:
                 lock_session_scope(
                     data_dir,
@@ -501,7 +515,9 @@ def _prepare_chat_session_and_scopes(
 
         if not requested_scopes:
             raise HTTPException(status_code=400, detail="请至少选择一个本体图谱")
-        resolved = _resolve_and_validate_scopes(data_dir, requested_scopes, require_module_id=True)
+        resolved = _resolve_and_validate_scopes(
+            data_dir, requested_scopes, require_module_id=False, enforce_single_domain=True
+        )
         persisted = _strip_scope_display_names(resolved)
         eff_ws = True if requested_web_search is None else bool(requested_web_search)
         created = create_session(

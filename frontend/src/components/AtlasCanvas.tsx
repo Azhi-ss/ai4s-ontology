@@ -3,6 +3,7 @@ import type {
   AtlasModuleFilterId,
   AtlasModuleId,
   LiteratureOpenRequest,
+  ModuleMaturityItem,
   OntologyBundle,
   PatchEntry,
   ProcessStageId,
@@ -28,8 +29,11 @@ interface AtlasCanvasProps {
   atlasModuleAssignments?: Record<string, AtlasModuleId[]>;
   atlasPrimaryModule?: Record<string, AtlasModuleId>;
   atlasModuleCounts?: Record<string, number>;
+  moduleMaturity?: ModuleMaturityItem[];
+  crossModuleEdgeCount?: number;
   atlasModuleFilter?: AtlasModuleFilterId;
   onAtlasModuleFilterChange?: (mod: AtlasModuleFilterId) => void;
+  onExpandModuleInBuilder?: (mod: AtlasModuleId) => void;
   selectedCode: string | null;
   onSelectCode: (code: string) => void;
   onProposeFromNode: (term: UnifiedTermItem, stages: ProcessStageId[]) => void;
@@ -53,8 +57,11 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
   atlasModuleAssignments,
   atlasPrimaryModule,
   atlasModuleCounts,
+  moduleMaturity,
+  crossModuleEdgeCount,
   atlasModuleFilter,
   onAtlasModuleFilterChange,
+  onExpandModuleInBuilder,
   selectedCode,
   onSelectCode,
   onProposeFromNode,
@@ -145,6 +152,9 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
         onAtlasModuleFilterChange={handleModuleFilterChange}
         allTermsCount={stage.allTerms.length}
         atlasModuleCounts={stage.effectiveAtlasModuleCounts}
+        moduleMaturity={moduleMaturity}
+        crossModuleEdgeCount={crossModuleEdgeCount}
+        onExpandModuleInBuilder={onExpandModuleInBuilder}
         modules={stage.modules}
         moduleFilter={stage.moduleFilter}
         onModuleFilterChange={stage.setModuleFilter}
@@ -228,6 +238,7 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
             activeStages={stage.activeStages}
             primaryAtlasModule={stage.activePrimaryAtlasModule}
             assignedAtlasModules={stage.activeAtlasModules}
+            moduleMaturity={moduleMaturity}
             termByCode={stage.termByCode}
             sourceMap={stage.sourceMap}
             onSelectCode={stage.handleSelectCodeWithAutoUnfold}

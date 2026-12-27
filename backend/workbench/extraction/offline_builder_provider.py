@@ -131,6 +131,7 @@ class ScriptedOfflineBuilderProvider(fh_providers.Chat):
         has_uploaded_materials: bool,
         was_awaiting_selection: bool,
         target_module_id: str = "",
+        target_module_ids: list[str] | None = None,
     ) -> None:
         self.session_dir = session_dir
         self.host_vault_dir = host_vault_dir
@@ -143,6 +144,7 @@ class ScriptedOfflineBuilderProvider(fh_providers.Chat):
         self.has_uploaded_materials = has_uploaded_materials
         self.was_awaiting_selection = was_awaiting_selection
         self.target_module_id = target_module_id
+        self.target_module_ids = list(target_module_ids or ([] if not target_module_id else [target_module_id]))
         self._step = 0
         self._summary_reply = ""
 
@@ -328,10 +330,11 @@ class ScriptedOfflineBuilderProvider(fh_providers.Chat):
             quotes=quotes_used,
             suffix=self.session_id[-4:],
         )
-        if self.target_module_id:
+        if self.target_module_ids or self.target_module_id:
             stub_draft = adapt_stub_draft_for_target_module(
                 stub_draft,
                 target_module_id=self.target_module_id,
+                target_module_ids=self.target_module_ids,
                 baseline_bundle=self.baseline_bundle,
                 source_id=sid_used,
                 quotes=quotes_used,

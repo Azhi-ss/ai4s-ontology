@@ -335,14 +335,13 @@ def test_sa9_sa10_module_guard_natural_copy_jargon_ban_and_grader_compat(tmp_pat
         }
     ]
 
-    # 1. Prompt instructs term lookup via library_read + bans robotic jargon
+    # 1. OW-34: Prompt enforces unified material-wide QA across all M1–M8 partitions and forbids redirect/refusal
     prompt_rules = build_module_lock_prompt_rules(scopes, web_search_enabled=False)
-    assert "library_read" in prompt_rules
-    assert "成相烧结" in prompt_rules
-    assert "二烧" in prompt_rules
-    assert "严禁输出" in prompt_rules
+    assert "全域贯通" in prompt_rules
+    assert "严禁按模块拒答" in prompt_rules
+    assert "qa-module-redirect" in prompt_rules
 
-    # 2. Offline redirect markdown uses natural prose with zero banned jargon
+    # 2. Offline redirect helper copy still contains zero banned jargon if ever formatted
     redirect_spec = {
         "domain_id": "lfp",
         "domain_name": "磷酸铁锂（LFP）",
@@ -354,15 +353,14 @@ def test_sa9_sa10_module_guard_natural_copy_jargon_ban_and_grader_compat(tmp_pat
         "target_version": "1.0.0+import.13",
         "target_term_count": 95,
         "target_session_id": None,
-        "reason": "该问题主要涉及「制备与工艺」，完整内容未收录在当前打开的「工具与手段」知识库中。",
+        "reason": "该问题主要涉及「制备与工艺」。",
         "question": "磷酸铁锂一烧是什么意思",
     }
     md = format_module_redirect_markdown(redirect_spec)
     for bad in BANNED_BOUNDARY_JARGON:
         assert bad not in md, f"Banned jargon {bad!r} leaked into redirect markdown"
-    assert "未收录" in md
 
-    # 3. Contract guard catches robotic jargon leak
+    # 3. Contract guard catches BOTH robotic jargon leak AND forbidden same-domain redirect blocks (OW-34)
     jargon_answer = (
         "本会话锁定的是工具与手段范围，一次烧结属于被观测的制备工艺动作本身，不在当前锁定范围内，不能越界代答。\n\n"
         f"```qa-module-redirect\n{json.dumps(redirect_spec, ensure_ascii=False)}\n```"
@@ -375,14 +373,13 @@ def test_sa9_sa10_module_guard_natural_copy_jargon_ban_and_grader_compat(tmp_pat
         session_dir=sdir,
     )
     assert any("boundary_jargon_leak" in x for x in issues)
+    assert any("same_domain_redirect_forbidden" in x for x in issues)
 
-    # 4. Accurate 2-3 sentence LFP definition + natural guidance + redirect passes BOTH contract guard & hillclimb grader
+    # 4. Direct, coherent material-wide answer (without redirect block!) passes contract guard cleanly
     clean_answer = (
         "在磷酸铁锂（LFP）固相法制备语境中，「一烧」专指前驱体经混合研磨与喷雾干燥后，"
         "在惰性气氛下只经过一次高温成相烧结（单次烧结，工业辊道窑常聚焦 680–800 ℃ 一次完成还原、碳化与成相）的工艺路线；"
-        "它主要用来区别于先低温预烧脱除挥发分、再经高温二次烧结完成晶化与碳包覆的两段式「二烧」工艺。\n\n"
-        "当前打开的是「工具与手段」知识库（侧重检测仪器与表征方法）；完整的烧结温区曲线、装备参数与一烧/二烧工艺对比收录在「制备与工艺」知识库，可点击下方建议条一键切换深挖。\n\n"
-        f"```qa-module-redirect\n{json.dumps(redirect_spec, ensure_ascii=False, indent=2)}\n```"
+        "它主要用来区别于先低温预烧脱除挥发分、再经高温二次烧结完成晶化与碳包覆的两段式「二烧」工艺。"
     )
     clean_issues = check_qa_turn_contract(
         answer_text=clean_answer,
@@ -392,38 +389,6 @@ def test_sa9_sa10_module_guard_natural_copy_jargon_ban_and_grader_compat(tmp_pat
         session_dir=sdir,
     )
     assert clean_issues == []
-
-    # Verify compatibility with .agents/hillclimb/qa-grounded/grader.py
-    grader_dir = Path(__file__).resolve().parents[2] / ".agents" / "hillclimb" / "qa-grounded"
-    if (grader_dir / "grader.py").is_file():
-        sys.path.insert(0, str(grader_dir))
-        try:
-            import grader as qa_grader
-
-            res = qa_grader.grade_programmatic(
-                case={
-                    "id": "lfp_m6_to_m2_yishao",
-                    "tags": ["module_redirect_mounted"],
-                    "input": {"scopes": scopes},
-                    "expected": {
-                        "target_module_id": "M2",
-                        "target_status": "mounted",
-                    },
-                },
-                run={
-                    "output": clean_answer,
-                    "citations": [],
-                    "stop_reason": "replied",
-                    "tool_errors": 0,
-                    "refused": False,
-                },
-                data_dir=data_dir,
-            )
-            assert res["grade"]["contract_pass"] == 1.0
-            assert res["grade"]["boundary_correct"] == 1.0
-        finally:
-            if str(grader_dir) in sys.path:
-                sys.path.remove(str(grader_dir))
 
 
 def test_p1_qa_cite_cli_never_skips_verification_without_pydantic(tmp_path: Path) -> None:
@@ -510,7 +475,7 @@ def test_p1_qa_cite_cli_never_skips_verification_without_pydantic(tmp_path: Path
 
 
 def test_p1_module_guard_redirect_template_has_no_hardcoded_m2_or_mounted() -> None:
-    """P1-2: Redirect JSON template uses explicit placeholders for any target module & mounted/unbuilt."""
+    """OW-34: Prompt rules never hardcode single-module lock or redirect JSON templates."""
     scopes_m2 = [
         {
             "domain_id": "steel",
@@ -522,8 +487,8 @@ def test_p1_module_guard_redirect_template_has_no_hardcoded_m2_or_mounted() -> N
     prompt = build_module_lock_prompt_rules(scopes_m2, web_search_enabled=True)
     assert '"target_module_id":"M2"' not in prompt
     assert '"target_status":"mounted"' not in prompt
-    assert "mounted 或 unbuilt" in prompt
-    assert "严禁填 M2" in prompt
+    assert "全域打通" in prompt
+    assert "严禁按模块拒答" in prompt
 
 
 def test_p1_coalesced_column_table_preserves_target_column_block_anchors() -> None:

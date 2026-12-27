@@ -242,15 +242,16 @@ def evaluate_and_review_draft(
     vault_dir: Path | None = None,
     domain_manifest: LiteratureAlignmentManifest | None = None,
     target_module_id: str = "",
+    target_module_ids: list[str] | None = None,
 ) -> dict[str, Any]:
-    """Run deterministic StructuralGate (G01–G10 + G09 verbatim + G12) + vendored `build_bundle.py` (+ optional G11)."""
+    """Run deterministic StructuralGate (G01–G10 + G09 verbatim + G12/G13) + vendored `build_bundle.py` (+ optional G11)."""
     return evaluate_draft_with_reviewer(
         review_fn=call_independent_auto_review_v1, workspace_dir=workspace_dir, draft_rel_path=draft_rel_path,
         baseline_bundle=baseline_bundle, topic_prompt=topic_prompt, runtime_llm=runtime_llm,
         request_extra=request_extra, run_llm_review=run_llm_review, allow_auto_downgrade=allow_auto_downgrade,
         include_offline_auto_review=include_offline_auto_review, llm_review_round_index=llm_review_round_index,
         max_llm_review_rounds=max_llm_review_rounds, vault_dir=vault_dir, domain_manifest=domain_manifest,
-        target_module_id=target_module_id,
+        target_module_id=target_module_id, target_module_ids=target_module_ids,
     )
 
 
@@ -371,11 +372,13 @@ class ExtractionLoopbackBridge:
         on_event: Callable[[str, dict[str, Any]], None] | None = None,
         vault_dir: Path | None = None,
         target_module_id: str = "",
+        target_module_ids: list[str] | None = None,
         use_unix_socket: bool | None = None,
     ) -> None:
         self.workspace_dir = workspace_dir.resolve()
         self.vault_dir = (vault_dir or workspace_dir).resolve()
         self.target_module_id = (target_module_id or "").strip()
+        self.target_module_ids = list(target_module_ids or ([] if not self.target_module_id else [self.target_module_id]))
         self.vault_dir.mkdir(parents=True, exist_ok=True)
         self.audit_dir = audit_dir.resolve()
         self.audit_dir.mkdir(parents=True, exist_ok=True)
@@ -568,6 +571,7 @@ class ExtractionLoopbackBridge:
                             runtime_llm=bridge.runtime_llm, request_extra=bridge.request_extra,
                             run_llm_review=False, allow_auto_downgrade=True, include_offline_auto_review=False,
                             target_module_id=bridge.target_module_id or str(req.get("target_module_id") or ""),
+                            target_module_ids=bridge.target_module_ids or req.get("target_module_ids"),
                         )
                     except Exception as exc:  # noqa: BLE001
                         res = {
@@ -672,6 +676,7 @@ class ExtractionLoopbackBridge:
                             runtime_llm=bridge.runtime_llm, request_extra=bridge.request_extra,
                             llm_review_round_index=next_llm_round, max_llm_review_rounds=bridge.max_llm_review_rounds,
                             target_module_id=bridge.target_module_id or str(req.get("target_module_id") or ""),
+                            target_module_ids=bridge.target_module_ids or req.get("target_module_ids"),
                         )
                     except Exception as exc:  # noqa: BLE001
                         res = {

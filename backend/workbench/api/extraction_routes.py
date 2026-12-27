@@ -298,6 +298,7 @@ def post_create_extraction_session(
             domain_name=body.domain_name,
             baseline_version=body.baseline_version,
             target_module_id=body.target_module_id,
+            target_module_ids=body.target_module_ids,
             title=body.title,
         )
         return {"session": sess}
@@ -357,6 +358,7 @@ def patch_extraction_session_route(
             domain_name=body.domain_name,
             baseline_version=body.baseline_version,
             target_module_id=body.target_module_id,
+            target_module_ids=body.target_module_ids,
             title=body.title,
             pinned=body.pinned,
             selected_candidate_ids=body.selected_candidate_ids,

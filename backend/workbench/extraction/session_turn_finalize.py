@@ -87,6 +87,7 @@ def finalize_completed_session_turn(
     bver: str,
     mode: str,
     t_mod: str,
+    t_mods: list[str] | None = None,
     topic_summary: str,
     actor: ActorContext,
     session: dict[str, Any],
@@ -172,6 +173,7 @@ def finalize_completed_session_turn(
             allow_auto_downgrade=True,
             include_offline_auto_review=False,
             target_module_id=t_mod,
+            target_module_ids=t_mods,
         )
         if is_cancelled():
             return _cancelled_result()

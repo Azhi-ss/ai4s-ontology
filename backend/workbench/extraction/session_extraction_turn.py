@@ -93,6 +93,7 @@ def _run_single_freehand_session_turn(
     mode: ExtractionMode = str(session["mode"])  # type: ignore[assignment]
     did, dname, bver = str(session["domain_id"] or "").strip(), str(session["domain_name"] or "").strip(), str(session["baseline_version"] or "").strip()
     t_mod = str(session.get("target_module_id") or "").strip()
+    t_mods: list[str] = list(session.get("target_module_ids") or ([] if not t_mod else [t_mod]))
 
     slash_cmd, slash_arg = parse_builder_slash_command(user_text)
     effective_cmd: BuilderSlashCommand | None = slash_cmd
@@ -220,7 +221,7 @@ def _run_single_freehand_session_turn(
         next_title = str(session["title"])
         next_is_default = bool(session["is_default_title"])
         if next_is_default:
-            next_title = format_locked_topic_title(dname, topic_summary, t_mod)
+            next_title = format_locked_topic_title(dname, topic_summary, t_mod, target_module_ids=t_mods)
             next_is_default = False
 
         update_extraction_session_record(
@@ -250,7 +251,7 @@ def _run_single_freehand_session_turn(
         materials = _stage_workspace_environment(
             data_dir=data_dir, session_dir=session_dir, host_vault_dir=host_vault_dir,
             baseline_bundle=baseline_bundle, domain_manifest=domain_manifest, candidate_papers=candidates,
-            existing_materials=list(session.get("materials") or []), target_module_id=t_mod, mode=mode,
+            existing_materials=list(session.get("materials") or []), target_module_id=t_mod, target_module_ids=t_mods, mode=mode,
         )
         materials_by_sid = {str(m["source_id"]): m for m in materials if m.get("source_id")}
         sync_candidates_to_workspace(session_dir, candidates)
@@ -322,7 +323,7 @@ def _run_single_freehand_session_turn(
                 session_dir=session_dir, host_vault_dir=host_vault_dir, session_id=sid, mode=mode,
                 domain_name=dname, baseline_bundle=baseline_bundle, user_text=user_text,
                 slash_cmd=effective_cmd, has_uploaded_materials=has_uploaded,
-                was_awaiting_selection=was_awaiting_selection, target_module_id=t_mod,
+                was_awaiting_selection=was_awaiting_selection, target_module_id=t_mod, target_module_ids=t_mods,
             )
             model_tag = "stub-deterministic"
         elif provider_override is not None:
@@ -393,7 +394,7 @@ def _run_single_freehand_session_turn(
             workspace_dir=session_dir, vault_dir=host_vault_dir, audit_dir=audit_dir,
             baseline_bundle=baseline_bundle, topic_prompt=topic_summary, runtime_llm=runtime_llm,
             request_extra=request_extra, domain_manifest=domain_manifest, allow_auto_search=True,
-            stub_mode=use_stub, on_event=_on_bridge_event, target_module_id=t_mod,
+            stub_mode=use_stub, on_event=_on_bridge_event, target_module_id=t_mod, target_module_ids=t_mods,
         )
         port = bridge.start()
         try:
@@ -418,6 +419,7 @@ def _run_single_freehand_session_turn(
                 domain_manifest=domain_manifest,
                 topic_prompt=topic_summary,
                 target_module_id=t_mod,
+                target_module_ids=t_mods,
             )
             # Clear any stale cancel flag on the agent BEFORE exposing it to /stop,
             # then invoke `agent.submit(..., clear_cancel=False)` so early /stop signals are never wiped!
@@ -488,7 +490,7 @@ def _run_single_freehand_session_turn(
             has_harness_marker = file_sha256_no_symlink(session_dir, harness_marker_rel) is not None
             if len(agent.items) == 0:
                 ctx_block = build_builder_workspace_context(
-                    mode=mode, domain_id=did, domain_name=dname, baseline_version=bver, target_module_id=t_mod,
+                    mode=mode, domain_id=did, domain_name=dname, baseline_version=bver, target_module_id=t_mod, target_module_ids=t_mods,
                 )
                 prompt_to_send = f"{ctx_block}\n\n{turn_body}"
                 safe_write_bytes_no_symlink(session_dir, harness_marker_rel, b"v2\n")
@@ -539,6 +541,7 @@ def _run_single_freehand_session_turn(
                 domain_manifest=domain_manifest,
                 topic_summary=topic_summary,
                 target_module_id=t_mod,
+                target_module_ids=t_mods,
                 synced_draft_sha=synced_draft_sha,
                 readonly_guarded=readonly_guarded,
                 fh_status=fh_status,
@@ -611,6 +614,7 @@ def _run_single_freehand_session_turn(
             bver=bver,
             mode=mode,
             t_mod=t_mod,
+            t_mods=t_mods,
             topic_summary=topic_summary,
             actor=actor,
             session=session,

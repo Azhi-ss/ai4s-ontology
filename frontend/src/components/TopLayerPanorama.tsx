@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   ATLAS_V1_MODULE_MAP,
+  type AtlasModuleFilterId,
   type AtlasModuleId,
   type PanoramaViewMode,
 } from '../types/atlasV1';
@@ -10,8 +11,8 @@ import { PanoramaStandardsView } from './panorama/PanoramaStandardsView';
 export interface TopLayerPanoramaProps {
   activeDomainId?: string;
   highlightModuleId?: AtlasModuleId | null;
-  onSelectDomainAndAtlasModule?: (domainId: string, moduleId: AtlasModuleId) => void;
-  onOpenQaForModule?: (domainId: string, moduleId: AtlasModuleId) => void;
+  onSelectDomainAndAtlasModule?: (domainId: string, moduleId: AtlasModuleFilterId) => void;
+  onOpenQaForModule?: (domainId: string, moduleId?: AtlasModuleId | '') => void;
   onOpenBuilderForModule?: (moduleId: AtlasModuleId, domainId?: string) => void;
   onClearHighlight?: () => void;
 }

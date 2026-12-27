@@ -27,7 +27,10 @@ import {
   isIncompleteSlashPrefix,
 } from './BuilderSlashCommandBar';
 import { BuilderTargetPicker } from './BuilderTargetPicker';
-import { formatBuilderModuleBadge, isValidAtlasModule } from './builderTargetHelpers';
+import {
+  formatBuilderModuleBadge,
+  normalizeTargetModuleIds,
+} from './builderTargetHelpers';
 import { formatDisplayVersion, formatVersionTitle } from '../../utils/versionFormat';
 
 export interface BuilderTargetConfigGroup {
@@ -39,7 +42,7 @@ export interface BuilderTargetConfigGroup {
   draftBaselineVersion: string;
   draftColdDomainId: string;
   draftColdDomainName: string;
-  draftTargetModuleId: AtlasModuleId | '';
+  draftTargetModuleIds: AtlasModuleId[];
   panoramaCoverage: PanoramaCoverageResponse | null;
   creatingSession?: boolean;
   onStartNewSessionDraft: () => void;
@@ -49,7 +52,7 @@ export interface BuilderTargetConfigGroup {
   onChangeDraftBaselineVersion: (ver: string) => void;
   onChangeDraftColdDomainId: (id: string) => void;
   onChangeDraftColdDomainName: (name: string) => void;
-  onChangeTargetModuleId: (moduleId: AtlasModuleId | '') => void;
+  onChangeTargetModuleIds: (moduleIds: AtlasModuleId[]) => void;
   onConfirmCreateSession?: () => void;
 }
 
@@ -118,7 +121,7 @@ export const BuilderMessageStream: React.FC<BuilderMessageStreamProps> = ({
     draftBaselineVersion,
     draftColdDomainId,
     draftColdDomainName,
-    draftTargetModuleId,
+    draftTargetModuleIds,
     panoramaCoverage,
     creatingSession = false,
     onRequestSwitchTarget,
@@ -127,7 +130,7 @@ export const BuilderMessageStream: React.FC<BuilderMessageStreamProps> = ({
     onChangeDraftBaselineVersion,
     onChangeDraftColdDomainId,
     onChangeDraftColdDomainName,
-    onChangeTargetModuleId,
+    onChangeTargetModuleIds,
     onConfirmCreateSession,
   } = target;
   const {
@@ -181,11 +184,13 @@ export const BuilderMessageStream: React.FC<BuilderMessageStreamProps> = ({
     });
   };
 
-  const lockedModId = activeSession?.target_module_id;
-  const lockedModMeta =
-    lockedModId && isValidAtlasModule(lockedModId)
-      ? ATLAS_V1_MODULE_MAP[lockedModId]
-      : null;
+  const lockedModIds = normalizeTargetModuleIds(
+    activeSession?.target_module_ids,
+    activeSession?.target_module_id,
+  );
+  const lockedModMetas = lockedModIds.map((id) => ATLAS_V1_MODULE_MAP[id]);
+  const lockedAllEpistemic =
+    lockedModMetas.length > 0 && lockedModMetas.every((m) => m.domain === 'epistemic');
 
   const g12Errors = (privateDraft?.gate_report?.errors ?? []).filter((iss) =>
     (iss.rule_id || '').toUpperCase().includes('G12'),
@@ -225,15 +230,18 @@ export const BuilderMessageStream: React.FC<BuilderMessageStreamProps> = ({
             <div className="builder-locked-main">
               <span
                 className={`builder-module-badge ${
-                  lockedModMeta?.domain === 'epistemic'
+                  lockedAllEpistemic
                     ? 'is-epistemic'
-                    : lockedModMeta
+                    : lockedModMetas.length > 0
                       ? ''
                       : 'is-legacy'
                 }`}
                 data-testid="builder-locked-module-badge"
               >
-                {formatBuilderModuleBadge(lockedModId)}
+                {formatBuilderModuleBadge(
+                  activeSession.target_module_id,
+                  activeSession.target_module_ids,
+                )}
               </span>
               <span
                 className="builder-locked-scope"
@@ -244,8 +252,8 @@ export const BuilderMessageStream: React.FC<BuilderMessageStreamProps> = ({
                 }
               >
                 {activeSession.mode === 'cold_start'
-                  ? `从零建新领域 · ${activeSession.domain_name || activeSession.domain_id}`
-                  : `已有领域增量 · ${activeSession.domain_name || activeSession.domain_id} @ ${formatDisplayVersion(activeSession.baseline_version)}`}
+                  ? `从零新建统一大图 · ${activeSession.domain_name || activeSession.domain_id}`
+                  : `统一大图增量融合 · ${activeSession.domain_name || activeSession.domain_id} @ ${formatDisplayVersion(activeSession.baseline_version)}`}
               </span>
             </div>
             <button
@@ -264,21 +272,22 @@ export const BuilderMessageStream: React.FC<BuilderMessageStreamProps> = ({
               <span>切换目标</span>
             </button>
           </div>
-          {lockedModMeta && (
+          {lockedModMetas.length > 0 && (
             <details
-              className={`builder-boundary-details ${
-                lockedModMeta.domain === 'epistemic' ? 'is-epistemic' : ''
-              }`}
+              className={`builder-boundary-details ${lockedAllEpistemic ? 'is-epistemic' : ''}`}
               data-testid="builder-locked-module-boundary"
             >
               <summary>
-              模块边界 · {lockedModMeta.name}
+                已选分区边界 · {formatBuilderModuleBadge(undefined, lockedModIds)}
               </summary>
-              <p>
-                {lockedModMeta.boundarySummary}
-                <br />
-                禁入内容：{lockedModMeta.negativeBoundary}
-              </p>
+              {lockedModMetas.map((m) => (
+                <p key={m.id}>
+                  <strong>
+                    {m.id} {m.name}：
+                  </strong>
+                  {m.boundarySummary}
+                </p>
+              ))}
             </details>
           )}
         </div>
@@ -294,7 +303,7 @@ export const BuilderMessageStream: React.FC<BuilderMessageStreamProps> = ({
             draftBaselineVersion={draftBaselineVersion}
             draftColdDomainId={draftColdDomainId}
             draftColdDomainName={draftColdDomainName}
-            draftTargetModuleId={draftTargetModuleId}
+            draftTargetModuleIds={draftTargetModuleIds}
             panoramaCoverage={panoramaCoverage}
             disabled={runningTurn}
             creatingSession={creatingSession}
@@ -303,7 +312,7 @@ export const BuilderMessageStream: React.FC<BuilderMessageStreamProps> = ({
             onChangeDraftBaselineVersion={onChangeDraftBaselineVersion}
             onChangeDraftColdDomainId={onChangeDraftColdDomainId}
             onChangeDraftColdDomainName={onChangeDraftColdDomainName}
-            onChangeTargetModuleId={onChangeTargetModuleId}
+            onChangeTargetModuleIds={onChangeTargetModuleIds}
             onConfirmCreateSession={onConfirmCreateSession}
           />
         )}

@@ -464,6 +464,7 @@ def test_finding_10b_10c_cancel_registry_and_aborted_turn_persistence(tmp_path: 
 
 
 def test_bonus_13_unbuilt_same_module_redirects_before_web_stub(tmp_path: Path) -> None:
+    """OW-34: Same-material QA never forces module redirect even when legacy scope had an unbuilt module."""
     data_dir = tmp_path / "data"
     _write_domain_fixture(data_dir)
     scopes = [{"domain_id": "steel", "display_name": "钢铁", "version": "0.4", "module_id": "M5"}]
@@ -473,17 +474,7 @@ def test_bonus_13_unbuilt_same_module_redirects_before_web_stub(tmp_path: Path) 
         scopes,
         "钢材在海洋大气服役下的疲劳失效寿命怎么评估？",
     )
-    assert redirect is not None
-    assert redirect["same_module_unbuilt"] is True
-    assert redirect["target_module_id"] == "M5"
-    assert redirect["target_status"] == "unbuilt"
-
-    bypass = detect_out_of_module_redirect(
-        data_dir,
-        scopes,
-        "[仅检索外部参考资料] 钢材在海洋大气服役下的疲劳失效寿命怎么评估？",
-    )
-    assert bypass is None
+    assert redirect is None
 
 
 def test_academic_fetcher_stub_fallback_doi_has_no_fake_doi(tmp_path: Path) -> None:

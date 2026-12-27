@@ -37,6 +37,7 @@ class ExtractionSessionCreateRequest(BaseModel):
     domain_name: str | None = None
     baseline_version: str | None = None
     target_module_id: str | None = None
+    target_module_ids: list[str] | None = None
     title: str | None = None
 
 
@@ -46,6 +47,7 @@ class ExtractionSessionPatchRequest(BaseModel):
     domain_name: str | None = None
     baseline_version: str | None = None
     target_module_id: str | None = None
+    target_module_ids: list[str] | None = None
     title: str | None = None
     pinned: bool | None = None
     selected_candidate_ids: list[str] | None = None

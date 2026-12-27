@@ -40,10 +40,13 @@ export async function runPanoramaV1ModularE2E(page: Page) {
   await expect(entitiesToggle).toHaveAttribute('aria-pressed', 'false');
   await expect(page.locator('[data-testid^="panorama-std-entity-"]')).toHaveCount(0);
 
-  // 2. Switch to Mounted Domain Graphs view and verify M1-M8 + M5 unbuilt empty state
+  // 2. Switch to Mounted Domain Graphs view: verify OW-36 Material World Model strip + M1-M8 grid
   await page.getByTestId('panorama-view-mounted').click();
   await expect(page.getByTestId('panorama-view-mounted')).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByTestId('panorama-mounted-view')).toBeVisible();
+  await expect(page.getByTestId('panorama-world-model-strip')).toBeVisible();
+  await expect(page.getByTestId('panorama-wm-card-steel')).toBeVisible();
+  await expect(page.getByTestId('panorama-wm-card-lfp')).toBeVisible();
   for (const mod of ['M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7', 'M8']) {
     await expect(page.getByTestId(`panorama-module-${mod}`)).toBeVisible();
   }
@@ -51,13 +54,13 @@ export async function runPanoramaV1ModularE2E(page: Page) {
   await expect(page.getByTestId('panorama-card-alu-M2')).toBeVisible();
   await expect(page.getByTestId('panorama-card-lfp-M2')).toBeVisible();
   await expect(page.getByTestId('panorama-module-count-M5')).toHaveText('暂无领域图谱');
-  await expect(page.getByTestId('panorama-card-steel-M5')).toHaveCount(0);
 
-  // 3. View 1 -> Atlas deep-link (`查看图谱` switches domain & filters M2)
-  await page.getByTestId('panorama-card-atlas-steel-M2').click();
+  // 3. OW-36: Material World Model card -> Atlas unified full-graph view (`all` / 全部融合大图)
+  await page.getByTestId('panorama-wm-atlas-steel').click();
   await expect(page.getByTestId('nav-atlas')).toHaveAttribute('aria-current', 'page');
   await expectAtlasValue(page.getByTestId('domain-selector'), 'steel');
-  await expect(page.getByTestId('atlas-m-filter-M2')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('atlas-m-filter-all')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('atlas-world-model-bar')).toContainText('材料统一融合大图');
   for (const mod of ['M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7', 'M8']) {
     const pill = page.getByTestId(`atlas-m-filter-${mod}`);
     await expect(pill).toBeVisible();
@@ -67,81 +70,62 @@ export async function runPanoramaV1ModularE2E(page: Page) {
   await expect(page.getByTestId('atlas-m-filter-M2')).toContainText('制备与工艺');
   const inspectorBadge = page.getByTestId('atlas-inspector-module-badge');
   await expect(inspectorBadge).toBeVisible();
-  await expect(inspectorBadge).not.toContainText(/^M[1-8]\b/);
+  await expect(page.getByTestId('atlas-inspector-partition-maturity')).toBeVisible();
   await expect(page.getByTestId('atlas-module-select')).toBeVisible();
-  await page.getByTestId('atlas-m-filter-all').click();
-  await expect(page.getByTestId('atlas-m-filter-all')).toHaveAttribute('aria-pressed', 'true');
 
-  // 4. View 1 -> Builder deep-link (`+ 在此模块新建材料本体` on M5)
+  // 4. OW-37: Clicking unbuilt M5 on steel World Model card opens Builder in INCREMENTAL FUSION mode
   await page.getByTestId('nav-panorama').click();
   await page.getByTestId('panorama-view-mounted').click();
-  await page.getByTestId('panorama-create-module-M5').click();
+  await page.getByTestId('panorama-wm-part-steel-M5').click();
   await expect(page.getByTestId('nav-chat')).toHaveAttribute('aria-current', 'page');
   await expect(page.getByTestId('builder-target-picker')).toBeVisible();
+  await expect(page.getByTestId('builder-mode-incremental')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByTestId('builder-module-pill-M5')).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByTestId('builder-module-mode-indicator')).toContainText('冷启动');
+  await expect(page.getByTestId('builder-module-mode-indicator')).toContainText('统一大图');
+  await expect(page.getByTestId('builder-module-mode-indicator')).toContainText('增量融合');
 
-  // Also test creating a locked single-module Builder session (steel + M2) and verify bypass pill removed
-  await expect(page.getByTestId('builder-module-pill-all')).toHaveCount(0);
+  // OW-33 + OW-37: Multi-select M1 + M2 + M5 on existing steel -> still incremental fusion on one unified graph
   await selectAtlasOption(page, page.getByTestId('builder-target-domain-select'), 'steel');
+  await page.getByTestId('builder-module-pill-M1').click();
   await page.getByTestId('builder-module-pill-M2').click();
-  await expect(page.getByTestId('builder-module-mode-indicator')).toContainText('增量扩充');
+  await expect(page.getByTestId('builder-module-pill-M1')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('builder-module-pill-M2')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('builder-module-pill-M5')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('builder-module-mode-indicator')).toContainText('T-Box');
   await page.getByTestId('builder-create-session-confirm').click();
   if ((await page.getByTestId('btn-toggle-builder-sessions').getAttribute('aria-expanded')) !== 'true') {
     await page.getByTestId('btn-toggle-builder-sessions').click();
   }
-  await expect(page.getByTestId('builder-session-list')).toContainText('[M2 制备与工艺]');
-  await expect(page.getByTestId('builder-module-boundary-preview')).toBeVisible();
+  await expect(page.getByTestId('builder-session-list')).toContainText('[M1+M2+M5]');
 
-  // 5. View 1 -> QA locked to (steel, M2) -> verify bypass pill removed & cross-module redirects (`mounted` & `unbuilt`)
+  // OW-33: Cold-start new material (钙钛矿) supports 8-of-8 multi-selection via preset
+  await page.getByTestId('btn-new-builder-session').click();
+  await page.getByTestId('builder-mode-cold-start').click();
+  await page.getByTestId('builder-cold-domain-name-input').fill('钙钛矿');
+  await page.getByTestId('builder-preset-all8').click();
+  for (const mod of ['M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7', 'M8']) {
+    await expect(page.getByTestId(`builder-module-pill-${mod}`)).toHaveAttribute('aria-pressed', 'true');
+  }
+  await expect(page.getByTestId('builder-module-mode-indicator')).toContainText('从零新建「钙钛矿」统一大图');
+
+  // 5. OW-34: Panorama -> QA opens material-wide unified knowledge base (NO single-module lock or redirect!)
   await page.getByTestId('nav-panorama').click();
   await page.getByTestId('panorama-view-mounted').click();
-  await page.getByTestId('panorama-card-qa-steel-M2').click();
+  await page.getByTestId('panorama-wm-qa-steel').click();
   await expect(page.getByTestId('qa-scope-selector')).toBeVisible();
-  await expect(page.getByTestId('qa-scope-select-all')).toHaveCount(0);
-  await expect(page.getByTestId('qa-scope-module-all')).toHaveCount(0);
-  await expect(page.getByTestId('qa-scope-module-M2')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('qa-scope-unified-overview')).toBeVisible();
+  await expect(page.getByTestId('qa-scope-module-M2')).toHaveCount(0);
+  await expect(page.getByTestId('qa-scope-selector')).not.toContainText('必选单一模块');
 
-  // Ask mounted out-of-module question (M6/M7 XRD characterization)
   const chatInput = page.getByTestId('agent-chat-input');
-  await chatInput.fill('钢铁的金相与XRD物相表征通常使用什么仪器与检测流程？');
+  await chatInput.fill('钢铁的金相与XRD物相表征以及热轧工艺有什么关联？');
   await page.getByTestId('btn-agent-send').click();
-  await expect(page.getByTestId('qa-locked-scope-badge')).toContainText('制备与工艺');
-  const mountedCard = page.getByTestId('qa-redirect-card').first();
-  await expect(mountedCard).toBeVisible({ timeout: 25_000 });
-  await expect(mountedCard.getByTestId('qa-redirect-switch-qa')).toBeVisible();
+  await expect(page.getByTestId('qa-locked-scope-badge')).toContainText('钢铁');
+  await expect(page.getByTestId('qa-locked-scope-badge')).toContainText('全域知识库');
+  await expect(page.getByTestId('agent-turn-metrics').first()).toBeVisible({ timeout: 25_000 });
+  await expect(page.getByTestId('qa-redirect-card')).toHaveCount(0);
 
-  // Switch to target mounted module QA session (`M7` 认知活动) with prefilled question
-  await mountedCard.getByTestId('qa-redirect-switch-qa').click();
-  await expect(chatInput).toHaveValue('钢铁的金相与XRD物相表征通常使用什么仪器与检测流程？');
-  await expect(page.getByTestId('qa-scope-module-M7')).toHaveAttribute('aria-pressed', 'true');
-
-  // Jump back to steel M2 QA (resumes existing locked M2 session!) and ask unbuilt out-of-module question (M5 creep/service failure)
-  await page.getByTestId('nav-panorama').click();
-  await page.getByTestId('panorama-view-mounted').click();
-  await page.getByTestId('panorama-card-qa-steel-M2').click();
-  await expect(page.getByTestId('qa-locked-scope-badge')).toContainText('制备与工艺');
-  await chatInput.fill('钢铁在高温高压长期服役工况下的蠕变失效寿命如何演化？');
-  await page.getByTestId('btn-agent-send').click();
-  await expect(page.getByTestId('qa-redirect-card')).toHaveCount(2, { timeout: 25_000 });
-  const unbuiltCard = page.getByTestId('qa-redirect-card').nth(1);
-  await expect(unbuiltCard).toBeVisible();
-  await expect(unbuiltCard.getByTestId('qa-redirect-goto-builder')).toBeVisible();
-
-  // Verify `在全景图中查看 M5` deep-link highlights M5 in Panorama
-  await unbuiltCard.getByTestId('qa-redirect-toggle').click();
-  await unbuiltCard.getByTestId('qa-redirect-view-panorama').click();
-  await expect(page.getByTestId('nav-panorama')).toHaveAttribute('aria-current', 'page');
-  await expect(page.getByTestId('panorama-highlight-banner')).toContainText('服役表现');
-
-  // Return to QA and click `去建 钢铁材料 · M5 服役表现 本体 →` -> Builder prefilled
-  await page.getByTestId('nav-chat').click();
-  await page.getByTestId('agent-card-qa').click();
-  await unbuiltCard.getByTestId('qa-redirect-goto-builder').click();
-  await expect(page.getByTestId('builder-target-picker')).toBeVisible();
-  await expect(page.getByTestId('builder-module-pill-M5')).toHaveAttribute('aria-pressed', 'true');
-
-  // Mobile 390x844: Panorama visibility, zero overflow, resumed lock & active QA scope switching
+  // Mobile 390x844: Panorama & QA zero horizontal overflow
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByTestId('nav-panorama').click();
   await expect(page.getByTestId('panorama-standards-view')).toBeVisible();
@@ -156,48 +140,11 @@ export async function runPanoramaV1ModularE2E(page: Page) {
   );
   expect(overflowMounted).toBe(false);
 
-  // Open steel M2 QA on 390x844 (resumes locked session) -> switch to new draft -> test active switching
-  await expect(page.getByTestId('panorama-card-qa-steel-M2')).toBeVisible();
-  await page.getByTestId('panorama-card-qa-steel-M2').click();
+  await page.getByTestId('panorama-wm-qa-steel').click();
   const mobLockedBar = page.getByTestId('qa-scope-locked-bar');
   await expect(mobLockedBar).toBeVisible();
   await expect(mobLockedBar).toContainText('钢铁');
-  await expect(mobLockedBar).toContainText('制备与工艺');
-  await expect(mobLockedBar).toContainText('0.4');
-
-  await page.getByTestId('btn-new-chat-switch-scope').click();
-  const mobSelector = page.getByTestId('qa-scope-selector');
-  await expect(mobSelector).toBeVisible();
-  await expect(page.getByTestId('qa-scope-select-all')).toHaveCount(0);
-  await expect(page.getByTestId('qa-scope-module-all')).toHaveCount(0);
-
-  // Actively switch to lfp + M6 and assert radio/module effective state
-  await page.getByTestId('qa-scope-option-lfp').click();
-  await page.getByTestId('qa-scope-module-M6').click();
-  await expect(page.getByTestId('qa-scope-option-lfp')).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByTestId('qa-scope-option-steel')).toHaveAttribute('aria-pressed', 'false');
-  await expect(page.getByTestId('qa-scope-module-M6')).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByTestId('qa-scope-module-M2')).toHaveAttribute('aria-pressed', 'false');
-
-  // Actively switch back to steel + M2 and assert effective state + boundary summary
-  await page.getByTestId('qa-scope-option-steel').click();
-  await page.getByTestId('qa-scope-module-M2').click();
-  await expect(page.getByTestId('qa-scope-option-steel')).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByTestId('qa-scope-option-lfp')).toHaveAttribute('aria-pressed', 'false');
-  await expect(page.getByTestId('qa-scope-module-M2')).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByTestId('qa-scope-module-boundary')).toContainText('已限定：制备与工艺');
-
-  // Send M5 out-of-module question on 390x844 -> assert lock bar + redirect card + zero overflow
-  await page.getByTestId('agent-chat-input').fill('钢铁在高温高压长期服役工况下的蠕变失效寿命如何演化？');
-  await page.getByTestId('btn-agent-send').click();
-  await expect(mobSelector).toBeHidden();
-  await expect(mobLockedBar).toBeVisible();
-  await expect(mobLockedBar).toContainText('钢铁');
-  await expect(mobLockedBar).toContainText('制备与工艺');
-  await expect(mobLockedBar).toContainText('0.4');
-  const mobRedirect = page.getByTestId('qa-redirect-card').first();
-  await expect(mobRedirect).toBeVisible({ timeout: 25_000 });
-  await expect(mobRedirect).toContainText('服役表现');
+  await expect(mobLockedBar).toContainText('全域知识库');
   const overflowMobQa = await page.evaluate(
     () => document.documentElement.scrollWidth > window.innerWidth + 1,
   );

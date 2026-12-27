@@ -400,12 +400,10 @@ def stream_freehand_agent_chat(
             )
         else:
             toggle_note = (
-                "[本轮联网补充开关：已开启 — 馆藏优先；仅限当前锁定模块范围内馆藏未覆盖时可运行 `python3 qa_search.py search \"<关键词>\"` 或 `python3 qa_search.py fetch \"<url>\"`，并将外部引用写入 `./citations.json`；若问题跨模块，严禁调用 `qa_search.py` 并直接输出 `qa-module-redirect` 分流块]\n"
+                f"[材料全域打通：{primary_domain_name} · 本轮联网补充已开启 — 馆藏优先；当前材料全部 M1–M8 分区与馆藏文献均已打通，严禁按模块拒答或要求切换；馆藏未覆盖时可运行 `python3 qa_search.py search \"<关键词>\"` 或 `fetch` 并将外部引用写入 `./citations.json`]\n"
                 if web_search_enabled
-                else "[本轮联网补充开关：已关闭 — 100% 离线严守馆藏，禁止运行 `qa_search.py`；馆藏未涉及处请如实说明「当前所选领域的入库文献未涉及该内容」]\n"
+                else f"[材料全域打通：{primary_domain_name} · 本轮联网补充已关闭 — 100% 离线严守当前材料全部馆藏文献，严禁按模块拒答或运行 `qa_search.py`；全库未涉及处请如实说明「当前所选领域的入库文献未涉及该内容」]\n"
             )
-            if primary_mod:
-                toggle_note = f"[单模块锁定：{primary_domain_name} · {primary_mod} {module_label(primary_mod)}]\n" + toggle_note
             submit_text = toggle_note + uploads_ctx + user_text
 
         before_meta = dict(agent.meta)

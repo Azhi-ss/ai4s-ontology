@@ -65,7 +65,7 @@ export const STAGE_LABELS: Record<StageFilterId, string> = {
 };
 
 export const ATLAS_MODULE_FILTER_LABELS: Record<AtlasModuleFilterId, string> = {
-  all: '全部',
+  all: '全部融合大图',
   M1: '成分与配方',
   M2: '制备与工艺',
   M3: '多尺度结构',

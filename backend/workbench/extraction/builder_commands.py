@@ -15,7 +15,12 @@ from workbench.extraction.path_safety import (
     safe_read_bytes_no_symlink,
     safe_write_bytes_no_symlink,
 )
-from workbench.meta_schema.atlas_v1 import ATLAS_MODULE_BY_ID, module_tag, normalize_module_id
+from workbench.meta_schema.atlas_v1 import (
+    ATLAS_MODULE_BY_ID,
+    ATLAS_MODULE_IDS,
+    module_label,
+    normalize_module_ids,
+)
 
 BuilderSlashCommand = Literal["search", "build", "refine"]
 BUILDER_SLASH_COMMANDS: tuple[str, ...] = ("/search", "/build", "/refine")
@@ -109,24 +114,49 @@ def build_builder_workspace_context(
     domain_name: str,
     baseline_version: str,
     target_module_id: str = "",
+    target_module_ids: list[str] | None = None,
 ) -> str:
     """Build the first-turn workspace guide injected once at the start of a FreeHand Builder session."""
     mode_desc = (
-        f"从零冷启动建新领域（`cold_start`，目标 `{domain_name}` / `{domain_id}`，空基线 `0.0.0` -> `V0.1`）"
+        f"从零冷启动新建材料统一大图（`cold_start`，目标 `{domain_name}` / `{domain_id}`，空基线 `0.0.0` -> `V0.1`）"
         if mode == "cold_start"
-        else f"已有领域增量建模（`incremental`，目标 `{domain_name}` / `{domain_id}`，锁定基线 `{baseline_version}`）"
+        else f"已有材料统一大图增量融合（`incremental`，目标 `{domain_name}` / `{domain_id}`，完整基线 `{baseline_version}`）"
     )
-    mid = normalize_module_id(target_module_id) or ""
+    mids = normalize_module_ids(target_module_ids, target_module_id)
     target_lines: list[str] = []
-    if mid:
-        mod = ATLAS_MODULE_BY_ID[mid]
-        anchors = " / ".join(mod["standard_anchors"])
-        target_lines = [
-            f"- **单模块锁定**：`{module_tag(mid)}`（已挂载 `TARGET.md`；新增词项 `module` 统一写 `{mid} {mod['name']}`）",
-            f"  - 顶层标准锚点：{anchors}",
-            f"  - 留白自建：{mod['blank_summary']}",
-            f"  - 负边界红线（`G12_MODULE_BOUNDARY` 拦截）：{mod['negative_boundary']}",
-        ]
+    if mids:
+        selected_desc = "、".join(f"{m} {module_label(m)}" for m in mids)
+        target_lines.append(
+            f"- **目标建模分区（{len(mids)}/8）**：`{selected_desc}`（已挂载 `TARGET.md`；新增词项 `module` 请按实际语义填为已勾选分区，如 `{mids[0]} {module_label(mids[0])}`）"
+        )
+        if len(mids) == 1:
+            mod = ATLAS_MODULE_BY_ID[mids[0]]
+            anchors = " / ".join(mod["standard_anchors"])
+            target_lines.extend(
+                [
+                    f"  - 顶层标准锚点：{anchors}",
+                    f"  - 留白自建：{mod['blank_summary']}",
+                    f"  - 负边界红线（`G12_MODULE_BOUNDARY` 拦截）：{mod['negative_boundary']}",
+                ]
+            )
+        elif len(mids) < len(ATLAS_MODULE_IDS):
+            unselected = "、".join(
+                f"{m} {module_label(m)}" for m in ATLAS_MODULE_IDS if m not in set(mids)
+            )
+            target_lines.extend(
+                [
+                    "  - **多分区融合建图**：允许在已勾选的多个分区内同步建模，并建立跨分区语义关联边（如 `M1 成分 → M2 工艺 → M3 结构 → M4 性能 → M5 服役` 及 `M6–M8` 观测连线）。",
+                    f"  - 未勾选分区红线（`G12_MODULE_BOUNDARY` 拦截）：禁止越界写入未勾选分区（{unselected}）。",
+                ]
+            )
+        else:
+            target_lines.append(
+                "  - **全 8 模块 World Model**：C-PSPP 与认知观测域全开放，请为该材料构建一张连通的八分区统一大图，各词项标注对应 `M1`..`M8` `module` 字段。"
+            )
+    if mode == "incremental":
+        target_lines.append(
+            "- **T-Box 稳定 / A-Box 持续叠加（`G13_TBOX_STABILITY`）**：当前 `baseline/ontology.json` 含该材料全部已建分区；增量融合时严禁删除或改写既有顶层核心骨架类与未勾选分区的已有节点，新分区子类与 A-Box 实例/参数直接融合挂载到同一张大图中。"
+        )
     lines = [
         "<workspace_context>",
         f"当前任务：{mode_desc}",

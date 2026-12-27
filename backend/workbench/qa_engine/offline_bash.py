@@ -157,12 +157,10 @@ def plan_offline_queries(
     q_clean = (question or "").strip()
     bpath = data_dir / "domains" / domain_id / "releases" / effective_ver / "bundle.json"
     bundle = OntologyBundle.model_validate_json(bpath.read_text(encoding="utf-8"))
-    norm_mid = normalize_module_id(module_id) or ""
-    allowed_codes = (
-        filter_domain_bundle_codes_readonly(data_dir, domain_id, bundle, norm_mid)
-        if norm_mid
-        else None
-    )
+    # OW-34: Always search across the entire unified material graph (all M1–M8 partitions),
+    # even when a legacy session carries a historical `module_id`.
+    _ = normalize_module_id(module_id)
+    allowed_codes: set[str] | None = None
     q_low = q_clean.lower()
     matched_hits: list[tuple[int, int, str, str]] = []
     seen_codes: set[str] = set()

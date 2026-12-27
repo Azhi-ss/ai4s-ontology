@@ -85,7 +85,11 @@ def load_panorama_coverage(data_dir: Path) -> dict[str, Any]:
                 "mapping_spec": read_atlas_v1_mapping(data_dir, did),
             }
         )
-    return build_panorama_coverage_from_entries(entries)
+    cov = build_panorama_coverage_from_entries(entries)
+    from workbench.governance.module_review import build_domains_world_model_overview
+
+    cov["domains_overview"] = build_domains_world_model_overview(data_dir)
+    return cov
 
 
 __all__ = [

@@ -3,6 +3,8 @@ import { getExportHtmlUrl } from '../../api/client';
 import {
   ATLAS_V1_MODULES,
   type AtlasModuleFilterId,
+  type AtlasModuleId,
+  type ModuleMaturityItem,
   type PatchEntry,
 } from '../../types/ontology';
 import {
@@ -23,6 +25,9 @@ interface AtlasTopToolbarProps {
   onAtlasModuleFilterChange: (mod: AtlasModuleFilterId) => void;
   allTermsCount: number;
   atlasModuleCounts: Record<string, number>;
+  moduleMaturity?: ModuleMaturityItem[];
+  crossModuleEdgeCount?: number;
+  onExpandModuleInBuilder?: (mod: AtlasModuleId) => void;
   modules: string[];
   moduleFilter: string;
   onModuleFilterChange: (mod: string) => void;
@@ -64,6 +69,9 @@ export const AtlasTopToolbar: React.FC<AtlasTopToolbarProps> = ({
   onAtlasModuleFilterChange,
   allTermsCount,
   atlasModuleCounts,
+  moduleMaturity,
+  crossModuleEdgeCount,
+  onExpandModuleInBuilder,
   modules,
   moduleFilter,
   onModuleFilterChange,
@@ -81,6 +89,18 @@ export const AtlasTopToolbar: React.FC<AtlasTopToolbarProps> = ({
   diffTitle,
   onClearDiffPreview,
 }) => {
+  const maturityByMod = new Map<string, ModuleMaturityItem>();
+  for (const m of moduleMaturity ?? []) {
+    maturityByMod.set(m.module_id, m);
+  }
+  const builtPartitions = ATLAS_V1_MODULES.filter(
+    (m) => (atlasModuleCounts[m.id] ?? 0) > 0,
+  ).length;
+  const activePartitionMaturity =
+    atlasModuleFilter !== 'all' ? maturityByMod.get(atlasModuleFilter) : undefined;
+  const isUnbuiltActivePartition =
+    atlasModuleFilter !== 'all' && (atlasModuleCounts[atlasModuleFilter] ?? 0) === 0;
+
   return (
     <>
       {diffEntries.length > 0 && (
@@ -202,6 +222,7 @@ export const AtlasTopToolbar: React.FC<AtlasTopToolbarProps> = ({
                   const isActive = atlasModuleFilter === opt.id;
                   const count =
                     opt.id === 'all' ? allTermsCount : atlasModuleCounts[opt.id] ?? 0;
+                  const mat = opt.id !== 'all' ? maturityByMod.get(opt.id) : undefined;
                   return (
                     <button
                       key={opt.id}
@@ -211,10 +232,17 @@ export const AtlasTopToolbar: React.FC<AtlasTopToolbarProps> = ({
                         isActive ? ' is-selected' : ''
                       }`}
                       aria-pressed={isActive}
+                      title={
+                        mat
+                          ? `${mat.module_name} · ${mat.maturity_label}（${mat.term_count} 项，跨分区关联 ${mat.cross_module_edge_count} 条）`
+                          : undefined
+                      }
                       onClick={() => onAtlasModuleFilterChange(opt.id)}
                     >
                       <span>{ATLAS_MODULE_FILTER_LABELS[opt.id]}</span>
-                      <span className="atlas-m-filter-count">{count}</span>
+                      <span className="atlas-m-filter-count">
+                        {opt.id !== 'all' && count === 0 ? '未建' : count}
+                      </span>
                     </button>
                   );
                 })}
@@ -245,6 +273,42 @@ export const AtlasTopToolbar: React.FC<AtlasTopToolbarProps> = ({
             />
             <span>显示已废弃 ({deprecatedCount})</span>
           </label>
+        </div>
+
+        <div className="atlas-wm-summary-strip" data-testid="atlas-world-model-bar">
+          <span>
+            {atlasModuleFilter === 'all' ? (
+              <>
+                <strong>材料统一融合大图</strong> · 已建{' '}
+                <strong>{builtPartitions}/8</strong> 分区 · 共{' '}
+                <strong>{allTermsCount}</strong> 项术语
+                {typeof crossModuleEdgeCount === 'number' && (
+                  <>
+                    {' '}
+                    · 跨分区语义连线 <strong>{crossModuleEdgeCount}</strong> 条
+                  </>
+                )}
+              </>
+            ) : (
+              <>
+                当前分区：
+                <strong>{ATLAS_MODULE_FILTER_LABELS[atlasModuleFilter]}</strong> ·{' '}
+                {activePartitionMaturity
+                  ? `${activePartitionMaturity.maturity_label}（${activePartitionMaturity.term_count} 项，跨分区连线 ${activePartitionMaturity.cross_module_edge_count} 条）`
+                  : `${atlasModuleCounts[atlasModuleFilter] ?? 0} 项术语`}
+              </>
+            )}
+          </span>
+          {isUnbuiltActivePartition && onExpandModuleInBuilder && (
+            <button
+              type="button"
+              className="builder-preset-chip is-active"
+              data-testid={`atlas-expand-module-${atlasModuleFilter}`}
+              onClick={() => onExpandModuleInBuilder(atlasModuleFilter)}
+            >
+              + 在原图上增量扩充「{ATLAS_MODULE_FILTER_LABELS[atlasModuleFilter]}」
+            </button>
+          )}
         </div>
       </div>
     </>

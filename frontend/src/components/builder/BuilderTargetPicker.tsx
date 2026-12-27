@@ -10,13 +10,18 @@ import {
 import { AtlasSelect } from '../common/AtlasSelect';
 import { formatDisplayVersion, formatVersionTitle } from '../../utils/versionFormat';
 import {
+  EPISTEMIC_MODULE_ID_LIST,
+  ONTIC_MODULE_ID_LIST,
+  formatBuilderModuleBadge,
+  getMaterialTotalMountedTerms,
   getMountedTermCount,
-  isValidAtlasModule,
   isValidColdStartSlug,
+  normalizeTargetModuleIds,
 } from './builderTargetHelpers';
 
 const ONTIC_MODULES = ATLAS_V1_MODULES.filter((m) => m.domain === 'ontic');
 const EPISTEMIC_MODULES = ATLAS_V1_MODULES.filter((m) => m.domain === 'epistemic');
+const ALL_MODULE_IDS: AtlasModuleId[] = ATLAS_V1_MODULES.map((m) => m.id);
 
 export interface BuilderTargetPickerProps {
   domains: DomainInfo[];
@@ -26,7 +31,7 @@ export interface BuilderTargetPickerProps {
   draftBaselineVersion: string;
   draftColdDomainId: string;
   draftColdDomainName: string;
-  draftTargetModuleId: AtlasModuleId | '';
+  draftTargetModuleIds: AtlasModuleId[];
   panoramaCoverage: PanoramaCoverageResponse | null;
   disabled?: boolean;
   creatingSession?: boolean;
@@ -35,7 +40,7 @@ export interface BuilderTargetPickerProps {
   onChangeDraftBaselineVersion: (ver: string) => void;
   onChangeDraftColdDomainId: (id: string) => void;
   onChangeDraftColdDomainName: (name: string) => void;
-  onChangeTargetModuleId: (moduleId: AtlasModuleId | '') => void;
+  onChangeTargetModuleIds: (moduleIds: AtlasModuleId[]) => void;
   onConfirmCreateSession?: () => void;
 }
 
@@ -47,7 +52,7 @@ export const BuilderTargetPicker: React.FC<BuilderTargetPickerProps> = ({
   draftBaselineVersion,
   draftColdDomainId,
   draftColdDomainName,
-  draftTargetModuleId,
+  draftTargetModuleIds,
   panoramaCoverage,
   disabled = false,
   creatingSession = false,
@@ -56,52 +61,76 @@ export const BuilderTargetPicker: React.FC<BuilderTargetPickerProps> = ({
   onChangeDraftBaselineVersion,
   onChangeDraftColdDomainId,
   onChangeDraftColdDomainName,
-  onChangeTargetModuleId,
+  onChangeTargetModuleIds,
   onConfirmCreateSession,
 }) => {
-  const selectedMeta =
-    draftTargetModuleId && isValidAtlasModule(draftTargetModuleId)
-      ? ATLAS_V1_MODULE_MAP[draftTargetModuleId]
-      : null;
+  const selectedIds = normalizeTargetModuleIds(draftTargetModuleIds);
+  const selectedSet = new Set<AtlasModuleId>(selectedIds);
+  const selectedMetas = selectedIds.map((id) => ATLAS_V1_MODULE_MAP[id]);
+  const totalMaterialTerms =
+    draftMode === 'incremental' && draftDomainId
+      ? getMaterialTotalMountedTerms(panoramaCoverage, draftDomainId)
+      : 0;
 
-  const mountedCountForSelection =
-    draftMode === 'incremental' && draftDomainId && draftTargetModuleId
-      ? getMountedTermCount(panoramaCoverage, draftDomainId, draftTargetModuleId)
-      : null;
-
-  const isIncrementalModule =
-    draftMode === 'incremental' &&
-    Boolean(draftTargetModuleId) &&
-    typeof mountedCountForSelection === 'number' &&
-    mountedCountForSelection > 0;
-
-  const isColdStartModule =
-    Boolean(draftTargetModuleId) &&
-    (draftMode === 'cold_start' || mountedCountForSelection === 0);
+  // OW-37: Existing material ALWAYS runs unified incremental fusion, even when expanding unbuilt modules (e.g. M5).
+  const isIncrementalFusion = draftMode === 'incremental' && selectedIds.length > 0;
+  const isColdStartNew = draftMode === 'cold_start' && selectedIds.length > 0;
 
   const trimmedColdName = draftColdDomainName.trim();
   const trimmedColdId = draftColdDomainId.trim();
   const coldSlugInvalid =
     draftMode === 'cold_start' && !isValidColdStartSlug(trimmedColdId);
 
-  const actionKindLabel = !draftTargetModuleId
-    ? '请先在下方锁定 1 个所属模块（M1–M8）'
-    : isIncrementalModule
-      ? `增量扩充既有单模块图谱（当前 ${mountedCountForSelection} 个术语）`
-      : isColdStartModule
-        ? draftMode === 'cold_start'
-          ? `从零新建「${trimmedColdName || '新材料/领域'}」· ${selectedMeta?.name ?? draftTargetModuleId}（空白 V0.1 起步，不影响已有图谱）`
-          : '冷启动新建单模块图谱（从 V0.1 启动）'
-        : '请先在下方锁定所属模块';
+  const selectedLabelSummary = selectedIds
+    .map((id) => {
+      const name = ATLAS_V1_MODULE_MAP[id].name;
+      if (draftMode === 'incremental' && draftDomainId) {
+        const cnt = getMountedTermCount(panoramaCoverage, draftDomainId, id);
+        if (cnt === 0) return `${name}（待扩充）`;
+      }
+      return name;
+    })
+    .join(' + ');
 
-  const actionToneClass = isIncrementalModule
+  const materialDisplayName =
+    selectedDomainInfo?.display_name || draftDomainId || '当前材料';
+
+  const actionKindLabel =
+    selectedIds.length === 0
+      ? '请至少勾选 1 个建模分区（支持 1～8 个模块灵活组合，直至全选 8 模块）'
+      : isIncrementalFusion
+        ? `在「${materialDisplayName}」统一大图（当前 ${totalMaterialTerms} 个术语）上增量融合 ${selectedLabelSummary}：保持既有 T-Box 骨架稳定，新增分区、下位概念与实例（A-Box）融合进同一张图`
+        : `从零新建「${trimmedColdName || '新材料/领域'}」统一大图（已选 ${selectedIds.length}/8 模块：${formatBuilderModuleBadge(undefined, selectedIds)}，空白 V0.1 起步，不影响已有图谱）`;
+
+  const actionToneClass = isIncrementalFusion
     ? 'is-incremental'
-    : isColdStartModule
+    : isColdStartNew
       ? 'is-cold-start'
       : 'is-neutral';
 
+  const toggleModule = (modId: AtlasModuleId) => {
+    if (selectedSet.has(modId)) {
+      onChangeTargetModuleIds(selectedIds.filter((id) => id !== modId));
+    } else {
+      onChangeTargetModuleIds(normalizeTargetModuleIds([...selectedIds, modId]));
+    }
+  };
+
+  const togglePreset = (presetIds: AtlasModuleId[]) => {
+    const allIncluded = presetIds.every((id) => selectedSet.has(id));
+    if (allIncluded) {
+      onChangeTargetModuleIds(selectedIds.filter((id) => !presetIds.includes(id)));
+    } else {
+      onChangeTargetModuleIds(normalizeTargetModuleIds([...selectedIds, ...presetIds]));
+    }
+  };
+
+  const allOnticSelected = ONTIC_MODULE_ID_LIST.every((id) => selectedSet.has(id));
+  const allEpistemicSelected = EPISTEMIC_MODULE_ID_LIST.every((id) => selectedSet.has(id));
+  const allEightSelected = selectedIds.length === ALL_MODULE_IDS.length;
+
   const renderModulePill = (m: (typeof ATLAS_V1_MODULES)[number]) => {
-    const isSelected = draftTargetModuleId === m.id;
+    const isSelected = selectedSet.has(m.id);
     const isEpistemic = m.domain === 'epistemic';
     const modCount =
       draftMode === 'incremental' && draftDomainId
@@ -118,8 +147,11 @@ export const BuilderTargetPicker: React.FC<BuilderTargetPickerProps> = ({
         aria-pressed={isSelected}
         disabled={disabled}
         title={m.shortDesc}
-        onClick={() => onChangeTargetModuleId(isSelected ? '' : m.id)}
+        onClick={() => toggleModule(m.id)}
       >
+        <span className="atlas-mod-check" aria-hidden="true">
+          {isSelected ? '✓' : '+'}
+        </span>
         <span>{m.name}</span>
         {modCount !== null && (
           <span
@@ -127,7 +159,7 @@ export const BuilderTargetPicker: React.FC<BuilderTargetPickerProps> = ({
               modCount > 0 ? 'is-mounted' : 'is-unbuilt'
             }`}
           >
-            {modCount > 0 ? modCount : '未建'}
+            {modCount > 0 ? modCount : '待扩充'}
           </span>
         )}
       </button>
@@ -138,12 +170,13 @@ export const BuilderTargetPicker: React.FC<BuilderTargetPickerProps> = ({
     <div
       className="builder-target-picker-v1"
       data-testid="builder-target-picker"
-      data-selected-module={draftTargetModuleId || 'none'}
+      data-selected-module={selectedIds[0] || 'none'}
+      data-selected-modules={selectedIds.join(',') || 'none'}
       data-target-action={
-        isIncrementalModule ? 'incremental' : isColdStartModule ? 'cold_start' : 'all'
+        isIncrementalFusion ? 'incremental' : isColdStartNew ? 'cold_start' : 'none'
       }
       role="region"
-      aria-label="选择建模目标与所属模块"
+      aria-label="选择建模材料与多模块分区"
     >
       <div className="builder-target-top-row">
         <div className="builder-target-material-controls">
@@ -165,7 +198,7 @@ export const BuilderTargetPicker: React.FC<BuilderTargetPickerProps> = ({
               disabled={disabled || domains.length === 0}
               onClick={() => onChangeDraftMode('incremental')}
             >
-              已有材料
+              已有材料（增量融合）
             </button>
             <button
               type="button"
@@ -251,7 +284,44 @@ export const BuilderTargetPicker: React.FC<BuilderTargetPickerProps> = ({
         </div>
       )}
 
-      <div className="atlas-mod-picker-rows" aria-label="所属模块单选">
+      <div className="builder-module-presets-bar" aria-label="多模块快捷勾选">
+        <span className="meta-text">
+          勾选建模分区（已选 <strong>{selectedIds.length}</strong> / 8，支持多选与跨分区关联）：
+        </span>
+        <div className="builder-module-preset-actions">
+          <button
+            type="button"
+            className={`builder-preset-chip ${allOnticSelected ? 'is-active' : ''}`}
+            data-testid="builder-preset-cpspp"
+            disabled={disabled}
+            onClick={() => togglePreset(ONTIC_MODULE_ID_LIST)}
+          >
+            全选 C-PSPP
+          </button>
+          <button
+            type="button"
+            className={`builder-preset-chip is-epistemic ${allEpistemicSelected ? 'is-active' : ''}`}
+            data-testid="builder-preset-epistemic"
+            disabled={disabled}
+            onClick={() => togglePreset(EPISTEMIC_MODULE_ID_LIST)}
+          >
+            全选认知域
+          </button>
+          <button
+            type="button"
+            className={`builder-preset-chip ${allEightSelected ? 'is-active' : ''}`}
+            data-testid="builder-preset-all8"
+            disabled={disabled}
+            onClick={() =>
+              onChangeTargetModuleIds(allEightSelected ? ['M2'] : [...ALL_MODULE_IDS])
+            }
+          >
+            {allEightSelected ? '已选全 8 模块' : '全选 8 模块'}
+          </button>
+        </div>
+      </div>
+
+      <div className="atlas-mod-picker-rows" aria-label="所属模块多选">
         <div className="atlas-mod-row">
           <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
             <span className="atlas-mod-row-label">
@@ -269,28 +339,30 @@ export const BuilderTargetPicker: React.FC<BuilderTargetPickerProps> = ({
         </div>
       </div>
 
-      {selectedMeta && (
+      {selectedMetas.length > 0 && (
         <details
           className={`atlas-mod-boundary-box builder-boundary-details ${
-            selectedMeta.domain === 'epistemic' ? 'is-epistemic' : ''
+            selectedMetas.every((m) => m.domain === 'epistemic') ? 'is-epistemic' : ''
           }`}
           data-testid="builder-module-boundary-preview"
         >
           <summary className="atlas-mod-boundary-title">
             <span>
-              模块边界 · {selectedMeta.name}
+              已选分区边界与融合说明 · {formatBuilderModuleBadge(undefined, selectedIds)}
             </span>
           </summary>
-          <span>范围边界：{selectedMeta.boundarySummary}</span>
-          <span className="atlas-mod-boundary-neg">禁入内容：{selectedMeta.negativeBoundary}</span>
-          {selectedMeta.standardAnchors.length > 0 && (
-            <div className="atlas-mod-anchors">
-              {selectedMeta.standardAnchors.map((anc) => (
-                <span key={anc} className="atlas-mod-anchor-tag">
-                  {anc}
-                </span>
-              ))}
+          {selectedMetas.map((meta) => (
+            <div key={meta.id} className="builder-boundary-row">
+              <strong>
+                {meta.id} {meta.name}：
+              </strong>
+              <span>{meta.boundarySummary}</span>
             </div>
+          ))}
+          {selectedMetas.length > 1 && (
+            <span className="meta-text">
+              多分区协同：允许在以上 {selectedMetas.length} 个分区内同步建模，并建立跨分区语义连线（如 M1→M2→M3→M4→M5 及 M6–M8 观测连线）。
+            </span>
           )}
         </details>
       )}
@@ -308,7 +380,7 @@ export const BuilderTargetPicker: React.FC<BuilderTargetPickerProps> = ({
             type="button"
             className="builder-target-confirm-btn"
             data-testid="builder-create-session-confirm"
-            disabled={disabled || creatingSession || !draftTargetModuleId || coldSlugInvalid}
+            disabled={disabled || creatingSession || selectedIds.length === 0 || coldSlugInvalid}
             onClick={onConfirmCreateSession}
           >
             {creatingSession ? '正在保存目标…' : '确认锁定目标并创建会话'}

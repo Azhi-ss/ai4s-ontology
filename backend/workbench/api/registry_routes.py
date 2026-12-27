@@ -33,6 +33,7 @@ from workbench.governance.atlas_coverage import (
     classify_domain_release_modules,
     load_panorama_coverage,
 )
+from workbench.governance.module_review import compute_domain_module_maturity
 from workbench.meta_schema.diff_engine import compute_patch
 from workbench.meta_schema.html_compiler import compile_offline_atlas_html
 from workbench.plugin_host.prompt_assembler import assemble_extraction_prompt
@@ -171,6 +172,9 @@ def get_domain_bundle(
     atlas_assignments, atlas_primary, atlas_counts = classify_domain_release_modules(
         settings.data_dir, domain_id, bundle
     )
+    module_maturity, cross_module_edge_count = compute_domain_module_maturity(
+        settings.data_dir, domain_id, bundle
+    )
     manifest = read_release_manifest(settings.data_dir, domain_id, bundle.version)
     rules = read_release_rules(settings.data_dir, domain_id, bundle.version)
     if rules and not bundle.domain_rules:
@@ -189,6 +193,8 @@ def get_domain_bundle(
         "atlas_module_assignments": atlas_assignments,
         "atlas_primary_module": atlas_primary,
         "atlas_module_counts": atlas_counts,
+        "module_maturity": module_maturity,
+        "cross_module_edge_count": cross_module_edge_count,
         "manifest": manifest,
     }
 
