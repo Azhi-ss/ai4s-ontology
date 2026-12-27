@@ -1,0 +1,55 @@
+AI4S Ontology
+=============
+
+License of this repository's own source code
+--------------------------------------------
+
+All source code authored for this repository is licensed under the GNU Affero
+General Public License, version 3 only (**AGPL-3.0-only**). The verbatim license
+text is in [`LICENSE`](./LICENSE).
+
+Ontology data, source papers and extraction snapshots are **not** part of this
+code license. They live in the separate data repository / corpus directory
+(`ai4s-ontology-data`) and are governed by their own terms.
+
+Third-party code
+----------------
+
+Third-party code vendored into this repository stays under its original license
+and is **not** covered by the AGPL-3.0-only grant above. The original license
+texts are left byte-for-byte unchanged.
+
+1. **microsoft/FreeHand** — vendored runtime
+   - Path: `backend/workbench/qa_engine/freehand_runtime/`
+   - Upstream: <https://github.com/microsoft/FreeHand> at commit `7d37015`
+   - License: MIT — verbatim text in
+     `backend/workbench/qa_engine/freehand_runtime/LICENSE`
+
+2. **Apache ECharts** — bundled charting library
+   - Path: `backend/workbench/plugin_host/skills/domain-ontology-studio/assets/atlas/`
+     (`echarts.min.js`, alongside `ECHARTS-LICENSE.txt` and `ECHARTS-NOTICE.txt`)
+   - License: Apache-2.0 — verbatim text in `ECHARTS-LICENSE.txt`, attribution
+     in `ECHARTS-NOTICE.txt` in the same directory
+
+3. **GSAP 3.13.0** — bundled animation library
+   - Path: `backend/workbench/plugin_host/skills/materials-kg-method/assets/steel-reference-app/static/vendor/gsap-3.13.0.min.js`
+   - License: GreenSock standard "no charge" license
+     (<https://gsap.com/standard-license>), stated in the file header and in
+     `static/vendor/GSAP-README.md`
+
+Re-licensing **not** confirmed: vendored ontology-construction skills
+---------------------------------------------------------------------
+
+Path: `backend/workbench/plugin_host/skills/`
+
+The 83 files vendored verbatim from the upstream materials package (see the
+per-file SHA-256 provenance table in `backend/workbench/plugin_host/skills/VENDORED.md`)
+carry no `LICENSE` file, no copyright header and no written authorization
+covering the skill content itself. A full read-only scan of all 83 files found
+copyright/license notices only in the bundled third-party libraries listed in
+items 2 and 3 above.
+
+Because no license evidence exists for the skill content, its re-licensing under
+AGPL-3.0-only is **not confirmed** and these files are **out of scope** of this
+repository's AGPL-3.0-only grant until the original rights holder grants
+permission. They are not relicensed here by this change.
