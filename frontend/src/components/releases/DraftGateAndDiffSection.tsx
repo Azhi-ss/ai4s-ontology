@@ -1,6 +1,7 @@
 import React from 'react';
 import { getExportDraftHtmlUrl } from '../../api/client';
 import type {
+  AtlasModuleFilterId,
   AutoReviewReport,
   DraftDetailResponse,
   LiteratureOpenRequest,
@@ -34,6 +35,7 @@ interface DraftGateAndDiffSectionProps {
   addedEntries: PatchEntry[];
   selectedAddedCount: number;
   excludedCodes: Set<string>;
+  moduleFilter?: AtlasModuleFilterId;
   onToggleTermChecked: (code: string, checked: boolean) => void;
   onSelectAllAddedTerms: () => void;
   onRebase: () => void;
@@ -59,6 +61,7 @@ export const DraftGateAndDiffSection: React.FC<DraftGateAndDiffSectionProps> = (
   addedEntries,
   selectedAddedCount,
   excludedCodes,
+  moduleFilter = 'all',
   onToggleTermChecked,
   onSelectAllAddedTerms,
   onRebase,
@@ -68,6 +71,12 @@ export const DraftGateAndDiffSection: React.FC<DraftGateAndDiffSectionProps> = (
   onBackToBuilderSession,
   onOpenLiterature,
 }) => {
+  const codeToModule = detail.code_to_module ?? {};
+  const visiblePatchEntries =
+    moduleFilter === 'all'
+      ? detail.patch.entries
+      : detail.patch.entries.filter((entry) => codeToModule[entry.code] === moduleFilter);
+
   return (
     <>
       {/* Stage 1: 草稿来源与说明 */}
@@ -533,9 +542,11 @@ export const DraftGateAndDiffSection: React.FC<DraftGateAndDiffSectionProps> = (
             </div>
           )}
 
-        {detail.patch.entries.length === 0 ? (
-          <p className="meta-text">
-            当前补丁与基线相比无条目字段差异（仅含来源文献或引用）。
+        {visiblePatchEntries.length === 0 ? (
+          <p className="meta-text" data-testid="release-diff-empty-for-module">
+            {moduleFilter === 'all'
+              ? '当前补丁与基线相比无条目字段差异（仅含来源文献或引用）。'
+              : `当前筛选分区（${moduleFilter}）在本草稿中无变更条目，可切换其他分区或查看全部模块分区。`}
           </p>
         ) : (
           <div className="diff-table-wrap">
@@ -551,7 +562,7 @@ export const DraftGateAndDiffSection: React.FC<DraftGateAndDiffSectionProps> = (
                 </tr>
               </thead>
               <tbody>
-                {detail.patch.entries.map((entry, idx) => {
+                {visiblePatchEntries.map((entry, idx) => {
                   const isExcluded =
                     entry.op === 'add' && excludedCodes.has(entry.code);
                   const empAnchor = extractFirstEmpiricalAnchor(entry.after);

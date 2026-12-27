@@ -118,10 +118,10 @@ def build_harness_prompt_addendum(
 
     boundary_rules = (
         "【契约零失误铁律】\n"
-        "1. 诚实拒答零凑引文与零借用无关数值：若用户核心询问的特定牌号、标准号、材料体系或工艺在已锁定领域的入库馆藏中确实未覆盖（0 命中），"
+        "1. 诚实拒答零凑引文与零借用无关数值：若用户核心询问的特定牌号、标准号、材料体系或工艺在当前材料的全部入库馆藏中确实未覆盖（0 命中），"
         "请直接诚实说明「当前所选领域的入库文献未涉及该内容」，清空引文（`[]`），正文中**不加 `[k]` 角标、不硬凑无关替代工艺/文献的具体数值、表格或图表**。\n"
-        f"2. 分流块严格边界：仅当问题核心明确归属不同于当前知识库专题（{lock_id or '当前专题'}）的其他专题时，才输出 ```qa-module-redirect 引导切换；"
-        "严禁输出 `target_module_id == current_module_id` 的自分流，也严禁在已正常作答或本专题馆藏空白拒答的正文末尾附带 `qa-module-redirect`。\n"
+        "2. 同材料全域打通零分流：当前材料下的 M1–M8 分区已全域打通，**严禁按模块边界拒答或要求用户切换模块，严禁输出 `qa-module-redirect` 代码块**；"
+        "任何同材料下的成分、工艺、结构、性能、服役或表征问题均直接检索本材料全部馆藏文献完整作答。\n"
         "3. 零内部泄露与零工程黑话：最终回答正文中严禁出现 `citations.json`、`CATALOG.md`、`qa_search.py`、`qa_cite.py`、`library_read`、`submit_citations`、`parsed/` 等内部文件名、工具名或英文驼峰本体类名；"
         "也严禁出现「本会话锁定的是」「锁定范围」「越界代答」「表征执行事件」「被观测的制备工艺动作」「客观本体域」「认知观测域」「Ontic」「Epistemic」等生硬内部黑话，一律用自然平实的工程师语言表达。\n"
     )
@@ -197,17 +197,11 @@ def check_qa_turn_contract(
             if not isinstance(obj.get("x_axis"), list) or not isinstance(obj.get("series"), list) or not obj["series"]:
                 issues.append("qa-chart_missing_fields: ```qa-chart 缺少 x_axis 或非空 series 数组。")
         elif lang == "qa-module-redirect":
-            tgt = str(obj.get("target_module_id") or "").strip().upper()
-            st = str(obj.get("target_status") or "").strip()
-            if not obj.get("domain_id") or not tgt or st not in ("mounted", "unbuilt"):
-                issues.append("qa-module-redirect_invalid: 缺少 domain_id / target_module_id / target_status(mounted|unbuilt)。")
-            else:
-                redirect_objs.append(obj)
-                if locked_mid and tgt == locked_mid:
-                    issues.append(
-                        f"self_redirect: 输出了 target_module_id={tgt} 与当前锁定模块 {locked_mid} 相同的自分流块！"
-                        "问题既属当前模块，请删除该 qa-module-redirect 代码块。"
-                    )
+            issues.append(
+                "same_domain_redirect_forbidden: 同一材料下全部 M1–M8 分区已全域打通，严禁输出 `qa-module-redirect` 分流块或要求用户切换模块！"
+                "请删除 `qa-module-redirect` 代码块并直接检索当前材料全部馆藏文献完整作答。"
+            )
+            redirect_objs.append(obj)
 
     # 2. Inline [k] citation alignment
     inline_refs = {int(m.group(1)) for m in _INLINE_REF_RE.finditer(prose)}

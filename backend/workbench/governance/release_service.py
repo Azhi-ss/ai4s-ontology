@@ -68,30 +68,45 @@ class GateBlockedError(Exception):
         self.dependencies = list(dependencies or [])
 
 
+def parse_semver_major(version: str) -> int | None:
+    """Extract the leading SemVer major integer from versions like '0.4', '1.0.0+import.13', or '2.0.0'."""
+    match = re.match(r"^v?(\d+)\.(\d+)(?:\.(\d+))?(?:[+-].*)?$", (version or "").strip())
+    return int(match.group(1)) if match else None
+
+
+def is_major_version_bump(current_version: str, target_version: str) -> bool:
+    """Return True iff both versions parse a SemVer major integer and target_major > current_major."""
+    cur_major = parse_semver_major(current_version)
+    tgt_major = parse_semver_major(target_version)
+    return cur_major is not None and tgt_major is not None and tgt_major > cur_major
+
+
 def recommend_next_version(current_version: str, bump: str = "patch") -> str:
     """Suggest the next immutable version string preserving +import.N or SemVer conventions."""
-    import_match = re.match(r"^(.*?\+import\.)(\d+)$", current_version.strip())
+    stripped = current_version.strip()
+    if bump == "major":
+        major_num = parse_semver_major(stripped)
+        if major_num is not None:
+            return f"{major_num + 1}.0.0"
+
+    import_match = re.match(r"^(.*?\+import\.)(\d+)$", stripped)
     if import_match:
         prefix, num = import_match.groups()
         return f"{prefix}{int(num) + 1}"
 
-    semver_match = re.match(r"^(\d+)\.(\d+)\.(\d+)(.*)$", current_version.strip())
+    semver_match = re.match(r"^(\d+)\.(\d+)\.(\d+)(.*)$", stripped)
     if semver_match:
         major, minor, patch, _suffix = semver_match.groups()
-        if bump == "major":
-            return f"{int(major) + 1}.0.0"
         if bump == "minor":
             return f"{major}.{int(minor) + 1}.0"
         return f"{major}.{minor}.{int(patch) + 1}"
 
-    two_part = re.match(r"^(\d+)\.(\d+)$", current_version.strip())
+    two_part = re.match(r"^(\d+)\.(\d+)$", stripped)
     if two_part:
         major, minor = two_part.groups()
-        if bump == "major":
-            return f"{int(major) + 1}.0"
         return f"{major}.{int(minor) + 1}"
 
-    return f"{current_version.strip()}.1"
+    return f"{stripped}.1"
 
 
 def collect_historical_codes(
@@ -113,6 +128,7 @@ def submit_or_update_draft(
     actor: ActorContext,
     *,
     raw_kg_payload: dict[str, Any] | None = None,
+    major_rebuild: bool = False,
 ) -> tuple[TopicDraftBundle, OntologyPatch, GateReport, OntologyBundle]:
     """Compute patch and StructuralGate report for a draft and persist artifacts."""
     baseline = read_release_bundle(data_dir, domain_id, draft.baseline_version)
@@ -126,7 +142,7 @@ def submit_or_update_draft(
         }
     )
 
-    patch, merged = compute_patch(baseline, normalized_draft)
+    patch, merged = compute_patch(baseline, normalized_draft, major_rebuild=major_rebuild)
     historical_codes = collect_historical_codes(data_dir, domain_id)
     manifest, parsed_docs = load_domain_corpus(data_dir, domain_id)
     gate_report = evaluate_structural_gate(
@@ -135,6 +151,7 @@ def submit_or_update_draft(
         merged,
         historical_codes=historical_codes,
         allow_auto_downgrade=True,
+        major_rebuild=major_rebuild,
         raw_kg_payload=raw_kg_payload,
         package_codes=normalized_draft.declared_upserted_codes(),
         modeling_notes=normalized_draft.modeling_notes,
@@ -150,7 +167,7 @@ def submit_or_update_draft(
     synced_draft = sync_gate_mutations_to_draft(normalized_draft, merged, touched_codes)
     if synced_draft is not normalized_draft:
         normalized_draft = synced_draft
-        patch, merged = compute_patch(baseline, normalized_draft)
+        patch, merged = compute_patch(baseline, normalized_draft, major_rebuild=major_rebuild)
 
     write_draft_artifacts(
         data_dir,
@@ -412,8 +429,9 @@ def approve_and_release_draft(
     review_comment: str = "",
     echarts_bundle_path: Path | None = None,
     excluded_codes: list[str] | None = None,
+    major_rebuild: bool = False,
 ) -> dict[str, Any]:
-    """Validate StructuralGate (with optional excluded_codes pruning), write immutable release snapshot, update FTS5, commit and tag Git."""
+    """Validate StructuralGate (with optional excluded_codes pruning or SemVer major_rebuild), write immutable release snapshot, update FTS5, commit and tag Git."""
     meta = read_domain_meta(data_dir, domain_id)
     head_version = str(meta["head_version"])
     head_bundle = read_release_bundle(data_dir, domain_id, head_version)
@@ -428,6 +446,32 @@ def approve_and_release_draft(
             f"Draft baseline {draft.baseline_version!r} differs from domain HEAD {head_version!r}; rebase required."
         )
 
+    default_bump = "major" if major_rebuild else ("minor" if head_version.strip() == "0.0.0" else "patch")
+    target_version = (new_version or "").strip() or recommend_next_version(
+        head_version, bump=default_bump
+    )
+    if "/" in target_version or ".." in target_version:
+        raise DraftConflictError(f"Invalid target version: {target_version!r}")
+    if release_dir(data_dir, domain_id, target_version).exists():
+        raise DraftConflictError(
+            f"Release version {target_version!r} already exists for domain {domain_id!r}."
+        )
+
+    if major_rebuild and not is_major_version_bump(head_version, target_version):
+        msg = (
+            f"major_rebuild=True 仅允许在 SemVer 主版本号递增时启用"
+            f"（当前 {head_version!r} -> {target_version!r} 未递增主版本号）。"
+        )
+        rep = GateReport(
+            passed=False,
+            checked_at=utc_now_iso(),
+            baseline_version=head_version,
+            error_count=1,
+            warning_count=0,
+            errors=[GateIssue(rule_id="G03", severity="error", code=None, message=msg)],
+        )
+        raise GateBlockedError(rep, msg)
+
     excl_list = [c.strip() for c in (excluded_codes or []) if isinstance(c, str) and c.strip()]
     excl_set = set(excl_list)
     effective_draft = (
@@ -436,7 +480,7 @@ def approve_and_release_draft(
         else draft
     )
 
-    patch, merged = compute_patch(head_bundle, effective_draft)
+    patch, merged = compute_patch(head_bundle, effective_draft, major_rebuild=major_rebuild)
     historical_codes = collect_historical_codes(data_dir, domain_id)
     manifest_corpus, parsed_docs = load_domain_corpus(data_dir, domain_id)
     gate_report = evaluate_structural_gate(
@@ -445,6 +489,7 @@ def approve_and_release_draft(
         merged,
         historical_codes=historical_codes,
         allow_auto_downgrade=False,
+        major_rebuild=major_rebuild,
         package_codes=effective_draft.declared_upserted_codes(),
         modeling_notes=effective_draft.modeling_notes,
         literature_manifest=manifest_corpus,
@@ -491,17 +536,6 @@ def approve_and_release_draft(
             dependencies=dependencies,
         )
 
-    default_bump = "minor" if head_version.strip() == "0.0.0" else "patch"
-    target_version = (new_version or "").strip() or recommend_next_version(
-        head_version, bump=default_bump
-    )
-    if "/" in target_version or ".." in target_version:
-        raise DraftConflictError(f"Invalid target version: {target_version!r}")
-    if release_dir(data_dir, domain_id, target_version).exists():
-        raise DraftConflictError(
-            f"Release version {target_version!r} already exists for domain {domain_id!r}."
-        )
-
     now = utc_now_iso()
     domain_rules = merged.domain_rules or ""
     bundle_for_hash = merged.model_copy(update={"version": target_version, "sha256": ""})
@@ -524,6 +558,7 @@ def approve_and_release_draft(
         "released_at": now,
         "patch_entry_count": len(patch.entries),
         "excluded_codes": sorted(excl_set),
+        "major_rebuild": major_rebuild,
     }
 
     write_release_snapshot(
@@ -564,6 +599,19 @@ def approve_and_release_draft(
     )
 
     rebuild_fts_index(data_dir, domain_id, released_bundle)
+    from workbench.governance.module_review import record_release_module_maturity
+
+    record_release_module_maturity(
+        data_dir,
+        domain_id,
+        head_bundle=head_bundle,
+        released_bundle=released_bundle,
+        patch=patch,
+        draft_id=draft_id,
+        draft_module_reviews=released_draft.module_reviews,
+        target_version=target_version,
+        actor_name=actor.name,
+    )
     append_review_event(
         data_dir,
         domain_id=domain_id,
@@ -572,7 +620,7 @@ def approve_and_release_draft(
         action="approved_released",
         actor=actor,
         comment=review_comment or f"Released {target_version} from draft {draft_id}",
-        payload={"draft_id": draft_id, "parent_version": head_version},
+        payload={"draft_id": draft_id, "parent_version": head_version, "major_rebuild": major_rebuild},
     )
 
     ensure_data_git_repo(data_dir, actor)

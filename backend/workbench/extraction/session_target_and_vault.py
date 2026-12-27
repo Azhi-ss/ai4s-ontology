@@ -21,7 +21,7 @@ from workbench.extraction.job_manager import STAGE_LABELS, ExtractionMode
 from workbench.extraction.literature_service import validate_domain_slug
 from workbench.extraction.session_upload_helper import stage_session_uploaded_file
 from workbench.extraction.module_boundary import format_module_session_title
-from workbench.meta_schema.atlas_v1 import require_valid_module_id
+from workbench.meta_schema.atlas_v1 import normalize_module_ids, require_valid_module_ids
 from workbench.extraction.session_store import (
     create_extraction_session_record,
     delete_extraction_session_record,
@@ -281,10 +281,12 @@ def create_ontology_build_session(
     domain_name: str | None = None,
     baseline_version: str | None = None,
     target_module_id: str | None = None,
+    target_module_ids: list[str] | None = None,
     title: str | None = None,
 ) -> dict[str, Any]:
-    """Create a new multi-turn ontology-building session (`incremental` or `cold_start`)."""
-    clean_module_id = require_valid_module_id(target_module_id)
+    """Create a new multi-turn ontology-building session (`incremental` unified fusion or `cold_start`)."""
+    clean_module_ids = require_valid_module_ids(target_module_ids, target_module_id)
+    clean_module_id = clean_module_ids[0]
     if mode == "incremental":
         did, dname, bver, _bundle = _resolve_incremental_target(
             data_dir, domain_id, baseline_version
@@ -307,6 +309,7 @@ def create_ontology_build_session(
         created_by=actor.owner_key,
         target_locked=False,
         target_module_id=clean_module_id,
+        target_module_ids=clean_module_ids,
     )
 
 
@@ -319,6 +322,7 @@ def patch_ontology_build_session(
     domain_name: str | None = None,
     baseline_version: str | None = None,
     target_module_id: str | None = None,
+    target_module_ids: list[str] | None = None,
     title: str | None = None,
     pinned: bool | None = None,
     selected_candidate_ids: list[str] | None = None,
@@ -327,12 +331,16 @@ def patch_ontology_build_session(
     """Update session target (only before first message locks target), title, selected papers, or excluded term codes."""
     existing = get_extraction_session_record(data_dir, session_id)
     locked = bool(existing["target_locked"]) or int(existing.get("message_count") or 0) > 0
-    existing_mod = str(existing.get("target_module_id") or "")
-    next_mod = (
-        require_valid_module_id(target_module_id)
-        if target_module_id is not None
-        else existing_mod
+    existing_mods = normalize_module_ids(
+        existing.get("target_module_ids"), existing.get("target_module_id")
     )
+    wants_mod_update = target_module_ids is not None or target_module_id is not None
+    next_mods = (
+        require_valid_module_ids(target_module_ids, target_module_id)
+        if wants_mod_update
+        else existing_mods
+    )
+    next_mod = next_mods[0] if next_mods else ""
 
     wants_target_change = False
     if mode is not None and mode != existing["mode"]:
@@ -343,7 +351,7 @@ def patch_ontology_build_session(
         wants_target_change = True
     if baseline_version is not None and baseline_version.strip() != existing["baseline_version"]:
         wants_target_change = True
-    if target_module_id is not None and next_mod != existing_mod:
+    if wants_mod_update and next_mods != existing_mods:
         wants_target_change = True
 
     if locked and wants_target_change:
@@ -371,10 +379,13 @@ def patch_ontology_build_session(
                     "domain_name": dname,
                     "baseline_version": bver,
                     "target_module_id": next_mod,
+                    "target_module_ids": next_mods,
                 }
             )
             if existing["is_default_title"] and title is None:
-                updates["title"] = format_module_session_title(dname, "incremental", next_mod)
+                updates["title"] = format_module_session_title(
+                    dname, "incremental", next_mod, target_module_ids=next_mods
+                )
         elif next_mode == "cold_start":
             raw_did = (
                 domain_id.strip()
@@ -394,10 +405,13 @@ def patch_ontology_build_session(
                     "domain_name": dname,
                     "baseline_version": "0.0.0",
                     "target_module_id": next_mod,
+                    "target_module_ids": next_mods,
                 }
             )
             if existing["is_default_title"] and title is None:
-                updates["title"] = format_module_session_title(dname, "cold_start", next_mod)
+                updates["title"] = format_module_session_title(
+                    dname, "cold_start", next_mod, target_module_ids=next_mods
+                )
         else:
             raise ValueError(f"不支持的建模模式：{next_mode!r}")
 

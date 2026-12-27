@@ -3,20 +3,41 @@
 from __future__ import annotations
 
 import json
+import re
 import uuid
 from pathlib import Path
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from pydantic import BaseModel, Field
 
 from workbench.actor import ActorContext, get_actor_context, require_admin
 from workbench.api.common import ensure_domain_exists, recommended_versions_list
+from workbench.api.governance_schemas import (
+    MATURITY_LEVELS,
+    STAGE_COLUMNS,
+    ApproveReleaseRequest,
+    DeprecationDecisionsRequest,
+    DraftModuleReviewRequest,
+    GapCreateRequest,
+    GapPatchRequest,
+    MaturityUpdateRequest,
+    ProposalCreateRequest,
+    ProposalUpdateRequest,
+    RejectDraftRequest,
+)
 from workbench.config import WorkbenchSettings, get_settings
 from workbench.governance.maturity_gaps import (
     count_actionable_gaps,
     extract_factual_gaps,
     resolve_term_stages,
+)
+from workbench.governance.module_review import (
+    ModuleReviewStatus,
+    compute_domain_module_maturity,
+    compute_draft_module_summary,
+    draft_target_ref,
+    release_target_ref,
+    upsert_domain_module_review,
 )
 from workbench.governance.release_service import (
     DraftConflictError,
@@ -59,84 +80,6 @@ from workbench.plugin_host.bundle_importer import (
 )
 
 router = APIRouter()
-
-STAGE_COLUMNS: list[dict[str, str]] = [
-    {"id": "recipe", "label": "实验与配方"},
-    {"id": "process", "label": "工艺过程"},
-    {"id": "characterize", "label": "表征与检测"},
-    {"id": "quality", "label": "质量控制"},
-]
-
-MATURITY_LEVELS: dict[str, dict[str, str]] = {
-    "0": {"label": "空", "color_hint": "light_gray_dashed"},
-    "1": {"label": "草案 V0.x", "color_hint": "light_teal"},
-    "2": {"label": "可审 V0.1+", "color_hint": "mid_green"},
-    "3": {"label": "项目回流 V1", "color_hint": "dark_green"},
-}
-
-
-class MaturityUpdateRequest(BaseModel):
-    level: Literal[0, 1, 2, 3] | None = None
-    source_kind: Literal["seed_demo", "owner_confirmed"] = "owner_confirmed"
-    note: str = ""
-    evidence_refs: list[str] = Field(default_factory=list)
-
-
-class GapCreateRequest(BaseModel):
-    gap_id: str | None = None
-    stage: ProcessStageId | None = None
-    module_id: str | None = None
-    target_code: str | None = None
-    target_name: str = ""
-    summary: str
-    evidence_detail: str = ""
-    confirmation_state: Literal[
-        "unconfirmed", "owner_confirmed", "dismissed", "linked_proposal"
-    ] = "owner_confirmed"
-
-
-class GapPatchRequest(BaseModel):
-    confirmation_state: Literal[
-        "unconfirmed", "owner_confirmed", "dismissed", "linked_proposal"
-    ] | None = None
-    linked_proposal_id: str | None = None
-    summary: str | None = None
-    evidence_detail: str | None = None
-    stage: ProcessStageId | None = None
-    module_id: str | None = None
-    cascade_close_proposal: bool = False
-
-
-class ProposalCreateRequest(BaseModel):
-    proposal_id: str | None = None
-    baseline_version: str | None = None
-    target_code: str | None = None
-    stage: ProcessStageId | None = None
-    module_id: str | None = None
-    gap_id: str | None = None
-    title: str
-    rationale: str = ""
-    proposed_change: dict[str, Any] = Field(default_factory=dict)
-
-
-class ProposalUpdateRequest(BaseModel):
-    status: Literal["open", "linked_draft", "resolved", "rejected"] | None = None
-    review_comment: str | None = None
-
-
-class RejectDraftRequest(BaseModel):
-    comment: str = ""
-
-
-class ApproveReleaseRequest(BaseModel):
-    new_version: str | None = None
-    review_comment: str = ""
-    release_notes: str = ""
-    excluded_codes: list[str] = Field(default_factory=list)
-
-
-class DeprecationDecisionsRequest(BaseModel):
-    decisions: dict[str, DeprecationDecision] = Field(default_factory=dict)
 
 
 @router.get("/maturity-matrix")
@@ -464,11 +407,21 @@ def _build_draft_detail_payload(
     draft, patch, gate_report = read_draft_artifacts(data_dir, domain_id, draft_id)
     baseline = read_release_bundle(data_dir, domain_id, draft.baseline_version)
     computed_patch, merged = compute_patch(baseline, draft)
+    effective_patch = patch or computed_patch
     spec = read_stage_mapping(data_dir, domain_id)
     head_ver = str(meta.get("head_version") or draft.baseline_version)
     stale = draft.baseline_version != head_ver and draft.status not in (
         "approved_released",
         "rejected",
+    )
+    module_summary, code_to_module = compute_draft_module_summary(
+        data_dir,
+        domain_id,
+        baseline,
+        merged,
+        effective_patch,
+        draft.module_reviews,
+        draft_id=draft_id,
     )
     return {
         "domain_id": domain_id,
@@ -477,10 +430,12 @@ def _build_draft_detail_payload(
         "is_stale_baseline": stale,
         "recommended_versions": recommended_versions_list(head_ver),
         "draft": draft.model_dump(mode="json"),
-        "patch": (patch or computed_patch).model_dump(mode="json"),
+        "patch": effective_patch.model_dump(mode="json"),
         "gate_report": gate_report.model_dump(mode="json") if gate_report else None,
         "merged_bundle": merged.model_dump(mode="json"),
         "stage_mapping": resolve_term_stages(merged, spec),
+        "module_summary": module_summary,
+        "code_to_module": code_to_module,
     }
 
 
@@ -631,6 +586,123 @@ def patch_draft_deprecations(
     return _build_draft_detail_payload(settings.data_dir, domain_id, draft_id)
 
 
+_SAFE_DOMAIN_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
+_SAFE_DRAFT_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
+
+
+@router.patch("/domains/{domain_id}/drafts/{draft_id}/module-reviews/{module_id}")
+def patch_draft_module_review(
+    domain_id: str,
+    draft_id: str,
+    module_id: str,
+    body: DraftModuleReviewRequest,
+    settings: WorkbenchSettings = Depends(get_settings),
+    actor: ActorContext = Depends(require_admin),
+) -> dict[str, Any]:
+    """Record an admin/domain expert's per-module partition sign-off on a pending draft (OW-35)."""
+    if not _SAFE_DOMAIN_ID_RE.fullmatch(domain_id or ""):
+        raise HTTPException(status_code=422, detail=f"非法的领域标识：{domain_id!r}")
+    if not _SAFE_DRAFT_ID_RE.fullmatch(draft_id or ""):
+        raise HTTPException(status_code=422, detail=f"非法的草稿标识：{draft_id!r}")
+    try:
+        mid = require_valid_module_id(module_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    ensure_domain_exists(settings.data_dir, domain_id)
+    try:
+        draft, patch, gate = read_draft_artifacts(settings.data_dir, domain_id, draft_id)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    if draft.status in ("approved_released", "rejected"):
+        raise HTTPException(status_code=409, detail=f"草稿 {draft_id!r} 已终结（{draft.status}），不可修改分区审定状态。")
+    now = utc_now_iso()
+    next_reviews = dict(draft.module_reviews or {})
+    next_reviews[mid] = {
+        "module_id": mid,
+        "status": body.status,
+        "reviewer": actor.name,
+        "comment": body.comment.strip(),
+        "updated_at": now,
+    }
+    updated_draft = draft.model_copy(update={"module_reviews": next_reviews})
+    from workbench.governance.store import write_draft_artifacts
+
+    write_draft_artifacts(settings.data_dir, domain_id, updated_draft, patch=patch, gate_report=gate)
+    upsert_domain_module_review(
+        settings.data_dir,
+        domain_id,
+        mid,
+        target_ref=draft_target_ref(draft_id),
+        version=draft.baseline_version,
+        status=body.status,
+        reviewer=actor.name,
+        comment=body.comment.strip(),
+        maturity_label=body.maturity_label.strip(),
+    )
+    append_review_event(
+        settings.data_dir,
+        domain_id=domain_id,
+        entity_type="draft_module_review",
+        entity_id=f"{draft_id}:{mid}",
+        action=body.status,
+        actor=actor,
+        comment=body.comment.strip() or f"{mid} 分区标记为 {body.status}",
+        payload={"draft_id": draft_id, "module_id": mid, "status": body.status},
+    )
+    return _build_draft_detail_payload(settings.data_dir, domain_id, draft_id)
+
+
+@router.get("/domains/{domain_id}/module-maturity")
+def get_domain_module_maturity_route(
+    domain_id: str,
+    version: str | None = Query(default=None),
+    settings: WorkbenchSettings = Depends(get_settings),
+) -> dict[str, Any]:
+    """Return version-isolated M1–M8 per-module partition maturity and cross-partition edge stats."""
+    ensure_domain_exists(settings.data_dir, domain_id)
+    bundle = read_release_bundle(settings.data_dir, domain_id, version)
+    rows, cross_edges = compute_domain_module_maturity(settings.data_dir, domain_id, bundle)
+    return {
+        "domain_id": domain_id,
+        "version": bundle.version,
+        "cross_module_edge_count": cross_edges,
+        "modules": rows,
+    }
+
+
+@router.put("/domains/{domain_id}/module-maturity/{module_id}")
+def put_domain_module_maturity_route(
+    domain_id: str,
+    module_id: str,
+    body: DraftModuleReviewRequest,
+    version: str | None = Query(default=None),
+    settings: WorkbenchSettings = Depends(get_settings),
+    actor: ActorContext = Depends(require_admin),
+) -> dict[str, Any]:
+    """Persist version-isolated expert review & maturity sign-off for one M1–M8 partition."""
+    if not _SAFE_DOMAIN_ID_RE.fullmatch(domain_id or ""):
+        raise HTTPException(status_code=422, detail=f"非法的领域标识：{domain_id!r}")
+    meta = ensure_domain_exists(settings.data_dir, domain_id)
+    try:
+        mid = require_valid_module_id(module_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    target_ver = (version or "").strip() or str(meta.get("head_version") or "")
+    bundle = read_release_bundle(settings.data_dir, domain_id, target_ver or None)
+    saved = upsert_domain_module_review(
+        settings.data_dir,
+        domain_id,
+        mid,
+        target_ref=release_target_ref(bundle.version),
+        version=bundle.version,
+        status=body.status,
+        reviewer=actor.name,
+        comment=body.comment.strip(),
+        maturity_label=body.maturity_label.strip(),
+    )
+    return {"module_review": saved}
+
+
 @router.post("/domains/{domain_id}/drafts/{draft_id}/reject")
 def post_reject_draft(
     domain_id: str,
@@ -689,6 +761,7 @@ def post_approve_release_draft(
             review_comment=comment,
             echarts_bundle_path=settings.echarts_bundle_path,
             excluded_codes=body.excluded_codes,
+            major_rebuild=body.major_rebuild,
         )
         res["git_commit"] = res.get("commit_sha")
         res["git_tag"] = res.get("tag")

@@ -1,7 +1,6 @@
 import React from 'react';
 import {
   ATLAS_V1_MODULES,
-  ATLAS_V1_MODULE_MAP,
   type AgentScope,
   type AtlasModuleId,
   type DomainInfo,
@@ -9,7 +8,6 @@ import {
 } from '../../types/ontology';
 import { AtlasSelect } from '../common/AtlasSelect';
 import { formatDisplayVersion, formatVersionTitle } from '../../utils/versionFormat';
-import { isAtlasModuleId } from './qaScopeHelpers';
 
 const ONTIC_MODULES = ATLAS_V1_MODULES.filter((m) => m.domain === 'ontic');
 const EPISTEMIC_MODULES = ATLAS_V1_MODULES.filter((m) => m.domain === 'epistemic');
@@ -17,34 +15,30 @@ const EPISTEMIC_MODULES = ATLAS_V1_MODULES.filter((m) => m.domain === 'epistemic
 export interface QaScopeSelectorPanelProps {
   domains: DomainInfo[];
   selectedScopes: AgentScope[];
-  selectedModuleId: AtlasModuleId | '';
+  selectedModuleId?: AtlasModuleId | '';
   versionChoiceByDomain: Record<string, string>;
   panoramaCoverage: PanoramaCoverageResponse | null;
   streaming: boolean;
   scopeSyncError: string | null;
   onToggleScopeDomain: (dom: DomainInfo) => void;
   onChangeScopeVersion: (dom: DomainInfo, nextVer: string) => void;
-  onSelectModule: (moduleId: AtlasModuleId | '') => void;
+  onSelectModule?: (moduleId: AtlasModuleId | '') => void;
 }
 
 export const QaScopeSelectorPanel: React.FC<QaScopeSelectorPanelProps> = ({
   domains,
   selectedScopes,
-  selectedModuleId,
   versionChoiceByDomain,
   panoramaCoverage,
   streaming,
   scopeSyncError,
   onToggleScopeDomain,
   onChangeScopeVersion,
-  onSelectModule,
 }) => {
   const singleDomainId =
     selectedScopes.length === 1 ? selectedScopes[0].domain_id : '';
-  const selectedModuleMeta =
-    selectedModuleId && isAtlasModuleId(selectedModuleId)
-      ? ATLAS_V1_MODULE_MAP[selectedModuleId]
-      : null;
+  const selectedDomainInfo =
+    domains.find((d) => d.id === singleDomainId) ?? null;
 
   const getSingleDomainModCount = (modId: AtlasModuleId): number | null => {
     if (!panoramaCoverage || !singleDomainId) return null;
@@ -53,34 +47,30 @@ export const QaScopeSelectorPanel: React.FC<QaScopeSelectorPanelProps> = ({
     return typeof row[modId] === 'number' ? row[modId] : 0;
   };
 
-  const renderModulePill = (m: (typeof ATLAS_V1_MODULES)[number]) => {
-    const isSelected = selectedModuleId === m.id;
+  const mountedCount = singleDomainId && panoramaCoverage
+    ? ATLAS_V1_MODULES.filter((m) => (getSingleDomainModCount(m.id) ?? 0) > 0).length
+    : null;
+
+  const renderCoverageBadge = (m: (typeof ATLAS_V1_MODULES)[number]) => {
     const isEpistemic = m.domain === 'epistemic';
     const count = getSingleDomainModCount(m.id);
+    const isMounted = typeof count === 'number' && count > 0;
     return (
-      <button
+      <span
         key={m.id}
-        type="button"
-        data-testid={`qa-scope-module-${m.id}`}
-        className={`atlas-mod-pill ${isEpistemic ? 'is-epistemic' : ''} ${
-          isSelected ? 'is-selected' : ''
+        data-testid={`qa-scope-coverage-${m.id}`}
+        className={`qa-coverage-chip ${isEpistemic ? 'is-epistemic' : ''} ${
+          isMounted ? 'is-mounted' : 'is-unbuilt'
         }`}
-        aria-pressed={isSelected}
-        disabled={streaming}
-        title={m.shortDesc}
-        onClick={() => onSelectModule(m.id)}
+        title={`${m.name}：${m.shortDesc}`}
       >
         <span>{m.name}</span>
         {count !== null && (
-          <span
-            className={`atlas-mod-pill-count ${
-              count > 0 ? 'is-mounted' : 'is-unbuilt'
-            }`}
-          >
-            {count > 0 ? count : '未建'}
+          <span className="qa-coverage-chip-count">
+            {isMounted ? count : '待扩充'}
           </span>
         )}
-      </button>
+      </span>
     );
   };
 
@@ -89,13 +79,13 @@ export const QaScopeSelectorPanel: React.FC<QaScopeSelectorPanelProps> = ({
       className="subtle-region qa-scope-selector"
       data-testid="qa-scope-selector"
       role="region"
-      aria-label="领域知识库范围选择器"
+      aria-label="材料知识库范围选择器"
     >
       <div className="qa-scope-header">
         <div className="stack-sm qa-scope-heading">
-          <strong>选择单一知识图谱坐标（材料/领域 × 模块）</strong>
+          <strong>选择材料/领域知识库（全域打通）</strong>
           <span className="meta-text">
-            发送首问后锁定单一（材料 × 模块）范围，跨材料或跨模块不混答
+            同一材料下 C-PSPP 与认知观测域已全域打通，直接提问即可跨分区检索全部馆藏文献，无需猜模块
           </span>
         </div>
       </div>
@@ -149,55 +139,36 @@ export const QaScopeSelectorPanel: React.FC<QaScopeSelectorPanelProps> = ({
         })}
       </div>
 
-      <div className="qa-scope-module-section" aria-label="全景模块范围选择">
-        <div className="qa-scope-module-header">
-          <span className="field-label">
-            全景模块范围（必选单一模块，严禁整域绕过）
-          </span>
-          <span className="meta-text">发送首问后锁定</span>
-        </div>
-
-        <div className="atlas-mod-picker-rows">
-          <div className="atlas-mod-row">
-            <span className="atlas-mod-row-label">
-              客观本体域 OnticDomain (C-PSPP)
+      {singleDomainId && (
+        <div
+          className="qa-scope-unified-overview"
+          data-testid="qa-scope-unified-overview"
+          aria-label="当前材料统一大图覆盖概览"
+        >
+          <div className="qa-scope-module-header">
+            <span className="field-label">
+              {selectedDomainInfo?.display_name || singleDomainId} · 统一大图已打通分区
+              {mountedCount !== null ? `（已建 ${mountedCount}/8 分区）` : ''}
             </span>
-            <div className="atlas-mod-pills">{ONTIC_MODULES.map(renderModulePill)}</div>
+            <span className="meta-text">只读覆盖概览 · 全域检索不拒答</span>
           </div>
-          <div className="atlas-mod-row">
-            <span className="atlas-mod-row-label is-epistemic">
-              认知观测域 EpistemicDomain
-            </span>
-            <div className="atlas-mod-pills">{EPISTEMIC_MODULES.map(renderModulePill)}</div>
-          </div>
-        </div>
 
-        {selectedModuleMeta && (
-          <div
-            className={`atlas-mod-boundary-box ${
-              selectedModuleMeta.domain === 'epistemic' ? 'is-epistemic' : ''
-            }`}
-            data-testid="qa-scope-module-boundary"
-          >
-            <div className="atlas-mod-boundary-title">
-              <span>
-                已限定：{selectedModuleMeta.name}
-              </span>
-              {singleDomainId && panoramaCoverage ? (
-                <span className="meta-text">
-                  {(getSingleDomainModCount(selectedModuleMeta.id) ?? 0) > 0
-                    ? `已挂载 ${getSingleDomainModCount(selectedModuleMeta.id)} 个术语`
-                    : '该材料尚缺此模块图谱'}
-                </span>
-              ) : null}
+          <div className="qa-coverage-rows">
+            <div className="qa-coverage-row">
+              <span className="qa-coverage-row-label">C-PSPP</span>
+              <div className="qa-coverage-chips">
+                {ONTIC_MODULES.map(renderCoverageBadge)}
+              </div>
             </div>
-            <span>{selectedModuleMeta.boundarySummary}</span>
-            <span className="atlas-mod-boundary-neg">
-              跨模块拦截：{selectedModuleMeta.negativeBoundary}（提问越界时将弹出分流卡片，不代答）
-            </span>
+            <div className="qa-coverage-row">
+              <span className="qa-coverage-row-label is-epistemic">认知观测</span>
+              <div className="qa-coverage-chips">
+                {EPISTEMIC_MODULES.map(renderCoverageBadge)}
+              </div>
+            </div>
           </div>
-        )}
-      </div>
+        </div>
+      )}
 
       {selectedScopes.length === 0 && (
         <p
@@ -205,7 +176,7 @@ export const QaScopeSelectorPanel: React.FC<QaScopeSelectorPanelProps> = ({
           data-testid="qa-scope-empty-hint"
           role="status"
         >
-          请至少选择一个领域知识库
+          请先选择一个材料/领域知识库
         </p>
       )}
 

@@ -280,13 +280,54 @@ def validate_module_id(value: str | None) -> str:
 
 
 def require_valid_module_id(value: str | None) -> str:
-    """Strictly require a non-empty `M1..M8` module id for new sessions and scope locks."""
+    """Strictly require a non-empty `M1..M8` module id for legacy single-module callers."""
     if value is None or not str(value).strip():
-        raise ValueError("必须显式选择并锁定所属模块（M1–M8），禁止创建未限定模块的整域会话。")
+        raise ValueError("必须显式选择并锁定至少 1 个所属模块（M1–M8）。")
     norm = normalize_module_id(value)
     if norm is None:
         raise ValueError(f"非法模块编号：{value!r}（仅支持 M1–M8）")
     return norm
+
+
+def normalize_module_ids(
+    values: list[str] | tuple[str, ...] | str | None = None,
+    fallback_id: str | None = None,
+) -> list[str]:
+    """Normalize a list or comma/plus-separated string of `M1..M8` ids in canonical order."""
+    raw_items: list[str] = []
+    if isinstance(values, str):
+        raw_items.extend(part.strip() for part in values.replace("+", ",").split(",") if part.strip())
+    elif values is not None:
+        raw_items.extend(str(v).strip() for v in values if v is not None and str(v).strip())
+    if not raw_items and fallback_id and str(fallback_id).strip():
+        raw_items.extend(part.strip() for part in str(fallback_id).replace("+", ",").split(",") if part.strip())
+    found: set[str] = set()
+    for raw in raw_items:
+        norm = normalize_module_id(raw)
+        if norm:
+            found.add(norm)
+    return [mid for mid in ATLAS_MODULE_IDS if mid in found]
+
+
+def require_valid_module_ids(
+    values: list[str] | tuple[str, ...] | None = None,
+    fallback_id: str | None = None,
+) -> list[str]:
+    """Strictly validate 1..8 module ids (`M1..M8`), deduplicated in canonical order."""
+    raw_items: list[str] = []
+    if values is not None:
+        raw_items = [str(v).strip() for v in values if v is not None and str(v).strip()]
+    elif fallback_id is not None and str(fallback_id).strip():
+        raw_items = [part.strip() for part in str(fallback_id).replace("+", ",").split(",") if part.strip()]
+    if not raw_items:
+        raise ValueError("必须至少勾选 1 个所属模块（M1–M8），支持 1～8 个模块灵活组合。")
+    found: set[str] = set()
+    for raw in raw_items:
+        norm = normalize_module_id(raw)
+        if norm is None:
+            raise ValueError(f"非法模块编号：{raw!r}（仅支持 M1–M8）")
+        found.add(norm)
+    return [mid for mid in ATLAS_MODULE_IDS if mid in found]
 
 
 def module_label(module_id: str) -> str:
@@ -738,20 +779,10 @@ def build_panorama_coverage_from_entries(entries: list[dict[str, Any]]) -> dict[
 
 
 __all__ = [
-    "ARCHITECTURE_NAME",
-    "ATLAS_MODULES",
-    "ATLAS_MODULE_BY_ID",
-    "ATLAS_MODULE_IDS",
-    "AtlasDomainRow",
-    "AtlasModuleId",
-    "SCHEMA_VERSION",
-    "build_panorama_coverage_from_entries",
-    "classify_bundle_atlas_modules",
-    "filter_bundle_term_codes_by_module",
-    "module_definitions",
-    "module_label",
-    "module_tag",
-    "normalize_module_id",
-    "require_valid_module_id",
-    "validate_module_id",
+    "ARCHITECTURE_NAME", "ATLAS_MODULES", "ATLAS_MODULE_BY_ID", "ATLAS_MODULE_IDS",
+    "AtlasDomainRow", "AtlasModuleId", "SCHEMA_VERSION",
+    "build_panorama_coverage_from_entries", "classify_bundle_atlas_modules",
+    "filter_bundle_term_codes_by_module", "module_definitions", "module_label",
+    "module_tag", "normalize_module_id", "normalize_module_ids",
+    "require_valid_module_id", "require_valid_module_ids", "validate_module_id",
 ]

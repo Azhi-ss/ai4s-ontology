@@ -13,12 +13,10 @@ import {
 } from '../../state/agentRunManager';
 import type {
   AgentChatMessage,
-  AgentCitation,
   AgentScope,
   AgentSessionSummary,
   AtlasModuleId,
   DomainInfo,
-  LiteratureOpenRequest,
   OntologyBundle,
   PanoramaCoverageResponse,
   QaPrefillRequest,
@@ -33,29 +31,13 @@ import {
   buildQaStarterPrompts,
   normalizeSessionScopes,
 } from './ChatSettingsAndSidebar';
-import { resolveDefaultCanvasTab } from './QaResearchCanvas';
 import {
-  attachModuleToScopes,
-  buildCitationLiteratureRequest,
-  buildInlineLiteratureRequest,
   buildPrefilledScopes,
   createQaTurnMessages,
   findMatchingQaSession,
   formatCompactScopeLabels,
-  isAtlasModuleId,
 } from './qaScopeHelpers';
-import {
-  parseAssistantRichBlocks,
-  type ParsedAssistantRichAnswer,
-  type ResearchCanvasTabId,
-} from './qaRichBlocksParser';
-
-const EMPTY_PARSED_RICH: ParsedAssistantRichAnswer = {
-  proseBlocks: [],
-  flowFigures: [],
-  charts: [],
-  tables: [],
-};
+import { useQaCanvasAndLit } from './useQaCanvasAndLit';
 
 export interface UseQaWorkspaceControllerArgs {
   domains: DomainInfo[];
@@ -94,20 +76,14 @@ export function useQaWorkspaceController({
     initialPrompt || qaPrefill ? null : runSnap.qaView.activeSessionId,
   );
   const [messages, setMessages] = useState<AgentChatMessage[]>([]);
-  const [draftModuleId, setDraftModuleId] = useState<AtlasModuleId | ''>('M2');
   const [selectedScopes, setSelectedScopes] = useState<AgentScope[]>(() =>
-    domainId && version ? [{ domain_id: domainId, version, module_id: 'M2' }] : [],
+    domainId && version ? [{ domain_id: domainId, version }] : [],
   );
   const [scopeLocked, setScopeLocked] = useState<boolean>(false);
   const [webSearchEnabled, setWebSearchEnabled] = useState<boolean>(true);
-  const [boundMessageId, setBoundMessageId] = useState<string | null>(null);
-  const [manualTabByMsgId, setManualTabByMsgId] = useState<Record<string, ResearchCanvasTabId>>({});
-  const [focusedFigureId, setFocusedFigureId] = useState<string | null>(null);
-  const [highlightedRef, setHighlightedRef] = useState<number | null>(null);
   const [versionChoiceByDomain, setVersionChoiceByDomain] = useState<Record<string, string>>({});
   const [scopeSyncError, setScopeSyncError] = useState<string | null>(null);
   const [input, setInput] = useState('');
-  const [litRequest, setLitRequest] = useState<LiteratureOpenRequest | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const skipAutoSelectRef = useRef<boolean>(Boolean(initialPrompt || qaPrefill));
@@ -128,6 +104,13 @@ export function useQaWorkspaceController({
   const displayWebSearchEnabled = activeRun ? activeRun.webSearchEnabled : webSearchEnabled;
   const effectiveSessionId = activeRun?.sessionId ?? activeSessionId;
   const qaAttach = useQaAttachments(effectiveSessionId);
+  const canvasLit = useQaCanvasAndLit({
+    displayMessages,
+    displayScopes,
+    domainId,
+    effectiveSessionId,
+    setShowCanvas,
+  });
 
   const domainMap = useMemo(() => {
     const map = new Map<string, DomainInfo>();
@@ -139,10 +122,10 @@ export function useQaWorkspaceController({
     if (domainId) {
       const dom = domainMap.get(domainId);
       const ver = version || dom?.head_version || '';
-      if (ver) return [{ domain_id: domainId, version: ver, module_id: 'M2' }];
+      if (ver) return [{ domain_id: domainId, version: ver }];
     }
     if (domains.length > 0) {
-      return [{ domain_id: domains[0].id, version: domains[0].head_version, module_id: 'M2' }];
+      return [{ domain_id: domains[0].id, version: domains[0].head_version }];
     }
     return [];
   }, [domainId, version, domainMap, domains]);
@@ -210,11 +193,7 @@ export function useQaWorkspaceController({
   }, [bundle]);
 
   const isLocked = displayScopeLocked || displayMessages.length > 0;
-  const selectedModuleId: AtlasModuleId | '' = useMemo(() => {
-    const firstMod = displayScopes[0]?.module_id;
-    if (firstMod && isAtlasModuleId(firstMod)) return firstMod;
-    return isLocked ? '' : draftModuleId;
-  }, [displayScopes, isLocked, draftModuleId]);
+  const selectedModuleId: AtlasModuleId | '' = '';
   const inConversation = displayMessages.length > 0 || streaming;
   const starterPrompts = useMemo(
     () => buildQaStarterPrompts({ selectedScopes: displayScopes, domains, domainId, fallbackDomainName: domainName }),
@@ -240,15 +219,11 @@ export function useQaWorkspaceController({
       saveLastSessionId('qa', det.session_id);
       setMessages(loadedMsgs);
       setSelectedScopes(loadedScopes);
-      const loadedMod = loadedScopes[0]?.module_id;
-      setDraftModuleId(loadedMod && isAtlasModuleId(loadedMod) ? loadedMod : '');
       setScopeLocked(locked);
       setWebSearchEnabled(
         typeof det.web_search_enabled === 'boolean' ? det.web_search_enabled : true,
       );
-      setBoundMessageId(null);
-      setFocusedFigureId(null);
-      setHighlightedRef(null);
+      canvasLit.resetCanvasFocus();
       setScopeSyncError(null);
       userTouchedDraftScopeRef.current = true;
       setVersionChoiceByDomain((prev) => {
@@ -311,24 +286,20 @@ export function useQaWorkspaceController({
       setQaViewState({ activeRunKey: null, activeSessionId: null });
       setMessages([]);
       setScopeLocked(false);
-      setDraftModuleId('M2');
       setWebSearchEnabled(true);
-      setBoundMessageId(null);
-      setFocusedFigureId(null);
-      setHighlightedRef(null);
+      canvasLit.resetCanvasFocus();
       setScopeSyncError(null);
       setSelectedScopes(buildDefaultDraftScopes());
       setInput(initialPrompt);
       onClearInitialPrompt?.();
     }
-  }, [initialPrompt, onClearInitialPrompt, buildDefaultDraftScopes]);
+  }, [initialPrompt, onClearInitialPrompt, buildDefaultDraftScopes, canvasLit.resetCanvasFocus]);
 
   useEffect(() => {
     if (!qaPrefill || domains.length === 0) return;
     skipAutoSelectRef.current = true;
     const req = qaPrefill;
     onConsumeQaPrefill?.();
-    const targetMod: AtlasModuleId = req.module_id && isAtlasModuleId(req.module_id) ? req.module_id : 'M2';
     const applyFresh = () => {
       userTouchedDraftScopeRef.current = true;
       setActiveRunKey(null);
@@ -336,11 +307,8 @@ export function useQaWorkspaceController({
       setQaViewState({ activeRunKey: null, activeSessionId: null });
       setMessages([]);
       setScopeLocked(false);
-      setDraftModuleId(targetMod);
-      setSelectedScopes(buildPrefilledScopes(req.domain_id, targetMod, domains, version));
-      setBoundMessageId(null);
-      setFocusedFigureId(null);
-      setHighlightedRef(null);
+      setSelectedScopes(buildPrefilledScopes(req.domain_id, '', domains, version));
+      canvasLit.resetCanvasFocus();
       setScopeSyncError(null);
       if (req.question) setInput(req.question);
     };
@@ -359,7 +327,7 @@ export function useQaWorkspaceController({
           list = [];
         }
       }
-      const match = findMatchingQaSession(list, req.domain_id, targetMod);
+      const match = findMatchingQaSession(list, req.domain_id);
       if (match) {
         await handleSelectSession(match.session_id);
         if (req.question) setInput(req.question);
@@ -376,89 +344,9 @@ export function useQaWorkspaceController({
     }
   }, [displayMessages]);
 
-  const parsedByMsgId = useMemo(() => {
-    const map = new Map<string, ParsedAssistantRichAnswer>();
-    for (const msg of displayMessages) {
-      if (msg.role === 'assistant') {
-        map.set(msg.id, parseAssistantRichBlocks(msg.content, msg.id));
-      }
-    }
-    return map;
-  }, [displayMessages]);
-
-  const assistantTurns = useMemo(
-    () => displayMessages.filter((m) => m.role === 'assistant'),
-    [displayMessages],
-  );
-  const latestAssistantMsg =
-    assistantTurns.length > 0 ? assistantTurns[assistantTurns.length - 1] : null;
-
-  const activeAssistantMsg = useMemo<AgentChatMessage | null>(() => {
-    if (boundMessageId) {
-      const found = assistantTurns.find((m) => m.id === boundMessageId);
-      if (found) return found;
-    }
-    return latestAssistantMsg;
-  }, [assistantTurns, boundMessageId, latestAssistantMsg]);
-
-  const activeParsedRich = useMemo<ParsedAssistantRichAnswer>(() => {
-    if (!activeAssistantMsg) return EMPTY_PARSED_RICH;
-    return parsedByMsgId.get(activeAssistantMsg.id) ?? EMPTY_PARSED_RICH;
-  }, [activeAssistantMsg, parsedByMsgId]);
-
-  const activeCitations = useMemo<AgentCitation[]>(
-    () => activeAssistantMsg?.citations ?? [],
-    [activeAssistantMsg],
-  );
-
-  const activeCanvasTab: ResearchCanvasTabId = useMemo(() => {
-    if (!activeAssistantMsg) return 'citations';
-    const override = manualTabByMsgId[activeAssistantMsg.id];
-    if (override) return override;
-    return resolveDefaultCanvasTab(activeParsedRich);
-  }, [activeAssistantMsg, manualTabByMsgId, activeParsedRich]);
-
-  const boundTurnLabel = useMemo<string | null>(() => {
-    if (!activeAssistantMsg || !latestAssistantMsg) return null;
-    if (activeAssistantMsg.id === latestAssistantMsg.id) return null;
-    const idx = assistantTurns.findIndex((m) => m.id === activeAssistantMsg.id);
-    return idx >= 0 ? `正在查看第 ${idx + 1}/${assistantTurns.length} 轮` : null;
-  }, [activeAssistantMsg, latestAssistantMsg, assistantTurns]);
-
-  const handleSelectCanvasTab = useCallback(
-    (tab: ResearchCanvasTabId) => {
-      if (!activeAssistantMsg) return;
-      setManualTabByMsgId((prev) => ({ ...prev, [activeAssistantMsg.id]: tab }));
-    },
-    [activeAssistantMsg],
-  );
-
-  const handleSelectFigureAnchor = useCallback(
-    (messageId: string, targetTab: ResearchCanvasTabId, figureId: string) => {
-      setShowCanvas(true);
-      setBoundMessageId(messageId);
-      setFocusedFigureId(figureId);
-      setManualTabByMsgId((prev) => ({ ...prev, [messageId]: targetTab }));
-      window.setTimeout(() => {
-        document
-          .getElementById(`qa-canvas-figure-${figureId}`)
-          ?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      }, 40);
-    },
-    [],
-  );
-
-  const handleBindTurnToCanvas = useCallback((messageId: string) => {
-    setShowCanvas(true);
-    setBoundMessageId(messageId);
-    setFocusedFigureId(null);
-    setHighlightedRef(null);
-  }, []);
-
   const handleSelectSession = async (sessionId: string) => {
     setScopeSyncError(null);
-    setBoundMessageId(null);
-    setFocusedFigureId(null);
+    canvasLit.resetCanvasFocus();
     skipAutoSelectRef.current = false;
     const snap = getAgentRunSnapshot();
     const existingRun = resolveQaRun(snap, sessionId);
@@ -496,10 +384,7 @@ export function useQaWorkspaceController({
     setMessages([]);
     setScopeLocked(false);
     setWebSearchEnabled(true);
-    setHighlightedRef(null);
-    setBoundMessageId(null);
-    setFocusedFigureId(null);
-    setDraftModuleId('M2');
+    canvasLit.resetCanvasFocus();
     setSelectedScopes(buildDefaultDraftScopes());
     if (domainId && version) {
       setVersionChoiceByDomain((prev) => ({ ...prev, [domainId]: version }));
@@ -553,29 +438,13 @@ export function useQaWorkspaceController({
     userTouchedDraftScopeRef.current = true;
     setScopeSyncError(null);
     const chosenVer = versionChoiceByDomain[dom.id] || dom.head_version;
-    const effectiveMod: AtlasModuleId =
-      draftModuleId && isAtlasModuleId(draftModuleId) ? draftModuleId : 'M2';
-    if (!draftModuleId || !isAtlasModuleId(draftModuleId)) {
-      setDraftModuleId(effectiveMod);
-    }
-    const nextScopes: AgentScope[] = [
-      { domain_id: dom.id, version: chosenVer, module_id: effectiveMod },
-    ];
+    const nextScopes: AgentScope[] = [{ domain_id: dom.id, version: chosenVer }];
     setSelectedScopes(nextScopes);
     void syncUnlockedSessionScopes(nextScopes);
   };
 
-  const handleSelectModule = (nextMod: AtlasModuleId | '') => {
-    if (isLocked || streaming) return;
-    const effectiveMod: AtlasModuleId = nextMod && isAtlasModuleId(nextMod) ? nextMod : 'M2';
-    userTouchedDraftScopeRef.current = true;
-    setScopeSyncError(null);
-    setDraftModuleId(effectiveMod);
-    if (selectedScopes.length > 0) {
-      const nextScopes = attachModuleToScopes(selectedScopes, effectiveMod);
-      setSelectedScopes(nextScopes);
-      void syncUnlockedSessionScopes(nextScopes);
-    }
+  const handleSelectModule = (_nextMod: AtlasModuleId | '') => {
+    // OW-34: Same-material QA is unified across all M1–M8 partitions (no single-module locking).
   };
 
   const handleChangeScopeVersion = (dom: DomainInfo, nextVer: string) => {
@@ -631,9 +500,7 @@ export function useQaWorkspaceController({
     if (!text || streaming || displayScopes.length === 0) return;
     if (!overrideQuestion) setInput('');
     setScopeSyncError(null);
-    setHighlightedRef(null);
-    setBoundMessageId(null);
-    setFocusedFigureId(null);
+    canvasLit.resetCanvasFocus();
 
     const sid = effectiveSessionId;
     const runKey =
@@ -677,50 +544,6 @@ export function useQaWorkspaceController({
     });
   };
 
-  const handleOpenCitationLiterature = useCallback(
-    (cite: AgentCitation, initialTab: 'text' | 'pdf') => {
-      const built = buildCitationLiteratureRequest({
-        cite,
-        fallbackDomainId: displayScopes[0]?.domain_id || domainId,
-        sessionId: effectiveSessionId,
-        initialTab,
-      });
-      if (built) setLitRequest(built);
-    },
-    [displayScopes, domainId, effectiveSessionId],
-  );
-
-  const handleHighlightCitationRef = useCallback(
-    (refNum: number, messageId?: string) => {
-      setShowCanvas(true);
-      const targetMsgId = messageId ?? activeAssistantMsg?.id ?? null;
-      if (targetMsgId) {
-        setBoundMessageId(targetMsgId);
-        setManualTabByMsgId((prev) => ({ ...prev, [targetMsgId]: 'citations' }));
-      }
-      setHighlightedRef(refNum);
-      window.setTimeout(() => {
-        document
-          .getElementById(`qa-citation-card-${refNum}`)
-          ?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      }, 40);
-    },
-    [activeAssistantMsg],
-  );
-
-  const handleOpenInlineLiterature = useCallback(
-    (req: { domainId?: string; sourceId: string; location?: string }) => {
-      const built = buildInlineLiteratureRequest({
-        req,
-        fallbackDomainId: displayScopes[0]?.domain_id || domainId,
-        sessionId: effectiveSessionId,
-        activeCitations,
-      });
-      if (built) setLitRequest(built);
-    },
-    [displayScopes, domainId, effectiveSessionId, activeCitations],
-  );
-
   return {
     showSessionCol,
     setShowSessionCol: (next: boolean | ((prev: boolean) => boolean)) => {
@@ -747,28 +570,25 @@ export function useQaWorkspaceController({
     input,
     setInput,
     streaming,
-    litRequest,
-    setLitRequest,
+    litRequest: canvasLit.litRequest,
+    setLitRequest: canvasLit.setLitRequest,
     messagesEndRef,
     termNameByCode,
     starterPrompts,
-    parsedByMsgId,
-    activeAssistantMsg,
-    activeParsedRich,
-    activeCitations,
-    activeCanvasTab,
-    focusedFigureId,
-    highlightedRef,
-    boundTurnLabel,
+    parsedByMsgId: canvasLit.parsedByMsgId,
+    activeAssistantMsg: canvasLit.activeAssistantMsg,
+    activeParsedRich: canvasLit.activeParsedRich,
+    activeCitations: canvasLit.activeCitations,
+    activeCanvasTab: canvasLit.activeCanvasTab,
+    focusedFigureId: canvasLit.focusedFigureId,
+    highlightedRef: canvasLit.highlightedRef,
+    boundTurnLabel: canvasLit.boundTurnLabel,
     getDomainDisplayName,
     formatCompactScopes,
-    handleSelectCanvasTab,
-    handleSelectFigureAnchor,
-    handleBindTurnToCanvas,
-    handleResetToLatestTurn: () => {
-      setBoundMessageId(null);
-      setFocusedFigureId(null);
-    },
+    handleSelectCanvasTab: canvasLit.handleSelectCanvasTab,
+    handleSelectFigureAnchor: canvasLit.handleSelectFigureAnchor,
+    handleBindTurnToCanvas: canvasLit.handleBindTurnToCanvas,
+    handleResetToLatestTurn: canvasLit.handleResetToLatestTurn,
     handleSelectSession,
     handleStartNewDraft,
     handlePinSession,
@@ -790,8 +610,8 @@ export function useQaWorkspaceController({
       const targetKey = activeRun?.runKey ?? effectiveSessionId;
       if (targetKey) stopQaRun(targetKey);
     },
-    handleOpenCitationLiterature,
-    handleHighlightCitationRef,
-    handleOpenInlineLiterature,
+    handleOpenCitationLiterature: canvasLit.handleOpenCitationLiterature,
+    handleHighlightCitationRef: canvasLit.handleHighlightCitationRef,
+    handleOpenInlineLiterature: canvasLit.handleOpenInlineLiterature,
   };
 }

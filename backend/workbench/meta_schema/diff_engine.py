@@ -84,11 +84,14 @@ def _find_term_in_bundle(
 def compute_patch(
     baseline: OntologyBundle,
     draft: TopicDraftBundle,
+    *,
+    major_rebuild: bool = False,
 ) -> tuple[OntologyPatch, OntologyBundle]:
     """Compute an OntologyPatch and merged OntologyBundle from baseline + TopicDraftBundle."""
     merged = baseline.model_copy(deep=True)
     entries: list[PatchEntry] = []
     upserted_codes: set[str] = set()
+    upserted_keys: set[tuple[TermKind, str]] = set()
 
     for kind, aliases, model_cls, attr_name in _COLLECTION_SPECS:
         target_list: list[Any] = getattr(merged, attr_name)
@@ -101,6 +104,7 @@ def compute_patch(
             normalized = _normalize_raw_term(kind, raw_item)
             code = str(normalized["code"])
             upserted_codes.add(code)
+            upserted_keys.add((kind, code))
 
             existing_idx: int | None = None
             for idx, item in enumerate(target_list):
@@ -200,9 +204,32 @@ def compute_patch(
     unmatched_baseline_codes: list[str] = []
     if draft.import_mode == "full_snapshot":
         for kind, baseline_term in iter_bundle_terms(baseline):
+            code = baseline_term.code
+            if major_rebuild:
+                if (kind, code) in upserted_keys or code in explicit_delete_set:
+                    continue
+                for col_kind, _aliases, _cls, attr_name in _COLLECTION_SPECS:
+                    if col_kind != kind:
+                        continue
+                    collection: list[Any] = getattr(merged, attr_name)
+                    for idx, item in enumerate(collection):
+                        if item.code == code:
+                            before_dict = item.model_dump()
+                            del collection[idx]
+                            entries.append(
+                                PatchEntry(
+                                    kind=kind,
+                                    op="delete",
+                                    code=code,
+                                    before=before_dict,
+                                    after=None,
+                                    changed_fields=[],
+                                )
+                            )
+                            break
+                continue
             if baseline_term.lifecycle_status == "deprecated":
                 continue
-            code = baseline_term.code
             if (
                 code in upserted_codes
                 or code in explicitly_deprecated_codes

@@ -1,37 +1,88 @@
 import { expect, type Page } from '@playwright/test';
 import { expectAtlasValue, selectAtlasOption } from './atlasSelectHelper';
+import {
+  computeIndependentDiskGapCounts,
+  fetchActiveDataDir,
+  fetchDomainBundleInfo,
+  fetchDomainHeads,
+  pickFirstActiveEntity,
+  requireEntityWithEvidence,
+} from './domainContextHelper';
 
 export async function runEvidenceQuoteKindAndG09E2E(page: Page) {
+  const activeDataDir = await fetchActiveDataDir(page.request);
+  const heads = await fetchDomainHeads(page.request);
+  // 1. Live LFP HEAD MUST carry a real verbatim_quote entity (strict assertion; fails if absent)
+  const lfpHeadInfo = await fetchDomainBundleInfo(page.request, 'lfp');
+  const lfpVerbatim = requireEntityWithEvidence(lfpHeadInfo.bundle, {
+    quoteKind: 'verbatim_quote',
+    preferredName: '喷雾干燥',
+  });
+  expect(lfpVerbatim.location.length, 'Verbatim evidence anchor must carry location').toBeGreaterThan(0);
+
+  // 2. Preserved historical snapshots (lfp@1.0.0+import.13, steel@0.4, alu@1.0.0+import.15)
+  //    MUST carry source_summary entities and independently reconciled disk gap counts
+  const lfp13Info = await fetchDomainBundleInfo(page.request, 'lfp', '1.0.0+import.13');
+  const lfpSummary = requireEntityWithEvidence(lfp13Info.bundle, {
+    quoteKind: 'source_summary',
+    preferredName: '喷雾干燥粉',
+  });
+
+  const steel04Info = await fetchDomainBundleInfo(page.request, 'steel', '0.4');
+  const steelSummary = requireEntityWithEvidence(steel04Info.bundle, {
+    quoteKind: 'source_summary',
+    preferredName: '材料批次',
+  });
+
+  const aluExpected = computeIndependentDiskGapCounts(activeDataDir, 'alu', '1.0.0+import.15');
+  expect(aluExpected.pendingExpertReview).toBe(19);
+  expect(aluExpected.inGraphMissingAnchor).toBeGreaterThanOrEqual(55);
+  expect(aluExpected.historicalUnconfirmed).toBe(6);
+  expect(aluExpected.actionableCount).toBe(25);
+  const aluGapsApi = await (
+    await page.request.get(`/api/v1/domains/alu/gaps?version=${encodeURIComponent('1.0.0+import.15')}`)
+  ).json();
+  expect(aluGapsApi.counts_by_type.pending_expert_review).toBe(aluExpected.pendingExpertReview);
+  expect(aluGapsApi.counts_by_type.in_graph_missing_anchor).toBe(aluExpected.inGraphMissingAnchor);
+  expect(aluGapsApi.counts_by_type.historical_unconfirmed).toBe(aluExpected.historicalUnconfirmed);
+  expect(aluGapsApi.actionable_count).toBe(aluExpected.actionableCount);
+
+  const lfpParent = pickFirstActiveEntity(lfpHeadInfo.bundle, '一次颗粒');
+
   await page.goto('/');
   await page.getByTestId('nav-atlas').click();
 
-  // 1. Verbatim quote display on LFP 1.0.0+import.13 (喷雾干燥 E28ec1092f3)
+  // 1. Unconditional verbatim quote display on LFP current HEAD
   await selectAtlasOption(page, page.getByTestId('domain-selector'), 'lfp');
-  await selectAtlasOption(page, page.getByTestId('version-selector'), '1.0.0+import.13');
-  await page.getByTestId('atlas-search-input').fill('喷雾干燥');
-  await page.getByTestId('atlas-tree').getByText('喷雾干燥', { exact: true }).first().click();
+  await expectAtlasValue(page.getByTestId('version-selector'), heads.lfp);
+  await page.getByTestId('atlas-search-input').fill(lfpVerbatim.name);
+  await page.getByTestId('atlas-tree').getByText(lfpVerbatim.name, { exact: true }).first().click();
 
   const evidenceSection = page.getByTestId('atlas-evidence-section');
-  await expect(evidenceSection.getByTestId('badge-verbatim-quote')).toHaveText('原文引句');
-  await expect(evidenceSection.getByTestId('evidence-location')).toContainText('LFP preparation ¶1');
-  await expect(evidenceSection.getByTestId('evidence-modeling-reason')).toBeVisible();
-  const verbatimText = await evidenceSection.getByTestId('evidence-verbatim-quote').innerText();
+  await expect(evidenceSection.getByTestId('badge-verbatim-quote').first()).toHaveText('原文引句');
+  await expect(evidenceSection.getByTestId('evidence-location').first()).toContainText(lfpVerbatim.location);
+  await expect(evidenceSection.getByTestId('evidence-modeling-reason').first()).toBeVisible();
+  const verbatimText = await evidenceSection.getByTestId('evidence-verbatim-quote').first().innerText();
   expect(verbatimText.trim().startsWith('“')).toBe(true);
   expect(verbatimText.trim().endsWith('”')).toBe(true);
-  expect(verbatimText).toContain('the slurry was spray dried to obtain the precursor');
+  expect(verbatimText).toContain(lfpVerbatim.quote.slice(0, 32));
 
-  // 2. Source summary display on LFP (喷雾干燥粉 Eedf8db47ab) and Steel 0.4 (材料批次 MaterialBatch)
-  await page.getByTestId('atlas-tree').getByText('喷雾干燥粉', { exact: true }).first().click();
-  await expect(evidenceSection.getByTestId('badge-source-summary')).toHaveText('来源摘要');
+  // 2. Unconditional source summary display on preserved snapshots lfp@1.0.0+import.13 & steel@0.4
+  await selectAtlasOption(page, page.getByTestId('version-selector'), '1.0.0+import.13');
+  await expectAtlasValue(page.getByTestId('version-selector'), '1.0.0+import.13');
+  await page.getByTestId('atlas-search-input').fill(lfpSummary.name);
+  await page.getByTestId('atlas-tree').getByText(lfpSummary.name, { exact: true }).first().click();
+  await expect(evidenceSection.getByTestId('badge-source-summary').first()).toHaveText('来源摘要');
   await expect(evidenceSection.getByTestId('evidence-verbatim-quote')).toHaveCount(0);
-  const lfpSummaryText = await evidenceSection.getByTestId('evidence-summary-text').innerText();
+  const lfpSummaryText = await evidenceSection.getByTestId('evidence-summary-text').first().innerText();
   expect(lfpSummaryText.trim().startsWith('“')).toBe(false);
   expect(lfpSummaryText.trim().endsWith('”')).toBe(false);
 
   await selectAtlasOption(page, page.getByTestId('domain-selector'), 'steel');
+  await selectAtlasOption(page, page.getByTestId('version-selector'), '0.4');
   await expectAtlasValue(page.getByTestId('version-selector'), '0.4');
-  await page.getByTestId('atlas-search-input').fill('材料批次');
-  await page.getByTestId('atlas-tree').getByText('材料批次', { exact: true }).first().click();
+  await page.getByTestId('atlas-search-input').fill(steelSummary.name);
+  await page.getByTestId('atlas-tree').getByText(steelSummary.name, { exact: true }).first().click();
   await expect(evidenceSection.getByTestId('badge-source-summary').first()).toHaveText('来源摘要');
   await expect(evidenceSection.getByTestId('evidence-verbatim-quote')).toHaveCount(0);
   const steelSummaryText = await evidenceSection
@@ -42,24 +93,30 @@ export async function runEvidenceQuoteKindAndG09E2E(page: Page) {
   expect(steelSummaryText.trim().endsWith('”')).toBe(false);
   await page.getByTestId('atlas-search-input').fill('');
 
-  // 3. Split gap counts on Aluminum 1.0.0+import.15
+  // 3. Unconditional split gap counts on Aluminum 1.0.0+import.15 (independently reconciled from raw bundle)
   await selectAtlasOption(page, page.getByTestId('domain-selector'), 'alu');
+  await selectAtlasOption(page, page.getByTestId('version-selector'), '1.0.0+import.15');
   await expectAtlasValue(page.getByTestId('version-selector'), '1.0.0+import.15');
   await expect(page.getByTestId('gap-actionable-badge')).toHaveText('25');
   await page.getByTestId('btn-gap-drawer').click();
   const aluDrawer = page.getByTestId('gap-drawer');
   await expect(aluDrawer).toBeVisible();
   await expect(page.getByTestId('gap-split-summary')).toContainText(
-    '待专家审定 19 条 · 已入图，缺证据锚点 55 条',
+    `待专家审定 ${aluExpected.pendingExpertReview} 条 · 已入图，缺证据锚点 ${aluExpected.inGraphMissingAnchor} 条`,
   );
-  await expect(page.getByTestId('gap-filter-pending_expert_review')).toContainText('19');
-  await expect(page.getByTestId('gap-filter-in_graph_missing_anchor')).toContainText('55');
+  await expect(page.getByTestId('gap-filter-pending_expert_review')).toContainText(
+    String(aluExpected.pendingExpertReview),
+  );
+  await expect(page.getByTestId('gap-filter-in_graph_missing_anchor')).toContainText(
+    String(aluExpected.inGraphMissingAnchor),
+  );
   await page.getByTestId('gap-filter-in_graph_missing_anchor').click();
   await expect(aluDrawer).toContainText('已入图正式词项');
   await aluDrawer.getByRole('button', { name: '关闭' }).click();
 
   // 4. G09 verbatim gate auto-downgrades an unverified formal term in a new draft to 设计候选
   await selectAtlasOption(page, page.getByTestId('domain-selector'), 'lfp');
+  await selectAtlasOption(page, page.getByTestId('version-selector'), heads.lfp);
   await page.getByTestId('nav-releases').click();
   await page.getByTestId('btn-open-import-modal').click();
   const summaryDraftPayload = {
@@ -72,7 +129,7 @@ export async function runEvidenceQuoteKindAndG09E2E(page: Page) {
           code: 'EsummaryOnly01',
           name: '前驱体球形团聚颗粒',
           definition: '喷雾干燥形成的一次纳米颗粒球形团聚中间产物，用于验证 G09 非逐字摘要自动降级。',
-          parent: 'Ef53cd7b679',
+          parent: lfpParent.code,
           module: '材料',
           audit_status: '正式采用；草稿初始拟定为正式词项',
           evidence: [
@@ -93,7 +150,9 @@ export async function runEvidenceQuoteKindAndG09E2E(page: Page) {
   await page.getByTestId('btn-import-draft-json').click();
   await expect(page.getByTestId('draft-import-modal')).toBeHidden();
 
+  await page.getByRole('tab', { name: '来源与门禁详情' }).click();
   const gateReport = page.getByTestId('structural-gate-report');
+  await expect(gateReport).toBeVisible();
   await expect(gateReport).toContainText('门禁通过');
   await expect(gateReport).toContainText('已自动降级为候选（待专家审定）');
   await expect(gateReport).toContainText('EsummaryOnly01');
@@ -101,10 +160,11 @@ export async function runEvidenceQuoteKindAndG09E2E(page: Page) {
 }
 
 export async function runLiteratureCitationDrawerE2E(page: Page) {
+  const heads = await fetchDomainHeads(page.request);
   await page.goto('/');
   await page.getByTestId('nav-chat').click();
   await selectAtlasOption(page, page.getByTestId('domain-selector'), 'lfp');
-  await selectAtlasOption(page, page.getByTestId('version-selector'), '1.0.0+import.13');
+  await selectAtlasOption(page, page.getByTestId('version-selector'), heads.lfp);
   await page.getByTestId('btn-new-session').click();
 
   await page.getByTestId('agent-chat-input').fill('喷雾干燥的定义与制备参数原文依据是什么？');
@@ -184,6 +244,7 @@ export async function runLiteratureCitationDrawerE2E(page: Page) {
   await expect(drawer).toBeHidden();
 
   await selectAtlasOption(page, page.getByTestId('domain-selector'), 'steel');
+  await selectAtlasOption(page, page.getByTestId('version-selector'), '0.4');
   await page.getByTestId('btn-new-session').click();
   await page.getByTestId('agent-chat-input').fill('请说明 材料批次 的定义与来源依据');
   await page.getByTestId('btn-agent-send').click();

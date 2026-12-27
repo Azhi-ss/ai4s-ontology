@@ -157,13 +157,16 @@ def normalize_scopes(
     return out
 
 
-def scopes_signature(scopes: list[dict[str, Any]]) -> frozenset[tuple[str, str, str]]:
-    """Return canonical unordered signature of scopes (including module_id) for lock comparison."""
+def scopes_signature(scopes: list[dict[str, Any]]) -> frozenset[tuple[str, str]]:
+    """Return canonical unordered signature of locked material scopes `(domain_id, version)`.
+
+    OW-34: Same-material QA is unified across all M1–M8 partitions, so legacy `module_id` differences
+    within the same `(domain_id, version)` never trigger spurious 409 lock conflicts.
+    """
     return frozenset(
         (
             str(s.get("domain_id") or "").strip(),
             str(s.get("version") or "").strip(),
-            normalize_module_id(s.get("module_id")) or "",
         )
         for s in scopes
         if isinstance(s, dict) and str(s.get("domain_id") or "").strip()
@@ -174,7 +177,7 @@ def _is_default_title(meta: dict[str, Any]) -> bool:
     if meta.get("is_default_title") is True:
         return True
     title = str(meta.get("title") or "").strip()
-    return title in {"", "新对话"} or title.endswith(" 新对话")
+    return title in {"", "新对话"} or title.endswith(" 新对话") or title.endswith(" 全域问答")
 
 
 def _normalize_meta_dict(session_dir: Path, raw: dict[str, Any]) -> dict[str, Any]:

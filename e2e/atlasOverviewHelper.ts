@@ -1,12 +1,18 @@
 import { expect, type Page } from '@playwright/test';
 import { expectAtlasValue, selectAtlasOption } from './atlasSelectHelper';
+import { fetchDomainBundleInfo } from './domainContextHelper';
 
 export async function runAtlasFullOverviewAndFocusE2E(page: Page) {
+  const aluInfo = await fetchDomainBundleInfo(page.request, 'alu');
+  const activeAluCount = aluInfo.bundle.entity_types.filter(
+    (e) => e.lifecycle_status !== 'deprecated',
+  ).length;
+
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
   await page.getByTestId('nav-atlas').click();
   await selectAtlasOption(page, page.getByTestId('domain-selector'), 'alu');
-  await expectAtlasValue(page.getByTestId('version-selector'), '1.0.0+import.15');
+  await expectAtlasValue(page.getByTestId('version-selector'), aluInfo.head_version);
   await expect(page.getByTestId('atlas-m-filter-all')).toHaveAttribute('aria-pressed', 'true');
 
   const graphPanel = page.locator('.atlas-graph-panel');
@@ -42,12 +48,12 @@ export async function runAtlasFullOverviewAndFocusE2E(page: Page) {
   await expect(entityLensBtn).toHaveAttribute('aria-pressed', 'true');
   await expect(graphCanvas).toHaveAttribute('data-mode', 'entity');
 
-  // Click `全量` -> 156 / 156 entities, pure inheritance edges (<= 156, NOT hairball)
+  // Click `全量` -> all active entities, pure inheritance edges (<= active count, NOT hairball)
   await page.getByTestId('btn-depth-all').click();
   await expect(page.getByTestId('btn-depth-all')).toHaveAttribute('aria-pressed', 'true');
-  await expect(graphCanvas).toHaveAttribute('data-entity-count', '156');
+  await expect(graphCanvas).toHaveAttribute('data-entity-count', String(activeAluCount));
   const pureInhEdges = Number(await graphCanvas.getAttribute('data-edge-count'));
-  expect(pureInhEdges).toBeLessThanOrEqual(156);
+  expect(pureInhEdges).toBeLessThanOrEqual(activeAluCount);
 
   // Click `L1` -> collapses down to root layer (< 15 entities)
   await page.getByTestId('btn-depth-l1').click();
@@ -70,11 +76,11 @@ export async function runAtlasFullOverviewAndFocusE2E(page: Page) {
   expect(propCount).toBeGreaterThan(0);
   await expandPropsChk.uncheck();
 
-  // 4. M1–M8 top-level module filter (`M2 制备与工艺`) dynamically filters entities and `全部` restores 156
+  // 4. M1–M8 top-level module filter (`M2 制备与工艺`) dynamically filters entities and `全部` restores full count
   await page.getByTestId('atlas-m-filter-M2').click();
   const stageEntityCount = Number(await graphCanvas.getAttribute('data-entity-count'));
   expect(stageEntityCount).toBeGreaterThan(0);
-  expect(stageEntityCount).toBeLessThan(156);
+  expect(stageEntityCount).toBeLessThan(activeAluCount);
   await page.getByTestId('atlas-m-filter-all').click();
-  await expect(graphCanvas).toHaveAttribute('data-entity-count', '156');
+  await expect(graphCanvas).toHaveAttribute('data-entity-count', String(activeAluCount));
 }

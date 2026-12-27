@@ -340,6 +340,28 @@ export const apiClient = {
     );
   },
 
+  updateDraftModuleReview(
+    domainId: string,
+    draftId: string,
+    moduleId: string,
+    payload: { status: 'pending' | 'approved' | 'changes_requested'; comment?: string },
+  ) {
+    return requestJson<DraftDetailResponse>(
+      `${API_BASE}/domains/${encodeURIComponent(domainId)}/drafts/${encodeURIComponent(draftId)}/module-reviews/${encodeURIComponent(moduleId)}`,
+      jsonInit('PATCH', payload),
+    );
+  },
+
+  getDomainModuleMaturity(domainId: string, version?: string) {
+    const qs = version ? `?version=${encodeURIComponent(version)}` : '';
+    return requestJson<{
+      domain_id: string;
+      version: string;
+      cross_module_edge_count: number;
+      modules: import('../types/atlasV1').ModuleMaturityItem[];
+    }>(`${API_BASE}/domains/${encodeURIComponent(domainId)}/module-maturity${qs}`);
+  },
+
   rejectDraft(domainId: string, draftId: string, comment: string) {
     return requestJson<Record<string, unknown>>(
       `${API_BASE}/domains/${encodeURIComponent(domainId)}/drafts/${encodeURIComponent(draftId)}/reject`,
@@ -369,6 +391,7 @@ export const apiClient = {
     domain_name?: string | null;
     baseline_version?: string | null;
     target_module_id?: string | null;
+    target_module_ids?: string[] | null;
     title?: string | null;
   }) {
     return requestJson<{ session: ExtractionSessionDetail }>(
@@ -391,6 +414,7 @@ export const apiClient = {
       domain_name?: string;
       baseline_version?: string;
       target_module_id?: string;
+      target_module_ids?: string[];
       title?: string;
       pinned?: boolean;
       selected_candidate_ids?: string[];

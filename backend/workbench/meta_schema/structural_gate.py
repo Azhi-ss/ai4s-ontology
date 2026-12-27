@@ -62,6 +62,7 @@ def evaluate_structural_gate(
     historical_codes: dict[str, tuple[str, str]] | None = None,
     *,
     allow_auto_downgrade: bool = True,
+    major_rebuild: bool = False,
     raw_kg_payload: dict[str, Any] | None = None,
     package_codes: set[str] | None = None,
     modeling_notes: dict[str, Any] | None = None,
@@ -73,31 +74,11 @@ def evaluate_structural_gate(
     issues: list[GateIssue] = []
     downgraded_codes: list[str] = []
 
-    def add_error(
-        rule_id: str, message: str, code: str | None = None, **details: object
-    ) -> None:
-        issues.append(
-            GateIssue(
-                rule_id=rule_id,
-                severity="error",
-                code=code,
-                message=message,
-                details=dict(details),
-            )
-        )
+    def add_error(rule_id: str, message: str, code: str | None = None, **details: object) -> None:
+        issues.append(GateIssue(rule_id=rule_id, severity="error", code=code, message=message, details=dict(details)))
 
-    def add_warning(
-        rule_id: str, message: str, code: str | None = None, **details: object
-    ) -> None:
-        issues.append(
-            GateIssue(
-                rule_id=rule_id,
-                severity="warning",
-                code=code,
-                message=message,
-                details=dict(details),
-            )
-        )
+    def add_warning(rule_id: str, message: str, code: str | None = None, **details: object) -> None:
+        issues.append(GateIssue(rule_id=rule_id, severity="warning", code=code, message=message, details=dict(details)))
 
     touched_upserts = {entry.code for entry in patch.entries if entry.op in ("add", "modify")}
     is_fresh_import = baseline is None and not patch.entries
@@ -108,70 +89,31 @@ def evaluate_structural_gate(
     if raw_kg_payload is not None:
         raw_fmt = raw_kg_payload.get("format")
         if raw_fmt != "kg-ontology-1":
-            add_error(
-                "G01",
-                f"format 必须为 'kg-ontology-1'，实际为 {raw_fmt!r}。",
-                actual_format=raw_fmt,
-            )
+            add_error("G01", f"format 必须为 'kg-ontology-1'，实际为 {raw_fmt!r}。", actual_format=raw_fmt)
         raw_domain = raw_kg_payload.get("domain")
-        if (
-            not isinstance(raw_domain, str)
-            or not raw_domain.strip()
-            or len(raw_domain.strip()) > MAX_DOMAIN_LEN
-        ):
-            add_error(
-                "G01",
-                f"导入包 ontology.json 的 domain 必须为非空字符串且不超过 {MAX_DOMAIN_LEN} 字。",
-                field="domain",
-            )
+        if not isinstance(raw_domain, str) or not raw_domain.strip() or len(raw_domain.strip()) > MAX_DOMAIN_LEN:
+            add_error("G01", f"导入包 ontology.json 的 domain 必须为非空字符串且不超过 {MAX_DOMAIN_LEN} 字。", field="domain")
         raw_version = raw_kg_payload.get("version")
-        if (
-            not isinstance(raw_version, str)
-            or not raw_version.strip()
-            or len(raw_version.strip()) > MAX_VERSION_LEN
-        ):
-            add_error(
-                "G01",
-                f"导入包 ontology.json 的 version 必须为非空字符串且不超过 {MAX_VERSION_LEN} 字。",
-                field="version",
-            )
+        if not isinstance(raw_version, str) or not raw_version.strip() or len(raw_version.strip()) > MAX_VERSION_LEN:
+            add_error("G01", f"导入包 ontology.json 的 version 必须为非空字符串且不超过 {MAX_VERSION_LEN} 字。", field="version")
         raw_entities = raw_kg_payload.get("entity_types")
         if not isinstance(raw_entities, list) or len(raw_entities) < 1:
-            add_error(
-                "G01",
-                "导入包 ontology.json 的 entity_types 至少需要包含 1 个实体类型。",
-                group="entity_types",
-            )
+            add_error("G01", "导入包 ontology.json 的 entity_types 至少需要包含 1 个实体类型。", group="entity_types")
         for group_name in ("entity_types", "relation_types", "properties", "parameter_catalog"):
             if group_name in raw_kg_payload:
                 raw_group = raw_kg_payload.get(group_name)
                 if not isinstance(raw_group, list):
-                    add_error(
-                        "G01",
-                        f"导入包 ontology.json 的 {group_name} 必须为数组。",
-                        group=group_name,
-                    )
+                    add_error("G01", f"导入包 ontology.json 的 {group_name} 必须为数组。", group=group_name)
                 elif len(raw_group) > MAX_GROUP_ITEMS:
-                    add_error(
-                        "G01",
-                        f"导入包 {group_name} 项数不能超过 {MAX_GROUP_ITEMS}（当前 {len(raw_group)} 项）。",
-                        group=group_name,
-                        count=len(raw_group),
-                    )
+                    add_error("G01", f"导入包 {group_name} 项数不能超过 {MAX_GROUP_ITEMS}（当前 {len(raw_group)} 项）。", group=group_name, count=len(raw_group))
 
     domain_str = (merged.domain_name or "").strip()
     if not domain_str or len(domain_str) > MAX_DOMAIN_LEN:
-        add_error(
-            "G01",
-            f"domain 必须为非空字符串且不超过 {MAX_DOMAIN_LEN} 字（当前长度 {len(domain_str)}）。",
-        )
+        add_error("G01", f"domain 必须为非空字符串且不超过 {MAX_DOMAIN_LEN} 字（当前长度 {len(domain_str)}）。")
 
     version_str = (merged.version or "").strip()
     if not version_str or len(version_str) > MAX_VERSION_LEN:
-        add_error(
-            "G01",
-            f"version 必须为非空字符串且不超过 {MAX_VERSION_LEN} 字（当前长度 {len(version_str)}）。",
-        )
+        add_error("G01", f"version 必须为非空字符串且不超过 {MAX_VERSION_LEN} 字（当前长度 {len(version_str)}）。")
 
     active_entities = [e for e in merged.entity_types if e.lifecycle_status != "deprecated"]
     if len(active_entities) < 1:
@@ -301,55 +243,56 @@ def evaluate_structural_gate(
             else:
                 seen_iris[norm_iri] = term.code
 
-    baseline_code_set: set[str] = set()
-    immutable_registry: dict[str, tuple[str, str]] = {}
-    if baseline is not None:
-        for b_kind, b_term in iter_bundle_terms(baseline):
-            baseline_code_set.add(b_term.code)
-            immutable_registry[b_term.code] = (b_kind, b_term.iri)
-    if historical_codes:
-        immutable_registry.update(historical_codes)
+    if not major_rebuild:
+        baseline_code_set: set[str] = set()
+        immutable_registry: dict[str, tuple[str, str]] = {}
+        if baseline is not None:
+            for b_kind, b_term in iter_bundle_terms(baseline):
+                baseline_code_set.add(b_term.code)
+                immutable_registry[b_term.code] = (b_kind, b_term.iri)
+        if historical_codes:
+            immutable_registry.update(historical_codes)
 
-    historical_iris: dict[str, str] = {}
-    for h_code, (_h_kind, h_iri) in immutable_registry.items():
-        if (h_iri or "").strip():
-            historical_iris.setdefault(h_iri.strip(), h_code)
+        historical_iris: dict[str, str] = {}
+        for h_code, (_h_kind, h_iri) in immutable_registry.items():
+            if (h_iri or "").strip():
+                historical_iris.setdefault(h_iri.strip(), h_code)
 
-    for kind, term in iter_bundle_terms(merged):
-        norm_iri = (term.iri or "").strip()
-        if norm_iri and norm_iri in historical_iris and historical_iris[norm_iri] != term.code:
-            add_error(
-                "G03",
-                f"IRI '{norm_iri}' already belongs to historical code '{historical_iris[norm_iri]}' and cannot be reused by '{term.code}'.",
-                code=term.code,
-                historical_code=historical_iris[norm_iri],
-                reused_iri=norm_iri,
-            )
-
-        if term.code in immutable_registry:
-            hist_kind, hist_iri = immutable_registry[term.code]
-            if baseline is not None and term.code not in baseline_code_set:
+        for kind, term in iter_bundle_terms(merged):
+            norm_iri = (term.iri or "").strip()
+            if norm_iri and norm_iri in historical_iris and historical_iris[norm_iri] != term.code:
                 add_error(
                     "G03",
-                    f"Code '{term.code}' was previously deleted from an earlier release and cannot be reused.",
+                    f"IRI '{norm_iri}' already belongs to historical code '{historical_iris[norm_iri]}' and cannot be reused by '{term.code}'.",
                     code=term.code,
+                    historical_code=historical_iris[norm_iri],
+                    reused_iri=norm_iri,
                 )
-            if hist_kind != kind:
-                add_error(
-                    "G03",
-                    f"Code '{term.code}' cannot change semantic kind from '{hist_kind}' to '{kind}'.",
-                    code=term.code,
-                    historical_kind=hist_kind,
-                    new_kind=kind,
-                )
-            if hist_iri and term.iri != hist_iri:
-                add_error(
-                    "G03",
-                    f"Published IRI for code '{term.code}' is immutable ('{hist_iri}' != '{term.iri}').",
-                    code=term.code,
-                    historical_iri=hist_iri,
-                    new_iri=term.iri,
-                )
+
+            if term.code in immutable_registry:
+                hist_kind, hist_iri = immutable_registry[term.code]
+                if baseline is not None and term.code not in baseline_code_set:
+                    add_error(
+                        "G03",
+                        f"Code '{term.code}' was previously deleted from an earlier release and cannot be reused.",
+                        code=term.code,
+                    )
+                if hist_kind != kind:
+                    add_error(
+                        "G03",
+                        f"Code '{term.code}' cannot change semantic kind from '{hist_kind}' to '{kind}'.",
+                        code=term.code,
+                        historical_kind=hist_kind,
+                        new_kind=kind,
+                    )
+                if hist_iri and term.iri != hist_iri:
+                    add_error(
+                        "G03",
+                        f"Published IRI for code '{term.code}' is immutable ('{hist_iri}' != '{term.iri}').",
+                        code=term.code,
+                        historical_iri=hist_iri,
+                        new_iri=term.iri,
+                    )
 
     # ------------------------------------------------------------------
     # G04: 内部与文献引用闭合 (parent/source/target/owners/replaced_by/sources/modeling-notes)
@@ -784,6 +727,7 @@ def evaluate_structural_gate(
             touched_upserts=touched_upserts,
             is_fresh_import=is_fresh_import,
             allow_auto_downgrade=allow_auto_downgrade,
+            major_rebuild=major_rebuild,
             literature_manifest=literature_manifest,
             parsed_docs=parsed_docs,
             manifest_entry_by_sid=manifest_entry_by_sid,

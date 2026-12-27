@@ -192,6 +192,7 @@ def run_single_deterministic_self_heal_if_needed(
     domain_manifest: LiteratureAlignmentManifest | None,
     topic_summary: str,
     target_module_id: str,
+    target_module_ids: list[str] | None = None,
     synced_draft_sha: str | None,
     readonly_guarded: bool,
     fh_status: str,
@@ -232,6 +233,7 @@ def run_single_deterministic_self_heal_if_needed(
         allow_auto_downgrade=True,
         include_offline_auto_review=False,
         target_module_id=target_module_id,
+        target_module_ids=target_module_ids,
     )
     if eval_res.get("overall_approved"):
         return fh_status, final_reply, False
@@ -247,7 +249,7 @@ def run_single_deterministic_self_heal_if_needed(
         f"检测到草稿尚有 {len(errs)} 项确定性门禁错误，触发轮末单次热缓存自愈修复…",
     )
     note = (
-        "[harness] 轮末确定性门禁（build_bundle.py + G01–G10 + G12）检测到以下待修复错误，请一次性原地修完并重跑校验：\n"
+        "[harness] 轮末确定性门禁（build_bundle.py + G01–G10 + G12 模块边界 + G13 T-Box 稳定性）检测到以下待修复错误，请一次性原地修完并重跑校验：\n"
         f"{err_lines}"
     )
     agent.append_note(note)

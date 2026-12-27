@@ -264,7 +264,7 @@ def test_multi_scope_session_crud_patch_and_legacy_normalization(tmp_path: Path,
     assert s_single["scope_locked"] is False
     assert s_single["domain_id"] == "steel"
     assert s_single["version"] == "0.4"
-    assert "钢铁冶炼" in s_single["title"] and "M2" in s_single["title"]
+    assert "钢铁冶炼" in s_single["title"]
 
     # 2. Invalid domain / version / empty scopes / missing module_id / multi-domain / mixed-module rejected cleanly
     assert client.post("/api/v1/agent/sessions", json={"scopes": []}).status_code == 400
@@ -282,12 +282,14 @@ def test_multi_scope_session_crud_patch_and_legacy_normalization(tmp_path: Path,
         ).status_code
         == 404
     )
+    # OW-34: Single-material session without module_id is valid (201, material-wide unified),
+    # while cross-material mixing in a new session still returns 422.
     assert (
         client.post(
             "/api/v1/agent/sessions",
             json={"scopes": [{"domain_id": "lfp"}]},
         ).status_code
-        == 422
+        == 201
     )
     assert (
         client.post(
@@ -311,7 +313,7 @@ def test_multi_scope_session_crud_patch_and_legacy_normalization(tmp_path: Path,
                 ]
             },
         ).status_code
-        == 422
+        == 201
     )
 
     # 3. PATCH unlocked session updates single coordinate (200), rejects multi-domain (422)

@@ -14,6 +14,7 @@ from workbench.extraction.module_boundary import (
     check_g12_module_boundary,
     inject_target_module_in_studio_dirs,
 )
+from workbench.extraction.tbox_fusion_guard import check_g13_tbox_fusion_stability
 from workbench.extraction.path_safety import (
     UnsafeWorkspacePathError,
     resolve_contained_no_symlink,
@@ -92,6 +93,7 @@ def evaluate_draft_with_reviewer(
     vault_dir: Path | None = None,
     domain_manifest: LiteratureAlignmentManifest | None = None,
     target_module_id: str = "",
+    target_module_ids: list[str] | None = None,
 ) -> dict[str, Any]:
     """Run deterministic StructuralGate (G01–G10 + G09 verbatim) + vendored `build_bundle.py` (+ optional G11)."""
     try:
@@ -298,14 +300,32 @@ def evaluate_draft_with_reviewer(
             "auto_review": None,
         }
 
-    g12_errors, g12_warnings = check_g12_module_boundary(additions, target_module_id)
-    if g12_errors:
+    g12_errors, g12_warnings = check_g12_module_boundary(
+        additions, target_module_id, target_module_ids=target_module_ids
+    )
+    g13_errors, g13_warnings = check_g13_tbox_fusion_stability(
+        baseline_bundle=baseline_bundle,
+        additions=additions,
+        deprecate_codes=list(raw_draft.get("deprecate") or []),
+        explicit_deletes=list(raw_draft.get("explicit_deletes") or []),
+        target_module_ids=target_module_ids,
+        target_module_id=target_module_id,
+    )
+    boundary_errors = [*g12_errors, *g13_errors]
+    boundary_warnings = [*g12_warnings, *g13_warnings]
+    if boundary_errors:
         return {
             "ok": True,
             "overall_approved": False,
-            "stage": "module_boundary_gate",
+            "stage": "tbox_stability_gate" if (g13_errors and not g12_errors) else "module_boundary_gate",
             "added_count": total_added,
-            "deterministic_gate": {"passed": False, "errors": g12_errors, "warnings": g12_warnings},
+            "deterministic_gate": {
+                "passed": False,
+                "errors": boundary_errors,
+                "warnings": boundary_warnings,
+                "boundary_errors": g12_errors,
+                "tbox_errors": g13_errors,
+            },
             "studio_bundle": {"passed": False},
             "auto_review": None,
         }
@@ -650,7 +670,9 @@ def evaluate_draft_with_reviewer(
                     )
             except UnsafeWorkspacePathError as exc:
                 return False, {}, f"镜像导出 studio_bundle 时检测到工作区符号链接篡改：{exc}"
-        inject_target_module_in_studio_dirs(auth_vault, ws_real, out_rel, target_module_id)
+        inject_target_module_in_studio_dirs(
+            auth_vault, ws_real, out_rel, target_module_id, target_module_ids=target_module_ids
+        )
         return True, summary_local, ""
 
     studio_ok, studio_summary, studio_err = _export_studio_bundle(modeling_notes_obj)

@@ -6,6 +6,7 @@ import {
 } from '../../panorama/ontologyAtlasV1Model';
 import {
   ATLAS_V1_MODULE_MAP,
+  type AtlasModuleFilterId,
   type AtlasModuleId,
   type PanoramaCoverageResponse,
   type PanoramaModuleCoverageItem,
@@ -15,8 +16,8 @@ import { formatDisplayVersion, formatVersionTitle } from '../../utils/versionFor
 interface PanoramaMountedDomainsViewProps {
   activeDomainId?: string;
   highlightModuleId?: AtlasModuleId | null;
-  onSelectDomainAndAtlasModule?: (domainId: string, moduleId: AtlasModuleId) => void;
-  onOpenQaForModule?: (domainId: string, moduleId: AtlasModuleId) => void;
+  onSelectDomainAndAtlasModule?: (domainId: string, moduleId: AtlasModuleFilterId) => void;
+  onOpenQaForModule?: (domainId: string, moduleId?: AtlasModuleId | '') => void;
   onOpenBuilderForModule?: (moduleId: AtlasModuleId, domainId?: string) => void;
 }
 
@@ -166,10 +167,7 @@ export const PanoramaMountedDomainsView: React.FC<PanoramaMountedDomainsViewProp
                   }
                 >
                   <div className="pano-card-head">
-                    <strong className="pano-card-title">
-                      {card.domain_name === '钢铁' ? '钢铁制备与工艺' :
-                        card.domain_name === '铝合金' ? '铝合金制备与工艺' : card.domain_name}
-                    </strong>
+                    <strong className="pano-card-title">{card.domain_name}</strong>
                     <span
                       className="pano-card-version"
                       title={formatVersionTitle(card.version, '绑定发布版本')}
@@ -220,17 +218,15 @@ export const PanoramaMountedDomainsView: React.FC<PanoramaMountedDomainsViewProp
                         onSelectDomainAndAtlasModule?.(card.domain_id, card.module_id)
                       }
                     >
-                      查看图谱
+                      查看此分区
                     </button>
                     <button
                       type="button"
                       className="pano-card-btn"
                       data-testid={`panorama-card-qa-${card.domain_id}-${card.module_id}`}
-                      onClick={() =>
-                        onOpenQaForModule?.(card.domain_id, card.module_id)
-                      }
+                      onClick={() => onOpenQaForModule?.(card.domain_id, '')}
                     >
-                      锁定问答
+                      全域问答
                     </button>
                   </div>
                 </div>
@@ -243,16 +239,131 @@ export const PanoramaMountedDomainsView: React.FC<PanoramaMountedDomainsViewProp
           type="button"
           className="pano-create-module-btn"
           data-testid={`panorama-create-module-${moduleId}`}
-          onClick={() => onOpenBuilderForModule?.(moduleId)}
+          onClick={() =>
+            onOpenBuilderForModule?.(
+              moduleId,
+              mod.is_unbuilt && activeDomainId ? activeDomainId : undefined,
+            )
+          }
         >
-          + 在此模块新建材料本体
+          {mod.is_unbuilt && activeDomainId
+            ? '+ 增量扩充当前材料此分区'
+            : '+ 在此模块新建或扩充材料本体'}
         </button>
       </article>
     );
   };
 
+  const domainsOverview = coverage?.domains_overview ?? [];
+
   return (
     <div className="pano-canvas-shell pano-mounted-view" data-testid="panorama-mounted-view">
+      {domainsOverview.length > 0 && (
+        <section
+          className="pano-world-model-section"
+          data-testid="panorama-world-model-strip"
+          aria-label="材料级统一大图总览"
+        >
+          <div className="pano-band-head">
+            <h2 className="pano-band-title is-ontic">
+              材料统一大图（一材一图八分区 · World Model）
+            </h2>
+            <span className="pano-band-meta">
+              同一材料的 M1–M8 为同一张连通大图上的八个分区；点击未建分区可直接在原图上增量融合
+            </span>
+          </div>
+
+          <div className="pano-world-model-grid">
+            {domainsOverview.map((dm) => {
+              const isCurrent = Boolean(activeDomainId && dm.domain_id === activeDomainId);
+              return (
+                <div
+                  key={dm.domain_id}
+                  className={`pano-wm-card ${isCurrent ? 'is-current' : ''}`}
+                  data-testid={`panorama-wm-card-${dm.domain_id}`}
+                >
+                  <div className="pano-wm-card-head">
+                    <strong className="pano-wm-card-title">{dm.domain_name}</strong>
+                    <span
+                      className="pano-card-version"
+                      title={formatVersionTitle(dm.version, '当前发布版本')}
+                    >
+                      {formatDisplayVersion(dm.version)}
+                    </span>
+                  </div>
+
+                  <div className="pano-wm-card-stats">
+                    <span>
+                      总术语 <strong>{dm.total_terms}</strong>
+                    </span>
+                    <span>
+                      已建分区{' '}
+                      <strong>
+                        {dm.mounted_module_count}/{dm.total_modules}
+                      </strong>
+                    </span>
+                    <span>
+                      跨分区连线 <strong>{dm.cross_module_edge_count}</strong>
+                    </span>
+                  </div>
+
+                  <div className="pano-wm-partitions" aria-label={`${dm.domain_name} 八分区覆盖`}>
+                    {dm.modules.map((m) => {
+                      const mounted = m.term_count > 0;
+                      const isEpistemic = m.domain === 'epistemic';
+                      return (
+                        <button
+                          key={m.module_id}
+                          type="button"
+                          data-testid={`panorama-wm-part-${dm.domain_id}-${m.module_id}`}
+                          className={`pano-wm-part-chip ${isEpistemic ? 'is-epistemic' : ''} ${
+                            mounted ? 'is-mounted' : 'is-unbuilt'
+                          }`}
+                          title={
+                            mounted
+                              ? `${m.module_name}（${m.maturity_label} · ${m.term_count} 项），点击在本体图谱查看此分区`
+                              : `${m.module_name} 尚未构建，点击在「${dm.domain_name}」统一大图上增量扩充此分区`
+                          }
+                          onClick={() => {
+                            if (mounted) {
+                              onSelectDomainAndAtlasModule?.(dm.domain_id, m.module_id);
+                            } else {
+                              onOpenBuilderForModule?.(m.module_id, dm.domain_id);
+                            }
+                          }}
+                        >
+                          <span>{m.module_name}</span>
+                          <span>{mounted ? m.term_count : '+扩充'}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="pano-wm-card-actions">
+                    <button
+                      type="button"
+                      className="pano-card-btn is-primary-subtle"
+                      data-testid={`panorama-wm-atlas-${dm.domain_id}`}
+                      onClick={() => onSelectDomainAndAtlasModule?.(dm.domain_id, 'all')}
+                    >
+                      查看统一大图
+                    </button>
+                    <button
+                      type="button"
+                      className="pano-card-btn"
+                      data-testid={`panorama-wm-qa-${dm.domain_id}`}
+                      onClick={() => onOpenQaForModule?.(dm.domain_id, '')}
+                    >
+                      全域知识问答
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       <div className="pano-band-head">
         <h2 className="pano-band-title is-ontic">
           客观本体域 · OnticDomain (C-PSPP)

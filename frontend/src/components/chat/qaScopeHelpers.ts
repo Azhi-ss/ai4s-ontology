@@ -22,13 +22,10 @@ export function formatModuleBadgeText(moduleId: AtlasModuleId | '' | undefined):
 
 export function formatLockedScopeBadge(
   domainLabel: string,
-  moduleId: AtlasModuleId | '' | undefined,
+  _moduleId?: AtlasModuleId | '' | undefined,
 ): string {
   const cleanDomain = domainLabel.trim() || '当前材料';
-  if (!moduleId || !isAtlasModuleId(moduleId)) {
-    return `${cleanDomain} · 全部模块`;
-  }
-  return `${cleanDomain} · ${formatModuleBadgeText(moduleId)}`;
+  return `${cleanDomain} · 全域知识库`;
 }
 
 export function attachModuleToScopes(
@@ -43,14 +40,12 @@ export function attachModuleToScopes(
 export function findMatchingQaSession(
   sessions: AgentSessionSummary[],
   domainId: string,
-  moduleId: AtlasModuleId | '' | undefined,
+  _moduleId?: AtlasModuleId | '' | undefined,
 ): AgentSessionSummary | null {
-  const targetMod = (moduleId || '').trim();
   for (const s of sessions) {
     const primaryScope = Array.isArray(s.scopes) && s.scopes.length > 0 ? s.scopes[0] : null;
     const sDom = (primaryScope?.domain_id || s.domain_id || '').trim();
-    const sMod = (primaryScope?.module_id || '').trim();
-    if (sDom === domainId && sMod === targetMod) {
+    if (sDom === domainId) {
       return s;
     }
   }
@@ -59,14 +54,13 @@ export function findMatchingQaSession(
 
 export function buildPrefilledScopes(
   domainId: string,
-  moduleId: AtlasModuleId | '' | undefined,
+  _moduleId: AtlasModuleId | '' | undefined,
   domains: DomainInfo[],
   fallbackVersion: string,
 ): AgentScope[] {
   const dom = domains.find((d) => d.id === domainId);
   const ver = dom?.head_version || fallbackVersion || '';
-  const mod = moduleId && isAtlasModuleId(moduleId) ? moduleId : undefined;
-  return [mod ? { domain_id: domainId, version: ver, module_id: mod } : { domain_id: domainId, version: ver }];
+  return [{ domain_id: domainId, version: ver }];
 }
 
 export function buildInlineLiteratureRequest(opts: {
@@ -163,13 +157,7 @@ export function formatCompactScopeLabels(
   getDomainDisplayName: (did: string) => string,
 ): string {
   if (scopesList.length === 0) return '未选知识库';
-  const labels = scopesList.map((s) => {
-    const domName = getDomainDisplayName(s.domain_id);
-    if (s.module_id && isAtlasModuleId(s.module_id)) {
-      return `${domName} · ${ATLAS_V1_MODULE_MAP[s.module_id].name}`;
-    }
-    return domName;
-  });
+  const labels = scopesList.map((s) => getDomainDisplayName(s.domain_id));
   if (labels.length === 1) return labels[0];
   if (labels.length <= 2) return `${labels[0]} + ${labels[1]}`;
   return `${labels[0]} + ${labels[1]} 等${labels.length}个`;

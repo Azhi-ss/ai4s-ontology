@@ -3,6 +3,7 @@ import {
   ATLAS_V1_MODULE_MAP,
   type AtlasModuleId,
   type LiteratureOpenRequest,
+  type ModuleMaturityItem,
   type OntologyBundle,
   type ProcessStageId,
   type SourceRecord,
@@ -19,6 +20,7 @@ interface AtlasTermInspectorProps {
   activeStages: ProcessStageId[];
   primaryAtlasModule?: AtlasModuleId | null;
   assignedAtlasModules?: AtlasModuleId[];
+  moduleMaturity?: ModuleMaturityItem[];
   termByCode: Map<string, UnifiedTermItem>;
   sourceMap: Map<string, SourceRecord>;
   onSelectCode: (code: string) => void;
@@ -36,6 +38,7 @@ export const AtlasTermInspector: React.FC<AtlasTermInspectorProps> = ({
   activeStages,
   primaryAtlasModule = null,
   assignedAtlasModules = [],
+  moduleMaturity = [],
   termByCode,
   sourceMap,
   onSelectCode,
@@ -49,6 +52,9 @@ export const AtlasTermInspector: React.FC<AtlasTermInspectorProps> = ({
         ...assignedAtlasModules.filter((m) => m !== primaryAtlasModule),
       ]
     : assignedAtlasModules;
+  const primaryMaturity = primaryAtlasModule
+    ? moduleMaturity.find((m) => m.module_id === primaryAtlasModule) ?? null
+    : null;
   return (
     <aside
       className="atlas-detail-panel"
@@ -132,6 +138,19 @@ export const AtlasTermInspector: React.FC<AtlasTermInspectorProps> = ({
                 </span>
               );
             })}
+            {primaryMaturity && (
+              <span
+                className="tag tag-selected"
+                data-testid="atlas-inspector-partition-maturity"
+                title={
+                  primaryMaturity.reviewer
+                    ? `最近审定人：${primaryMaturity.reviewer}`
+                    : undefined
+                }
+              >
+                {primaryMaturity.maturity_label} · {primaryMaturity.term_count} 项
+              </span>
+            )}
           </div>
 
           <div className="detail-section prose-measure">

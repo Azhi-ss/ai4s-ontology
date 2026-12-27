@@ -1,19 +1,23 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { apiClient } from '../api/client';
+import { AtlasSelect } from './common/AtlasSelect';
 import { ChromeIconButton, SidebarLeftIcon } from './common/ChromeIconButtons';
-import type {
-  ChangeProposal,
-  DraftDetailResponse,
-  DraftSummary,
-  LiteratureOpenRequest,
-  OntologyBundle,
-  PatchEntry,
-  RebaseConflict,
-  ReleaseResponse,
-  ReleasesResponse,
+import {
+  ATLAS_V1_MODULES,
+  type AtlasModuleFilterId,
+  type ChangeProposal,
+  type DraftDetailResponse,
+  type DraftSummary,
+  type LiteratureOpenRequest,
+  type OntologyBundle,
+  type PatchEntry,
+  type RebaseConflict,
+  type ReleaseResponse,
+  type ReleasesResponse,
 } from '../types/ontology';
 import { LiteratureReaderDrawer } from './LiteratureReaderDrawer';
 import { DraftGateAndDiffSection } from './releases/DraftGateAndDiffSection';
+import { DraftModuleReviewPanel } from './releases/DraftModuleReviewPanel';
 import { ProposalDetailPanel } from './releases/ProposalDetailPanel';
 import {
   DraftImportModal,
@@ -23,25 +27,9 @@ import {
 } from './releases/ReleaseDecisionAndModal';
 import { ReleaseQueueSidebar } from './releases/ReleaseQueueSidebar';
 import { LifecycleOverview } from './releases/LifecycleOverview';
-import { parseDependencyConflictError } from './termHelpers';
+import { useReleaseCenterActions } from './releases/useReleaseCenterActions';
 import { formatDisplayVersion, formatVersionTitle } from '../utils/versionFormat';
 import '../styles/release-center-clean.css';
-
-const SAMPLE_SUBGRAPH_JSON = JSON.stringify(
-  {
-    upserts: {
-      entity_types: [],
-      relation_types: [],
-      properties: [],
-      parameter_catalog: [],
-    },
-    deprecate: [],
-    explicit_deletes: [],
-    sources: [],
-  },
-  null,
-  2,
-);
 
 interface ReviewReleaseCenterProps {
   domainId: string;
@@ -110,10 +98,12 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
   const [selectedProposalId, setSelectedProposalId] = useState<string | null>(null);
   const [proposalBusy, setProposalBusy] = useState(false);
   const [proposalActionError, setProposalActionError] = useState<string | null>(null);
+  const [moduleFilter, setModuleFilter] = useState<AtlasModuleFilterId>('all');
 
   useEffect(() => {
     setOverrideCtx(null);
     setSelectedProposalId(null);
+    setModuleFilter('all');
   }, [domainId]);
 
   const activeDomainId = overrideCtx ? overrideCtx.domainId : domainId;
@@ -134,6 +124,7 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
   const handleSelectActiveDraftId = (nextDraftId: string) => {
     setSelectedProposalId(null);
     setProposalActionError(null);
+    setModuleFilter('all');
     if (overrideCtx) {
       setOverrideCtx({ ...overrideCtx, selectedDraftId: nextDraftId });
     } else {
@@ -148,26 +139,6 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
         : null,
     [activeProposals, selectedProposalId],
   );
-
-  const handleUpdateProposalStatus = async (
-    proposalId: string,
-    status: ChangeProposal['status'],
-    reviewComment: string,
-  ) => {
-    setProposalBusy(true);
-    setProposalActionError(null);
-    try {
-      await apiClient.updateProposal(activeDomainId, proposalId, {
-        status,
-        review_comment: reviewComment,
-      });
-      await refreshActiveCollections(activeDomainId);
-    } catch (err) {
-      setProposalActionError(err instanceof Error ? err.message : '更新提案状态失败');
-    } finally {
-      setProposalBusy(false);
-    }
-  };
 
   const refreshActiveCollections = async (targetDid: string, nextHeadVer?: string) => {
     if (!overrideCtx && targetDid === domainId) {
@@ -192,6 +163,26 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
     );
   };
 
+  const handleUpdateProposalStatus = async (
+    proposalId: string,
+    status: ChangeProposal['status'],
+    reviewCommentText: string,
+  ) => {
+    setProposalBusy(true);
+    setProposalActionError(null);
+    try {
+      await apiClient.updateProposal(activeDomainId, proposalId, {
+        status,
+        review_comment: reviewCommentText,
+      });
+      await refreshActiveCollections(activeDomainId);
+    } catch (err) {
+      setProposalActionError(err instanceof Error ? err.message : '更新提案状态失败');
+    } finally {
+      setProposalBusy(false);
+    }
+  };
+
   const [detail, setDetail] = useState<DraftDetailResponse | null>(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [detailError, setDetailError] = useState<string | null>(null);
@@ -199,7 +190,6 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
   const [reviewComment, setReviewComment] = useState('');
   const [releaseVersion, setReleaseVersion] = useState('');
   const [releaseNotes, setReleaseNotes] = useState('');
-
   const [excludedCodes, setExcludedCodes] = useState<Set<string>>(new Set());
   const [dependencyConflict, setDependencyConflict] =
     useState<DependencyConflictState | null>(null);
@@ -211,31 +201,17 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
   const [detailTab, setDetailTab] = useState<'diff' | 'graph' | 'source'>('diff');
   const [showQueueCol, setShowQueueCol] = useState(true);
 
-  const [importModalOpen, setImportModalOpen] = useState(false);
-  const [importKind, setImportKind] = useState<'json' | 'archive'>('json');
-  const [importTitle, setImportTitle] = useState('');
-  const [importDesc, setImportDesc] = useState('');
-  const [importLabel, setImportLabel] = useState('V0.2');
-  const [importMode, setImportMode] = useState<'subgraph_upsert' | 'full_snapshot'>(
-    'subgraph_upsert',
-  );
-  const [jsonText, setJsonText] = useState(SAMPLE_SUBGRAPH_JSON);
-  const [archiveFile, setArchiveFile] = useState<File | null>(null);
-  const [importing, setImporting] = useState(false);
-  const [importError, setImportError] = useState<string | null>(null);
-
   const fetchDetail = async (targetDid: string, draftId: string) => {
     setLoadingDetail(true);
     setDetailError(null);
     try {
       const res = await apiClient.getDraftDetail(targetDid, draftId);
       setDetail(res);
-      setReleaseVersion((prev) => {
-        if (res.recommended_versions && res.recommended_versions.length > 0) {
-          return res.recommended_versions[0];
-        }
-        return prev;
-      });
+      setReleaseVersion((prev) =>
+        res.recommended_versions && res.recommended_versions.length > 0
+          ? res.recommended_versions[0]
+          : prev,
+      );
     } catch (err) {
       setDetailError(err instanceof Error ? err.message : '加载草稿详情失败');
       setDetail(null);
@@ -253,6 +229,7 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
     setReviewComment('');
     setReleaseNotes('');
     setDetailTab('diff');
+    setModuleFilter('all');
     if (!effectiveDraftId || !activeDomainId) {
       setDetail(null);
       return;
@@ -287,9 +264,7 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
           selectedDraftId: target.draftId,
         });
       })
-      .catch(() => {
-        // Resilient fallback
-      });
+      .catch(() => undefined);
   }, [
     externalDraftTarget,
     domainId,
@@ -298,220 +273,31 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
     onSelectDraftId,
   ]);
 
-  const handleImportJson = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setImportError(null);
-    setImporting(true);
-    try {
-      const parsed = JSON.parse(jsonText) as Record<string, unknown>;
-      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-        throw new Error('导入的 JSON 必须是对象结构。');
-      }
-      const rawUpserts =
-        parsed.upserts && typeof parsed.upserts === 'object'
-          ? (parsed.upserts as Record<string, Array<Record<string, unknown>>>)
-          : {
-              entity_types: Array.isArray(parsed.entity_types)
-                ? (parsed.entity_types as Array<Record<string, unknown>>)
-                : [],
-              relation_types: Array.isArray(parsed.relation_types)
-                ? (parsed.relation_types as Array<Record<string, unknown>>)
-                : [],
-              properties: Array.isArray(parsed.properties)
-                ? (parsed.properties as Array<Record<string, unknown>>)
-                : [],
-              parameter_catalog: Array.isArray(parsed.parameter_catalog)
-                ? (parsed.parameter_catalog as Array<Record<string, unknown>>)
-                : [],
-            };
-
-      const resolvedTitle =
-        importTitle.trim() ||
-        (typeof parsed.title === 'string' && parsed.title.trim()) ||
-        `${activeDomainName} 议题草稿 (${importMode})`;
-      const resolvedDesc =
-        importDesc.trim() ||
-        (typeof parsed.topic_description === 'string' ? parsed.topic_description : '');
-      const resolvedBaseline =
-        (typeof parsed.baseline_version === 'string' && parsed.baseline_version.trim()) ||
-        activeHeadVersion ||
-        selectedVersion;
-      const resolvedLabel =
-        importLabel.trim() ||
-        (typeof parsed.draft_label === 'string' && parsed.draft_label.trim()) ||
-        'V0.2';
-
-      const importedDetail = await apiClient.importDraftJson(activeDomainId, {
-        draft_id:
-          typeof parsed.draft_id === 'string' && parsed.draft_id.trim()
-            ? parsed.draft_id.trim()
-            : undefined,
-        title: resolvedTitle,
-        topic_description: resolvedDesc,
-        baseline_version: resolvedBaseline,
-        draft_label: resolvedLabel,
-        import_mode: importMode,
-        upserts: rawUpserts,
-        deprecate: Array.isArray(parsed.deprecate)
-          ? (parsed.deprecate as Array<Record<string, string | null>>)
-          : [],
-        explicit_deletes: Array.isArray(parsed.explicit_deletes)
-          ? (parsed.explicit_deletes as string[])
-          : [],
-        sources: Array.isArray(parsed.sources)
-          ? (parsed.sources as Array<Record<string, unknown>>)
-          : [],
-        domain_rules: typeof parsed.domain_rules === 'string' ? parsed.domain_rules : null,
-      });
-
-      setImportModalOpen(false);
-      if (overrideCtx) {
-        await refreshActiveCollections(activeDomainId);
-        handleSelectActiveDraftId(importedDetail.draft.draft_id);
-      } else {
-        await onDraftImported(importedDetail);
-      }
-    } catch (err) {
-      setImportError(err instanceof Error ? err.message : '导入 JSON 草稿失败');
-    } finally {
-      setImporting(false);
-    }
-  };
-
-  const handleImportArchive = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!archiveFile) {
-      setImportError('请先选择导出包 ZIP 或 JSON 文件。');
-      return;
-    }
-    setImportError(null);
-    setImporting(true);
-    try {
-      const formData = new FormData();
-      formData.append('file', archiveFile);
-      formData.append('title', importTitle.trim() || archiveFile.name);
-      formData.append('import_mode', importMode);
-      formData.append('baseline_version', activeHeadVersion || selectedVersion);
-
-      const importedDetail = await apiClient.importDraftArchive(activeDomainId, formData);
-      setArchiveFile(null);
-      setImportModalOpen(false);
-      if (overrideCtx) {
-        await refreshActiveCollections(activeDomainId);
-        handleSelectActiveDraftId(importedDetail.draft.draft_id);
-      } else {
-        await onDraftImported(importedDetail);
-      }
-    } catch (err) {
-      setImportError(err instanceof Error ? err.message : '导入归档包失败');
-    } finally {
-      setImporting(false);
-    }
-  };
-
-  const handleRebase = async () => {
-    if (!effectiveDraftId) return;
-    setActionBusy('rebase');
-    setActionError(null);
-    setRebaseConflicts([]);
-    try {
-      const res = await apiClient.rebaseDraft(activeDomainId, effectiveDraftId);
-      if (!res.success && res.conflicts && res.conflicts.length > 0) {
-        setRebaseConflicts(res.conflicts);
-        setActionError('自动变基检测到编码字段碰撞，请先解决冲突或调整草稿。');
-      } else {
-        await refreshActiveCollections(activeDomainId);
-        await fetchDetail(activeDomainId, effectiveDraftId);
-      }
-    } catch (err) {
-      setActionError(err instanceof Error ? err.message : '自动变基失败');
-    } finally {
-      setActionBusy(null);
-    }
-  };
-
-  const handleReject = async () => {
-    if (!effectiveDraftId) return;
-    if (!reviewComment.trim()) {
-      setActionError('驳回或批准发版前必须填写审阅意见。');
-      return;
-    }
-    setActionBusy('reject');
-    setActionError(null);
-    try {
-      await apiClient.rejectDraft(activeDomainId, effectiveDraftId, reviewComment.trim());
-      await refreshActiveCollections(activeDomainId);
-      await fetchDetail(activeDomainId, effectiveDraftId);
-    } catch (err) {
-      setActionError(err instanceof Error ? err.message : '驳回草稿失败');
-    } finally {
-      setActionBusy(null);
-    }
-  };
-
-  const handleApproveRelease = async () => {
-    if (!effectiveDraftId) return;
-    if (!reviewComment.trim()) {
-      setActionError('批准并发版前必须填写审阅意见。');
-      return;
-    }
-    if (!releaseVersion.trim()) {
-      setActionError('请填写或选择新正式版本号。');
-      return;
-    }
-    setActionBusy('release');
-    setActionError(null);
-    setDependencyConflict(null);
-    setReleaseSuccess(null);
-    try {
-      const combinedNotes = releaseNotes.trim()
-        ? `${reviewComment.trim()}；${releaseNotes.trim()}`
-        : reviewComment.trim();
-      const res = await apiClient.releaseDraft(activeDomainId, effectiveDraftId, {
-        new_version: releaseVersion.trim(),
-        release_notes: combinedNotes,
-        excluded_codes: Array.from(excludedCodes),
-      });
-      setReleaseSuccess(res);
-      if (overrideCtx) {
-        await refreshActiveCollections(activeDomainId, res.version);
-        await onReleaseSucceeded(headVersion);
-      } else {
-        await onReleaseSucceeded(res.version);
-      }
-      await fetchDetail(activeDomainId, effectiveDraftId);
-    } catch (err) {
-      const conflict = parseDependencyConflictError(err, Array.from(excludedCodes));
-      if (conflict) {
-        setDependencyConflict(conflict);
-        return;
-      }
-      setActionError(err instanceof Error ? err.message : '批准并发版失败');
-    } finally {
-      setActionBusy(null);
-    }
-  };
-
-  const handleDeprecationDecisions = async (
-    decisions: Record<string, 'deprecate' | 'retain'>,
-  ) => {
-    if (!effectiveDraftId) return;
-    setActionBusy('deprecations');
-    setActionError(null);
-    try {
-      const updatedDetail = await apiClient.updateDraftDeprecations(
-        activeDomainId,
-        effectiveDraftId,
-        decisions,
-      );
-      setDetail(updatedDetail);
-      await refreshActiveCollections(activeDomainId);
-    } catch (err) {
-      setActionError(err instanceof Error ? err.message : '更新整包废弃核准失败');
-    } finally {
-      setActionBusy(null);
-    }
-  };
+  const actions = useReleaseCenterActions({
+    domainId,
+    activeDomainId,
+    activeDomainName,
+    activeHeadVersion,
+    headVersion,
+    selectedVersion,
+    effectiveDraftId,
+    hasOverrideCtx: Boolean(overrideCtx),
+    excludedCodes,
+    reviewComment,
+    releaseVersion,
+    releaseNotes,
+    setDetail,
+    setActionBusy,
+    setActionError,
+    setDependencyConflict,
+    setRebaseConflicts,
+    setReleaseSuccess,
+    refreshActiveCollections,
+    fetchDetail,
+    handleSelectActiveDraftId,
+    onDraftImported,
+    onReleaseSucceeded,
+  });
 
   const isReleasedOrRejected =
     detail?.draft.status === 'approved_released' ||
@@ -536,7 +322,7 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
     releaseVersion.trim().length > 0 &&
     hasComment;
 
-  const activeStepPrimary: 'modal' | 'rebase' | 'release' | 'import' = importModalOpen
+  const activeStepPrimary: 'modal' | 'rebase' | 'release' | 'import' = actions.importModalOpen
     ? 'modal'
     : detail && !isReleasedOrRejected && detail.is_stale_baseline
       ? 'rebase'
@@ -562,6 +348,18 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
       : [];
   }, [detail]);
 
+  const moduleSelectOptions = useMemo(() => {
+    const summaryByMod = new Map((detail?.module_summary ?? []).map((m) => [m.module_id, m]));
+    return [
+      { value: 'all', label: '全部模块分区（M1–M8）' },
+      ...ATLAS_V1_MODULES.map((m) => {
+        const s = summaryByMod.get(m.id);
+        const suffix = s && s.touched_count > 0 ? ` (+${s.touched_count})` : '';
+        return { value: m.id, label: `${m.id} ${m.name}${suffix}` };
+      }),
+    ];
+  }, [detail?.module_summary]);
+
   return (
     <section className="page-surface" aria-label="变更与发版">
       <div className="surface-toolbar">
@@ -575,14 +373,22 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
             onClick={() => setShowQueueCol((prev) => !prev)}
           />
           <div>
-            <h2 className="release-page-title">
-              {activeDomainName} · 变更与发版
-            </h2>
-            <p className="release-page-subtitle">审阅待发布变更，确认无误后发布新版本</p>
+            <h2 className="release-page-title">{activeDomainName} · 变更与发版</h2>
+            <p className="release-page-subtitle">
+              同一材料统一大图下支持按模块分区专家审定，确认无误后汇总发布新版本
+            </p>
           </div>
         </div>
 
-        <div className="row-wrap">
+        <div className="release-module-filter-bar">
+          <AtlasSelect
+            size="sm"
+            ariaLabel="按模块分区筛选审定范围"
+            testId="release-module-filter-select"
+            value={moduleFilter}
+            options={moduleSelectOptions}
+            onChange={(val) => setModuleFilter(val as AtlasModuleFilterId)}
+          />
           {overrideCtx && (
             <button type="button" onClick={() => setOverrideCtx(null)}>
               返回顶栏当前域 ({domainName})
@@ -607,8 +413,8 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
             isImportPrimary={activeStepPrimary === 'import'}
             loading={!overrideCtx && loading}
             onOpenImportModal={() => {
-              setImportError(null);
-              setImportModalOpen(true);
+              actions.setImportError(null);
+              actions.setImportModalOpen(true);
             }}
             onSelectDraftId={handleSelectActiveDraftId}
             onSelectProposalId={(propId) => {
@@ -641,7 +447,10 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
                 <div className="release-summary-copy">
                   <span className="release-eyebrow">待审变更</span>
                   <h3>{detail.draft.title}</h3>
-                  <p>{detail.draft.topic_description || '这份草稿准备将一组词项变更加入知识图谱。'}</p>
+                  <p>
+                    {detail.draft.topic_description ||
+                      '这份草稿准备将一组词项变更融合进该材料统一知识图谱。'}
+                  </p>
                 </div>
                 <div className="release-summary-stats" aria-label="变更统计">
                   <div><strong>{changeCounts.added}</strong><span>新增</span></div>
@@ -650,14 +459,36 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
                 </div>
                 <div className="release-summary-check">
                   <span className={`release-status-dot ${detail.gate_report.passed ? 'is-ok' : 'is-bad'}`} />
-                  <div><strong>{detail.gate_report.passed ? '结构检查已通过' : '结构检查需要处理'}</strong><span>{detail.gate_report.passed ? '可以继续审阅并准备发版' : `${detail.gate_report.error_count} 项错误需要先处理`}</span></div>
+                  <div>
+                    <strong>{detail.gate_report.passed ? '结构检查已通过' : '结构检查需要处理'}</strong>
+                    <span>
+                      {detail.gate_report.passed
+                        ? '可以继续按模块分区审定并准备发版'
+                        : `${detail.gate_report.error_count} 项错误需要先处理`}
+                    </span>
+                  </div>
                 </div>
               </section>
 
+              <DraftModuleReviewPanel
+                moduleSummary={detail.module_summary ?? []}
+                selectedModuleFilter={moduleFilter}
+                isReleasedOrRejected={isReleasedOrRejected}
+                actionBusy={actionBusy}
+                onSelectModuleFilter={setModuleFilter}
+                onUpdateModuleReview={(mid, st) => void actions.handleUpdateModuleReview(mid, st)}
+              />
+
               <div className="release-detail-tabs" role="tablist" aria-label="变更详情">
-                <button type="button" role="tab" aria-selected={detailTab === 'diff'} className={detailTab === 'diff' ? 'is-active' : ''} onClick={() => setDetailTab('diff')}>改动明细 <span>{detail.patch.entries.length}</span></button>
-                <button type="button" role="tab" aria-selected={detailTab === 'graph'} className={detailTab === 'graph' ? 'is-active' : ''} onClick={() => setDetailTab('graph')}>图谱预览</button>
-                <button type="button" role="tab" aria-selected={detailTab === 'source'} className={detailTab === 'source' ? 'is-active' : ''} onClick={() => setDetailTab('source')}>来源与门禁详情</button>
+                <button type="button" role="tab" aria-selected={detailTab === 'diff'} className={detailTab === 'diff' ? 'is-active' : ''} onClick={() => setDetailTab('diff')}>
+                  改动明细 <span>{detail.patch.entries.length}</span>
+                </button>
+                <button type="button" role="tab" aria-selected={detailTab === 'graph'} className={detailTab === 'graph' ? 'is-active' : ''} onClick={() => setDetailTab('graph')}>
+                  图谱预览
+                </button>
+                <button type="button" role="tab" aria-selected={detailTab === 'source'} className={detailTab === 'source' ? 'is-active' : ''} onClick={() => setDetailTab('source')}>
+                  来源与门禁详情
+                </button>
               </div>
 
               <div className={`release-detail-panel release-detail-panel-${detailTab}`}>
@@ -676,23 +507,24 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
                   addedEntries={addedEntries}
                   selectedAddedCount={selectedAddedCount}
                   excludedCodes={excludedCodes}
+                  moduleFilter={moduleFilter}
                   onToggleTermChecked={(code, checked) => {
-                  setDependencyConflict(null);
-                  setExcludedCodes((prev) => {
-                    const next = new Set(prev);
-                    if (checked) next.delete(code);
-                    else next.add(code);
-                    return next;
-                  });
+                    setDependencyConflict(null);
+                    setExcludedCodes((prev) => {
+                      const next = new Set(prev);
+                      if (checked) next.delete(code);
+                      else next.add(code);
+                      return next;
+                    });
                   }}
                   onSelectAllAddedTerms={() => {
-                  setExcludedCodes(new Set());
-                  setDependencyConflict(null);
-                }}
-                  onRebase={() => void handleRebase()}
+                    setExcludedCodes(new Set());
+                    setDependencyConflict(null);
+                  }}
+                  onRebase={() => void actions.handleRebase()}
                   onDeprecationDecisions={(decisions) =>
-                  void handleDeprecationDecisions(decisions)
-                }
+                    void actions.handleDeprecationDecisions(decisions)
+                  }
                   onOpenQaPaths={onOpenQaPaths}
                   onPreviewDiffInAtlas={onPreviewDiffInAtlas}
                   onBackToBuilderSession={onBackToBuilderSession}
@@ -742,8 +574,8 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
                     setExcludedCodes(new Set());
                     setDependencyConflict(null);
                   },
-                  onReject: () => void handleReject(),
-                  onApproveRelease: () => void handleApproveRelease(),
+                  onReject: () => void actions.handleReject(),
+                  onApproveRelease: () => void actions.handleApproveRelease(),
                 }}
               />
             </>
@@ -762,32 +594,32 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
       />
 
       <DraftImportModal
-        open={importModalOpen}
+        open={actions.importModalOpen}
         activeHeadVersion={activeHeadVersion}
-        importKind={importKind}
-        importMode={importMode}
-        importTitle={importTitle}
-        importDesc={importDesc}
-        importLabel={importLabel}
-        jsonText={jsonText}
-        importing={importing}
-        importError={importError}
+        importKind={actions.importKind}
+        importMode={actions.importMode}
+        importTitle={actions.importTitle}
+        importDesc={actions.importDesc}
+        importLabel={actions.importLabel}
+        jsonText={actions.jsonText}
+        importing={actions.importing}
+        importError={actions.importError}
         onClose={() => {
-          setImportError(null);
-          setImportModalOpen(false);
+          actions.setImportError(null);
+          actions.setImportModalOpen(false);
         }}
         onChangeImportKind={(kind) => {
-          setImportError(null);
-          setImportKind(kind);
+          actions.setImportError(null);
+          actions.setImportKind(kind);
         }}
-        onChangeImportMode={setImportMode}
-        onChangeImportTitle={setImportTitle}
-        onChangeImportDesc={setImportDesc}
-        onChangeImportLabel={setImportLabel}
-        onChangeJsonText={setJsonText}
-        onChangeArchiveFile={setArchiveFile}
-        onSubmitJson={handleImportJson}
-        onSubmitArchive={handleImportArchive}
+        onChangeImportMode={actions.setImportMode}
+        onChangeImportTitle={actions.setImportTitle}
+        onChangeImportDesc={actions.setImportDesc}
+        onChangeImportLabel={actions.setImportLabel}
+        onChangeJsonText={actions.setJsonText}
+        onChangeArchiveFile={actions.setArchiveFile}
+        onSubmitJson={actions.handleImportJson}
+        onSubmitArchive={actions.handleImportArchive}
       />
     </section>
   );

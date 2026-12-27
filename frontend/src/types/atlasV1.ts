@@ -158,11 +158,59 @@ export interface PanoramaModuleCoverageItem {
   is_unbuilt: boolean;
 }
 
+export interface ModuleMaturityItem {
+  module_id: AtlasModuleId;
+  module_name: string;
+  domain: AtlasDomainRow;
+  status: 'mounted' | 'unbuilt';
+  term_count: number;
+  entity_count: number;
+  relation_count: number;
+  parameter_count: number;
+  cross_module_edge_count: number;
+  review_status: 'approved' | 'pending' | 'changes_requested' | 'unbuilt';
+  maturity_label: string;
+  version: string;
+  reviewer: string;
+  comment: string;
+  updated_at: string;
+}
+
+export interface DomainWorldModelOverview {
+  domain_id: string;
+  domain_name: string;
+  version: string;
+  total_terms: number;
+  mounted_module_count: number;
+  total_modules: number;
+  cross_module_edge_count: number;
+  modules: ModuleMaturityItem[];
+}
+
+export interface DraftModuleSummaryItem {
+  module_id: AtlasModuleId;
+  module_name: string;
+  domain: AtlasDomainRow;
+  baseline_count: number;
+  merged_count: number;
+  added_count: number;
+  modified_count: number;
+  removed_count: number;
+  touched_count: number;
+  touched_codes: string[];
+  review_status: 'approved' | 'pending' | 'changes_requested' | 'untouched' | 'unbuilt';
+  maturity_label: string;
+  reviewer: string;
+  comment: string;
+  reviewed_at: string;
+}
+
 export interface PanoramaCoverageResponse {
   schema_version: string;
   architecture_name: string;
   modules: PanoramaModuleCoverageItem[];
   mounted_matrix: Record<string, Record<AtlasModuleId, number>>;
+  domains_overview?: DomainWorldModelOverview[];
 }
 
 export interface BuilderPrefillRequest {
@@ -170,6 +218,7 @@ export interface BuilderPrefillRequest {
   domain_id?: string;
   domain_name?: string;
   target_module_id: AtlasModuleId;
+  target_module_ids?: AtlasModuleId[];
   topic?: string;
   source?: 'panorama' | 'qa-redirect' | 'atlas';
 }

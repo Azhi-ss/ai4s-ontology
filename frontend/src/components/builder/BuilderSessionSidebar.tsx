@@ -12,7 +12,10 @@ import {
   SessionPinBadge,
   SessionRowActionMenu,
 } from '../common/SessionRowActionMenu';
-import { formatBuilderModuleBadge, isValidAtlasModule } from './builderTargetHelpers';
+import {
+  formatBuilderModuleBadge,
+  normalizeTargetModuleIds,
+} from './builderTargetHelpers';
 
 export const SESSION_STATUS_LABELS: Record<string, string> = {
   idle: '待输入议题',
@@ -78,11 +81,14 @@ export const BuilderSessionSidebar: React.FC<BuilderSessionSidebarProps> = ({
             const isRunning = Boolean(runningSessionIds?.has(s.session_id));
             const isPinned = Boolean(s.pinned);
             const isRenaming = renamingId === s.session_id;
-            const modId = s.target_module_id;
-            const hasValidMod = Boolean(modId && isValidAtlasModule(modId));
-            const modDomain = hasValidMod
-              ? ATLAS_V1_MODULE_MAP[modId as keyof typeof ATLAS_V1_MODULE_MAP].domain
-              : null;
+            const modIds = normalizeTargetModuleIds(s.target_module_ids, s.target_module_id);
+            const hasValidMod = modIds.length > 0;
+            const modDomain =
+              hasValidMod && modIds.every((m) => ATLAS_V1_MODULE_MAP[m].domain === 'epistemic')
+                ? 'epistemic'
+                : hasValidMod
+                  ? 'ontic'
+                  : null;
             const statusLabel =
               !isRunning && s.stage === 'stopped'
                 ? '已停止生成'
@@ -127,7 +133,7 @@ export const BuilderSessionSidebar: React.FC<BuilderSessionSidebarProps> = ({
                         }`}
                         data-testid={`builder-session-module-${s.session_id}`}
                       >
-                        {formatBuilderModuleBadge(modId)}
+                        {formatBuilderModuleBadge(s.target_module_id, s.target_module_ids)}
                       </span>
                       <span className="builder-session-status">{statusLabel}</span>
                       {isRunning && (

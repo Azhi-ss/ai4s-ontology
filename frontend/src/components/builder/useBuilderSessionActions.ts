@@ -20,6 +20,7 @@ import type {
   ExtractionSessionSummary,
 } from '../../types/ontology';
 import type { SwitchTargetSelection } from './BuilderSwitchTargetModal';
+import { normalizeTargetModuleIds } from './builderTargetHelpers';
 
 interface UseBuilderSessionActionsArgs {
   domains: DomainInfo[];
@@ -38,7 +39,7 @@ interface UseBuilderSessionActionsArgs {
   draftColdDomainId: string;
   draftColdIdIsCustom: boolean;
   draftColdDomainName: string;
-  draftTargetModuleId: AtlasModuleId | '';
+  draftTargetModuleIds: AtlasModuleId[];
   input: string;
   selectedModelId?: string | null;
   pendingFiles?: File[];
@@ -53,7 +54,7 @@ interface UseBuilderSessionActionsArgs {
   setDraftColdDomainId: (id: string) => void;
   setDraftColdIdIsCustom: (custom: boolean) => void;
   setDraftColdDomainName: (name: string) => void;
-  setDraftTargetModuleId: (mod: AtlasModuleId | '') => void;
+  setDraftTargetModuleIds: (mods: AtlasModuleId[]) => void;
   setShowSessionCol: (v: boolean) => void;
   setShowCanvas: (v: boolean) => void;
   setUserCollapsedCanvas: (v: boolean) => void;
@@ -85,7 +86,7 @@ export function useBuilderSessionActions(args: UseBuilderSessionActionsArgs) {
     draftColdDomainId,
     draftColdIdIsCustom,
     draftColdDomainName,
-    draftTargetModuleId,
+    draftTargetModuleIds,
     input,
     selectedModelId,
     pendingFiles = [],
@@ -100,7 +101,7 @@ export function useBuilderSessionActions(args: UseBuilderSessionActionsArgs) {
     setDraftColdDomainId,
     setDraftColdIdIsCustom,
     setDraftColdDomainName,
-    setDraftTargetModuleId,
+    setDraftTargetModuleIds,
     setShowCanvas,
     setUserCollapsedCanvas,
     setCanvasTab,
@@ -125,7 +126,9 @@ export function useBuilderSessionActions(args: UseBuilderSessionActionsArgs) {
   const syncFormWithSession = useCallback(
     (sess: ExtractionSessionDetail, opts?: { preserveCustomColdId?: boolean }) => {
       setDraftMode(sess.mode);
-      setDraftTargetModuleId((sess.target_module_id as AtlasModuleId | '') || '');
+      setDraftTargetModuleIds(
+        normalizeTargetModuleIds(sess.target_module_ids, sess.target_module_id),
+      );
       if (sess.mode === 'incremental') {
         setDraftDomainId(sess.domain_id);
         setDraftBaselineVersion(sess.baseline_version);
@@ -151,21 +154,26 @@ export function useBuilderSessionActions(args: UseBuilderSessionActionsArgs) {
       setDraftColdIdIsCustom,
       setDraftDomainId,
       setDraftMode,
-      setDraftTargetModuleId,
+      setDraftTargetModuleIds,
     ],
   );
 
   const ensureSessionOnServer = async (): Promise<ExtractionSessionDetail> => {
     const explicitColdId = draftColdIdIsCustom ? draftColdDomainId.trim() : '';
     const cleanColdName = draftColdDomainName.trim();
-    const targetMod = draftTargetModuleId || 'M2';
+    const targetMods =
+      draftTargetModuleIds.length > 0 ? normalizeTargetModuleIds(draftTargetModuleIds) : (['M2'] as AtlasModuleId[]);
+    const primaryMod = targetMods[0];
 
     if (activeSession) {
       if (!isTargetLocked) {
-        const curMod = activeSession.target_module_id || '';
+        const curMods = normalizeTargetModuleIds(
+          activeSession.target_module_ids,
+          activeSession.target_module_id,
+        );
         const needsPatch =
           activeSession.mode !== draftMode ||
-          curMod !== draftTargetModuleId ||
+          curMods.join(',') !== targetMods.join(',') ||
           (draftMode === 'incremental' &&
             (activeSession.domain_id !== draftDomainId ||
               activeSession.baseline_version !== draftBaselineVersion)) ||
@@ -176,8 +184,20 @@ export function useBuilderSessionActions(args: UseBuilderSessionActionsArgs) {
           const patched = await apiClient.patchExtractionSession(
             activeSession.session_id,
             draftMode === 'incremental'
-              ? { mode: 'incremental', domain_id: draftDomainId, baseline_version: draftBaselineVersion, target_module_id: targetMod }
-              : { mode: 'cold_start', domain_id: explicitColdId, domain_name: cleanColdName, target_module_id: targetMod },
+              ? {
+                  mode: 'incremental',
+                  domain_id: draftDomainId,
+                  baseline_version: draftBaselineVersion,
+                  target_module_id: primaryMod,
+                  target_module_ids: targetMods,
+                }
+              : {
+                  mode: 'cold_start',
+                  domain_id: explicitColdId,
+                  domain_name: cleanColdName,
+                  target_module_id: primaryMod,
+                  target_module_ids: targetMods,
+                },
           );
           setActiveSession(patched.session);
           syncBuilderSessionSnapshot(patched.session);
@@ -189,8 +209,20 @@ export function useBuilderSessionActions(args: UseBuilderSessionActionsArgs) {
 
     const created = await apiClient.createExtractionSession(
       draftMode === 'incremental'
-        ? { mode: 'incremental', domain_id: draftDomainId, baseline_version: draftBaselineVersion, target_module_id: targetMod }
-        : { mode: 'cold_start', domain_id: explicitColdId || undefined, domain_name: cleanColdName, target_module_id: targetMod },
+        ? {
+            mode: 'incremental',
+            domain_id: draftDomainId,
+            baseline_version: draftBaselineVersion,
+            target_module_id: primaryMod,
+            target_module_ids: targetMods,
+          }
+        : {
+            mode: 'cold_start',
+            domain_id: explicitColdId || undefined,
+            domain_name: cleanColdName,
+            target_module_id: primaryMod,
+            target_module_ids: targetMods,
+          },
     );
     setActiveSession(created.session);
     await refreshSessionsList();
@@ -221,10 +253,23 @@ export function useBuilderSessionActions(args: UseBuilderSessionActionsArgs) {
     setCreatingSession(true);
     setErrorBanner(null);
     try {
+      const nextMods = normalizeTargetModuleIds(sel.targetModuleIds);
       const created = await apiClient.createExtractionSession(
         sel.mode === 'incremental'
-          ? { mode: 'incremental', domain_id: sel.domainId, baseline_version: sel.baselineVersion, target_module_id: sel.targetModuleId }
-          : { mode: 'cold_start', domain_id: sel.coldDomainId || undefined, domain_name: sel.coldDomainName, target_module_id: sel.targetModuleId },
+          ? {
+              mode: 'incremental',
+              domain_id: sel.domainId,
+              baseline_version: sel.baselineVersion,
+              target_module_id: nextMods[0] || 'M2',
+              target_module_ids: nextMods.length > 0 ? nextMods : ['M2'],
+            }
+          : {
+              mode: 'cold_start',
+              domain_id: sel.coldDomainId || undefined,
+              domain_name: sel.coldDomainName,
+              target_module_id: nextMods[0] || 'M2',
+              target_module_ids: nextMods.length > 0 ? nextMods : ['M2'],
+            },
       );
       setSwitchTargetOpen(false);
       let sess = created.session;
@@ -285,7 +330,7 @@ export function useBuilderSessionActions(args: UseBuilderSessionActionsArgs) {
     setDraftColdDomainId('');
     setDraftColdIdIsCustom(false);
     setDraftColdDomainName('');
-    setDraftTargetModuleId('M2');
+    setDraftTargetModuleIds(['M2']);
   };
 
   const handleSelectSession = async (sessionId: string) => {

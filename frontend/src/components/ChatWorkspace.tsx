@@ -85,14 +85,9 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
 
   const toolbarScopeSummary =
     qa.selectedScopes.length === 1
-      ? `${
-          qa.selectedScopes[0].module_id
-            ? formatLockedScopeBadge(
-                qa.getDomainDisplayName(qa.selectedScopes[0].domain_id),
-                qa.selectedScopes[0].module_id,
-              )
-            : qa.getDomainDisplayName(qa.selectedScopes[0].domain_id)
-        } · ${formatDisplayVersion(qa.selectedScopes[0].version)}`
+      ? `${formatLockedScopeBadge(
+          qa.getDomainDisplayName(qa.selectedScopes[0].domain_id),
+        )} · ${formatDisplayVersion(qa.selectedScopes[0].version)}`
       : qa.selectedScopes.length > 1
         ? `已选 ${qa.selectedScopes.length} 个知识库`
         : '未选知识库';

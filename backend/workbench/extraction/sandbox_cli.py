@@ -566,11 +566,26 @@ def cmd_fetch(args: argparse.Namespace) -> int:
     return 0 if ok_overall else 1
 
 
+def _parse_target_modules_args(args: argparse.Namespace) -> list[str]:
+    mods: list[str] = []
+    raw_multi = (getattr(args, "target_modules", None) or "").strip()
+    if raw_multi:
+        for tok in re.split(r"[,\s;]+", raw_multi):
+            c = tok.strip().upper()
+            if c and c not in mods:
+                mods.append(c)
+    t_mod = (getattr(args, "target_module", None) or "").strip().upper()
+    if t_mod and t_mod not in mods:
+        mods.append(t_mod)
+    return mods
+
+
 def cmd_validate(args: argparse.Namespace) -> int:
     payload: dict[str, Any] = {"draft": str(args.draft)}
-    t_mod = (getattr(args, "target_module", None) or "").strip()
-    if t_mod:
-        payload["target_module_id"] = t_mod
+    mod_ids = _parse_target_modules_args(args)
+    if mod_ids:
+        payload["target_module_id"] = mod_ids[0]
+        payload["target_module_ids"] = mod_ids
     res = _bridge_post("/validate", payload, timeout_s=90.0)
     print(json.dumps(res, ensure_ascii=False, indent=2))
     return 0 if res.get("passed") or res.get("overall_approved") else 2
@@ -685,12 +700,10 @@ def build_parser() -> argparse.ArgumentParser:
     papers_p = sub.add_parser("papers", help="List ready fulltext papers in workspace papers/ & manifest")
     papers_p.set_defaults(func=cmd_lit_list)
 
-    val_p = sub.add_parser(
-        "validate",
-        help="Fast deterministic validation (build_bundle.py + G01-G10 + verbatim quote check + G12 module boundary, no slow G11 LLM)",
-    )
+    val_p = sub.add_parser("validate", help="Fast deterministic validation (G01-G10 + quote + G12/G13)")
     val_p.add_argument("--draft", type=Path, default=Path("draft.json"))
-    val_p.add_argument("--target-module", default=None, help="Optional locked module id (M1-M8)")
+    val_p.add_argument("--target-module", default=None, help="Optional single module id (M1-M8)")
+    val_p.add_argument("--target-modules", default=None, help="Optional comma-separated module ids (e.g. M1,M2,M5)")
     val_p.set_defaults(func=cmd_validate)
 
     # Baseline ontology inspection (`ont summary|search|show`)

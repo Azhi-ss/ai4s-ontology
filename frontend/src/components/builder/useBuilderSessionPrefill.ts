@@ -27,7 +27,7 @@ interface UseBuilderSessionPrefillArgs {
   setDraftBaselineVersion: (ver: string) => void;
   setDraftColdDomainId: (id: string) => void;
   setDraftColdDomainName: (name: string) => void;
-  setDraftTargetModuleId: (mod: AtlasModuleId | '') => void;
+  setDraftTargetModuleIds: (mods: AtlasModuleId[]) => void;
   setInput: (val: string) => void;
   syncFormWithSession: (sess: ExtractionSessionDetail) => void;
 }
@@ -49,11 +49,11 @@ export function useBuilderSessionPrefill({
   setDraftBaselineVersion,
   setDraftColdDomainId,
   setDraftColdDomainName,
-  setDraftTargetModuleId,
+  setDraftTargetModuleIds,
   setInput,
   syncFormWithSession,
 }: UseBuilderSessionPrefillArgs): void {
-  // V1 Panorama / QA Redirect prefill (BuilderPrefillRequest)
+  // V1 Panorama / Atlas / QA prefill (BuilderPrefillRequest)
   useEffect(() => {
     if (!prefillRequest) return;
     if (prefillRequest.domain_id && domains.length === 0) return;
@@ -63,7 +63,11 @@ export function useBuilderSessionPrefill({
     setErrorBanner(null);
     setSubmitConflict(null);
     setUploadNotice(null);
-    setDraftTargetModuleId(prefillRequest.target_module_id);
+    const nextMods: AtlasModuleId[] =
+      prefillRequest.target_module_ids && prefillRequest.target_module_ids.length > 0
+        ? prefillRequest.target_module_ids
+        : [prefillRequest.target_module_id];
+    setDraftTargetModuleIds(nextMods);
     const matchedDom = prefillRequest.domain_id
       ? domains.find((d) => d.id === prefillRequest.domain_id)
       : undefined;
@@ -77,6 +81,10 @@ export function useBuilderSessionPrefill({
       setDraftMode('cold_start');
       setDraftColdDomainId(prefillRequest.domain_id || '');
       setDraftColdDomainName(prefillRequest.domain_name || '');
+    } else {
+      setDraftMode('cold_start');
+      setDraftColdDomainId('');
+      setDraftColdDomainName('');
     }
     if (prefillRequest.topic) setInput(prefillRequest.topic);
     onConsumePrefillRequest?.();
@@ -90,7 +98,7 @@ export function useBuilderSessionPrefill({
     setDraftColdDomainName,
     setDraftDomainId,
     setDraftMode,
-    setDraftTargetModuleId,
+    setDraftTargetModuleIds,
     setErrorBanner,
     setInput,
     setSubmitConflict,

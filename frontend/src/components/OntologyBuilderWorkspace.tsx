@@ -99,7 +99,7 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
   const [draftColdDomainId, setDraftColdDomainId] = useState<string>('');
   const [draftColdIdIsCustom, setDraftColdIdIsCustom] = useState<boolean>(false);
   const [draftColdDomainName, setDraftColdDomainName] = useState<string>('');
-  const [draftTargetModuleId, setDraftTargetModuleId] = useState<AtlasModuleId | ''>('M2');
+  const [draftTargetModuleIds, setDraftTargetModuleIds] = useState<AtlasModuleId[]>(['M2']);
   const [panoramaCoverage, setPanoramaCoverage] = useState<PanoramaCoverageResponse | null>(null);
   const [creatingSession, setCreatingSession] = useState(false);
   const [switchTargetOpen, setSwitchTargetOpen] = useState(false);
@@ -221,7 +221,7 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
     draftColdDomainId,
     draftColdIdIsCustom,
     draftColdDomainName,
-    draftTargetModuleId,
+    draftTargetModuleIds,
     input,
     selectedModelId: modelSel.requestModelId,
     pendingFiles: draftActionsStubRef.current.pendingFiles,
@@ -236,7 +236,7 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
     setDraftColdDomainId,
     setDraftColdIdIsCustom,
     setDraftColdDomainName,
-    setDraftTargetModuleId,
+    setDraftTargetModuleIds,
     setShowSessionCol,
     setShowCanvas,
     setUserCollapsedCanvas,
@@ -358,7 +358,7 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
     setDraftBaselineVersion,
     setDraftColdDomainId: handlePrefillColdDomainId,
     setDraftColdDomainName,
-    setDraftTargetModuleId,
+    setDraftTargetModuleIds,
     setInput,
     syncFormWithSession,
   });
@@ -397,9 +397,9 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
         draftMode,
         draftColdDomainName,
         selectedDomainInfo,
-        draftTargetModuleId,
+        draftTargetModuleIds,
       }),
-    [draftMode, draftColdDomainName, selectedDomainInfo, draftTargetModuleId],
+    [draftMode, draftColdDomainName, selectedDomainInfo, draftTargetModuleIds],
   );
 
   const gridClassName = [
@@ -527,7 +527,7 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
             draftBaselineVersion,
             draftColdDomainId,
             draftColdDomainName,
-            draftTargetModuleId,
+            draftTargetModuleIds,
             panoramaCoverage,
             creatingSession,
             onStartNewSessionDraft: handleStartNewSessionDraft,
@@ -549,7 +549,7 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
               setDraftColdIdIsCustom(Boolean(val.trim()));
             },
             onChangeDraftColdDomainName: setDraftColdDomainName,
-            onChangeTargetModuleId: setDraftTargetModuleId,
+            onChangeTargetModuleIds: setDraftTargetModuleIds,
             onConfirmCreateSession: () => void handleConfirmCreateSession(),
           }}
           turn={{

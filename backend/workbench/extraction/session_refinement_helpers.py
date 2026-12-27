@@ -300,6 +300,7 @@ def _stage_workspace_environment(
     candidate_papers: list[dict[str, Any]],
     existing_materials: list[dict[str, Any]],
     target_module_id: str = "",
+    target_module_ids: list[str] | None = None,
     mode: str = "incremental",
 ) -> list[dict[str, Any]]:
     """Stage `baseline/ontology.json`, `TARGET.md`, `domain-rules.txt`, `extraction_cli.py`, `skills/`, and mounted local/domain papers."""
@@ -316,7 +317,7 @@ def _stage_workspace_environment(
             "domain-rules.txt",
             ((baseline_bundle.domain_rules or "") + "\n").encode("utf-8"),
         )
-    if target_module_id:
+    if target_module_ids or target_module_id:
         write_builder_target_file(
             session_dir,
             mode=mode,
@@ -324,6 +325,7 @@ def _stage_workspace_environment(
             domain_name=baseline_bundle.domain_name,
             baseline_version=baseline_bundle.version,
             target_module_id=target_module_id,
+            target_module_ids=target_module_ids,
         )
     safe_write_bytes_no_symlink(session_dir, "extraction_cli.py", SANDBOX_CLI_SRC.read_bytes())
     mount_readonly_skills_into_workspace(session_dir)

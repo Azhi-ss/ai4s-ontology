@@ -263,12 +263,7 @@ def build_scopes_context_block(
         return ""
 
     scope_lines = "\n".join(
-        (
-            f"- {s['display_name']} · {s['module_id']} {module_label(s['module_id'])} "
-            f"(domain={s['domain_id']}, version={s['version']}, module={s['module_id']})"
-            if s.get("module_id")
-            else f"- {s['display_name']} (domain={s['domain_id']}, version={s['version']})"
-        )
+        f"- {s['display_name']}（材料统一大图 · 全域打通 M1–M8）(domain={s['domain_id']}, version={s['version']})"
         for s in norm
     )
     module_rules = build_module_lock_prompt_rules(norm, web_search_enabled=web_search_enabled)
@@ -297,9 +292,7 @@ def build_scopes_context_block(
         f"{scope_lines}\n"
         f"{module_rules}"
         "工作区只读索引与私有目录（单一 bash 工具）：\n"
-        "- `./CATALOG.md`（只读）：所选领域已入库馆藏文献表（含 `$ONTOLOGY_DATA_DIR/domains/<id>/parsed/*.md` 路径）与业务术语页码线索。\n"
-        "- `./qa_search.py`（只读）：受控联网补充脚本（仅在当轮开启联网补充时可用：`search \"<关键词>\"` / `fetch \"<url>\"`）。\n"
-        "- `$TMPDIR`（可写私有临时目录）：禁止写 `/tmp`；如需写临时脚本或中间文件，请写入 `$TMPDIR`。\n"
+        "- `./CATALOG.md`（只读，含 `$ONTOLOGY_DATA_DIR/domains/<id>/parsed/*.md` 文献路径与术语线索）、`./qa_search.py`（受控联网脚本）、`$TMPDIR`（可写临时目录，禁写 `/tmp`）。\n"
         "检索执行顺序（硬上限 12 轮，目标在 3～5 轮内完成检索、精选 3～6 条最核心出处，正文精炼在 800～1400 字）：\n"
         "1. 第 1 步先读 `./CATALOG.md` 选定 2～4 篇最核心馆藏文献，第 2～3 步用单条批量命令同时扫描多篇 `parsed/*.md` 并提取章节/物理页码（不要逐篇单步漫游，也不要翻查 `releases/` 下的元模型文件）。\n"
         f"{web_rule}\n"

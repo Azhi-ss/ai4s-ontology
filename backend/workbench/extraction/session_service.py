@@ -13,6 +13,7 @@ from workbench.extraction.module_boundary import (
     check_g12_module_boundary,
     inject_target_module_into_ontology_json,
 )
+from workbench.extraction.tbox_fusion_guard import check_g13_tbox_fusion_stability
 from workbench.extraction.review_bridge import run_g11_review_for_pruned_draft
 from workbench.extraction.session_extraction_turn import _run_single_freehand_session_turn
 from workbench.extraction.session_refinement_helpers import _load_combined_session_corpus
@@ -157,8 +158,15 @@ def submit_session_draft(
     dname = str(session["domain_name"] or did)
     bver = str(session["baseline_version"] or ("0.0.0" if mode == "cold_start" else ""))
     target_module_id = str(session.get("target_module_id") or "").strip()
-    if target_module_id:
-        inject_target_module_into_ontology_json(studio_dir / "ontology.json", target_module_id)
+    target_module_ids: list[str] = list(
+        session.get("target_module_ids") or ([] if not target_module_id else [target_module_id])
+    )
+    if target_module_ids or target_module_id:
+        inject_target_module_into_ontology_json(
+            studio_dir / "ontology.json",
+            target_module_id,
+            target_module_ids=target_module_ids,
+        )
 
     if mode == "incremental":
         did, dname, bver, baseline_bundle = _resolve_incremental_target(data_dir, did, bver)
@@ -214,29 +222,41 @@ def submit_session_draft(
         if excl_set
         else candidate_draft
     )
-    if target_module_id:
+    g12_errors: list[str] = []
+    if target_module_ids or target_module_id:
         g12_errors, _g12_warnings = check_g12_module_boundary(
-            pruned_draft.upserts, target_module_id
+            pruned_draft.upserts, target_module_id, target_module_ids=target_module_ids
         )
-        if g12_errors:
-            pre_patch_err, pre_merged_err = compute_patch(baseline_bundle, pruned_draft)
-            pre_gate_err = evaluate_structural_gate(
-                baseline_bundle,
-                pre_patch_err,
-                pre_merged_err,
-                historical_codes=historical_codes,
-                allow_auto_downgrade=False,
-                package_codes=pruned_draft.declared_upserted_codes(),
-                literature_manifest=combined_manifest,
-                parsed_docs=combined_docs,
-            )
-            raise GateBlockedError(
-                pre_gate_err,
-                f"提交前模块负边界校验未通过：{g12_errors[0]}",
-                excluded_codes=sorted(excl_set),
-                affected_codes=[],
-                dependencies=[],
-            )
+    g13_errors: list[str] = []
+    if mode == "incremental":
+        g13_errors, _g13_warnings = check_g13_tbox_fusion_stability(
+            baseline_bundle=baseline_bundle,
+            additions=pruned_draft.upserts,
+            deprecate_codes=list(pruned_draft.deprecate or []),
+            explicit_deletes=list(pruned_draft.explicit_deletes or []),
+            target_module_ids=target_module_ids,
+            target_module_id=target_module_id,
+        )
+    fusion_gate_errors = [*g13_errors, *g12_errors]
+    if fusion_gate_errors:
+        pre_patch_err, pre_merged_err = compute_patch(baseline_bundle, pruned_draft)
+        pre_gate_err = evaluate_structural_gate(
+            baseline_bundle,
+            pre_patch_err,
+            pre_merged_err,
+            historical_codes=historical_codes,
+            allow_auto_downgrade=False,
+            package_codes=pruned_draft.declared_upserted_codes(),
+            literature_manifest=combined_manifest,
+            parsed_docs=combined_docs,
+        )
+        raise GateBlockedError(
+            pre_gate_err,
+            f"提交前模块融合与边界校验未通过：{'；'.join(fusion_gate_errors[:2])}",
+            excluded_codes=sorted(excl_set),
+            affected_codes=[],
+            dependencies=[],
+        )
 
     # 1. Pre-submit G01–G10 structural gate check (blocks dangling `excluded_codes` with HTTP 422 before G11/write!)
     pre_patch, pre_merged = compute_patch(baseline_bundle, pruned_draft)
