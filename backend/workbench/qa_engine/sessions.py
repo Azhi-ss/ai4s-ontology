@@ -34,6 +34,10 @@ class QaSessionBusyError(RuntimeError):
     """Raised when a QA session already has an active streaming turn in flight."""
 
 
+class QaSessionDeletedError(RuntimeError):
+    """Raised when an operation targets a QA session that has been tombstoned for deletion."""
+
+
 def _atomic_write_text(path: Path, content: str) -> None:
     """Write text atomically via a same-directory temp file and replace."""
     tmp = path.with_name(f".{path.name}.{uuid.uuid4().hex[:8]}.tmp")
@@ -202,6 +206,7 @@ def _normalize_meta_dict(session_dir: Path, raw: dict[str, Any]) -> dict[str, An
 
     raw_ws = meta.get("web_search_enabled")
     meta["web_search_enabled"] = bool(raw_ws) if isinstance(raw_ws, bool) else True
+    meta["pinned"] = bool(meta.get("pinned", False))
     derived_mid = normalize_module_id(meta.get("module_id")) or (
         normalize_module_id(norm_scopes[0].get("module_id")) if norm_scopes else ""
     ) or ""
@@ -233,15 +238,16 @@ def create_session(
     created_by_name: str = "",
 ) -> dict[str, Any]:
     sid = validate_session_id(session_id or f"chat_{uuid.uuid4().hex[:12]}")
+    from workbench.qa_engine.qa_cancel_registry import is_qa_session_deleted
+
+    if is_qa_session_deleted(data_dir, sid):
+        raise QaSessionDeletedError(f"QA 会话 '{sid}' 已被删除，禁止重新创建。")
+
     sdir = get_session_dir(data_dir, sid)
-    sdir.mkdir(parents=True, exist_ok=True)
     now = _utc_iso()
     meta_path = sdir / "meta.json"
     ui_messages_path = sdir / _UI_MESSAGES_FILE
     notes_path = sdir / "notes.md"
-
-    if meta_path.exists():
-        return get_session(data_dir, sid)
 
     norm_scopes = normalize_scopes(
         scopes, domain_id=domain_id, version=version, module_id=module_id
@@ -257,6 +263,7 @@ def create_session(
         "session_id": sid,
         "title": clean_title,
         "is_default_title": default_flag,
+        "pinned": False,
         "domain_id": norm_scopes[0]["domain_id"],
         "version": norm_scopes[0]["version"],
         "scopes": norm_scopes,
@@ -271,6 +278,11 @@ def create_session(
         "message_count": 0,
     }
     with _SESSION_META_LOCK:
+        if is_qa_session_deleted(data_dir, sid):
+            raise QaSessionDeletedError(f"QA 会话 '{sid}' 已被删除，禁止重新创建。")
+        if meta_path.exists():
+            return get_session(data_dir, sid)
+        sdir.mkdir(parents=True, exist_ok=True)
         _atomic_write_text(
             meta_path, json.dumps(meta, ensure_ascii=False, indent=2) + "\n"
         )
@@ -387,7 +399,10 @@ def list_sessions(
                 continue
         meta["draft_files"] = list_session_draft_files(entry)
         rows.append(meta)
-    rows.sort(key=lambda r: str(r.get("updated_at") or ""), reverse=True)
+    rows.sort(
+        key=lambda r: (1 if r.get("pinned") else 0, str(r.get("updated_at") or "")),
+        reverse=True,
+    )
     return rows
 
 
@@ -424,17 +439,45 @@ def update_session_web_search(
     web_search_enabled: bool,
 ) -> dict[str, Any]:
     """Update `web_search_enabled` toggle on an existing session (allowed even after scope lock)."""
+    return update_session_metadata(
+        data_dir, session_id, web_search_enabled=web_search_enabled
+    )
+
+
+def update_session_metadata(
+    data_dir: Path,
+    session_id: str,
+    *,
+    title: str | None = None,
+    pinned: bool | None = None,
+    web_search_enabled: bool | None = None,
+) -> dict[str, Any]:
+    """Update mutable session metadata (`title`, `pinned`, `web_search_enabled`), allowed even when scope_locked."""
     sdir = get_session_dir(data_dir, session_id)
     meta_path = sdir / "meta.json"
     with _SESSION_META_LOCK:
         if not meta_path.is_file():
             raise FileNotFoundError(f"Session not found: {session_id}")
         meta = read_session_meta(sdir)
-        meta["web_search_enabled"] = bool(web_search_enabled)
-        meta["updated_at"] = _utc_iso()
-        _atomic_write_text(
-            meta_path, json.dumps(meta, ensure_ascii=False, indent=2) + "\n"
-        )
+        changed = False
+        if title is not None:
+            clean_title = title.strip()
+            if not clean_title:
+                raise ValueError("会话标题不能为空。")
+            meta["title"] = clean_title
+            meta["is_default_title"] = False
+            changed = True
+        if pinned is not None:
+            meta["pinned"] = bool(pinned)
+            changed = True
+        if web_search_enabled is not None:
+            meta["web_search_enabled"] = bool(web_search_enabled)
+            changed = True
+        if changed:
+            meta["updated_at"] = _utc_iso()
+            _atomic_write_text(
+                meta_path, json.dumps(meta, ensure_ascii=False, indent=2) + "\n"
+            )
     return get_session(data_dir, session_id)
 
 
@@ -489,9 +532,13 @@ def lock_session_scope(
     default_title: str | None = None,
 ) -> dict[str, Any]:
     """Lock session scope when the first user prompt starts; reject mismatched scopes if already locked."""
+    from workbench.qa_engine.qa_cancel_registry import is_qa_session_deleted
+
     sdir = get_session_dir(data_dir, session_id)
     meta_path = sdir / "meta.json"
     with _SESSION_META_LOCK:
+        if is_qa_session_deleted(data_dir, session_id):
+            raise QaSessionDeletedError(f"QA 会话 '{session_id}' 已被删除。")
         if not meta_path.is_file():
             raise FileNotFoundError(f"Session not found: {session_id}")
         meta = read_session_meta(sdir)
@@ -539,8 +586,12 @@ def save_session_turn(
     context_used_pct: float,
     web_search_enabled: bool | None = None,
 ) -> dict[str, Any]:
+    from workbench.qa_engine.qa_cancel_registry import is_qa_session_deleted
+
     sdir = get_session_dir(data_dir, session_id)
     with _SESSION_META_LOCK:
+        if is_qa_session_deleted(data_dir, session_id):
+            return {}
         if not (sdir / "meta.json").is_file():
             create_session(
                 data_dir,
@@ -600,7 +651,11 @@ def save_session_turn(
 
 
 def delete_session(data_dir: Path, session_id: str) -> None:
-    sdir = get_session_dir(data_dir, session_id)
+    root = sessions_root(data_dir).resolve()
+    sdir = get_session_dir(data_dir, session_id).resolve()
+    sdir.relative_to(root)
+    if sdir == root:
+        raise ValueError("Refusing to delete QA sessions root directory")
     tdir = freehand_trace_dir(sdir)
     with _SESSION_META_LOCK:
         if sdir.exists():

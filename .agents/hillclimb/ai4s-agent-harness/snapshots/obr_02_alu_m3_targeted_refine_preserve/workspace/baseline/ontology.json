@@ -1,0 +1,31 @@
+{
+  "bundle_format": "ontology-bundle-1",
+  "domain_id": "alu",
+  "domain_name": "铝合金",
+  "version": "0.3.0",
+  "root_code": "MicrostructureFeature",
+  "entity_types": [
+    {
+      "code": "MicrostructureFeature",
+      "name": "显微组织特征",
+      "definition": "金属材料微观组织与界面特征顶层抽象类。",
+      "parent": null,
+      "module": "M3 组织与结构"
+    },
+    {
+      "code": "GrainStructure",
+      "name": "晶粒组织",
+      "definition": "多晶合金中的晶粒尺寸与形貌分布特征。",
+      "parent": "MicrostructureFeature",
+      "module": "M3 组织与结构"
+    }
+  ],
+  "relation_types": [],
+  "properties": [],
+  "parameter_catalog": [],
+  "sources": [],
+  "emmo": {},
+  "domain_rules": "",
+  "metadata": {},
+  "sha256": "eb81f137c5ca2594e2d840dd71cd594350a3905ca8947353ba9bac51185199d2"
+}

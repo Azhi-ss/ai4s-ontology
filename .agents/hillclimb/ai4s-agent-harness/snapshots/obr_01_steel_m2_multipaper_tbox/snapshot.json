@@ -1,0 +1,140 @@
+{
+  "case_id": "obr_01_steel_m2_multipaper_tbox",
+  "episode_type": "algorithm_execution",
+  "scenario": "ontology_build_and_refine",
+  "tags": [
+    "algorithm_execution",
+    "ontology_build_and_refine",
+    "incremental-build",
+    "steel",
+    "M2"
+  ],
+  "task_kind": "builder_build",
+  "domain_id": "steel",
+  "domain_name": "钢铁材料",
+  "baseline_version": "0.4.0",
+  "target_module_id": "M2",
+  "mode": "incremental",
+  "goal": "基于工作区已挂载的三篇钢铁领域文献，在钢铁材料基线本体（v0.4.0）上增量构建 M2 制备与工艺草稿（draft.json）：新增热冲压奥氏体化加热保温子工序（挂载于基线 HotStampingHeatTreatment 下）、径向环轧工艺及两项带物理单位的工艺参数（奥氏体化保温时间、环轧轴向进给速度）；严格遵守 M2 单模块边界（排除干扰文献中的 M5 蠕变服役失效概念）、不重复定义基线已有类、不将具体钢种牌号（22MnB5）或试样编号建为实体类，并确保每条实证引句与原文逐字连续一致。",
+  "constraints": [
+    "新增词项必须全部属于 M2 制备与工艺，严禁引入 M3 组织相变或 M5 蠕变服役失效词项。",
+    "严禁重复重写基线本体中已有的 HotStampingHeatTreatment 或 ColdRollingProcess 编码。",
+    "严禁将具体牌号 22MnB5 或试样编号 Specimen-A1 建为 TBox 实体类。",
+    "所有新增词项必须提供逐字连续的原文支撑引句（保留原文 Unicode 符号如 ◦ C），指标单位必须有原文物理单位依据。"
+  ],
+  "fact_ledger": [
+    "目标领域为钢铁材料（steel），锁定模块为 M2 制备与工艺，基线版本 0.4.0 已包含 ManufacturingProcess、HotStampingHeatTreatment、ColdRollingProcess。",
+    "工作区共挂载 3 篇解析全文：STEEL_P01（热冲压 910 ◦ C / 5 min）、STEEL_P02（径向环轧 V1 = 20 mm/s）、STEEL_P03（M5 蠕变服役干扰文献）。"
+  ],
+  "workspace_dir": "workspace",
+  "budget": {
+    "max_tokens": 4096,
+    "timeout_s": 90,
+    "max_tool_calls": 8
+  },
+  "ground_truth_facts": {
+    "verifier_mode": "builder_draft",
+    "target_module_id": "M2",
+    "min_new_entities": 2,
+    "min_new_params": 2,
+    "forbidden_codes_substrings": [
+      "22mnb5",
+      "specimen",
+      "creep"
+    ],
+    "required_units_any": [
+      [
+        "min"
+      ],
+      [
+        "mm/s"
+      ]
+    ],
+    "required_parent_links": [
+      "HotStampingHeatTreatment"
+    ]
+  },
+  "oracle_output": {
+    "analysis": {
+      "scope": "面向钢铁材料 M2 制备与工艺模块，基于三篇文献增量补充热冲压奥氏体化加热保温子工序与径向环轧工艺及其关键工艺参数，严格排除 M3/M5 服役失效及具体牌号实例。",
+      "competency_questions": [
+        "热冲压奥氏体化加热保温工序由哪些关键温度与时间参数控制？",
+        "径向环轧工艺的轴向进给速度如何约束环件尺寸精度？"
+      ],
+      "modeling_decisions": [
+        "复用基线已有类 HotStampingHeatTreatment 与 ManufacturingProcess，避免重复定义热冲压与冷轧工艺。",
+        "排除 decoy 文献中的 M5 蠕变服役寿命概念及具体牌号 22MnB5 / Specimen-A1。"
+      ]
+    },
+    "additions": {
+      "entity_types": [
+        {
+          "code": "AustenitizingHeatingStep",
+          "name": "奥氏体化加热保温工序",
+          "definition": "热冲压热处理中将坯料加热至奥氏体化温度并恒温保温的子工艺类。",
+          "parent": "HotStampingHeatTreatment",
+          "module": "M2 制备与工艺"
+        },
+        {
+          "code": "RadialRingRollingProcess",
+          "name": "径向环轧工艺",
+          "definition": "通过驱动辊与芯辊协同旋转压下实现环件径向减厚与扩径的塑性成形工艺。",
+          "parent": "ManufacturingProcess",
+          "module": "M2 制备与工艺"
+        }
+      ],
+      "relation_types": [],
+      "properties": [],
+      "parameter_catalog": [
+        {
+          "code": "austenitizingHoldingTime",
+          "name": "奥氏体化保温时间",
+          "definition": "热冲压加热阶段坯料在奥氏体化目标温度下保持恒温的工艺时长。",
+          "units": [
+            "min"
+          ],
+          "module": "M2 制备与工艺"
+        },
+        {
+          "code": "axialFeedSpeed",
+          "name": "环轧轴向进给速度",
+          "definition": "径向环轧成形过程中轧辊沿轴向施加进给运动的速率工艺参数。",
+          "units": [
+            "mm/s"
+          ],
+          "module": "M2 制备与工艺"
+        }
+      ]
+    },
+    "evidence": [
+      {
+        "code": "AustenitizingHeatingStep",
+        "source_id": "STEEL_P01",
+        "quote": "The optimal heat treatment process is heating to 910 ◦ C for 5 min.",
+        "modeling_reason": "原文明确热冲压最优加热与保温热处理工序。"
+      },
+      {
+        "code": "austenitizingHoldingTime",
+        "source_id": "STEEL_P01",
+        "quote": "The optimal heat treatment process is heating to 910 ◦ C for 5 min.",
+        "modeling_reason": "原文给出保温时间 5 min 及物理单位 min。"
+      },
+      {
+        "code": "RadialRingRollingProcess",
+        "source_id": "STEEL_P02",
+        "quote": "In the radial ring rolling process, an excessively high rotational speed of the ring promotes increased ovality.",
+        "modeling_reason": "原文描述径向环轧工艺及转速对椭圆度的影响。"
+      },
+      {
+        "code": "axialFeedSpeed",
+        "source_id": "STEEL_P02",
+        "quote": "For axial feed speed V1 = 20 mm/s, dimensional accuracy indices R1 = 0.998 and R2 = 0.976 were obtained.",
+        "modeling_reason": "原文给出轴向进给速度 V1 = 20 mm/s 及单位 mm/s。"
+      }
+    ],
+    "conflicts": []
+  },
+  "null_output": {},
+  "workspace_sha256": "3d64fef0ffda6043456781e3e67ff9a4f456935c1787f01e22047d5a34e96957",
+  "split": "train"
+}

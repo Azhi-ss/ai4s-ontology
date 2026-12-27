@@ -9,6 +9,7 @@ from typing import Any
 from fastapi import HTTPException, Request
 
 from workbench.extraction.literature_service import (
+    MAX_LITERATURE_UPLOAD_BYTES,
     LiteratureUploadTooLargeError,
     LiteratureUploadValidationError,
     validate_domain_slug,
@@ -67,8 +68,38 @@ def attachment_headers(filename: str, download: bool) -> dict[str, str]:
     return {"Content-Disposition": f'attachment; filename="{filename}"'}
 
 
-async def parse_literature_multipart_upload(request: Request) -> ParsedLiteratureUpload:
-    """Validate multipart/form-data upload and extract `file` bytes + optional bibliographic hints."""
+async def read_upload_stream_limited(
+    upload: Any,
+    *,
+    max_bytes: int,
+    chunk_size: int = 65536,
+) -> bytes:
+    """Stream-read an uploaded file in fixed chunks and abort with HTTP 413 immediately if `max_bytes` is exceeded (P2-1)."""
+    buf = bytearray()
+    total = 0
+    while True:
+        chunk = await upload.read(chunk_size)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > max_bytes:
+            raise HTTPException(
+                status_code=413,
+                detail={
+                    "code": "file_too_large",
+                    "message": f"上传文件大小超过上限（最大 {max_bytes // (1024 * 1024)} MB）。",
+                },
+            )
+        buf.extend(chunk)
+    return bytes(buf)
+
+
+async def parse_literature_multipart_upload(
+    request: Request,
+    *,
+    max_bytes: int = MAX_LITERATURE_UPLOAD_BYTES,
+) -> ParsedLiteratureUpload:
+    """Validate multipart/form-data upload and stream-read `file` bytes with strict memory cap."""
     content_type = (request.headers.get("content-type") or "").lower()
     if "multipart/form-data" not in content_type:
         raise HTTPException(
@@ -85,7 +116,7 @@ async def parse_literature_multipart_upload(request: Request) -> ParsedLiteratur
             status_code=400,
             detail={"code": "missing_file", "message": "表单中缺少上传文件字段 `file`。"},
         )
-    raw_bytes = await upload.read()
+    raw_bytes = await read_upload_stream_limited(upload, max_bytes=max_bytes)
     return ParsedLiteratureUpload(
         filename=str(getattr(upload, "filename", None) or "").strip(),
         content=raw_bytes,

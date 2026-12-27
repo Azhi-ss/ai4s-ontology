@@ -12,7 +12,12 @@ import uuid
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import StreamingResponse
 
-from workbench.actor import ActorContext, ensure_owner_or_admin, get_actor_context
+from workbench.actor import (
+    ActorContext,
+    ensure_owner_or_admin,
+    ensure_session_owner,
+    get_actor_context,
+)
 from workbench.api.common import (
     SSE_RESPONSE_HEADERS,
     parse_literature_multipart_upload,
@@ -27,8 +32,10 @@ from workbench.api.extraction_schemas import (
     ExtractionSessionPatchRequest,
     ExtractionSessionSubmitRequest,
 )
+from workbench.auth_migration import claim_legacy_unowned_sessions
 from workbench.config import WorkbenchSettings, get_settings
 from workbench.extraction.academic_search import parallel_academic_search
+from workbench.extraction.attachment_parser import MAX_AGENT_ATTACHMENT_BYTES
 from workbench.extraction.job_manager import (
     ExtractionLockConflictError,
     extraction_job_manager,
@@ -56,6 +63,7 @@ from workbench.extraction.session_store import (
 )
 from workbench.governance.release_service import GateBlockedError
 from workbench.governance.store import read_literature_manifest
+from workbench.qa_engine.llm_config import resolve_whitelisted_model_override
 
 router = APIRouter()
 
@@ -254,15 +262,16 @@ def post_cancel_extraction_job(
 @router.get("/extraction/sessions")
 def get_extraction_sessions(
     domain_id: str | None = Query(default=None),
-    include_all: bool = Query(default=False, alias="all"),
     limit: int = Query(default=50, ge=1, le=200),
     actor: ActorContext = Depends(get_actor_context),
     settings: WorkbenchSettings = Depends(get_settings),
 ) -> dict[str, Any]:
-    """List multi-turn ontology-building sessions stored in SQLite (owner-filtered when auth is enabled)."""
+    """List multi-turn ontology-building sessions strictly scoped to the current account when auth is enabled."""
+    if settings.auth_enabled:
+        claim_legacy_unowned_sessions(settings.data_dir)
     did = validate_optional_domain_id(domain_id)
     sessions = list_extraction_session_records(settings.data_dir, domain_id=did, limit=limit)
-    if settings.auth_enabled and not (include_all and actor.is_admin):
+    if settings.auth_enabled:
         sessions = [
             s for s in sessions if str(s.get("created_by") or "").strip() == actor.owner_key
         ]
@@ -315,7 +324,7 @@ def get_extraction_session_detail(
     """Fetch full multi-turn session detail including messages, candidate papers, materials, and private draft."""
     try:
         sess = get_extraction_session_record(settings.data_dir, session_id)
-        ensure_owner_or_admin(sess.get("created_by"), actor, settings, resource_label="建本体会话")
+        ensure_session_owner(sess.get("created_by"), actor, settings, resource_label="建本体会话")
         return {"session": sess}
     except ValueError as exc:
         raise HTTPException(
@@ -339,7 +348,7 @@ def patch_extraction_session_route(
     """Update target before lock (409 after lock), title, checked candidate papers, or excluded term codes."""
     try:
         existing = get_extraction_session_record(settings.data_dir, session_id)
-        ensure_owner_or_admin(existing.get("created_by"), actor, settings, resource_label="建本体会话")
+        ensure_session_owner(existing.get("created_by"), actor, settings, resource_label="建本体会话")
         updated = patch_ontology_build_session(
             settings.data_dir,
             session_id,
@@ -349,6 +358,7 @@ def patch_extraction_session_route(
             baseline_version=body.baseline_version,
             target_module_id=body.target_module_id,
             title=body.title,
+            pinned=body.pinned,
             selected_candidate_ids=body.selected_candidate_ids,
             excluded_codes=body.excluded_codes,
         )
@@ -381,7 +391,13 @@ def delete_extraction_session_route(
     """Delete a multi-turn ontology-building session and its isolated workspace."""
     try:
         existing = get_extraction_session_record(settings.data_dir, session_id)
-        ensure_owner_or_admin(existing.get("created_by"), actor, settings, resource_label="建本体会话")
+        ensure_session_owner(existing.get("created_by"), actor, settings, resource_label="建本体会话")
+        if existing.get("status") in ("searching", "extracting") or extraction_job_manager.is_session_turn_active(
+            settings.data_dir, session_id
+        ):
+            extraction_job_manager.cancel_session_turn(settings.data_dir, session_id, wait_timeout=5.0)
+            if not extraction_job_manager.is_session_turn_active(settings.data_dir, session_id):
+                force_stop_stale_session_record(settings.data_dir, session_id)
         delete_ontology_build_session(settings.data_dir, session_id)
         return {"ok": True, "session_id": session_id}
     except ExtractionSessionStateError as exc:
@@ -411,13 +427,13 @@ async def post_extraction_session_upload(
     """Upload a local PDF/JATS XML paper and attach it directly to the session's material box and candidates."""
     try:
         existing = get_extraction_session_record(settings.data_dir, session_id)
-        ensure_owner_or_admin(existing.get("created_by"), actor, settings, resource_label="建本体会话")
+        ensure_session_owner(existing.get("created_by"), actor, settings, resource_label="建本体会话")
     except FileNotFoundError as exc:
         raise HTTPException(
             status_code=404,
             detail={"code": "session_not_found", "message": str(exc)},
         ) from exc
-    parsed = await parse_literature_multipart_upload(request)
+    parsed = await parse_literature_multipart_upload(request, max_bytes=MAX_AGENT_ATTACHMENT_BYTES)
     try:
         return upload_session_literature(
             data_dir=settings.data_dir,
@@ -448,7 +464,7 @@ def post_extraction_session_message(
     """Execute a conversational turn (paper search/selection, initial FreeHand build, or oral refinement) and return JSON."""
     try:
         existing = get_extraction_session_record(settings.data_dir, session_id)
-        ensure_owner_or_admin(existing.get("created_by"), actor, settings, resource_label="建本体会话")
+        ensure_session_owner(existing.get("created_by"), actor, settings, resource_label="建本体会话")
         return process_session_message(
             data_dir=settings.data_dir,
             corpus_dir=settings.corpus_dir,
@@ -458,6 +474,7 @@ def post_extraction_session_message(
             content=body.content,
             action=body.action,
             selected_candidate_ids=body.selected_candidate_ids,
+            model_id=body.model_id,
             direct_bypass=body.direct_bypass,
             stub_mode=body.stub_mode,
             stub_delay_ms=body.stub_delay_ms,
@@ -498,7 +515,7 @@ def stream_extraction_session_message(
     """SSE streaming endpoint for conversational ontology-building turns (pushes stage, log, metrics, done/error)."""
     try:
         sess = get_extraction_session_record(settings.data_dir, session_id)
-        ensure_owner_or_admin(sess.get("created_by"), actor, settings, resource_label="建本体会话")
+        ensure_session_owner(sess.get("created_by"), actor, settings, resource_label="建本体会话")
     except ValueError as exc:
         raise HTTPException(
             status_code=400,
@@ -523,6 +540,14 @@ def stream_extraction_session_message(
             status_code=status.HTTP_409_CONFLICT,
             detail={"code": "session_busy", "message": "当前会话正在处理上一轮请求，请等待完成后再发送。"},
         )
+    if body.model_id and body.model_id.strip():
+        try:
+            resolve_whitelisted_model_override(settings.data_dir, body.model_id)
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=422,
+                detail={"code": "invalid_model_id", "message": str(exc)},
+            ) from exc
 
     active_turn = extraction_job_manager.get_active_session_turn(settings.data_dir, session_id)
     if active_turn is not None:
@@ -565,6 +590,7 @@ def stream_extraction_session_message(
                 content=clean_text,
                 action=body.action,
                 selected_candidate_ids=body.selected_candidate_ids,
+                model_id=body.model_id,
                 direct_bypass=body.direct_bypass,
                 stub_mode=body.stub_mode,
                 stub_delay_ms=body.stub_delay_ms,
@@ -648,7 +674,7 @@ def post_stop_extraction_session(
     """Explicitly stop an in-flight builder session turn, persist stopped status, and clear `extracting` state."""
     try:
         existing = get_extraction_session_record(settings.data_dir, session_id)
-        ensure_owner_or_admin(existing.get("created_by"), actor, settings, resource_label="建本体会话")
+        ensure_session_owner(existing.get("created_by"), actor, settings, resource_label="建本体会话")
     except ValueError as exc:
         raise HTTPException(
             status_code=400,
@@ -693,7 +719,7 @@ def post_submit_extraction_session_draft(
     """Explicitly submit the session's private draft to `变更与发版` (`draft_for_audit`), running G01–G10 dangling check."""
     try:
         existing = get_extraction_session_record(settings.data_dir, session_id)
-        ensure_owner_or_admin(existing.get("created_by"), actor, settings, resource_label="建本体会话")
+        ensure_session_owner(existing.get("created_by"), actor, settings, resource_label="建本体会话")
         return submit_session_draft(
             data_dir=settings.data_dir,
             corpus_dir=settings.corpus_dir,

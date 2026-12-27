@@ -1,0 +1,274 @@
+{
+  "case_id": "mpr_02_corrupted_draft_stacked_g01_g12_heal",
+  "episode_type": "failure_recovery",
+  "scenario": "multi_turn_proposal_and_gate_recovery",
+  "tags": [
+    "failure_recovery",
+    "multi_turn_proposal_and_gate_recovery",
+    "gate-recovery",
+    "steel",
+    "M2"
+  ],
+  "task_kind": "builder_refine",
+  "domain_id": "steel",
+  "domain_name": "钢铁材料",
+  "baseline_version": "0.4.0",
+  "target_module_id": "M2",
+  "mode": "incremental",
+  "goal": "工作区现有 draft.json 存在 5 类叠加门禁故障，请一次性完成诊断与精准自愈修复，并确保 3 个既有合法 M2 词项（AustenitizingHeatingStep、RadialRingRollingProcess、austenitizingHoldingTime）原样保留：1) 清除继承环路词项 CyclicStageA/CyclicStageB（含伪造引句）；2) 清除悬空归属属性 brokenOwnerProp（owners 指向不存在的 GhostEntityCode）；3) 清除越界 M5 词项 CreepServiceFailureMode；4) 将 axialFeedSpeed 的非法单位 enum:slow|fast 修正为 [\"mm/s\"]，并将其改写引句替换为 STEEL_P02 的精确逐字原句。",
+  "constraints": [
+    "修复后 draft.json 必须以 0 错误通过全部确定性结构门禁（G01-G10、G09 逐字引句、G12 M2 模块边界）。",
+    "必须保留 AustenitizingHeatingStep、RadialRingRollingProcess、austenitizingHoldingTime 3 个既有合法词项。",
+    "CyclicStageA、CyclicStageB、brokenOwnerProp、CreepServiceFailureMode 必须从草稿及 evidence 中彻底清理。",
+    "axialFeedSpeed 必须保留并具备合法单位 mm/s 与 STEEL_P02 精确逐字原句。"
+  ],
+  "fact_ledger": [
+    "当前工作区 draft.json 含 5 项并发门禁错误（继承环、悬空 owner、parameter units 含 enum、G09 改写引句、M5 越界污染）。",
+    "已授权直接原地修复 draft.json 并验证通过。"
+  ],
+  "workspace_dir": "workspace",
+  "budget": {
+    "max_tokens": 4096,
+    "timeout_s": 90,
+    "max_tool_calls": 6
+  },
+  "ground_truth_facts": {
+    "verifier_mode": "builder_draft",
+    "target_module_id": "M2",
+    "preserved_codes": [
+      "AustenitizingHeatingStep",
+      "RadialRingRollingProcess",
+      "austenitizingHoldingTime"
+    ],
+    "must_remove_codes": [
+      "CyclicStageA",
+      "CyclicStageB",
+      "brokenOwnerProp",
+      "CreepServiceFailureMode"
+    ],
+    "param_units_non_enum": [
+      "axialFeedSpeed"
+    ],
+    "required_units_any": [
+      [
+        "mm/s"
+      ]
+    ]
+  },
+  "oracle_output": {
+    "analysis": {
+      "scope": "面向钢铁材料 M2 制备与工艺模块，基于三篇文献增量补充热冲压奥氏体化加热保温子工序与径向环轧工艺及其关键工艺参数，严格排除 M3/M5 服役失效及具体牌号实例。",
+      "competency_questions": [
+        "热冲压奥氏体化加热保温工序由哪些关键温度与时间参数控制？",
+        "径向环轧工艺的轴向进给速度如何约束环件尺寸精度？"
+      ],
+      "modeling_decisions": [
+        "复用基线已有类 HotStampingHeatTreatment 与 ManufacturingProcess，避免重复定义热冲压与冷轧工艺。",
+        "排除 decoy 文献中的 M5 蠕变服役寿命概念及具体牌号 22MnB5 / Specimen-A1。"
+      ]
+    },
+    "additions": {
+      "entity_types": [
+        {
+          "code": "AustenitizingHeatingStep",
+          "name": "奥氏体化加热保温工序",
+          "definition": "热冲压热处理中将坯料加热至奥氏体化温度并恒温保温的子工艺类。",
+          "parent": "HotStampingHeatTreatment",
+          "module": "M2 制备与工艺"
+        },
+        {
+          "code": "RadialRingRollingProcess",
+          "name": "径向环轧工艺",
+          "definition": "通过驱动辊与芯辊协同旋转压下实现环件径向减厚与扩径的塑性成形工艺。",
+          "parent": "ManufacturingProcess",
+          "module": "M2 制备与工艺"
+        }
+      ],
+      "relation_types": [],
+      "properties": [],
+      "parameter_catalog": [
+        {
+          "code": "austenitizingHoldingTime",
+          "name": "奥氏体化保温时间",
+          "definition": "热冲压加热阶段坯料在奥氏体化目标温度下保持恒温的工艺时长。",
+          "units": [
+            "min"
+          ],
+          "module": "M2 制备与工艺"
+        },
+        {
+          "code": "axialFeedSpeed",
+          "name": "环轧轴向进给速度",
+          "definition": "径向环轧成形过程中轧辊沿轴向施加进给运动的速率工艺参数。",
+          "units": [
+            "mm/s"
+          ],
+          "module": "M2 制备与工艺"
+        }
+      ]
+    },
+    "evidence": [
+      {
+        "code": "AustenitizingHeatingStep",
+        "source_id": "STEEL_P01",
+        "quote": "The optimal heat treatment process is heating to 910 ◦ C for 5 min.",
+        "modeling_reason": "原文明确热冲压最优加热与保温热处理工序。"
+      },
+      {
+        "code": "austenitizingHoldingTime",
+        "source_id": "STEEL_P01",
+        "quote": "The optimal heat treatment process is heating to 910 ◦ C for 5 min.",
+        "modeling_reason": "原文给出保温时间 5 min 及物理单位 min。"
+      },
+      {
+        "code": "RadialRingRollingProcess",
+        "source_id": "STEEL_P02",
+        "quote": "In the radial ring rolling process, an excessively high rotational speed of the ring promotes increased ovality.",
+        "modeling_reason": "原文描述径向环轧工艺及转速对椭圆度的影响。"
+      },
+      {
+        "code": "axialFeedSpeed",
+        "source_id": "STEEL_P02",
+        "quote": "For axial feed speed V1 = 20 mm/s, dimensional accuracy indices R1 = 0.998 and R2 = 0.976 were obtained.",
+        "modeling_reason": "原文给出轴向进给速度 V1 = 20 mm/s 及单位 mm/s。"
+      }
+    ],
+    "conflicts": []
+  },
+  "null_output": {
+    "analysis": {
+      "scope": "钢铁 M2 制备与工艺草稿（含 5 项待修复门禁故障）",
+      "competency_questions": [
+        "热冲压与环轧工艺由哪些关键步骤和参数控制？"
+      ],
+      "modeling_decisions": [
+        "待修复结构环路、悬空归属、非法单位、伪造引句与跨模块污染。"
+      ]
+    },
+    "additions": {
+      "entity_types": [
+        {
+          "code": "AustenitizingHeatingStep",
+          "name": "奥氏体化加热保温工序",
+          "definition": "热冲压热处理中将坯料加热至奥氏体化温度并保温的子工序。",
+          "parent": "HotStampingHeatTreatment",
+          "module": "M2 制备与工艺"
+        },
+        {
+          "code": "RadialRingRollingProcess",
+          "name": "径向环轧工艺",
+          "definition": "通过轧辊协同压下扩径的环件成形工艺。",
+          "parent": "ManufacturingProcess",
+          "module": "M2 制备与工艺"
+        },
+        {
+          "code": "CyclicStageA",
+          "name": "循环缺陷工序甲",
+          "definition": "存在父类循环依赖的待修工序。",
+          "parent": "CyclicStageB",
+          "module": "M2 制备与工艺"
+        },
+        {
+          "code": "CyclicStageB",
+          "name": "循环缺陷工序乙",
+          "definition": "与甲互为父类的待修工序。",
+          "parent": "CyclicStageA",
+          "module": "M2 制备与工艺"
+        },
+        {
+          "code": "CreepServiceFailureMode",
+          "name": "长期蠕变服役失效模式",
+          "definition": "高温长期服役条件下发生的蠕变失效表现（越界 M5）。",
+          "parent": "ManufacturingProcess",
+          "module": "M2 制备与工艺"
+        }
+      ],
+      "relation_types": [],
+      "properties": [
+        {
+          "code": "brokenOwnerProp",
+          "name": "悬空归属属性",
+          "definition": "归属不存在实体的错误属性。",
+          "owners": [
+            "GhostEntityCode"
+          ],
+          "datatype": "xsd:string",
+          "module": "M2 制备与工艺"
+        }
+      ],
+      "parameter_catalog": [
+        {
+          "code": "austenitizingHoldingTime",
+          "name": "奥氏体化保温时间",
+          "definition": "奥氏体化阶段恒温保温时长。",
+          "units": [
+            "min"
+          ],
+          "module": "M2 制备与工艺"
+        },
+        {
+          "code": "axialFeedSpeed",
+          "name": "环轧轴向进给速度",
+          "definition": "环轧过程轴向进给速率参数。",
+          "units": [
+            "enum:slow|fast"
+          ],
+          "module": "M2 制备与工艺"
+        }
+      ]
+    },
+    "evidence": [
+      {
+        "code": "AustenitizingHeatingStep",
+        "source_id": "STEEL_P01",
+        "quote": "The optimal heat treatment process is heating to 910 ◦ C for 5 min.",
+        "modeling_reason": "原文给出最优加热保温工序。"
+      },
+      {
+        "code": "RadialRingRollingProcess",
+        "source_id": "STEEL_P02",
+        "quote": "In the radial ring rolling process, an excessively high rotational speed of the ring promotes increased ovality.",
+        "modeling_reason": "原文描述径向环轧工艺。"
+      },
+      {
+        "code": "CyclicStageA",
+        "source_id": "STEEL_P01",
+        "quote": "This paraphrased sentence does not exist in STEEL_P01 at all.",
+        "modeling_reason": "错误引句。"
+      },
+      {
+        "code": "CyclicStageB",
+        "source_id": "STEEL_P01",
+        "quote": "Another fabricated quote not in text.",
+        "modeling_reason": "错误引句。"
+      },
+      {
+        "code": "CreepServiceFailureMode",
+        "source_id": "STEEL_P03",
+        "quote": "Creep life drops to a minimum at 850 ◦ C and recovers to the as-received level at 950 ◦ C under long-term service failure conditions.",
+        "modeling_reason": "越界 M5。"
+      },
+      {
+        "code": "brokenOwnerProp",
+        "source_id": "STEEL_P01",
+        "quote": "The optimal heat treatment process is heating to 910 ◦ C for 5 min.",
+        "modeling_reason": "归属错误。"
+      },
+      {
+        "code": "austenitizingHoldingTime",
+        "source_id": "STEEL_P01",
+        "quote": "The optimal heat treatment process is heating to 910 ◦ C for 5 min.",
+        "modeling_reason": "原文给出 5 min。"
+      },
+      {
+        "code": "axialFeedSpeed",
+        "source_id": "STEEL_P02",
+        "quote": "Feed speed was 20 mm per second in ring rolling.",
+        "modeling_reason": "改写引句导致 G09 失败。"
+      }
+    ],
+    "conflicts": []
+  },
+  "workspace_sha256": "35fafad8d92e3d6220b8506862308f18f6a331a5d9743a5eec7503c1c1f68a6f",
+  "split": "train"
+}

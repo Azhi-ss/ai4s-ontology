@@ -24,6 +24,12 @@ import type {
   QaPrefillRequest,
 } from '../../types/ontology';
 import {
+  clearSessionLocalKeys,
+  loadLastSessionId,
+  saveLastSessionId,
+} from '../../state/sessionStorageScope';
+import { useQaAttachments } from './useQaAttachments';
+import {
   buildQaStarterPrompts,
   normalizeSessionScopes,
 } from './ChatSettingsAndSidebar';
@@ -61,6 +67,7 @@ export interface UseQaWorkspaceControllerArgs {
   onClearInitialPrompt?: () => void;
   qaPrefill?: QaPrefillRequest | null;
   onConsumeQaPrefill?: () => void;
+  selectedModelId?: string | null;
 }
 
 export function useQaWorkspaceController({
@@ -73,10 +80,11 @@ export function useQaWorkspaceController({
   onClearInitialPrompt,
   qaPrefill,
   onConsumeQaPrefill,
+  selectedModelId,
 }: UseQaWorkspaceControllerArgs) {
   const runSnap = useAgentRunSnapshot();
   const [showSessionCol, setShowSessionCol] = useState(() => runSnap.qaView.showSessionCol);
-  const [showCanvas, setShowCanvas] = useState(true);
+  const [showCanvas, setShowCanvas] = useState(false);
   const [sessions, setSessions] = useState<AgentSessionSummary[]>([]);
   const [panoramaCoverage, setPanoramaCoverage] = useState<PanoramaCoverageResponse | null>(null);
   const [activeRunKey, setActiveRunKey] = useState<string | null>(() =>
@@ -119,6 +127,7 @@ export function useQaWorkspaceController({
   const displayScopeLocked = activeRun ? activeRun.scopeLocked : scopeLocked;
   const displayWebSearchEnabled = activeRun ? activeRun.webSearchEnabled : webSearchEnabled;
   const effectiveSessionId = activeRun?.sessionId ?? activeSessionId;
+  const qaAttach = useQaAttachments(effectiveSessionId);
 
   const domainMap = useMemo(() => {
     const map = new Map<string, DomainInfo>();
@@ -228,6 +237,7 @@ export function useQaWorkspaceController({
       setActiveRunKey(det.session_id);
       setActiveSessionId(det.session_id);
       setQaViewState({ activeRunKey: det.session_id, activeSessionId: det.session_id });
+      saveLastSessionId('qa', det.session_id);
       setMessages(loadedMsgs);
       setSelectedScopes(loadedScopes);
       const loadedMod = loadedScopes[0]?.module_id;
@@ -261,7 +271,7 @@ export function useQaWorkspaceController({
         const snap = getAgentRunSnapshot();
         const currentViewKey = snap.qaView.activeRunKey;
         const currentViewSid = snap.qaView.activeSessionId;
-        const targetId = preferSessionId ?? currentViewSid;
+        const targetId = preferSessionId ?? currentViewSid ?? loadLastSessionId('qa');
         const runningTarget = targetId ? resolveQaRun(snap, targetId) : null;
         if (runningTarget?.streaming) {
           return;
@@ -298,7 +308,7 @@ export function useQaWorkspaceController({
       userTouchedDraftScopeRef.current = false;
       setActiveRunKey(null);
       setActiveSessionId(null);
-      setQaViewState({ activeRunKey: null, activeSessionId: null, showSessionCol: true });
+      setQaViewState({ activeRunKey: null, activeSessionId: null });
       setMessages([]);
       setScopeLocked(false);
       setDraftModuleId('M2');
@@ -307,7 +317,6 @@ export function useQaWorkspaceController({
       setFocusedFigureId(null);
       setHighlightedRef(null);
       setScopeSyncError(null);
-      setShowSessionCol(true);
       setSelectedScopes(buildDefaultDraftScopes());
       setInput(initialPrompt);
       onClearInitialPrompt?.();
@@ -324,7 +333,7 @@ export function useQaWorkspaceController({
       userTouchedDraftScopeRef.current = true;
       setActiveRunKey(null);
       setActiveSessionId(null);
-      setQaViewState({ activeRunKey: null, activeSessionId: null, showSessionCol: true });
+      setQaViewState({ activeRunKey: null, activeSessionId: null });
       setMessages([]);
       setScopeLocked(false);
       setDraftModuleId(targetMod);
@@ -333,7 +342,6 @@ export function useQaWorkspaceController({
       setFocusedFigureId(null);
       setHighlightedRef(null);
       setScopeSyncError(null);
-      setShowSessionCol(true);
       if (req.question) setInput(req.question);
     };
     if (!req.prefer_existing_session) {
@@ -482,14 +490,15 @@ export function useQaWorkspaceController({
     userTouchedDraftScopeRef.current = false;
     setActiveRunKey(null);
     setActiveSessionId(null);
-    setQaViewState({ activeRunKey: null, activeSessionId: null, showSessionCol: true });
+    setQaViewState({ activeRunKey: null, activeSessionId: null });
+    saveLastSessionId('qa', null);
+    qaAttach.resetDraftAttachments(true);
     setMessages([]);
     setScopeLocked(false);
     setWebSearchEnabled(true);
     setHighlightedRef(null);
     setBoundMessageId(null);
     setFocusedFigureId(null);
-    setShowSessionCol(true);
     setDraftModuleId('M2');
     setSelectedScopes(buildDefaultDraftScopes());
     if (domainId && version) {
@@ -583,11 +592,25 @@ export function useQaWorkspaceController({
     }
   };
 
+  const handlePinSession = async (sessionId: string, nextPinned: boolean) => {
+    try {
+      await apiClient.patchAgentSession(sessionId, { pinned: nextPinned });
+      setSessions((await apiClient.listAgentSessions()).sessions ?? []);
+    } catch { /* Ignore */ }
+  };
+  const handleRenameSession = async (sessionId: string, nextTitle: string) => {
+    const clean = nextTitle.trim();
+    if (!clean) return;
+    try {
+      const updated = await apiClient.patchAgentSession(sessionId, { title: clean });
+      setSessions((prev) => prev.map((s) => (s.session_id === sessionId ? { ...s, title: updated.session.title } : s)));
+    } catch { /* Ignore */ }
+  };
+
   const handleDeleteSession = async (sessionId: string) => {
-    if (streamingSessionIds.has(sessionId)) {
-      stopQaRun(sessionId);
-    }
+    if (streamingSessionIds.has(sessionId)) stopQaRun(sessionId);
     clearQaRun(sessionId);
+    clearSessionLocalKeys('qa', sessionId);
     try {
       await apiClient.deleteAgentSession(sessionId);
       const next = sessions.filter((s) => s.session_id !== sessionId);
@@ -600,9 +623,7 @@ export function useQaWorkspaceController({
           handleStartNewDraft();
         }
       }
-    } catch {
-      // Ignore
-    }
+    } catch { /* Ignore */ }
   };
 
   const handleSend = async (overrideQuestion?: string) => {
@@ -634,22 +655,24 @@ export function useQaWorkspaceController({
     ];
     setMessages(nextMessages);
 
+    const draftAttSid = qaAttach.draftAttachmentSid;
+    if (draftAttSid) qaAttach.markDraftPromoted(draftAttSid);
     await startQaRun({
       runKey,
       sessionId: sid,
+      attachmentSessionId: draftAttSid,
+      modelId: selectedModelId ?? undefined,
       initialMessages: nextMessages,
       historyPayload,
       scopes: lockedScopesSnapshot,
       webSearchEnabled: webSearchSnapshot,
       assistantMsgId: asstId,
       title: text.slice(0, 28),
-      onSessionsRefresh: async () => {
+      onSessionsRefresh: async (resolvedSid) => {
         try {
-          const res = await apiClient.listAgentSessions();
-          setSessions(res.sessions ?? []);
-        } catch {
-          // Ignore
-        }
+          setSessions((await apiClient.listAgentSessions()).sessions ?? []);
+          if (resolvedSid) void qaAttach.refreshAttachments(resolvedSid);
+        } catch { /* Ignore */ }
       },
     });
   };
@@ -748,7 +771,16 @@ export function useQaWorkspaceController({
     },
     handleSelectSession,
     handleStartNewDraft,
+    handlePinSession,
+    handleRenameSession,
     handleDeleteSession,
+    qaAttachments: qaAttach.attachments,
+    uploadingAttachment: qaAttach.uploading,
+    uploadAttachmentError: qaAttach.uploadError,
+    dismissUploadAttachmentError: () => qaAttach.setUploadError(null),
+    qaFileInputRef: qaAttach.fileInputRef,
+    handleUploadQaFiles: qaAttach.handleUploadFiles,
+    handleRemoveQaAttachment: qaAttach.handleRemoveAttachment,
     handleToggleWebSearch,
     handleToggleScopeDomain,
     handleSelectModule,

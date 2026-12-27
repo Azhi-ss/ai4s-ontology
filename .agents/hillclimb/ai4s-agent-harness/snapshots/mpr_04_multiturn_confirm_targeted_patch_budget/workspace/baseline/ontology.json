@@ -1,0 +1,38 @@
+{
+  "bundle_format": "ontology-bundle-1",
+  "domain_id": "lfp",
+  "domain_name": "磷酸铁锂",
+  "version": "0.2.0",
+  "root_code": "ManufacturingProcess",
+  "entity_types": [
+    {
+      "code": "ManufacturingProcess",
+      "name": "制备工艺",
+      "definition": "正极材料制备顶层类。",
+      "parent": null,
+      "module": "M2 制备与工艺"
+    },
+    {
+      "code": "ThermalStage",
+      "name": "热处理工段",
+      "definition": "高温烧结与热解通用工段类。",
+      "parent": "ManufacturingProcess",
+      "module": "M2 制备与工艺"
+    },
+    {
+      "code": "SurfaceModificationStage",
+      "name": "表面包覆改性工段",
+      "definition": "在正极颗粒表面构筑功能包覆层的制备工段类。",
+      "parent": "ManufacturingProcess",
+      "module": "M2 制备与工艺"
+    }
+  ],
+  "relation_types": [],
+  "properties": [],
+  "parameter_catalog": [],
+  "sources": [],
+  "emmo": {},
+  "domain_rules": "",
+  "metadata": {},
+  "sha256": "dfd8f872a4551c050433ab018a2700fe9089ff3e9e56f12ef3f2aa34e7041d6f"
+}

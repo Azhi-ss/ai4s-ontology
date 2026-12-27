@@ -485,6 +485,7 @@ def build_strict_seatbelt_profile(
 (deny file-write*
   (subpath "{_sbpl_path(data_real / '.git')}")
   (subpath "{_sbpl_path(repo_real)}")
+  (subpath "{_sbpl_path(sess_real / 'uploads')}")
   (literal "{_sbpl_path(sess_real / 'CATALOG.md')}")
   (literal "{_sbpl_path(sess_real / 'qa_search.py')}")
   (literal "{_sbpl_path(sess_real / 'qa_cite.py')}")

@@ -8,6 +8,10 @@ import {
   stopBuilderRun,
   syncBuilderSessionSnapshot,
 } from '../../state/agentRunManager';
+import {
+  clearSessionLocalKeys,
+  saveLastSessionId,
+} from '../../state/sessionStorageScope';
 import type {
   AtlasModuleId,
   DomainInfo,
@@ -36,6 +40,10 @@ interface UseBuilderSessionActionsArgs {
   draftColdDomainName: string;
   draftTargetModuleId: AtlasModuleId | '';
   input: string;
+  selectedModelId?: string | null;
+  pendingFiles?: File[];
+  getPendingFiles?: () => File[];
+  onClearPendingFiles?: () => void;
   skipInitialAutoSelectRef: React.MutableRefObject<boolean>;
   setSessions: React.Dispatch<React.SetStateAction<ExtractionSessionSummary[]>>;
   setActiveSession: React.Dispatch<React.SetStateAction<ExtractionSessionDetail | null>>;
@@ -79,6 +87,10 @@ export function useBuilderSessionActions(args: UseBuilderSessionActionsArgs) {
     draftColdDomainName,
     draftTargetModuleId,
     input,
+    selectedModelId,
+    pendingFiles = [],
+    getPendingFiles,
+    onClearPendingFiles,
     skipInitialAutoSelectRef,
     setSessions,
     setActiveSession,
@@ -89,7 +101,6 @@ export function useBuilderSessionActions(args: UseBuilderSessionActionsArgs) {
     setDraftColdIdIsCustom,
     setDraftColdDomainName,
     setDraftTargetModuleId,
-    setShowSessionCol,
     setShowCanvas,
     setUserCollapsedCanvas,
     setCanvasTab,
@@ -132,12 +143,6 @@ export function useBuilderSessionActions(args: UseBuilderSessionActionsArgs) {
         }
         setDraftColdDomainName(sess.domain_name || '');
       }
-      const hasContent =
-        (sess.materials?.length ?? 0) > 0 || Boolean(sess.private_draft?.draft);
-      if (hasContent) {
-        setShowCanvas(true);
-        setUserCollapsedCanvas(false);
-      }
     },
     [
       setDraftBaselineVersion,
@@ -147,8 +152,6 @@ export function useBuilderSessionActions(args: UseBuilderSessionActionsArgs) {
       setDraftDomainId,
       setDraftMode,
       setDraftTargetModuleId,
-      setShowCanvas,
-      setUserCollapsedCanvas,
     ],
   );
 
@@ -194,6 +197,25 @@ export function useBuilderSessionActions(args: UseBuilderSessionActionsArgs) {
     return created.session;
   };
 
+  const drainPendingFilesIntoSession = async (
+    sess: ExtractionSessionDetail,
+  ): Promise<ExtractionSessionDetail> => {
+    const queued = getPendingFiles ? getPendingFiles() : pendingFiles;
+    if (!queued || queued.length === 0) return sess;
+    let updated = sess;
+    for (const file of queued) {
+      const fd = new FormData();
+      fd.append('file', file);
+      const upRes = await apiClient.uploadExtractionSessionLiterature(updated.session_id, fd);
+      updated = upRes.session;
+    }
+    setActiveSession(updated);
+    syncBuilderSessionSnapshot(updated);
+    onClearPendingFiles?.();
+    setUploadNotice(`已将 ${queued.length} 份暂存文件上传至本会话材料箱。`);
+    return updated;
+  };
+
   const handleConfirmSwitchTarget = async (sel: SwitchTargetSelection) => {
     if (runningTurn || creatingSession) return;
     setCreatingSession(true);
@@ -205,15 +227,18 @@ export function useBuilderSessionActions(args: UseBuilderSessionActionsArgs) {
           : { mode: 'cold_start', domain_id: sel.coldDomainId || undefined, domain_name: sel.coldDomainName, target_module_id: sel.targetModuleId },
       );
       setSwitchTargetOpen(false);
-      setActiveSession(created.session);
-      setBuilderViewState({ activeSessionId: created.session.session_id });
+      let sess = created.session;
+      setActiveSession(sess);
+      setBuilderViewState({ activeSessionId: sess.session_id });
+      saveLastSessionId('builder', sess.session_id);
       const userEnteredSlug = sel.mode === 'cold_start' && Boolean(sel.coldDomainId.trim());
       setDraftColdDomainId(userEnteredSlug ? sel.coldDomainId.trim() : '');
       setDraftColdIdIsCustom(userEnteredSlug);
-      syncFormWithSession(created.session, { preserveCustomColdId: userEnteredSlug });
+      syncFormWithSession(sess, { preserveCustomColdId: userEnteredSlug });
       setShowCanvas(false);
       setUserCollapsedCanvas(false);
       setInput('');
+      sess = await drainPendingFilesIntoSession(sess);
       await refreshSessionsList();
     } catch (err) {
       setErrorBanner(err instanceof Error ? err.message : '切换目标并创建新会话失败');
@@ -227,8 +252,10 @@ export function useBuilderSessionActions(args: UseBuilderSessionActionsArgs) {
     setCreatingSession(true);
     setErrorBanner(null);
     try {
-      const sess = await ensureSessionOnServer();
+      let sess = await ensureSessionOnServer();
       setBuilderViewState({ activeSessionId: sess.session_id });
+      saveLastSessionId('builder', sess.session_id);
+      sess = await drainPendingFilesIntoSession(sess);
       await refreshSessionsList();
     } catch (err) {
       setErrorBanner(err instanceof Error ? err.message : '创建单模块建模会话失败');
@@ -240,13 +267,14 @@ export function useBuilderSessionActions(args: UseBuilderSessionActionsArgs) {
   const handleStartNewSessionDraft = () => {
     skipInitialAutoSelectRef.current = true;
     setActiveSession(null);
-    setShowSessionCol(true);
-    setBuilderViewState({ activeSessionId: null, showSessionCol: true });
+    setBuilderViewState({ activeSessionId: null });
+    saveLastSessionId('builder', null);
     setShowCanvas(false);
     setUserCollapsedCanvas(false);
     setErrorBanner(null);
     setSubmitConflict(null);
     setUploadNotice(null);
+    onClearPendingFiles?.();
     setInput('');
     const dom = domains.find((d) => d.id === currentDomainId) ?? domains[0];
     setDraftMode('incremental');
@@ -265,6 +293,7 @@ export function useBuilderSessionActions(args: UseBuilderSessionActionsArgs) {
     setSubmitConflict(null);
     setUploadNotice(null);
     setBuilderViewState({ activeSessionId: sessionId });
+    saveLastSessionId('builder', sessionId);
     const snap = getAgentRunSnapshot();
     const existingRun = snap.builderRuns[sessionId];
     if (existingRun?.sessionSnapshot) {
@@ -293,6 +322,38 @@ export function useBuilderSessionActions(args: UseBuilderSessionActionsArgs) {
     }
   };
 
+  const handlePinSession = async (sessionId: string, nextPinned: boolean) => {
+    setErrorBanner(null);
+    try {
+      const patched = await apiClient.patchExtractionSession(sessionId, { pinned: nextPinned });
+      if (activeSession?.session_id === sessionId) {
+        setActiveSession(patched.session);
+        syncBuilderSessionSnapshot(patched.session);
+      }
+      await refreshSessionsList();
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : '更新置顶状态失败');
+    }
+  };
+
+  const handleRenameSession = async (sessionId: string, nextTitle: string) => {
+    const clean = nextTitle.trim();
+    if (!clean) return;
+    setErrorBanner(null);
+    try {
+      const patched = await apiClient.patchExtractionSession(sessionId, { title: clean });
+      if (activeSession?.session_id === sessionId) {
+        setActiveSession(patched.session);
+        syncBuilderSessionSnapshot(patched.session);
+      }
+      setSessions((prev) =>
+        prev.map((s) => (s.session_id === sessionId ? { ...s, title: patched.session.title } : s)),
+      );
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : '重命名会话失败');
+    }
+  };
+
   const handleDeleteSession = async (sessionId: string) => {
     const targetSummary = sessions.find((s) => s.session_id === sessionId);
     const needsStop =
@@ -305,6 +366,7 @@ export function useBuilderSessionActions(args: UseBuilderSessionActionsArgs) {
       await stopBuilderRun(sessionId);
     }
     clearBuilderRun(sessionId);
+    clearSessionLocalKeys('builder', sessionId);
     try {
       await apiClient.deleteExtractionSession(sessionId);
       const nextList = sessions.filter((s) => s.session_id !== sessionId);
@@ -332,8 +394,14 @@ export function useBuilderSessionActions(args: UseBuilderSessionActionsArgs) {
     setSubmitConflict(null);
 
     try {
-      const sess = await ensureSessionOnServer();
+      let sess = await ensureSessionOnServer();
       setBuilderViewState({ activeSessionId: sess.session_id });
+      saveLastSessionId('builder', sess.session_id);
+      const beforeUploadCount = sess.materials?.length ?? 0;
+      sess = await drainPendingFilesIntoSession(sess);
+      if ((sess.materials?.length ?? 0) !== beforeUploadCount) {
+        await refreshSessionsList();
+      }
       const isConfirmSelectionAction = opts.action === 'start_extraction';
       const selectedIds = isConfirmSelectionAction
         ? (sess.candidate_papers ?? []).filter((c) => c.selected).map((c) => c.candidate_id)
@@ -348,6 +416,7 @@ export function useBuilderSessionActions(args: UseBuilderSessionActionsArgs) {
           content: cleanText || '确认选文并开始建本体',
           action: opts.action ?? 'auto',
           selected_candidate_ids: selectedIds,
+          model_id: selectedModelId ?? undefined,
         },
         onSessionDone: (doneSession, turnKind) => {
           if (getAgentRunSnapshot().builderView.activeSessionId === doneSession.session_id) {
@@ -376,6 +445,8 @@ export function useBuilderSessionActions(args: UseBuilderSessionActionsArgs) {
     handleConfirmCreateSession,
     handleStartNewSessionDraft,
     handleSelectSession,
+    handlePinSession,
+    handleRenameSession,
     handleStopTurn,
     handleDeleteSession,
     executeTurn,

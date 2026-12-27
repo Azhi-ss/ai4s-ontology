@@ -99,7 +99,23 @@
 .builder-clean-root .builder-canvas-body {
   gap: 18px;
   padding: 18px 20px 24px;
-  max-height: min(78vh, 760px);
+  max-height: none;
+}
+
+@media (min-width: 761px) {
+  .builder-clean-root .builder-canvas-body {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow-y: auto;
+  }
+}
+
+@media (max-width: 760px) {
+  .builder-clean-root .builder-canvas-body {
+    flex: none;
+    height: auto;
+    overflow-y: visible;
+  }
 }
 
 /* Flatten nested boxes inside the canvas (<= 2 border layers) */
@@ -257,21 +273,27 @@
 }
 
 /* ---------- Responsive ---------- */
-@media (max-width: 960px) {
+@media (max-width: 1180px) {
   .builder-clean-root .builder-toolbar {
     padding: 10px 16px;
   }
 
   .builder-clean-root .chat-main-stream {
-    padding: 16px 18px;
+    padding: 12px 14px 10px;
+    gap: 10px;
   }
 
   .builder-clean-root .builder-canvas-header {
-    padding: 18px 18px 0;
+    gap: 10px;
+    padding: 14px 14px 0;
+  }
+
+  .builder-clean-root .builder-canvas-tabs {
+    gap: 14px;
   }
 
   .builder-clean-root .builder-canvas-body {
-    padding: 16px 18px 20px;
+    padding: 14px 14px 18px;
   }
 }
 

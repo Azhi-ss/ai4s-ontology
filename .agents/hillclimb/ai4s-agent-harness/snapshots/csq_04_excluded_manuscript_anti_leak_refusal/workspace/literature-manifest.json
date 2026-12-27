@@ -1,0 +1,41 @@
+{
+  "domain_id": "lfp",
+  "baseline_version": "0.3.0",
+  "generated_at": "2026-12-27T00:00:00Z",
+  "entries": [
+    {
+      "source_id": "LFP_PYR_01",
+      "code_number": "LFP_PYR_01",
+      "doi": null,
+      "inclusion_status": "included",
+      "exclusion_reason": null,
+      "sha256": "8dc2e1f6adac3629582a9e7bbc56064f8dfcf923e25ec200b805e3636775425a",
+      "corpus_rel_path": "papers/LFP_PYR_01.md",
+      "pdf_rel_path": null,
+      "parsed_rel_path": "papers/LFP_PYR_01.md",
+      "title": "Thermal Pyrolysis Stripping of Spent LiFePO4 Cathode Foils",
+      "kind": "research_article",
+      "reading_status": "read",
+      "readable": true,
+      "unreadable_reason": null,
+      "alias_source_ids": []
+    },
+    {
+      "source_id": "LFP_EX_01",
+      "code_number": "LFP_EX_01",
+      "doi": null,
+      "inclusion_status": "excluded_pending_review",
+      "exclusion_reason": "pending_expert_review",
+      "sha256": "304ef8eb43d2f8efe77bbc21a5f186154843ad25b36662be821efb5e18087b77",
+      "corpus_rel_path": "excluded_pending/LFP_EX_01.md",
+      "pdf_rel_path": null,
+      "parsed_rel_path": null,
+      "title": "High-Voltage Pulsed-Discharge Stripping of Spent LiFePO4 Electrodes",
+      "kind": "research_article",
+      "reading_status": "pending",
+      "readable": false,
+      "unreadable_reason": null,
+      "alias_source_ids": []
+    }
+  ]
+}

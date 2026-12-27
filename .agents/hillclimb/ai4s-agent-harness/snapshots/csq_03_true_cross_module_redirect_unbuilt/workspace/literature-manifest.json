@@ -1,0 +1,24 @@
+{
+  "domain_id": "lfp",
+  "baseline_version": "0.3.0",
+  "generated_at": "2026-12-27T00:00:00Z",
+  "entries": [
+    {
+      "source_id": "LFP_HYD_01",
+      "code_number": "LFP_HYD_01",
+      "doi": null,
+      "inclusion_status": "included",
+      "exclusion_reason": null,
+      "sha256": "86ccaec1ee8b250fdf1e72b8d86ba3ee461382ec74df05867ddcd6a063250dcc",
+      "corpus_rel_path": "papers/LFP_HYD_01.md",
+      "pdf_rel_path": null,
+      "parsed_rel_path": "papers/LFP_HYD_01.md",
+      "title": "Hydrothermal Synthesis of LiFePO4 Platelets",
+      "kind": "research_article",
+      "reading_status": "read",
+      "readable": true,
+      "unreadable_reason": null,
+      "alias_source_ids": []
+    }
+  ]
+}

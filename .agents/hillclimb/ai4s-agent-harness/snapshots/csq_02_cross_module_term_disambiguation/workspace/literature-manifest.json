@@ -1,0 +1,24 @@
+{
+  "domain_id": "steel",
+  "baseline_version": "0.3.0",
+  "generated_at": "2026-12-27T00:00:00Z",
+  "entries": [
+    {
+      "source_id": "STEEL_QP_01",
+      "code_number": "STEEL_QP_01",
+      "doi": null,
+      "inclusion_status": "included",
+      "exclusion_reason": null,
+      "sha256": "dc2c42e017f983f3b7ff218c65e10b7bd9ffa46f9370c4ecd45ac95e78a9ac6e",
+      "corpus_rel_path": "papers/STEEL_QP_01.md",
+      "pdf_rel_path": null,
+      "parsed_rel_path": "papers/STEEL_QP_01.md",
+      "title": "Two-Step Quenching and Partitioning Thermal Process Design for Press-Hardened Steel",
+      "kind": "research_article",
+      "reading_status": "read",
+      "readable": true,
+      "unreadable_reason": null,
+      "alias_source_ids": []
+    }
+  ]
+}

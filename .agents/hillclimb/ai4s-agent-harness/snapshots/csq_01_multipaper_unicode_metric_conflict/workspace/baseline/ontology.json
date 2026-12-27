@@ -1,0 +1,24 @@
+{
+  "bundle_format": "ontology-bundle-1",
+  "domain_id": "alu",
+  "domain_name": "铝合金",
+  "version": "0.3.0",
+  "root_code": "AluminumProcess",
+  "entity_types": [
+    {
+      "code": "AluminumProcess",
+      "name": "铝合金制备工艺",
+      "definition": "铝合金成形与热处理顶层类。",
+      "parent": null,
+      "module": "M2 制备与工艺"
+    }
+  ],
+  "relation_types": [],
+  "properties": [],
+  "parameter_catalog": [],
+  "sources": [],
+  "emmo": {},
+  "domain_rules": "",
+  "metadata": {},
+  "sha256": "e7e0ef7f8d56b1e30b6ec29a186e3a6d46f2c05c270cf6e93d46c5a5a079be34"
+}

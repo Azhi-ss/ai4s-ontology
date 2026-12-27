@@ -12,6 +12,7 @@ import sys
 from typing import Any
 from urllib.parse import quote, urljoin, urlparse
 import xml.etree.ElementTree as ET
+from workbench.extraction.xml_safety import reject_unsafe_xml_bytes
 
 import httpx
 
@@ -205,10 +206,13 @@ def run_verify_file(file_path: Path, expected: str) -> dict[str, Any]:
 
 def unwrap_oai_pmh_article_if_present(raw_xml: bytes) -> bytes:
     """If `raw_xml` is an NCBI PMC `<OAI-PMH>` envelope, unwrap and return the inner `<article>` JATS XML."""
-    head = raw_xml[:1024]
+    safe_xml = reject_unsafe_xml_bytes(
+        raw_xml, context="JATS/OAI-PMH XML", allow_public_jats_dtd=True
+    )
+    head = safe_xml[:1024]
     if b"OAI-PMH" not in head and b"oai_pmh" not in head.lower():
-        return raw_xml
-    root = ET.fromstring(raw_xml)
+        return safe_xml
+    root = ET.fromstring(safe_xml)
     for el in root.iter():
         ltag = el.tag.rsplit("}", 1)[-1] if "}" in el.tag else el.tag
         if ltag == "error":

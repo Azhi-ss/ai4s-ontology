@@ -4,12 +4,16 @@ import { AtlasSelect } from '../common/AtlasSelect';
 import {
   ArrowLeftIcon,
   ChromeIconButton,
-  CloseModalIcon,
   NewChatComposeIcon,
   SidebarLeftIcon,
   SidebarRightIcon,
   SlidersSettingsIcon,
 } from '../common/ChromeIconButtons';
+import {
+  SessionInlineRenameInput,
+  SessionPinBadge,
+  SessionRowActionMenu,
+} from '../common/SessionRowActionMenu';
 import type {
   AgentConfigStatus,
   AgentScope,
@@ -116,6 +120,7 @@ export function useAgentConfigState() {
 
   return {
     agentConfig,
+    loadConfig,
     showSettings,
     setShowSettings,
     cfgMode,
@@ -347,6 +352,8 @@ interface ChatSessionSidebarProps {
   streamingSessionIds?: Set<string>;
   onStartNewDraft: () => void;
   onSelectSession: (sessionId: string) => void;
+  onPinSession: (sessionId: string, nextPinned: boolean) => void;
+  onRenameSession: (sessionId: string, nextTitle: string) => void;
   onDeleteSession: (sessionId: string) => void;
   onCollapseSidebar?: () => void;
   formatCompactScopes: (scopes: AgentScope[]) => string;
@@ -358,9 +365,13 @@ export const ChatSessionSidebar: React.FC<ChatSessionSidebarProps> = ({
   streamingSessionIds,
   onStartNewDraft,
   onSelectSession,
+  onPinSession,
+  onRenameSession,
   onDeleteSession,
   formatCompactScopes,
 }) => {
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+
   return (
     <aside
       className="chat-session-sidebar"
@@ -391,57 +402,78 @@ export const ChatSessionSidebar: React.FC<ChatSessionSidebarProps> = ({
           sessions.map((s) => {
             const selected = s.session_id === activeSessionId;
             const isRunning = Boolean(streamingSessionIds?.has(s.session_id));
+            const isPinned = Boolean(s.pinned);
+            const isRenaming = renamingId === s.session_id;
             const sessionScopes = normalizeSessionScopes(s);
             return (
               <div
                 key={s.session_id}
-                className={`chat-session-item ${selected ? 'is-selected' : ''} ${isRunning ? 'is-running' : ''}`}
+                className={`chat-session-item ${selected ? 'is-selected' : ''} ${isRunning ? 'is-running' : ''} ${isPinned ? 'is-pinned' : ''}`}
                 data-testid={`chat-session-item-${s.session_id}`}
+                data-pinned={isPinned ? 'true' : 'false'}
               >
-                <button
-                  type="button"
-                  className="chat-session-select-btn"
-                  onClick={() => onSelectSession(s.session_id)}
-                >
-                  <div className="chat-session-btn-body">
-                    <div className="chat-session-title-row">
-                      <span
-                        className="wrap-anywhere"
-                        style={{ fontWeight: selected ? 600 : 400 }}
-                      >
-                        {s.title || s.session_id}
-                      </span>
-                      {isRunning && (
+                {isRenaming ? (
+                  <div className="session-inline-rename-wrap">
+                    <SessionInlineRenameInput
+                      initialValue={s.title || s.session_id}
+                      sessionId={s.session_id}
+                      onCommit={(nextTitle) => {
+                        setRenamingId(null);
+                        onRenameSession(s.session_id, nextTitle);
+                      }}
+                      onCancel={() => setRenamingId(null)}
+                    />
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    className="chat-session-select-btn"
+                    onClick={() => onSelectSession(s.session_id)}
+                  >
+                    <div className="chat-session-btn-body">
+                      <div className="chat-session-title-row">
                         <span
-                          className="session-running-pill"
-                          data-testid={`qa-session-running-${s.session_id}`}
+                          className="session-title-with-pin wrap-anywhere"
+                          style={{ fontWeight: selected ? 600 : 400 }}
                         >
-                          <span className="session-running-dot" aria-hidden="true" />
-                          回答中
+                          {isPinned && <SessionPinBadge />}
+                          <span>{s.title || s.session_id}</span>
+                        </span>
+                        {isRunning && (
+                          <span
+                            className="session-running-pill"
+                            data-testid={`qa-session-running-${s.session_id}`}
+                          >
+                            <span className="session-running-dot" aria-hidden="true" />
+                            回答中
+                          </span>
+                        )}
+                      </div>
+                      <span
+                        className="chat-session-scope-badge wrap-anywhere"
+                        data-testid={`chat-session-scope-${s.session_id}`}
+                      >
+                        {formatCompactScopes(sessionScopes)}
+                      </span>
+                      {(s.created_by_name || s.created_by) && (
+                        <span className="meta-text" style={{ fontSize: '11px' }}>
+                          创建人：{s.created_by_name || s.created_by}
                         </span>
                       )}
                     </div>
-                    <span
-                      className="chat-session-scope-badge wrap-anywhere"
-                      data-testid={`chat-session-scope-${s.session_id}`}
-                    >
-                      {formatCompactScopes(sessionScopes)}
-                    </span>
-                    {(s.created_by_name || s.created_by) && (
-                      <span className="meta-text" style={{ fontSize: '11px' }}>
-                        创建人：{s.created_by_name || s.created_by}
-                      </span>
-                    )}
-                  </div>
-                </button>
-                <ChromeIconButton
-                  size="sm"
-                  className="chrome-row-delete"
-                  data-testid={`btn-delete-session-${s.session_id}`}
-                  label={`删除会话 ${s.title}`}
-                  icon={<CloseModalIcon size={14} />}
-                  onClick={() => onDeleteSession(s.session_id)}
-                />
+                  </button>
+                )}
+
+                {!isRenaming && (
+                  <SessionRowActionMenu
+                    sessionId={s.session_id}
+                    sessionTitle={s.title || s.session_id}
+                    pinned={isPinned}
+                    onTogglePin={onPinSession}
+                    onStartRename={(sid) => setRenamingId(sid)}
+                    onDelete={onDeleteSession}
+                  />
+                )}
               </div>
             );
           })

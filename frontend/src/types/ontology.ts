@@ -623,6 +623,7 @@ export interface AgentScope {
 export interface AgentSessionSummary {
   session_id: string;
   title: string;
+  pinned?: boolean;
   domain_id: string;
   version: string;
   scopes?: AgentScope[];
@@ -651,13 +652,8 @@ export type UnifiedTermItem =
 export type AgentModeId = 'qa' | 'builder';
 
 export type ExtractionSessionStatus =
-  | 'idle'
-  | 'searching'
-  | 'awaiting_selection'
-  | 'extracting'
-  | 'draft_ready'
-  | 'submitted'
-  | 'failed';
+  | 'idle' | 'searching' | 'awaiting_selection' | 'extracting'
+  | 'draft_ready' | 'submitted' | 'failed';
 
 export interface ExtractionSessionCandidatePaper {
   candidate_id: string;
@@ -687,6 +683,7 @@ export interface ExtractionSessionMaterial {
   pmcid?: string | null;
   format: string;
   block_count: number;
+  byte_size?: number;
   has_pdf: boolean;
   readable: boolean;
   origin: 'uploaded' | 'fetched' | 'domain';
@@ -724,12 +721,8 @@ export interface ExtractionSessionMessage {
   seq: number;
   role: 'user' | 'assistant';
   turn_kind:
-    | 'user'
-    | 'paper_selection'
-    | 'draft_build'
-    | 'draft_refine'
-    | 'discussion'
-    | 'system_notice';
+    | 'user' | 'paper_selection' | 'draft_build'
+    | 'draft_refine' | 'discussion' | 'system_notice';
   content: string;
   candidate_papers?: ExtractionSessionCandidatePaper[] | null;
   attachments?: Array<Record<string, unknown>>;
@@ -743,6 +736,7 @@ export interface ExtractionSessionSummary {
   session_id: string;
   title: string;
   is_default_title: boolean;
+  pinned?: boolean;
   mode: ExtractionMode;
   target_locked: boolean;
   target_module_id?: AtlasModuleId | '';

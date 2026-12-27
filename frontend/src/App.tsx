@@ -15,6 +15,8 @@ import { TopLayerPanorama } from './components/TopLayerPanorama';
 import { buildQaStarterPrompts } from './components/chat/qaStarterPrompts';
 import { isActionableGap } from './components/gapHelpers';
 import { useDomainWorkspaceData } from './hooks/useDomainWorkspaceData';
+import { resetAgentRunManagerState } from './state/agentRunManager';
+import { setActiveStorageOwner } from './state/sessionStorageScope';
 import type {
   AgentModeId,
   AtlasModuleFilterId,
@@ -129,9 +131,24 @@ export const App: React.FC = () => {
     onDomainReset: handleDomainReset,
   });
 
+  const prevAuthOwnerRef = useRef<string | null>(null);
+  const activeAuthOwnerKey = authState?.auth_enabled
+    ? (authState.user?.username ?? '__anon__')
+    : 'local';
+
+  useEffect(() => {
+    setActiveStorageOwner(authState?.auth_enabled ? (authState.user?.username ?? null) : null);
+    if (prevAuthOwnerRef.current !== null && prevAuthOwnerRef.current !== activeAuthOwnerKey) {
+      resetAgentRunManagerState();
+    }
+    prevAuthOwnerRef.current = activeAuthOwnerKey;
+  }, [activeAuthOwnerKey, authState?.auth_enabled, authState?.user?.username]);
+
   useEffect(() => {
     setUnauthorizedHandler(() => {
       setAccountModalOpen(false);
+      resetAgentRunManagerState();
+      setActiveStorageOwner(null);
       resetWorkspaceData();
       setAuthState((prev) =>
         prev
@@ -557,9 +574,10 @@ export const App: React.FC = () => {
         {activeNav === 'chat' && (
           <LazyWorkspaceBoundary
             label="正在加载智能体工作区…"
-            resetKey={`chat-${selectedDomainId}`}
+            resetKey={`chat-${activeAuthOwnerKey}-${selectedDomainId}`}
           >
             <LazyAgentHubWorkspace
+              key={`hub-${activeAuthOwnerKey}`}
               agentMode={agentMode}
               onChangeAgentMode={setAgentMode}
               domains={domains}
@@ -747,6 +765,8 @@ export const App: React.FC = () => {
           onClose={() => setAccountModalOpen(false)}
           onLoggedOut={() => {
             setAccountModalOpen(false);
+            resetAgentRunManagerState();
+            setActiveStorageOwner(null);
             resetWorkspaceData();
             setAuthState({
               auth_enabled: true,

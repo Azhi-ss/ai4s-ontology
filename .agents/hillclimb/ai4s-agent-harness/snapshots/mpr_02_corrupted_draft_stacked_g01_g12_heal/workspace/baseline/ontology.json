@@ -1,0 +1,38 @@
+{
+  "bundle_format": "ontology-bundle-1",
+  "domain_id": "steel",
+  "domain_name": "钢铁材料",
+  "version": "0.4.0",
+  "root_code": "ManufacturingProcess",
+  "entity_types": [
+    {
+      "code": "ManufacturingProcess",
+      "name": "制备工艺",
+      "definition": "材料制备与热加工通用工艺顶层类。",
+      "parent": null,
+      "module": "M2 制备与工艺"
+    },
+    {
+      "code": "HotStampingHeatTreatment",
+      "name": "热冲压热处理工艺",
+      "definition": "热冲压成形前的板坯加热与保温热处理工艺。",
+      "parent": "ManufacturingProcess",
+      "module": "M2 制备与工艺"
+    },
+    {
+      "code": "ColdRollingProcess",
+      "name": "冷轧工艺",
+      "definition": "室温下通过轧辊减薄钢板的塑性成形工艺。",
+      "parent": "ManufacturingProcess",
+      "module": "M2 制备与工艺"
+    }
+  ],
+  "relation_types": [],
+  "properties": [],
+  "parameter_catalog": [],
+  "sources": [],
+  "emmo": {},
+  "domain_rules": "严禁将具体钢种牌号（如 22MnB5）或试样编号建为 TBox 实体类。",
+  "metadata": {},
+  "sha256": "a9c3bd0782179f3b585f0f63672f1c37c40b74f709fd4998db130c11c1caf27e"
+}

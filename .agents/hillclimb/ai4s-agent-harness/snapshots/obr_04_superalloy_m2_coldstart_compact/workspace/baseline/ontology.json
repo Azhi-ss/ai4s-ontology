@@ -1,0 +1,16 @@
+{
+  "bundle_format": "ontology-bundle-1",
+  "domain_id": "superalloy",
+  "domain_name": "高温合金",
+  "version": "0.0.0",
+  "root_code": null,
+  "entity_types": [],
+  "relation_types": [],
+  "properties": [],
+  "parameter_catalog": [],
+  "sources": [],
+  "emmo": {},
+  "domain_rules": "",
+  "metadata": {},
+  "sha256": "711eed65057e69684ee5c2cdd73f78988a9546e48616cd81b5c5b32ffae817c9"
+}

@@ -114,9 +114,31 @@ def ensure_owner_or_admin(
     *,
     resource_label: str = "会话",
 ) -> None:
-    """Enforce session ownership by unique owner_key when team auth is enabled (admins can access all)."""
+    """Enforce ownership by unique owner_key when team auth is enabled (admins can access all)."""
     if not settings.auth_enabled or actor.is_admin:
         return
     clean_owner = (owner_key or "").strip()
     if not clean_owner or clean_owner != actor.owner_key:
         raise HTTPException(status_code=403, detail=f"无权访问他人的{resource_label}")
+
+
+def ensure_session_owner(
+    owner_key: str | None,
+    actor: ActorContext,
+    settings: WorkbenchSettings,
+    *,
+    resource_label: str = "会话",
+) -> None:
+    """Enforce strict per-account ownership for private agent sessions (no admin cross-account bypass)."""
+    if not settings.auth_enabled:
+        return
+    clean_owner = (owner_key or "").strip()
+    if not clean_owner or clean_owner != actor.owner_key:
+        raise HTTPException(status_code=403, detail=f"无权访问他人的{resource_label}")
+
+
+def resolve_storage_owner_key(actor: ActorContext, settings: WorkbenchSettings) -> str:
+    """Return canonical per-account storage owner key (`local` when auth is disabled)."""
+    if not settings.auth_enabled:
+        return "local"
+    return (actor.username or actor.owner_key or "local").strip().lower()

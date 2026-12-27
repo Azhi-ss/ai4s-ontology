@@ -11,6 +11,7 @@ import shutil
 import threading
 import time
 from typing import Any, Callable, Iterator
+import uuid
 
 from workbench.meta_schema.atlas_v1 import module_label
 from workbench.qa_engine.catalog_builder import write_session_catalog
@@ -36,10 +37,15 @@ from workbench.qa_engine.offline_bash import (
     sse_frame,
 )
 from workbench.qa_engine.offline_provider import ScriptedOfflineChatProvider, _parse_tool_meta
+from workbench.qa_engine.qa_attachments import (
+    format_qa_uploaded_files_context,
+    sync_qa_attachments_to_session_dir,
+)
 from workbench.qa_engine.qa_cancel_registry import (
     attach_active_qa_agent,
     finalize_aborted_qa_turn,
-    register_active_qa_turn,
+    is_qa_session_deleted,
+    preregister_active_qa_turn,
     unregister_active_qa_turn,
 )
 from workbench.qa_engine.qa_cite_cli import write_qa_cite_cli
@@ -51,16 +57,22 @@ from workbench.qa_engine.qa_contract_guard import (
     wrap_provider_with_retry,
 )
 from workbench.qa_engine.qa_native_tools import build_v2_native_tools
+from workbench.qa_engine.qa_turn_controller import (
+    resolve_qa_reasoning_effort,
+    wrap_tool_handlers_with_stall_breaker,
+)
 from workbench.qa_engine.sandbox import (
     build_strict_env,
     detect_sandbox_status,
     make_freehand_bash_wrapper,
 )
 from workbench.qa_engine.sessions import (
+    QaSessionDeletedError,
     create_session,
     get_session_dir,
     lock_session_scope,
     save_session_turn,
+    validate_session_id,
 )
 from workbench.qa_engine.trace_extractor import (
     build_scopes_context_block,
@@ -117,9 +129,7 @@ def build_freehand_config(
         bridge_socket_path=bridge_socket_path,
     )
     effort_env = (os.environ.get("ONTOLOGY_LLM_REASONING_EFFORT") or "").strip()
-    reasoning_effort: str | None = effort_env if effort_env else "medium"
-    if reasoning_effort.lower() in {"none", "null", "off"}:
-        reasoning_effort = None
+    reasoning_effort = resolve_qa_reasoning_effort(runtime_llm.model, effort_env)
 
     return {
         "model": runtime_llm.model,
@@ -205,7 +215,7 @@ def prepare_freehand_agent(
             bridge=bridge, is_offline=is_offline,
         )
         agent.extra_tools = extra_specs
-        agent.tool_handlers.update(extra_handlers)
+        agent.tool_handlers.update(wrap_tool_handlers_with_stall_breaker(extra_handlers))
     else:
         agent.extra_tools = []
     agent.bash_argv_wrapper = make_freehand_bash_wrapper(
@@ -254,15 +264,15 @@ def stream_freehand_agent_chat(
     provider_override: Any | None = None,
     harness_variant: str | None = None,
     deadline_monotonic: float | None = None,
+    owner_key: str = "local",
+    cancel_event: threading.Event | None = None,
 ) -> Iterator[str]:
     """Stream a user turn through vendored FreeHand Agent inside mandatory OS sandbox."""
     started = time.monotonic()
     variant = resolve_qa_harness_variant(harness_variant)
-
     effective_scopes = normalize_effective_scopes(
         scopes=scopes, domain_id=domain_id, domain_name=domain_name, version=version
     )
-
     if not effective_scopes:
         yield sse_frame("delta", {"text": "请至少锁定一个领域知识库范围后再发起问答（fail-closed）。"})
         yield sse_frame("citations", {"citations": [], "draft_files": []})
@@ -275,82 +285,86 @@ def stream_freehand_agent_chat(
     ]
     primary_mod = persisted_scopes[0].get("module_id") or ""
     primary = effective_scopes[0]
-    primary_domain_id = primary["domain_id"]
-    primary_domain_name = primary["display_name"]
-    primary_version = primary["version"]
+    primary_domain_id, primary_domain_name, primary_version = primary["domain_id"], primary["display_name"], primary["version"]
 
-    session_info = create_session(
-        data_dir,
-        scopes=persisted_scopes,
-        session_id=session_id,
-        web_search_enabled=web_search_enabled,
-    )
-    sid = str(session_info["session_id"])
-    sdir = get_session_dir(data_dir, sid)
-    sandbox_status = detect_sandbox_status()
-
-    user_text = ""
-    for msg in reversed(messages):
-        if msg.get("role") == "user" and (msg.get("content") or "").strip():
-            user_text = str(msg["content"]).strip()
-            break
-
-    if sandbox_status.available:
-        lock_session_scope(data_dir, sid, scopes=persisted_scopes)
-
-    yield sse_frame(
-        "meta",
-        {
-            "session_id": sid,
-            "domain_id": primary_domain_id,
-            "domain_name": primary_domain_name,
-            "version": primary_version,
-            "module_id": primary_mod,
-            "scopes": persisted_scopes,
-            "scope_locked": bool(sandbox_status.available or session_info.get("scope_locked")),
-            "web_search_enabled": bool(web_search_enabled),
-            "online": runtime_llm.online,
-            "model": runtime_llm.model,
-            "sandbox": sandbox_status.to_dict(),
-        },
-    )
-
-    if not sandbox_status.available:
-        err_msg = "当前运行环境无可用系统沙箱（Seatbelt/Docker），已拒绝执行不安全的宿主 shell。"
-        yield sse_frame("delta", {"text": err_msg})
-        metrics = compute_turn_metrics(tokens_in=0, tokens_out=approx_tokens(err_msg), context_tokens=approx_tokens(err_msg), runtime_llm=runtime_llm, elapsed_sec=time.monotonic() - started, bash_calls=0)
-        yield sse_frame("citations", {"citations": [], "draft_files": []})
-        yield sse_frame("metrics", metrics)
-        yield sse_frame("done", {"session_id": sid, "scopes": persisted_scopes, "scope_locked": True, "web_search_enabled": bool(web_search_enabled), "mode": "sandbox_unavailable", "refused": True, "model": runtime_llm.model})
+    sid = validate_session_id(session_id) if session_id else f"chat_{uuid.uuid4().hex[:12]}"
+    try:
+        cancel_ev = preregister_active_qa_turn(data_dir, sid, cancel_event)
+    except QaSessionDeletedError:
+        yield sse_frame("done", {"session_id": sid, "scopes": persisted_scopes, "scope_locked": True, "web_search_enabled": bool(web_search_enabled), "mode": "deleted", "refused": True, "model": runtime_llm.model})
         return
 
-    is_offline = (
-        provider_override is None
-        and (not runtime_llm.online or not runtime_llm.base_url or not runtime_llm.api_key)
-    )
-    effective_provider = provider_override
-    if is_offline:
-        effective_provider = ScriptedOfflineChatProvider(
-            data_dir=data_dir,
-            scopes=effective_scopes,
-            question=user_text,
-            web_search_enabled=web_search_enabled,
-        )
-
     bridge: QaSearchLoopbackBridge | None = None
-    bridge_port: int | None = None
-    bridge_token: str | None = None
-    bridge_socket_path: Path | None = None
-    if web_search_enabled:
-        bridge = QaSearchLoopbackBridge(enabled=True, stub_mode=is_offline)
-        bridge_port = bridge.start()
-        bridge_token = bridge.token
-        bridge_socket_path = bridge.socket_path
-
-    cancel_ev = threading.Event()
-    register_active_qa_turn(data_dir, sid, cancel_ev)
     turn_persisted = False
     try:
+        if cancel_ev.is_set() or is_qa_session_deleted(data_dir, sid):
+            yield sse_frame("done", {"session_id": sid, "scopes": persisted_scopes, "scope_locked": True, "web_search_enabled": bool(web_search_enabled), "mode": "deleted", "refused": True, "model": runtime_llm.model})
+            return
+        session_info = create_session(
+            data_dir, scopes=persisted_scopes, session_id=sid, web_search_enabled=web_search_enabled,
+        )
+        sid = str(session_info["session_id"])
+        sdir = get_session_dir(data_dir, sid)
+        sandbox_status = detect_sandbox_status()
+
+        user_text = ""
+        for msg in reversed(messages):
+            if msg.get("role") == "user" and (msg.get("content") or "").strip():
+                user_text = str(msg["content"]).strip()
+                break
+
+        if sandbox_status.available:
+            lock_session_scope(data_dir, sid, scopes=persisted_scopes)
+
+        yield sse_frame(
+            "meta",
+            {
+                "session_id": sid,
+                "domain_id": primary_domain_id,
+                "domain_name": primary_domain_name,
+                "version": primary_version,
+                "module_id": primary_mod,
+                "scopes": persisted_scopes,
+                "scope_locked": bool(sandbox_status.available or session_info.get("scope_locked")),
+                "web_search_enabled": bool(web_search_enabled),
+                "online": runtime_llm.online,
+                "model": runtime_llm.model,
+                "sandbox": sandbox_status.to_dict(),
+            },
+        )
+
+        if not sandbox_status.available:
+            err_msg = "当前运行环境无可用系统沙箱（Seatbelt/Docker），已拒绝执行不安全的宿主 shell。"
+            yield sse_frame("delta", {"text": err_msg})
+            metrics = compute_turn_metrics(tokens_in=0, tokens_out=approx_tokens(err_msg), context_tokens=approx_tokens(err_msg), runtime_llm=runtime_llm, elapsed_sec=time.monotonic() - started, bash_calls=0)
+            yield sse_frame("citations", {"citations": [], "draft_files": []})
+            yield sse_frame("metrics", metrics)
+            yield sse_frame("done", {"session_id": sid, "scopes": persisted_scopes, "scope_locked": True, "web_search_enabled": bool(web_search_enabled), "mode": "sandbox_unavailable", "refused": True, "model": runtime_llm.model})
+            return
+
+        is_offline = (
+            provider_override is None
+            and (not runtime_llm.online or not runtime_llm.base_url or not runtime_llm.api_key)
+        )
+        effective_provider = provider_override
+        if is_offline:
+            effective_provider = ScriptedOfflineChatProvider(
+                data_dir=data_dir, scopes=effective_scopes, question=user_text, web_search_enabled=web_search_enabled,
+            )
+
+        bridge_port: int | None = None
+        bridge_token: str | None = None
+        bridge_socket_path: Path | None = None
+        if web_search_enabled:
+            bridge = QaSearchLoopbackBridge(enabled=True, stub_mode=is_offline)
+            bridge_port = bridge.start()
+            bridge_token = bridge.token
+            bridge_socket_path = bridge.socket_path
+
+        synced_uploads = sync_qa_attachments_to_session_dir(
+            data_dir=data_dir, owner_key=owner_key, qa_session_id=sid, session_dir=sdir
+        )
+        uploads_ctx = format_qa_uploaded_files_context(synced_uploads)
         last_tool_hook: dict[str, tuple[int, int] | None] = {"last": None}
 
         def _on_post_bash(cmd: str, rc: int, dur: float) -> None:
@@ -382,7 +396,7 @@ def stream_freehand_agent_chat(
                 variant=variant,
                 effective_scopes=effective_scopes,
                 web_search_enabled=web_search_enabled,
-                user_text=user_text,
+                user_text=(uploads_ctx + user_text) if uploads_ctx else user_text,
             )
         else:
             toggle_note = (
@@ -392,7 +406,7 @@ def stream_freehand_agent_chat(
             )
             if primary_mod:
                 toggle_note = f"[单模块锁定：{primary_domain_name} · {primary_mod} {module_label(primary_mod)}]\n" + toggle_note
-            submit_text = toggle_note + user_text
+            submit_text = toggle_note + uploads_ctx + user_text
 
         before_meta = dict(agent.meta)
         journal_start_line = snapshot_journal_line_count(sdir)
@@ -730,32 +744,33 @@ def stream_freehand_agent_chat(
         else:
             mode_name = "online_freehand_bash"
 
-        save_session_turn(
-            data_dir,
-            sid,
-            scopes=persisted_scopes,
-            user_text=user_text,
-            assistant_record={
-                "id": f"a_{int(time.time() * 1000)}",
-                "content": answer_text,
-                "tools": tool_steps,
-                "trace_steps": trace_steps,
-                "citations": citations,
-                "metrics": metrics,
-                "eval_telemetry": eval_telemetry,
-                "refused": refused,
-                "mode": mode_name,
-                "model": runtime_llm.model,
-                "served_model": eval_telemetry["served_model"],
-                "served_models": eval_telemetry["served_models"],
-                "stop_reason": eval_telemetry["stop_reason"],
-                "had_incomplete": eval_telemetry["had_incomplete"],
-                "web_search_enabled": bool(web_search_enabled),
-                "draft_files": [],
-            },
-            context_used_pct=metrics["context_used_pct"],
-            web_search_enabled=web_search_enabled,
-        )
+        if not is_qa_session_deleted(data_dir, sid):
+            save_session_turn(
+                data_dir,
+                sid,
+                scopes=persisted_scopes,
+                user_text=user_text,
+                assistant_record={
+                    "id": f"a_{int(time.time() * 1000)}",
+                    "content": answer_text,
+                    "tools": tool_steps,
+                    "trace_steps": trace_steps,
+                    "citations": citations,
+                    "metrics": metrics,
+                    "eval_telemetry": eval_telemetry,
+                    "refused": refused,
+                    "mode": mode_name,
+                    "model": runtime_llm.model,
+                    "served_model": eval_telemetry["served_model"],
+                    "served_models": eval_telemetry["served_models"],
+                    "stop_reason": eval_telemetry["stop_reason"],
+                    "had_incomplete": eval_telemetry["had_incomplete"],
+                    "web_search_enabled": bool(web_search_enabled),
+                    "draft_files": [],
+                },
+                context_used_pct=metrics["context_used_pct"],
+                web_search_enabled=web_search_enabled,
+            )
         turn_persisted = True
         yield sse_frame("citations", {"citations": citations, "draft_files": []})
         yield sse_frame("metrics", metrics)

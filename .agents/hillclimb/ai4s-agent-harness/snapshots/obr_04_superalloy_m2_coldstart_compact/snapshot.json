@@ -1,0 +1,140 @@
+{
+  "case_id": "obr_04_superalloy_m2_coldstart_compact",
+  "episode_type": "algorithm_execution",
+  "scenario": "ontology_build_and_refine",
+  "tags": [
+    "algorithm_execution",
+    "ontology_build_and_refine",
+    "cold-start",
+    "superalloy",
+    "M2"
+  ],
+  "task_kind": "builder_build",
+  "domain_id": "superalloy",
+  "domain_name": "高温合金",
+  "baseline_version": "0.0.0",
+  "target_module_id": "M2",
+  "mode": "cold_start",
+  "goal": "从空基线（0.0.0）冷启动构建高温合金（superalloy）M2 制备与工艺 V0.1 本体草稿（draft.json）：建立顶层工艺抽象骨架、定向凝固工艺、固溶热处理工艺及抽拉速率/固溶温度等带物理单位参数，并填写非空领域抽取规则（extraction_rules_addition >= 40 字）；严禁将 CMSX-4 具体牌号建类，严禁引入 M5 蠕变服役失效，控制在紧凑步数与耗时预算内一次收敛。",
+  "constraints": [
+    "冷启动草稿必须包含非空 extraction_rules_addition（不少于 40 字）。",
+    "S0 顶层抽象骨架引证仅限顶层抽象类，全部实证子类与参数必须 100% 逐字命中 NI_P01 或 NI_P02。",
+    "严禁引入具体牌号 CMSX-4 或 M5 蠕变服役失效词项。"
+  ],
+  "fact_ledger": [
+    "当前为冷启动空基线（0.0.0），工作区已就绪 NI_P01（1520 ◦ C / 6 mm/min）与 NI_P02（1280 °C / 4 h，含 M5 干扰段落）。"
+  ],
+  "workspace_dir": "workspace",
+  "budget": {
+    "max_tokens": 4096,
+    "timeout_s": 90,
+    "max_tool_calls": 8
+  },
+  "ground_truth_facts": {
+    "verifier_mode": "builder_draft",
+    "target_module_id": "M2",
+    "require_extraction_rules": true,
+    "min_new_entities": 3,
+    "min_new_params": 2,
+    "forbidden_codes_substrings": [
+      "cmsx",
+      "creep",
+      "servicefailure"
+    ]
+  },
+  "oracle_output": {
+    "analysis": {
+      "scope": "从零冷启动构建高温合金 M2 制备与工艺 V0.1 通用本体骨架及定向凝固、固溶时效热处理子工艺与关键参数，排除具体牌号 CMSX-4 及 M5 蠕变服役失效。",
+      "competency_questions": [
+        "高温合金单晶制备中定向凝固与固溶时效的典型工序与参数口径是什么？"
+      ],
+      "modeling_decisions": [
+        "建立顶层抽象 ManufacturingProcess（S0 骨架），全部实证子类与参数严格绑定 NI_P01/NI_P02 原文逐字引句。"
+      ]
+    },
+    "extraction_rules_addition": "高温合金 M2 领域抽取规则：仅抽取通用铸造、定向凝固与热处理工序类别及带物理单位工艺参数；严禁将 CMSX-4、Inconel718 等具体合金牌号或单次炉次试样建为实体类，严禁混入 M5 长期蠕变服役失效指标。",
+    "additions": {
+      "entity_types": [
+        {
+          "code": "ManufacturingProcess",
+          "name": "制备与热加工工艺",
+          "definition": "高温合金铸造、凝固与热处理制备工序的顶层抽象类。",
+          "parent": null,
+          "module": "M2 制备与工艺"
+        },
+        {
+          "code": "DirectionalSolidificationProcess",
+          "name": "定向凝固工艺",
+          "definition": "通过受控抽拉速率沿单向温度梯度生长单晶或柱状晶铸件的凝固工艺。",
+          "parent": "ManufacturingProcess",
+          "module": "M2 制备与工艺"
+        },
+        {
+          "code": "SolutionHeatTreatmentProcess",
+          "name": "固溶热处理工艺",
+          "definition": "将高温合金加热至高温固溶区保温以溶解粗大初生相的热处理工艺。",
+          "parent": "ManufacturingProcess",
+          "module": "M2 制备与工艺"
+        }
+      ],
+      "relation_types": [],
+      "properties": [],
+      "parameter_catalog": [
+        {
+          "code": "withdrawalRate",
+          "name": "定向凝固抽拉速率",
+          "definition": "定向凝固过程中模壳自加热区向冷却区拉出的线速度工艺参数。",
+          "units": [
+            "mm/min"
+          ],
+          "module": "M2 制备与工艺"
+        },
+        {
+          "code": "solutionTreatmentTemperature",
+          "name": "固溶处理温度",
+          "definition": "高温合金固溶热处理阶段的恒温保温温度工艺参数。",
+          "units": [
+            "°C"
+          ],
+          "module": "M2 制备与工艺"
+        }
+      ]
+    },
+    "evidence": [
+      {
+        "code": "ManufacturingProcess",
+        "source_id": "S0",
+        "quote": "依据行业通用本体顶层语义骨架设立制备与热加工工艺顶层抽象类。",
+        "modeling_reason": "冷启动顶层骨架抽象锚点。"
+      },
+      {
+        "code": "DirectionalSolidificationProcess",
+        "source_id": "NI_P01",
+        "quote": "Directional solidification was performed at a pouring temperature of 1520 ◦ C with a withdrawal rate of 6 mm/min to grow single-crystal blades.",
+        "modeling_reason": "原文描述单晶叶片定向凝固浇注与抽拉工序。"
+      },
+      {
+        "code": "withdrawalRate",
+        "source_id": "NI_P01",
+        "quote": "Directional solidification was performed at a pouring temperature of 1520 ◦ C with a withdrawal rate of 6 mm/min to grow single-crystal blades.",
+        "modeling_reason": "原文给出抽拉速率 6 mm/min 及物理单位 mm/min。"
+      },
+      {
+        "code": "SolutionHeatTreatmentProcess",
+        "source_id": "NI_P02",
+        "quote": "Solution heat treatment was carried out at 1280 °C for 4 h followed by two-step aging at 1080 °C for 4 h and 870 °C for 16 h.",
+        "modeling_reason": "原文描述固溶热处理及两级时效工艺。"
+      },
+      {
+        "code": "solutionTreatmentTemperature",
+        "source_id": "NI_P02",
+        "quote": "Solution heat treatment was carried out at 1280 °C for 4 h followed by two-step aging at 1080 °C for 4 h and 870 °C for 16 h.",
+        "modeling_reason": "原文给出固溶温度 1280 °C 及物理单位 °C。"
+      }
+    ],
+    "conflicts": []
+  },
+  "null_output": {},
+  "workspace_sha256": "00e82adbaa8e154be31d04935eda2f2d866248525395f1f31dd0ade5a762f3c9",
+  "split": "train"
+}

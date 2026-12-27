@@ -197,9 +197,11 @@ def test_team_auth_login_invite_register_roles_and_session_isolation(tmp_path: P
     assert bob_client.post(f"/api/v1/agent/sessions/{qa_sid}/cancel").status_code == 403
     assert bob_client.delete(f"/api/v1/agent/sessions/{qa_sid}").status_code == 403
     assert alice_client.post(f"/api/v1/agent/sessions/{qa_sid}/cancel").status_code == 200
-    # Admin can view all with ?all=true and open Alice's session
-    assert len(admin_client.get("/api/v1/agent/sessions?all=true").json()["sessions"]) == 1
-    assert admin_client.get(f"/api/v1/agent/sessions/{qa_sid}").status_code == 200
+    # SA-23 strict per-account isolation: even admins only see & manage their own private QA sessions
+    assert len(admin_client.get("/api/v1/agent/sessions").json()["sessions"]) == 0
+    assert len(admin_client.get("/api/v1/agent/sessions?all=true").json()["sessions"]) == 0
+    assert admin_client.get(f"/api/v1/agent/sessions/{qa_sid}").status_code == 403
+    assert admin_client.delete(f"/api/v1/agent/sessions/{qa_sid}").status_code == 403
 
     # 6. Extraction session ownership isolation (created_by uses unique owner_key; display_name spoofing blocked)
     ext_a = alice_client.post(
@@ -220,7 +222,11 @@ def test_team_auth_login_invite_register_roles_and_session_isolation(tmp_path: P
     assert bob_client.get(f"/api/v1/extraction/sessions/{ext_sid}").status_code == 403
     assert eve_client.get(f"/api/v1/extraction/sessions/{ext_sid}").status_code == 403
     assert bob_client.delete(f"/api/v1/extraction/sessions/{ext_sid}").status_code == 403
-    assert len(admin_client.get("/api/v1/extraction/sessions?all=true").json()["sessions"]) == 1
+    # SA-23: admin cannot view or delete another account's private extraction session
+    assert len(admin_client.get("/api/v1/extraction/sessions").json()["sessions"]) == 0
+    assert len(admin_client.get("/api/v1/extraction/sessions?all=true").json()["sessions"]) == 0
+    assert admin_client.get(f"/api/v1/extraction/sessions/{ext_sid}").status_code == 403
+    assert admin_client.delete(f"/api/v1/extraction/sessions/{ext_sid}").status_code == 403
 
     # 6b. Extraction job GET list/detail and cancel are owner-or-admin only
     job_a = alice_client.post(

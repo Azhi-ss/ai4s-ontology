@@ -13,6 +13,7 @@ from typing import Any
 
 from workbench.meta_schema.atlas_v1 import normalize_module_id
 from workbench.qa_engine.citation_verifier import verify_turn_citations_json
+from workbench.qa_engine.qa_turn_controller import detect_qa_output_anomalies
 from workbench.qa_engine.freehand_runtime import providers as fh_providers
 from workbench.qa_engine.graph_loader import load_optional_bundle
 from workbench.qa_engine.module_guard import (
@@ -283,6 +284,13 @@ def check_qa_turn_contract(
                 "仅简洁诚实说明检索情况与馆藏未涉及；若馆藏实际包含所问数据，请直接作答而非宣称未涉及。"
             )
 
+    issues.extend(
+        detect_qa_output_anomalies(
+            answer_text=answer,
+            verified_citations=citations,
+            redirect_objs=redirect_objs,
+        )
+    )
     return issues
 
 
@@ -301,7 +309,8 @@ def build_contract_repair_prompt(
     )
     mod_hint = f"（当前锁定模块：{locked_module_id}）" if locked_module_id else ""
     return (
-        f"[harness 终态契约自检未通过{mod_hint}] 发现以下客观契约问题，请完成最后 1 次修复并输出**完整、干净的最终中文回答**（不要提及本次自检或任何内部工具/文件名）：\n"
+        f"[harness 终态契约自检未通过{mod_hint}] 发现以下客观契约问题，请完成最后 1 次修复并输出**完整、干净的最终中文回答**"
+        "（严禁提及本次自检、内部工具/文件名或任何已删除的错误数值，严禁附带空代码块或修订说明）：\n"
         f"{bullet_lines}\n"
         f"修复提示：{cite_hint}完成后直接给出最终完整正文。"
     )
@@ -460,21 +469,28 @@ def run_agent_with_contract_heal(
     )
     if not issues or cancel_ev.is_set():
         return st, summary, False, []
-    if deadline_monotonic is not None and (deadline_monotonic - time.monotonic()) <= 1.0:
-        raise TimeoutError("QA turn hard deadline exhausted before contract self-heal")
+    if deadline_monotonic is not None:
+        rem = deadline_monotonic - time.monotonic()
+        if rem <= 1.0:
+            raise TimeoutError("QA turn hard deadline exhausted before contract self-heal")
+        if rem < 18.0:
+            return st, summary, False, issues
 
     emitted_chunks.clear()
     ev_queue.put(
         sse_frame("reset", {"reason": "contract_self_heal", "issues": issues})
     )
     prev_max = int(agent.cfg.get("max_turns") or default_max_turns)
-    agent.cfg["max_turns"] = max(prev_max, 4)
+    agent.cfg["max_turns"] = min(prev_max, 4)
     heal_prompt = build_contract_repair_prompt(
         issues,
         variant=variant,
         locked_module_id=primary_mod or None,
     )
-    st2, summary2 = agent.submit(heal_prompt)
+    try:
+        st2, summary2 = agent.submit(heal_prompt)
+    finally:
+        agent.cfg["max_turns"] = prev_max
     return st2, summary2, True, issues
 
 

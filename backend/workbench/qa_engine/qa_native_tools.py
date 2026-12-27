@@ -18,6 +18,7 @@ from workbench.qa_engine.citation_verifier import (
 )
 from workbench.qa_engine.literature_locator import _build_structured_blocks_and_toc
 from workbench.qa_engine.literature_reader import read_domain_literature_manifest
+from workbench.qa_engine.qa_attachments import load_session_uploaded_docs
 
 _DEGREE_C_RE = re.compile(r"(?:°|◦|º|˚)\s*c\b|℃", re.IGNORECASE)
 _DASH_RE = re.compile(r"[–—−‑﹣－]")
@@ -326,6 +327,50 @@ def build_v2_native_tools(
                     paper_hits.sort(key=lambda x: x[0], reverse=True)
                     scored.extend(paper_hits[:3])
 
+            # Also search user-uploaded attachments synced into `session_dir/uploads/`
+            for up_meta, _up_doc, up_blocks in load_session_uploaded_docs(session_dir):
+                up_sid = str(up_meta.get("source_id") or up_meta.get("attachment_id") or "")
+                if not up_sid or not up_blocks:
+                    continue
+                if sid_filter and up_sid != sid_filter:
+                    continue
+                included_count += 1
+                up_title = str(up_meta.get("filename") or up_sid)
+                up_title_norm = normalize_sci_text(up_title)
+                up_hits: list[tuple[float, dict[str, Any]]] = []
+                for blk in up_blocks:
+                    raw_txt = str(blk.get("text") or "")
+                    if not raw_txt.strip():
+                        continue
+                    norm_txt = normalize_sci_text(raw_txt)
+                    score = 0.0
+                    matched_toks = 0
+                    if q_norm and len(q_norm) >= 2 and q_norm in norm_txt:
+                        score += 16.0
+                    for tok in tokens:
+                        if tok in norm_txt:
+                            matched_toks += 1
+                            score += 4.5 if any(ch.isdigit() for ch in tok) else (3.0 if len(tok) >= 4 else 1.8)
+                    if score <= 0.0:
+                        continue
+                    if tokens:
+                        score += 5.0 * (matched_toks / len(tokens))
+                    if q_norm and q_norm in up_title_norm:
+                        score += 2.0
+                    up_hits.append(
+                        (
+                            score,
+                            {
+                                "domain_id": target_dids[0] if target_dids else "uploaded",
+                                "source_id": up_sid,
+                                "title": f"[用户上传] {up_title}",
+                                "block": blk,
+                            },
+                        )
+                    )
+                up_hits.sort(key=lambda x: x[0], reverse=True)
+                scored.extend(up_hits[:4])
+
             if excluded_hit and not scored:
                 return f"ACCESS_DENIED: `{sid_filter}` 属于未入库待审文献，当前会话禁止读取。"
             if not scored:
@@ -375,6 +420,27 @@ def build_v2_native_tools(
                 if found_pair is not None:
                     break
             if found_pair is None:
+                # Check user-uploaded session attachments (`UPL_*` or matching filename)
+                for up_meta, up_doc, up_blocks in load_session_uploaded_docs(session_dir):
+                    up_sid = str(up_meta.get("source_id") or up_meta.get("attachment_id") or "")
+                    up_fname = str(up_meta.get("filename") or "")
+                    if sid != up_sid and sid.lower() != up_fname.lower():
+                        continue
+                    if not up_blocks:
+                        return f"EMPTY: 上传文件 `{up_fname or up_sid}` 尚无已解析段落。"
+                    start_arg = args.get("start_block")
+                    if start_arg is not None:
+                        sb = max(0, min(int(start_arg), max(0, len(up_blocks) - 1)))
+                        selected = up_blocks[sb : sb + limit]
+                        return (
+                            f"上传文件 `{up_sid}`（{up_fname}，共 {len(up_blocks)} 段）block {sb}..{sb + len(selected) - 1}：\n\n"
+                            + "\n\n".join(_format_block_line(b) for b in selected)
+                        )
+                    head_blocks = up_blocks[: min(10, limit)]
+                    return (
+                        f"上传文件 `{up_sid}` | 文件名：{up_fname} | 总段落数={len(up_blocks)}\n\n"
+                        + "\n\n".join(_format_block_line(b, max_chars=700) for b in head_blocks)
+                    )
                 if excluded_seen:
                     return f"ACCESS_DENIED: `{sid}` 属于未入库待审文献（excluded），禁止读取。"
                 return f"NOT_FOUND: 在已锁定领域（{', '.join(target_dids)}）的 included 馆藏中未找到 `{sid}`。"

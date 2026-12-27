@@ -97,8 +97,110 @@
 .qa-split-layout.agent-hub-body {
   position: relative;
   display: grid;
-  min-height: calc(100vh - 150px);
   min-width: 0;
+}
+
+.agent-hub-shell > .agent-hub-toolbar,
+.agent-hub-shell > .builder-toolbar,
+.agent-hub-shell > .banner,
+.agent-hub-shell > [data-testid='agent-settings-panel'] {
+  flex-shrink: 0;
+}
+
+/* Desktop & Split (>760px): Viewport-Locked Internal Scroll Architecture for BOTH Builder & Q&A */
+@media (min-width: 761px) {
+  .app-shell:has(.agent-hub-shell) {
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
+  }
+
+  .app-shell:has(.agent-hub-shell) > .app-main {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .agent-hub-shell {
+    flex: 1 1 0;
+    min-height: 0;
+    height: 100%;
+    max-height: 100%;
+  }
+
+  .agent-hub-shell > .agent-hub-toolbar,
+  .agent-hub-shell > .builder-toolbar,
+  .agent-hub-shell > .banner,
+  .agent-hub-shell > [data-testid='agent-settings-panel'] {
+    flex-shrink: 0;
+  }
+
+  .agent-hub-body,
+  .qa-split-layout.agent-hub-body {
+    flex: 1 1 0;
+    min-height: 0;
+    height: 100%;
+    overflow: hidden;
+  }
+
+  .agent-hub-shell .chat-session-sidebar {
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .agent-hub-shell .chat-session-list,
+  .agent-hub-shell .builder-session-list {
+    flex: 1 1 0;
+    min-height: 0;
+    max-height: none;
+    overflow-y: auto;
+  }
+
+  .agent-hub-main-stage,
+  .builder-main-stage,
+  .qa-dual-stage,
+  .qa-home-host {
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .builder-main-stage > .chat-main-stream,
+  .qa-dual-stage > .chat-main-stream,
+  .qa-home-host > .chat-main-stream {
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .builder-main-stage > .builder-canvas-pane,
+  .qa-dual-stage > .qa-research-canvas {
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .builder-main-stage .builder-canvas-header,
+  .qa-dual-stage .qa-canvas-header {
+    flex-shrink: 0;
+  }
+
+  .builder-main-stage .builder-canvas-body,
+  .qa-dual-stage .qa-canvas-body {
+    flex: 1 1 0;
+    min-height: 0;
+    max-height: none;
+    overflow-y: auto;
+  }
+
+  .qa-reading-scroll,
+  .qa-home-scroll {
+    flex: 1 1 0;
+    min-height: 0;
+    max-height: none;
+    overflow-y: auto;
+  }
 }
 
 .agent-hub-body.with-sessions,
@@ -204,19 +306,22 @@
 
 .builder-main-stage {
   display: grid;
-  min-height: 620px;
+  min-height: 0;
   min-width: 0;
 }
 
-.builder-main-stage > .chat-main-stream {
+.builder-main-stage > .chat-main-stream,
+.qa-dual-stage > .chat-main-stream {
   order: 0;
 }
 
-.builder-main-stage > .qa-split-resizer {
+.builder-main-stage > .qa-split-resizer,
+.qa-dual-stage > .qa-split-resizer {
   order: 1;
 }
 
-.builder-main-stage > .builder-canvas-pane {
+.builder-main-stage > .builder-canvas-pane,
+.qa-dual-stage > .qa-research-canvas {
   order: 2;
 }
 
@@ -244,9 +349,8 @@
 
 /* 761px-1180px (Orca embedded split pane & landscape tablet): NEVER drop right canvas off-screen below chat! */
 @media (min-width: 761px) and (max-width: 1180px) {
-  .agent-hub-body.with-sessions,
-  .qa-split-layout.agent-hub-body.with-sessions {
-    grid-template-columns: 236px minmax(0, 1fr);
+  .app-shell:has(.agent-hub-shell) > .app-main {
+    padding: var(--space-3);
   }
 
   /* When left sidebar is closed, keep chat + right canvas cleanly side-by-side */
@@ -262,8 +366,38 @@
     border-top: 0;
     box-shadow: none;
   }
+}
 
-  /* When left sidebar is ALSO open, dock right canvas as an in-viewport slide-over panel */
+/* 900px-1180px (e.g. 960x820 split): 3 compact non-overlapping columns when BOTH sidebars are open */
+@media (min-width: 900px) and (max-width: 1180px) {
+  .agent-hub-body.with-sessions,
+  .qa-split-layout.agent-hub-body.with-sessions {
+    grid-template-columns: 196px minmax(0, 1fr);
+  }
+
+  .agent-hub-body.with-sessions .builder-main-stage.with-canvas,
+  .agent-hub-body.with-sessions .qa-dual-stage.with-canvas {
+    grid-template-columns: minmax(340px, 1fr) clamp(290px, 35vw, 350px);
+  }
+
+  .agent-hub-shell .agent-hub-body.with-sessions .builder-canvas-pane,
+  .agent-hub-shell .agent-hub-body.with-sessions .qa-research-canvas {
+    position: static;
+    width: auto;
+    max-width: none;
+    border-left: var(--border-1);
+    border-top: 0;
+    box-shadow: none;
+  }
+}
+
+/* 761px-899px (narrow landscape tablet): dock right canvas as slide-over when left sidebar is also open */
+@media (min-width: 761px) and (max-width: 899px) {
+  .agent-hub-body.with-sessions,
+  .qa-split-layout.agent-hub-body.with-sessions {
+    grid-template-columns: 216px minmax(0, 1fr);
+  }
+
   .agent-hub-body.with-sessions .builder-main-stage.with-canvas,
   .agent-hub-body.with-sessions .qa-dual-stage.with-canvas {
     grid-template-columns: minmax(0, 1fr);
@@ -275,7 +409,7 @@
     top: 0;
     right: 0;
     bottom: 0;
-    width: min(460px, calc(100% - 28px));
+    width: min(420px, calc(100% - 28px));
     max-width: 100%;
     z-index: 25;
     background: var(--bg-panel);
@@ -296,14 +430,60 @@
   }
 }
 
-/* <=760px (mobile 390px): single-column stack so chat & scope bar stay immediately unobstructed at top */
+/* <=760px (mobile 390px & narrow 760px): natural vertical flow, never collapse or clip */
 @media (max-width: 760px) {
+  .agent-hub-shell {
+    flex: none;
+    height: auto;
+    max-height: none;
+    overflow: visible;
+  }
+
   .agent-hub-body.with-sessions,
   .qa-split-layout.agent-hub-body.with-sessions,
   .agent-hub-body.no-sessions,
   .qa-split-layout.agent-hub-body.no-sessions {
     grid-template-columns: minmax(0, 1fr);
+    flex: none;
     min-height: 0;
+    height: auto;
+    overflow: visible;
+  }
+
+  .agent-hub-main-stage,
+  .builder-main-stage,
+  .qa-dual-stage,
+  .qa-home-host {
+    flex: none;
+    height: auto;
+    min-height: 0;
+    overflow: visible;
+  }
+
+  .builder-main-stage > .chat-main-stream,
+  .qa-dual-stage > .chat-main-stream,
+  .qa-home-host > .chat-main-stream {
+    flex: none;
+    height: auto;
+    min-height: 0;
+    overflow: visible;
+  }
+
+  .builder-clean-root .chat-messages-scroll,
+  .qa-reading-scroll,
+  .qa-home-scroll {
+    flex: none;
+    height: auto;
+    max-height: 46vh;
+    overflow-y: auto;
+  }
+
+  .builder-canvas-body,
+  .qa-canvas-body {
+    flex: none;
+    height: auto;
+    max-height: none;
+    overflow-y: visible;
   }
 
   .builder-main-stage.with-canvas,
@@ -315,6 +495,8 @@
   .agent-hub-shell .agent-hub-body .qa-research-canvas {
     position: static;
     width: 100%;
+    height: auto;
+    overflow: visible;
     border-left: 0;
     border-top: var(--border-1);
     box-shadow: none;
@@ -322,6 +504,8 @@
 
   .agent-hub-shell .chat-session-sidebar {
     order: 0;
+    height: auto;
+    overflow: visible;
     border-right: 0;
     border-top: 0;
     border-bottom: var(--border-1);
@@ -332,8 +516,11 @@
     order: 1;
   }
 
-  .agent-hub-shell .chat-session-list {
+  .agent-hub-shell .chat-session-list,
+  .agent-hub-shell .builder-session-list {
+    flex: none;
     max-height: 180px;
+    overflow-y: auto;
   }
 
   .agent-hub-tag-primary {

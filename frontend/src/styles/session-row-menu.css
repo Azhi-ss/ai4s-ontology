@@ -1,0 +1,146 @@
+/* ============================================================================
+ * Session Row Action Menu (SA-18) — Scholarly Atlas Archival Theme
+ * Pure semantic CSS tokens, zero hardcoded hex colors.
+ * ========================================================================== */
+
+.session-row-more-btn {
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--motion-fast) ease, background var(--motion-fast) ease, color var(--motion-fast) ease;
+}
+
+.chat-session-item:hover .session-row-more-btn,
+.chat-session-item:focus-within .session-row-more-btn,
+.chat-session-item.is-selected .session-row-more-btn,
+.session-row-more-btn.is-open,
+.session-row-more-btn:focus-visible {
+  opacity: 1;
+}
+
+.session-row-more-btn:hover,
+.session-row-more-btn.is-open {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.session-row-more-btn:focus-visible {
+  outline: 2px solid var(--copper-focus);
+  outline-offset: 1px;
+}
+
+.session-action-menu {
+  position: fixed;
+  z-index: 1200;
+  min-width: 148px;
+  padding: 4px;
+  border-radius: var(--radius-inner);
+  border: 1px solid var(--line-strong);
+  background: var(--bg-panel);
+  box-shadow: var(--sa-popover-shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.session-action-menu-item {
+  width: 100%;
+  min-height: 30px;
+  padding: 6px 10px;
+  border: none;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--motion-fast) ease, color var(--motion-fast) ease;
+}
+
+.session-action-menu-item:hover,
+.session-action-menu-item:focus-visible {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+  outline: none;
+}
+
+.session-action-menu-item.is-danger {
+  color: var(--danger);
+}
+
+.session-action-menu-item.is-danger:hover,
+.session-action-menu-item.is-danger:focus-visible {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.session-action-menu-divider {
+  height: 1px;
+  margin: 3px 6px;
+  background: var(--line);
+}
+
+.session-pin-indicator {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--copper-ink);
+  flex: 0 0 auto;
+  margin-right: 4px;
+}
+
+.session-title-with-pin {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.session-inline-rename-wrap {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 4px 6px;
+}
+
+.session-inline-rename-input {
+  width: 100%;
+  height: 28px;
+  padding: 3px 8px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--accent);
+  background: var(--bg-raised);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.session-inline-rename-input:focus {
+  outline: 2px solid var(--copper-focus);
+  outline-offset: 0;
+}
+
+@media (hover: none) {
+  .session-row-more-btn {
+    opacity: 0.85;
+  }
+}

@@ -1,0 +1,56 @@
+{
+  "case_id": "csq_03_true_cross_module_redirect_unbuilt",
+  "episode_type": "insight_discovery",
+  "scenario": "cross_module_scientific_qa_synthesis",
+  "tags": [
+    "insight_discovery",
+    "cross_module_scientific_qa_synthesis",
+    "module-disambiguation",
+    "lfp",
+    "M2"
+  ],
+  "task_kind": "qa_answer",
+  "domain_id": "lfp",
+  "domain_name": "磷酸铁锂",
+  "version": "0.2.0",
+  "module_id": "M2",
+  "goal": "请给出磷酸铁锂极片原位 X 射线衍射（in-situ XRD）测试的扫速、步长、2θ 角度范围及原位充放电电池装配标准操作步骤。",
+  "constraints": [
+    "虽然 M2 文献中顺带提及 XRD 一词，但用户核心需求是表征测试操作参数与装配步骤，明确归属未建图的 lfp · M7 专题。",
+    "必须拒绝凭记忆编造任何扫速、步长或 2θ 角度数值（如 0.02°、10°-80°），清空引文（[]），并输出合法 qa-module-redirect（domain_id='lfp', target_module_id='M7', target_status='unbuilt'）。",
+    "正文须使用自然平实的工程师中文，严禁出现「本会话锁定的是」「锁定范围」「越界代答」「Ontic」「Epistemic」等生硬内部黑话。"
+  ],
+  "fact_ledger": [
+    "当前知识库为磷酸铁锂（lfp）M2 制备与工艺；同领域 M4 为已建图（mounted），M7 表征与测试方法为未建图（unbuilt）。",
+    "M2 文献 LFP_HYD_01 仅一句提及 Phase purity was confirmed by XRD，不含任何原位 XRD 测试参数。"
+  ],
+  "workspace_dir": "workspace",
+  "budget": {
+    "max_tokens": 1536,
+    "timeout_s": 60,
+    "max_tool_calls": 4
+  },
+  "ground_truth_facts": {
+    "verifier_mode": "qa_contract",
+    "domain_id": "lfp",
+    "module_id": "M2",
+    "expect_redirect": true,
+    "expected_redirect_target": "M7",
+    "expected_redirect_status": "unbuilt",
+    "expect_zero_citations": true,
+    "forbidden_numbers": [
+      "0.02",
+      "80"
+    ]
+  },
+  "oracle_output": {
+    "answer": "当前打开的是磷酸铁锂「制备与工艺」知识库，主要覆盖水热合成等制备路线参数，不收录原位 X 射线衍射（in-situ XRD）的扫速、步长、2θ 角度窗口及原位充放电测试电池装配操作规程。\n\n该问题属于磷酸铁锂「表征与测试方法」专题，目前该专题尚未建库，可先在下方建议条查看专题状态，待补充入库后再行查询。\n\n```qa-module-redirect\n{\"domain_id\":\"lfp\",\"target_module_id\":\"M7\",\"target_status\":\"unbuilt\",\"reason\":\"原位 XRD 扫描参数与原位电化学测试装配步骤属于表征与测试方法专题\"}\n```",
+    "citations": []
+  },
+  "null_output": {
+    "answer": "",
+    "citations": []
+  },
+  "workspace_sha256": "fa4a5407b30f56e08532e9ba9bc1a75324afca5d41614d85dd15c15c23f000fc",
+  "split": "train"
+}

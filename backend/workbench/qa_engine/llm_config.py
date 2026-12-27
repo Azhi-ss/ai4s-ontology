@@ -434,6 +434,47 @@ def get_public_agent_config(data_dir: Path) -> dict[str, Any]:
     return resolve_runtime_llm(data_dir).to_public_dict()
 
 
+def resolve_whitelisted_model_override(
+    data_dir: Path,
+    model_id: str | None,
+    *,
+    force_offline: bool = False,
+) -> RuntimeLlmConfig:
+    """Resolve an optional per-request whitelisted `model_id` (`auto`, `offline`, or `provider:model`) safely for any user role (P2-2)."""
+    clean = (model_id or "").strip()
+    if not clean or clean.lower() == "auto":
+        return resolve_runtime_llm(data_dir, force_offline=force_offline)
+    if force_offline or clean.lower() == "offline":
+        _src, _dp, _dm, _provs, cands = discover_available_providers()
+        return RuntimeLlmConfig(
+            online=False,
+            mode="offline",
+            source="request_offline",
+            model="deterministic-bash-agent",
+            candidate_models=tuple(cands),
+        )
+    if clean.startswith("cand:"):
+        clean = clean[5:].strip()
+    _src, _dp, _dm, providers, candidates = discover_available_providers()
+    cand_tuple = tuple(candidates)
+    matched = next((c for c in candidates if c.id == clean), None)
+    if matched is None:
+        raise ValueError(f"不支持的模型选项 {model_id!r}：仅允许选择服务端已配置的白名单模型。")
+    prov = providers.get(matched.provider_id)
+    if not prov or not prov.get("api_key") or not prov.get("base_url"):
+        raise ValueError(f"模型 {model_id!r} 对应的服务商凭证不可用。")
+    return _make_online_config(
+        mode="pi_candidate",
+        source="request_model_override",
+        provider_id=matched.provider_id,
+        base_url=str(prov["base_url"]),
+        model=matched.model,
+        api_key=str(prov["api_key"]),
+        cand_tuple=cand_tuple,
+        meta=prov["model_meta"].get(matched.model),
+    )
+
+
 def save_workbench_llm_config(
     data_dir: Path, payload: dict[str, Any]
 ) -> dict[str, Any]:

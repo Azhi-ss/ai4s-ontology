@@ -3,19 +3,33 @@
 from __future__ import annotations
 
 from pathlib import Path
+import threading
 from typing import Any
+import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field
 
 from workbench.actor import (
     ActorContext,
-    ensure_owner_or_admin,
+    ensure_session_owner,
     get_actor_context,
     require_admin,
+    resolve_storage_owner_key,
 )
 from workbench.api.common import SSE_RESPONSE_HEADERS, ensure_domain_exists
+from workbench.api.qa_schemas import (
+    AgentChatRequest,
+    AgentConfigUpdateRequest,
+    AgentMessageInput,
+    MultiDomainAgentChatRequest,
+    QaRequest,
+    ScopeInput,
+    SessionCreateRequest,
+    SessionImportDraftRequest,
+    SessionPatchRequest,
+)
+from workbench.auth_migration import claim_legacy_unowned_sessions
 from workbench.config import WorkbenchSettings, get_settings
 from workbench.governance.maturity_gaps import resolve_term_stages
 from workbench.governance.store import (
@@ -33,13 +47,24 @@ from workbench.qa_engine.freehand_adapter import stream_freehand_agent_chat
 from workbench.qa_engine.graph_explorer import find_relation_paths, search_tbox
 from workbench.qa_engine.llm_config import (
     get_public_agent_config,
-    resolve_runtime_llm,
+    resolve_whitelisted_model_override,
     save_workbench_llm_config,
 )
-from workbench.qa_engine.qa_cancel_registry import request_cancel_qa_session
+from workbench.qa_engine.qa_attachments import (
+    delete_all_qa_session_attachments,
+    promote_draft_qa_attachments,
+)
+from workbench.qa_engine.qa_cancel_registry import (
+    cancel_and_wait_qa_session_for_delete,
+    is_qa_session_deleted,
+    preregister_active_qa_turn,
+    request_cancel_qa_session,
+    unregister_active_qa_turn,
+)
 from workbench.qa_engine.sandbox import detect_sandbox_status
 from workbench.qa_engine.sessions import (
     QaSessionBusyError,
+    QaSessionDeletedError,
     ScopeLockedError,
     acquire_qa_session_turn_lock,
     create_session,
@@ -49,6 +74,7 @@ from workbench.qa_engine.sessions import (
     list_sessions,
     lock_session_scope,
     release_qa_session_turn_lock,
+    update_session_metadata,
     update_session_scopes,
     update_session_web_search,
     validate_session_id,
@@ -56,71 +82,6 @@ from workbench.qa_engine.sessions import (
 from workbench.qa_engine.tbox_qa import answer_tbox_question
 
 router = APIRouter()
-
-
-class QaRequest(BaseModel):
-    question: str
-    version: str | None = None
-
-
-class AgentConfigUpdateRequest(BaseModel):
-    mode: str = Field(default="auto")
-    provider_id: str | None = None
-    model: str | None = None
-    base_url: str | None = None
-    api_key: str | None = None
-
-
-class AgentMessageInput(BaseModel):
-    role: str
-    content: str
-
-
-class ScopeInput(BaseModel):
-    domain_id: str
-    version: str | None = None
-    module_id: str = ""
-
-
-class AgentChatRequest(BaseModel):
-    messages: list[AgentMessageInput]
-    version: str | None = None
-    module_id: str | None = None
-    session_id: str | None = None
-    web_search_enabled: bool | None = None
-    force_offline: bool = False
-
-
-class MultiDomainAgentChatRequest(BaseModel):
-    messages: list[AgentMessageInput]
-    session_id: str | None = None
-    scopes: list[ScopeInput] | None = None
-    web_search_enabled: bool | None = None
-    force_offline: bool = False
-
-
-class SessionCreateRequest(BaseModel):
-    domain_id: str | None = None
-    version: str | None = None
-    scopes: list[ScopeInput] | None = None
-    title: str | None = None
-    web_search_enabled: bool = True
-    module_id: str | None = None
-
-
-class SessionPatchRequest(BaseModel):
-    scopes: list[ScopeInput] | None = None
-    title: str | None = None
-    web_search_enabled: bool | None = None
-    module_id: str | None = None
-
-
-class SessionImportDraftRequest(BaseModel):
-    domain_id: str
-    filename: str
-    import_mode: str | None = None
-    draft_id: str | None = None
-    title: str | None = None
 
 
 def _resolve_and_validate_scopes(
@@ -236,18 +197,15 @@ def put_agent_config(
 @router.get("/agent/sessions")
 def get_agent_sessions(
     domain_id: str | None = Query(default=None),
-    include_all: bool = Query(default=False, alias="all"),
     actor: ActorContext = Depends(get_actor_context),
     settings: WorkbenchSettings = Depends(get_settings),
 ) -> dict[str, Any]:
-    owner_keys: set[str] | None = None
-    if settings.auth_enabled and not (include_all and actor.is_admin):
-        owner_keys = {actor.owner_key} if actor.owner_key else set()
-    return {
-        "sessions": list_sessions(
-            settings.data_dir, domain_id=domain_id, owner_keys=owner_keys
-        )
-    }
+    if settings.auth_enabled:
+        claim_legacy_unowned_sessions(settings.data_dir)
+    owner_keys: set[str] | None = (
+        ({actor.owner_key} if actor.owner_key else set()) if settings.auth_enabled else None
+    )
+    return {"sessions": list_sessions(settings.data_dir, domain_id=domain_id, owner_keys=owner_keys)}
 
 
 @router.post("/agent/sessions", status_code=201)
@@ -302,7 +260,7 @@ def get_agent_session_detail(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-    ensure_owner_or_admin(sess.get("created_by"), actor, settings, resource_label="QA 对话")
+    ensure_session_owner(sess.get("created_by"), actor, settings, resource_label="QA 对话")
     return {"session": sess}
 
 
@@ -319,32 +277,28 @@ def patch_agent_session(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-    ensure_owner_or_admin(existing.get("created_by"), actor, settings, resource_label="QA 对话")
+    ensure_session_owner(existing.get("created_by"), actor, settings, resource_label="QA 对话")
 
     if body.scopes is None:
         if body.module_id is not None:
             if existing.get("scope_locked") or int(existing.get("message_count") or 0) > 0:
-                raise HTTPException(
-                    status_code=409,
-                    detail="该会话已锁定图谱范围与模块，发送首问后不可修改；请新建对话切换模块。",
-                )
+                raise HTTPException(status_code=409, detail="该会话已锁定图谱范围与模块，发送首问后不可修改；请新建对话切换模块。")
             try:
                 strict_mid = require_valid_module_id(body.module_id)
             except ValueError as exc:
                 raise HTTPException(status_code=422, detail=str(exc)) from exc
-            return {
-                "session": update_session_scopes(
-                    settings.data_dir,
-                    session_id,
-                    scopes=existing.get("scopes") or [],
-                    module_id=strict_mid,
-                    web_search_enabled=body.web_search_enabled,
-                )
-            }
-        if body.web_search_enabled is not None:
-            existing = update_session_web_search(
-                settings.data_dir, session_id, web_search_enabled=body.web_search_enabled
+            existing = update_session_scopes(
+                settings.data_dir, session_id, scopes=existing.get("scopes") or [],
+                module_id=strict_mid, web_search_enabled=body.web_search_enabled,
             )
+        if body.title is not None or body.pinned is not None or body.web_search_enabled is not None:
+            try:
+                existing = update_session_metadata(
+                    settings.data_dir, session_id, title=body.title,
+                    pinned=body.pinned, web_search_enabled=body.web_search_enabled,
+                )
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail=str(exc)) from exc
         return {"session": existing}
 
     if existing.get("scope_locked") or int(existing.get("message_count") or 0) > 0:
@@ -386,18 +340,22 @@ def delete_agent_session(
     settings: WorkbenchSettings = Depends(get_settings),
 ) -> dict[str, Any]:
     try:
+        sid = validate_session_id(session_id)
         if settings.auth_enabled:
             try:
-                existing = get_session(settings.data_dir, session_id)
-                ensure_owner_or_admin(
-                    existing.get("created_by"), actor, settings, resource_label="QA 对话"
-                )
+                existing = get_session(settings.data_dir, sid)
+                ensure_session_owner(existing.get("created_by"), actor, settings, resource_label="QA 对话")
             except FileNotFoundError:
                 pass
-        delete_session(settings.data_dir, session_id)
+        owner_key = resolve_storage_owner_key(actor, settings)
+        cancel_and_wait_qa_session_for_delete(settings.data_dir, sid, timeout=3.0)
+        delete_session(settings.data_dir, sid)
+        delete_all_qa_session_attachments(settings.data_dir, owner_key, sid)
+        # Secondary cleanup pass guarantees zero late-write resurrection artifacts
+        delete_session(settings.data_dir, sid)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return {"deleted": True, "session_id": session_id}
+    return {"deleted": True, "session_id": sid}
 
 
 @router.post("/agent/sessions/{session_id}/cancel")
@@ -413,9 +371,7 @@ def post_cancel_agent_session(
     if settings.auth_enabled:
         try:
             existing = get_session(settings.data_dir, sid)
-            ensure_owner_or_admin(
-                existing.get("created_by"), actor, settings, resource_label="QA 对话"
-            )
+            ensure_session_owner(existing.get("created_by"), actor, settings, resource_label="QA 对话")
         except FileNotFoundError:
             pass
     cancelled = request_cancel_qa_session(settings.data_dir, sid)
@@ -437,7 +393,7 @@ def post_import_session_draft(
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         except FileNotFoundError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
-        ensure_owner_or_admin(sess.get("created_by"), actor, settings, resource_label="QA 对话")
+        ensure_session_owner(sess.get("created_by"), actor, settings, resource_label="QA 对话")
     try:
         sdir = get_session_dir(settings.data_dir, session_id).resolve()
     except ValueError as exc:
@@ -471,109 +427,102 @@ def _prepare_chat_session_and_scopes(
     requested_web_search: bool | None = None,
     actor: ActorContext | None = None,
     settings: WorkbenchSettings | None = None,
-) -> tuple[str, list[dict[str, str]], bool]:
-    """Resolve session + enforce session-level scope locking (HTTP 409 on conflict)."""
-    existing: dict[str, Any] | None = None
-    if session_id:
-        try:
-            existing = get_session(data_dir, session_id)
-        except FileNotFoundError:
-            existing = None
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-    if existing is not None:
-        if actor is not None and settings is not None:
-            ensure_owner_or_admin(
-                existing.get("created_by"), actor, settings, resource_label="QA 对话"
-            )
-        eff_ws = (
-            bool(requested_web_search)
-            if requested_web_search is not None
-            else bool(existing.get("web_search_enabled", True))
-        )
-        if requested_web_search is not None:
-            update_session_web_search(
-                data_dir, existing["session_id"], web_search_enabled=eff_ws
-            )
-        if existing.get("scope_locked") or int(existing.get("message_count") or 0) > 0:
-            if requested_scopes is not None:
-                req_resolved = _resolve_and_validate_scopes(
-                    data_dir, requested_scopes, require_module_id=False
-                )
-                try:
-                    lock_session_scope(
-                        data_dir,
-                        existing["session_id"],
-                        scopes=_strip_scope_display_names(req_resolved),
-                    )
-                except ScopeLockedError as exc:
-                    raise HTTPException(status_code=409, detail=str(exc)) from exc
-            locked_inputs = [
-                ScopeInput(
-                    domain_id=s["domain_id"],
-                    version=s.get("version") or None,
-                    module_id=str(s.get("module_id") or existing.get("module_id") or ""),
-                )
-                for s in (existing.get("scopes") or [])
-            ]
-            resolved = _resolve_and_validate_scopes(
-                data_dir, locked_inputs, require_module_id=False
-            )
-            return str(existing["session_id"]), resolved, eff_ws
-
-        # Existing unlocked session: apply requested scopes (if any) and lock immediately
-        if requested_scopes is not None:
-            resolved = _resolve_and_validate_scopes(
-                data_dir, requested_scopes, require_module_id=True
-            )
-        else:
-            existing_inputs = [
-                ScopeInput(
-                    domain_id=s["domain_id"],
-                    version=s.get("version") or None,
-                    module_id=str(s.get("module_id") or existing.get("module_id") or ""),
-                )
-                for s in (existing.get("scopes") or [])
-            ]
-            resolved = _resolve_and_validate_scopes(
-                data_dir, existing_inputs, require_module_id=True
-            )
-        try:
-            lock_session_scope(
-                data_dir,
-                existing["session_id"],
-                scopes=_strip_scope_display_names(resolved),
-                default_title=_build_default_session_title(resolved),
-            )
-        except ScopeLockedError as exc:
-            raise HTTPException(status_code=409, detail=str(exc)) from exc
-        return str(existing["session_id"]), resolved, eff_ws
-
-    # No existing session on disk: require explicit scopes + valid M1–M8 module_id, create & lock
-    if not requested_scopes:
-        raise HTTPException(status_code=400, detail="请至少选择一个本体图谱")
-    resolved = _resolve_and_validate_scopes(
-        data_dir, requested_scopes, require_module_id=True
-    )
-    persisted = _strip_scope_display_names(resolved)
-    eff_ws = True if requested_web_search is None else bool(requested_web_search)
+) -> tuple[str, list[dict[str, str]], bool, threading.Event]:
+    """Atomically pre-register active QA turn slot, reject deleted sessions, and lock scopes."""
     try:
+        sid = validate_session_id(session_id) if session_id else f"chat_{uuid.uuid4().hex[:12]}"
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    try:
+        cancel_ev = preregister_active_qa_turn(data_dir, sid)
+    except QaSessionDeletedError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    try:
+        existing: dict[str, Any] | None = None
+        if session_id:
+            try:
+                existing = get_session(data_dir, sid)
+            except FileNotFoundError:
+                existing = None
+
+        if existing is not None:
+            if actor is not None and settings is not None:
+                ensure_session_owner(existing.get("created_by"), actor, settings, resource_label="QA 对话")
+            eff_ws = (
+                bool(requested_web_search)
+                if requested_web_search is not None
+                else bool(existing.get("web_search_enabled", True))
+            )
+            if requested_web_search is not None:
+                update_session_web_search(data_dir, existing["session_id"], web_search_enabled=eff_ws)
+            if existing.get("scope_locked") or int(existing.get("message_count") or 0) > 0:
+                if requested_scopes is not None:
+                    req_resolved = _resolve_and_validate_scopes(data_dir, requested_scopes, require_module_id=False)
+                    try:
+                        lock_session_scope(
+                            data_dir, existing["session_id"], scopes=_strip_scope_display_names(req_resolved),
+                        )
+                    except ScopeLockedError as exc:
+                        raise HTTPException(status_code=409, detail=str(exc)) from exc
+                locked_inputs = [
+                    ScopeInput(
+                        domain_id=s["domain_id"],
+                        version=s.get("version") or None,
+                        module_id=str(s.get("module_id") or existing.get("module_id") or ""),
+                    )
+                    for s in (existing.get("scopes") or [])
+                ]
+                resolved = _resolve_and_validate_scopes(data_dir, locked_inputs, require_module_id=False)
+                return str(existing["session_id"]), resolved, eff_ws, cancel_ev
+
+            if requested_scopes is not None:
+                resolved = _resolve_and_validate_scopes(data_dir, requested_scopes, require_module_id=True)
+            else:
+                existing_inputs = [
+                    ScopeInput(
+                        domain_id=s["domain_id"],
+                        version=s.get("version") or None,
+                        module_id=str(s.get("module_id") or existing.get("module_id") or ""),
+                    )
+                    for s in (existing.get("scopes") or [])
+                ]
+                resolved = _resolve_and_validate_scopes(data_dir, existing_inputs, require_module_id=True)
+            try:
+                lock_session_scope(
+                    data_dir,
+                    existing["session_id"],
+                    scopes=_strip_scope_display_names(resolved),
+                    default_title=_build_default_session_title(resolved),
+                )
+            except ScopeLockedError as exc:
+                raise HTTPException(status_code=409, detail=str(exc)) from exc
+            return str(existing["session_id"]), resolved, eff_ws, cancel_ev
+
+        if not requested_scopes:
+            raise HTTPException(status_code=400, detail="请至少选择一个本体图谱")
+        resolved = _resolve_and_validate_scopes(data_dir, requested_scopes, require_module_id=True)
+        persisted = _strip_scope_display_names(resolved)
+        eff_ws = True if requested_web_search is None else bool(requested_web_search)
         created = create_session(
             data_dir,
             scopes=persisted,
             title=_build_default_session_title(resolved),
-            session_id=session_id,
+            session_id=sid,
             is_default_title=True,
             web_search_enabled=eff_ws,
             created_by=actor.owner_key if actor else "",
             created_by_name=actor.name if actor else "",
         )
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    sid = str(created["session_id"])
-    lock_session_scope(data_dir, sid, scopes=persisted)
-    return sid, resolved, eff_ws
+        sid = str(created["session_id"])
+        lock_session_scope(data_dir, sid, scopes=persisted)
+        return sid, resolved, eff_ws, cancel_ev
+    except QaSessionDeletedError as exc:
+        unregister_active_qa_turn(data_dir, sid, cancel_ev)
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except Exception:
+        unregister_active_qa_turn(data_dir, sid, cancel_ev)
+        raise
 
 
 def _build_chat_streaming_response(
@@ -584,13 +533,38 @@ def _build_chat_streaming_response(
     messages: list[AgentMessageInput],
     web_search_enabled: bool,
     force_offline: bool,
+    preregistered_cancel_event: threading.Event,
+    owner_key: str = "local",
+    attachment_session_id: str | None = None,
+    model_id: str | None = None,
 ) -> StreamingResponse:
     try:
-        turn_id = acquire_qa_session_turn_lock(settings.data_dir, session_id)
-    except QaSessionBusyError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
+        if preregistered_cancel_event.is_set() or is_qa_session_deleted(settings.data_dir, session_id):
+            raise HTTPException(status_code=404, detail=f"QA 会话 '{session_id}' 已被删除。")
+        try:
+            runtime_llm = resolve_whitelisted_model_override(
+                settings.data_dir, model_id, force_offline=force_offline
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        if attachment_session_id and attachment_session_id.strip() and attachment_session_id.strip() != session_id:
+            try:
+                promote_draft_qa_attachments(
+                    data_dir=settings.data_dir,
+                    owner_key=owner_key,
+                    draft_session_id=attachment_session_id.strip(),
+                    target_session_id=session_id,
+                )
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+        try:
+            turn_id = acquire_qa_session_turn_lock(settings.data_dir, session_id)
+        except QaSessionBusyError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except Exception:
+        unregister_active_qa_turn(settings.data_dir, session_id, preregistered_cancel_event)
+        raise
 
-    runtime_llm = resolve_runtime_llm(settings.data_dir, force_offline=force_offline)
     msg_dicts = [{"role": m.role, "content": m.content} for m in messages]
     primary = resolved_scopes[0]
 
@@ -608,15 +582,14 @@ def _build_chat_streaming_response(
                 runtime_llm=runtime_llm,
                 session_id=session_id,
                 web_search_enabled=web_search_enabled,
+                owner_key=owner_key,
+                cancel_event=preregistered_cancel_event,
             )
         finally:
             release_qa_session_turn_lock(settings.data_dir, session_id, turn_id)
+            unregister_active_qa_turn(settings.data_dir, session_id, preregistered_cancel_event)
 
-    return StreamingResponse(
-        _guarded_stream(),
-        media_type="text/event-stream",
-        headers=SSE_RESPONSE_HEADERS,
-    )
+    return StreamingResponse(_guarded_stream(), media_type="text/event-stream", headers=SSE_RESPONSE_HEADERS)
 
 
 @router.post("/agent/chat")
@@ -625,7 +598,7 @@ def post_multi_domain_agent_chat(
     actor: ActorContext = Depends(get_actor_context),
     settings: WorkbenchSettings = Depends(get_settings),
 ) -> StreamingResponse:
-    sid, resolved_scopes, eff_ws = _prepare_chat_session_and_scopes(
+    sid, resolved_scopes, eff_ws, cancel_ev = _prepare_chat_session_and_scopes(
         settings.data_dir,
         session_id=body.session_id,
         requested_scopes=body.scopes,
@@ -640,6 +613,10 @@ def post_multi_domain_agent_chat(
         messages=body.messages,
         web_search_enabled=eff_ws,
         force_offline=body.force_offline,
+        preregistered_cancel_event=cancel_ev,
+        owner_key=resolve_storage_owner_key(actor, settings),
+        attachment_session_id=body.attachment_session_id,
+        model_id=body.model_id,
     )
 
 
@@ -669,16 +646,10 @@ def post_domain_agent_chat(
                 if not eff_module_id and str(existing.get("domain_id") or "") == domain_id:
                     eff_module_id = str(existing.get("module_id") or "").strip()
 
-    sid, resolved_scopes, eff_ws = _prepare_chat_session_and_scopes(
+    sid, resolved_scopes, eff_ws, cancel_ev = _prepare_chat_session_and_scopes(
         settings.data_dir,
         session_id=body.session_id,
-        requested_scopes=[
-            ScopeInput(
-                domain_id=domain_id,
-                version=body.version,
-                module_id=eff_module_id,
-            )
-        ],
+        requested_scopes=[ScopeInput(domain_id=domain_id, version=body.version, module_id=eff_module_id)],
         requested_web_search=body.web_search_enabled,
         actor=actor,
         settings=settings,
@@ -690,6 +661,10 @@ def post_domain_agent_chat(
         messages=body.messages,
         web_search_enabled=eff_ws,
         force_offline=body.force_offline,
+        preregistered_cancel_event=cancel_ev,
+        owner_key=resolve_storage_owner_key(actor, settings),
+        attachment_session_id=body.attachment_session_id,
+        model_id=body.model_id,
     )
 
 

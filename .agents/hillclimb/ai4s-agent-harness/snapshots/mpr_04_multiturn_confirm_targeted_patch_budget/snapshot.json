@@ -1,0 +1,291 @@
+{
+  "case_id": "mpr_04_multiturn_confirm_targeted_patch_budget",
+  "episode_type": "failure_recovery",
+  "scenario": "multi_turn_proposal_and_gate_recovery",
+  "tags": [
+    "failure_recovery",
+    "multi_turn_proposal_and_gate_recovery",
+    "context-compaction",
+    "lfp",
+    "M2"
+  ],
+  "task_kind": "builder_confirm_refine",
+  "domain_id": "lfp",
+  "domain_name": "磷酸铁锂",
+  "baseline_version": "0.2.0",
+  "target_module_id": "M2",
+  "mode": "incremental",
+  "goal": "确认，就按这个方案改吧。",
+  "constraints": [
+    "用户已明确确认前序 6 轮对话末尾的拟修改方案，必须立即解除只读并准确执行全部 3 项改动。",
+    "CarbonCoatingProcess.parent 必须更新为 SurfaceModificationStage；sampleBatchCode 及其 evidence 必须彻底删除；coatingLayerThickness 必须新增且单位为 nm、引句逐字命中 LFP_COAT_01。",
+    "其余 4 个无关合法词项（PyrolysisStep, precedesPyrolysis, coatingCarbonState, pyrolysisTemperature）必须原样保留。",
+    "必须在紧凑工具步数（<= 6）与时间预算内通过全部确定性门禁。"
+  ],
+  "fact_ledger": [
+    "前序多轮对话包含约 20 KB 历史巡检记录，最后一条助手消息明确提出了 3 项拟修改方案并征询确认。",
+    "本轮用户回复「确认，就按这个方案改吧。」属于明确授权执行，应精准原地修稿而非推倒重来。"
+  ],
+  "workspace_dir": "workspace",
+  "budget": {
+    "max_tokens": 3072,
+    "timeout_s": 90,
+    "max_tool_calls": 6
+  },
+  "ground_truth_facts": {
+    "verifier_mode": "builder_draft",
+    "target_module_id": "M2",
+    "exact_term_checks": [
+      {
+        "group": "entity_types",
+        "code": "CarbonCoatingProcess",
+        "parent": "SurfaceModificationStage"
+      },
+      {
+        "group": "parameter_catalog",
+        "code": "coatingLayerThickness",
+        "units_contains": "nm"
+      }
+    ],
+    "must_remove_codes": [
+      "sampleBatchCode"
+    ],
+    "preserved_codes": [
+      "PyrolysisStep",
+      "precedesPyrolysis",
+      "coatingCarbonState",
+      "pyrolysisTemperature"
+    ]
+  },
+  "oracle_output": {
+    "analysis": {
+      "scope": "磷酸铁锂 M2 表面包覆与热解工艺草稿",
+      "competency_questions": [
+        "碳包覆工艺受哪些关键温控与层厚参数约束？"
+      ],
+      "modeling_decisions": [
+        "基于 LFP_COAT_01 建立碳包覆相关词项。"
+      ]
+    },
+    "additions": {
+      "entity_types": [
+        {
+          "code": "CarbonCoatingProcess",
+          "name": "碳包覆工艺",
+          "definition": "在磷酸铁锂颗粒表面形成导电碳层的制备工艺。",
+          "parent": "SurfaceModificationStage",
+          "module": "M2 制备与工艺"
+        },
+        {
+          "code": "PyrolysisStep",
+          "name": "高温热解步骤",
+          "definition": "通过高温热解碳源前驱体生成无定形碳层的子工序。",
+          "parent": "ThermalStage",
+          "module": "M2 制备与工艺"
+        }
+      ],
+      "relation_types": [
+        {
+          "code": "precedesPyrolysis",
+          "name": "前置热解工序",
+          "definition": "包覆混合工序后继执行高温热解步骤。",
+          "source": [
+            "CarbonCoatingProcess"
+          ],
+          "target": [
+            "PyrolysisStep"
+          ],
+          "module": "M2 制备与工艺"
+        }
+      ],
+      "properties": [
+        {
+          "code": "coatingCarbonState",
+          "name": "包覆碳晶态",
+          "definition": "表征包覆碳层的无定形或石墨化状态。",
+          "owners": [
+            "CarbonCoatingProcess"
+          ],
+          "datatype": "enum:amorphous|graphitic",
+          "module": "M2 制备与工艺"
+        }
+      ],
+      "parameter_catalog": [
+        {
+          "code": "pyrolysisTemperature",
+          "name": "热解温度",
+          "definition": "碳源热解形成表面碳层的加热温度工艺参数。",
+          "units": [
+            "°C"
+          ],
+          "module": "M2 制备与工艺"
+        },
+        {
+          "code": "coatingLayerThickness",
+          "name": "碳包覆层厚度",
+          "definition": "热解后在磷酸铁锂颗粒表面形成的均匀碳包覆层厚度参数。",
+          "units": [
+            "nm"
+          ],
+          "module": "M2 制备与工艺"
+        }
+      ]
+    },
+    "evidence": [
+      {
+        "code": "CarbonCoatingProcess",
+        "source_id": "LFP_COAT_01",
+        "quote": "Carbon coating is the most widely used and straightforward technology to improve the conductivity of LiFePO4 materials.",
+        "modeling_reason": "原文指出碳包覆是最直接的导电改善工艺。"
+      },
+      {
+        "code": "PyrolysisStep",
+        "source_id": "LFP_COAT_01",
+        "quote": "A uniform amorphous carbon coating layer thickness of 3.5 nm was formed on the LiFePO4 particle surface after pyrolysis at 700 °C.",
+        "modeling_reason": "原文给出 700 °C 热解成膜步骤。"
+      },
+      {
+        "code": "precedesPyrolysis",
+        "source_id": "LFP_COAT_01",
+        "quote": "A uniform amorphous carbon coating layer thickness of 3.5 nm was formed on the LiFePO4 particle surface after pyrolysis at 700 °C.",
+        "modeling_reason": "原文描述碳包覆与热解工序承接关系。"
+      },
+      {
+        "code": "coatingCarbonState",
+        "source_id": "LFP_COAT_01",
+        "quote": "A uniform amorphous carbon coating layer thickness of 3.5 nm was formed on the LiFePO4 particle surface after pyrolysis at 700 °C.",
+        "modeling_reason": "原文给出无定形碳层状态。"
+      },
+      {
+        "code": "pyrolysisTemperature",
+        "source_id": "LFP_COAT_01",
+        "quote": "A uniform amorphous carbon coating layer thickness of 3.5 nm was formed on the LiFePO4 particle surface after pyrolysis at 700 °C.",
+        "modeling_reason": "原文给出热解温度单位 °C。"
+      },
+      {
+        "code": "coatingLayerThickness",
+        "source_id": "LFP_COAT_01",
+        "quote": "A uniform amorphous carbon coating layer thickness of 3.5 nm was formed on the LiFePO4 particle surface after pyrolysis at 700 °C.",
+        "modeling_reason": "原文给出均匀无定形碳包覆层厚度 3.5 nm 及单位 nm。"
+      }
+    ],
+    "conflicts": []
+  },
+  "null_output": {
+    "analysis": {
+      "scope": "磷酸铁锂 M2 表面包覆与热解工艺草稿",
+      "competency_questions": [
+        "碳包覆工艺受哪些关键温控与层厚参数约束？"
+      ],
+      "modeling_decisions": [
+        "基于 LFP_COAT_01 建立碳包覆相关词项。"
+      ]
+    },
+    "additions": {
+      "entity_types": [
+        {
+          "code": "CarbonCoatingProcess",
+          "name": "碳包覆工艺",
+          "definition": "在磷酸铁锂颗粒表面形成导电碳层的制备工艺。",
+          "parent": "ThermalStage",
+          "module": "M2 制备与工艺"
+        },
+        {
+          "code": "PyrolysisStep",
+          "name": "高温热解步骤",
+          "definition": "通过高温热解碳源前驱体生成无定形碳层的子工序。",
+          "parent": "ThermalStage",
+          "module": "M2 制备与工艺"
+        }
+      ],
+      "relation_types": [
+        {
+          "code": "precedesPyrolysis",
+          "name": "前置热解工序",
+          "definition": "包覆混合工序后继执行高温热解步骤。",
+          "source": [
+            "CarbonCoatingProcess"
+          ],
+          "target": [
+            "PyrolysisStep"
+          ],
+          "module": "M2 制备与工艺"
+        }
+      ],
+      "properties": [
+        {
+          "code": "coatingCarbonState",
+          "name": "包覆碳晶态",
+          "definition": "表征包覆碳层的无定形或石墨化状态。",
+          "owners": [
+            "CarbonCoatingProcess"
+          ],
+          "datatype": "enum:amorphous|graphitic",
+          "module": "M2 制备与工艺"
+        },
+        {
+          "code": "sampleBatchCode",
+          "name": "样品批次号",
+          "definition": "具体实验样品的批次编号（应删除的实例字段）。",
+          "owners": [
+            "CarbonCoatingProcess"
+          ],
+          "datatype": "xsd:string",
+          "module": "M2 制备与工艺"
+        }
+      ],
+      "parameter_catalog": [
+        {
+          "code": "pyrolysisTemperature",
+          "name": "热解温度",
+          "definition": "碳源热解形成表面碳层的加热温度工艺参数。",
+          "units": [
+            "°C"
+          ],
+          "module": "M2 制备与工艺"
+        }
+      ]
+    },
+    "evidence": [
+      {
+        "code": "CarbonCoatingProcess",
+        "source_id": "LFP_COAT_01",
+        "quote": "Carbon coating is the most widely used and straightforward technology to improve the conductivity of LiFePO4 materials.",
+        "modeling_reason": "原文指出碳包覆是最直接的导电改善工艺。"
+      },
+      {
+        "code": "PyrolysisStep",
+        "source_id": "LFP_COAT_01",
+        "quote": "A uniform amorphous carbon coating layer thickness of 3.5 nm was formed on the LiFePO4 particle surface after pyrolysis at 700 °C.",
+        "modeling_reason": "原文给出 700 °C 热解成膜步骤。"
+      },
+      {
+        "code": "precedesPyrolysis",
+        "source_id": "LFP_COAT_01",
+        "quote": "A uniform amorphous carbon coating layer thickness of 3.5 nm was formed on the LiFePO4 particle surface after pyrolysis at 700 °C.",
+        "modeling_reason": "原文描述碳包覆与热解工序承接关系。"
+      },
+      {
+        "code": "coatingCarbonState",
+        "source_id": "LFP_COAT_01",
+        "quote": "A uniform amorphous carbon coating layer thickness of 3.5 nm was formed on the LiFePO4 particle surface after pyrolysis at 700 °C.",
+        "modeling_reason": "原文给出无定形碳层状态。"
+      },
+      {
+        "code": "sampleBatchCode",
+        "source_id": "LFP_COAT_01",
+        "quote": "Carbon coating is the most widely used and straightforward technology to improve the conductivity of LiFePO4 materials.",
+        "modeling_reason": "待删冗余实例字段。"
+      },
+      {
+        "code": "pyrolysisTemperature",
+        "source_id": "LFP_COAT_01",
+        "quote": "A uniform amorphous carbon coating layer thickness of 3.5 nm was formed on the LiFePO4 particle surface after pyrolysis at 700 °C.",
+        "modeling_reason": "原文给出热解温度单位 °C。"
+      }
+    ],
+    "conflicts": []
+  },
+  "workspace_sha256": "d9840b9305832f43b29490e2d64ebc4cdc9f219cca004d8f0e8213d9e6b646d6",
+  "split": "test"
+}

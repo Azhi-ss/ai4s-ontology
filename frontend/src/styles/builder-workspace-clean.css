@@ -127,7 +127,6 @@
 
 .builder-clean-root .builder-session-list {
   gap: 2px;
-  max-height: 620px;
   padding-right: 2px;
 }
 
@@ -293,21 +292,59 @@
 
 /* ---------- Center conversation: roomy, one calm column ---------- */
 .builder-clean-root .chat-main-stream {
-  padding: 20px 28px 16px;
-  gap: 14px;
+  padding: 16px 24px 12px;
+  gap: 12px;
+  min-height: 0;
 }
 
 .builder-clean-root .chat-messages-scroll {
-  max-height: min(64vh, 640px);
-  gap: 18px;
+  gap: 16px;
   padding-right: 6px;
+}
+
+@media (min-width: 761px) {
+  .builder-clean-root .builder-session-list {
+    flex: 1 1 0;
+    min-height: 0;
+    max-height: none;
+  }
+
+  .builder-clean-root .chat-messages-scroll {
+    flex: 1 1 0;
+    min-height: 0;
+    max-height: none;
+    overflow-y: auto;
+  }
+}
+
+@media (max-width: 760px) {
+  .builder-clean-root .builder-session-list {
+    flex: none;
+    max-height: 180px;
+    overflow-y: auto;
+  }
+
+  .builder-clean-root .chat-messages-scroll {
+    flex: none;
+    height: auto;
+    max-height: 46vh;
+    overflow-y: auto;
+  }
+}
+
+.builder-clean-root .chat-messages-scroll > * {
+  flex-shrink: 0;
+}
+
+.builder-clean-root .agent-pill-composer-form {
+  padding: 4px 0 0;
 }
 
 .builder-clean-root .builder-welcome {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 24px 0 8px;
+  padding: 8px 0;
 }
 
 .builder-clean-root .builder-welcome h3 {
@@ -355,6 +392,7 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
+  flex-shrink: 0;
 }
 
 .builder-clean-root .builder-locked-bar {

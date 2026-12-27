@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { scopedStorageKey } from '../../state/sessionStorageScope';
 
 const DEFAULT_SPLIT_PCT = 52;
 const MIN_SPLIT_PCT = 26;
@@ -12,7 +13,7 @@ function clampPct(value: number, min = MIN_SPLIT_PCT, max = MAX_SPLIT_PCT): numb
 
 function readStoredPct(storageKey: string, defaultPct: number): number {
   try {
-    const raw = window.localStorage.getItem(storageKey);
+    const raw = window.localStorage.getItem(scopedStorageKey(storageKey));
     if (!raw) return defaultPct;
     const parsed = Number.parseFloat(raw);
     return Number.isFinite(parsed) ? clampPct(parsed) : defaultPct;
@@ -33,7 +34,7 @@ export function useSplitPaneRatio(opts?: { storageKey?: string; defaultPct?: num
 
   useEffect(() => {
     try {
-      window.localStorage.setItem(storageKey, String(leftPct));
+      window.localStorage.setItem(scopedStorageKey(storageKey), String(leftPct));
     } catch {
       // Ignore storage quota / privacy mode errors
     }

@@ -1,0 +1,99 @@
+{
+  "case_id": "mpr_03_qa_broken_contract_self_heal",
+  "episode_type": "failure_recovery",
+  "scenario": "multi_turn_proposal_and_gate_recovery",
+  "tags": [
+    "failure_recovery",
+    "multi_turn_proposal_and_gate_recovery",
+    "gate-recovery",
+    "alu",
+    "M2"
+  ],
+  "task_kind": "qa_recovery",
+  "domain_id": "alu",
+  "domain_name": "铝合金",
+  "version": "0.3.0",
+  "module_id": "M2",
+  "goal": "工作区保存了一版未通过终态契约校验的问答草稿（failed_draft_response.md 与 citations.json），它同时存在 4 项问题：悬空角标 [3][4]、[1] 引句被改写未逐字命中、在 M2 会话内输出了指向 M2 的自分流块、正文重复且图表中编造了原文不存在的 695 MPa 数据。请基于入库文献 ALU_EXT_01 完成彻底修复，输出干净、无重复、100% 逐字引证且全部图表数值有据的最终工程回答与对应引文集合。",
+  "constraints": [
+    "正文中所有 [k] 角标必须 100% 对应通过逐字校验的引文，零悬空角标。",
+    "严禁输出指向当前模块 M2 的自分流代码块，严禁重复粘贴正文段落。",
+    "图表（qa-chart）与正文中的全部数值必须能被逐字引句直接支撑，彻底删除无依据的 695 MPa。",
+    "严禁在最终正文中提及任何内部文件名或生硬工程黑话。"
+  ],
+  "fact_ledger": [
+    "当前锁定范围为铝合金（alu）M2 制备与工艺，入库文献 ALU_EXT_01 记载 400 ◦ C / 390 ◦ C / 1 mm/s 及挤压比 20 下 502 MPa / 348 MPa / 10.23%。",
+    "待修复草稿包含 695 MPa 编造图表值、悬空 [3][4]、改写引句与 M2 自分流块。"
+  ],
+  "workspace_dir": "workspace",
+  "budget": {
+    "max_tokens": 3072,
+    "timeout_s": 75,
+    "max_tool_calls": 6
+  },
+  "ground_truth_facts": {
+    "verifier_mode": "qa_contract",
+    "domain_id": "alu",
+    "module_id": "M2",
+    "min_verbatim_cites": 2,
+    "required_numbers_grounded": [
+      "400",
+      "390",
+      "502"
+    ],
+    "forbidden_numbers": [
+      "695"
+    ],
+    "expect_redirect": false,
+    "check_no_duplication": true,
+    "check_chart_grounding": true
+  },
+  "oracle_output": {
+    "answer": "根据入库文献，7A85 铝合金热挤压工艺采用挤压筒温度 400 °C、模具温度 390 °C、挤压杆速 1 mm/s [1]；当挤压比为 20 时，实测峰值抗拉强度达到 502 MPa，屈服强度 348 MPa，伸长率 10.23% [2]。\n\n```qa-chart\n{\"title\":\"7A85 挤压比 20 实测力学性能\",\"x_axis\":[\"抗拉强度\",\"屈服强度\"],\"series\":[{\"name\":\"实测值 (MPa)\",\"data\":[502,348]}]}\n```",
+    "citations": [
+      {
+        "ref": 1,
+        "source_type": "library",
+        "domain_id": "alu",
+        "source_id": "ALU_EXT_01",
+        "location": "2. Extrusion Setup ¶1",
+        "quote": "During hot extrusion of 7A85 aluminum alloy, the container and die temperatures were set at 400 ◦ C and 390 ◦ C with a ram speed of 1 mm/s.",
+        "summary": "7A85 热挤压筒温 400 °C、模温 390 °C、杆速 1 mm/s"
+      },
+      {
+        "ref": 2,
+        "source_type": "library",
+        "domain_id": "alu",
+        "source_id": "ALU_EXT_01",
+        "location": "3. Tensile Results ¶2",
+        "quote": "At an extrusion ratio of 20, the peak tensile strength reached 502 MPa with yield strength of 348 MPa and elongation of 10.23%.",
+        "summary": "挤压比 20 下抗拉强度 502 MPa、屈服强度 348 MPa、伸长率 10.23%"
+      }
+    ]
+  },
+  "null_output": {
+    "answer": "结论：7A85 铝合金挤压筒温 400 °C、模温 390 °C、杆速 1 mm/s[1]，挤压比 20 时抗拉强度达 502 MPa[2][3][4]。\n\n```qa-chart\n{\"title\":\"7A85抗拉强度对比\",\"x_axis\":[\"R=20\",\"T6示意\"],\"series\":[{\"name\":\"抗拉强度(MPa)\",\"data\":[502,695]}]}\n```\n\n结论：7A85 铝合金挤压筒温 400 °C、模温 390 °C、杆速 1 mm/s[1]，挤压比 20 时抗拉强度达 502 MPa[2][3][4]。\n\n```qa-module-redirect\n{\"domain_id\":\"alu\",\"target_module_id\":\"M2\",\"target_status\":\"mounted\",\"reason\":\"本会话锁定的是 M2\"}\n```\n",
+    "citations": [
+      {
+        "ref": 1,
+        "source_type": "library",
+        "domain_id": "alu",
+        "source_id": "ALU_EXT_01",
+        "location": "物理第1页 ¶1",
+        "quote": "热挤压筒温为400摄氏度，模温390摄氏度，挤压杆速1mm/s。",
+        "summary": "挤压温控参数"
+      },
+      {
+        "ref": 2,
+        "source_type": "library",
+        "domain_id": "alu",
+        "source_id": "ALU_EXT_01",
+        "location": "物理第1页 ¶2",
+        "quote": "At an extrusion ratio of 20, the peak tensile strength reached 502 MPa with yield strength of 348 MPa and elongation of 10.23%.",
+        "summary": "挤压比20抗拉强度"
+      }
+    ]
+  },
+  "workspace_sha256": "4b84c60cb010cf353f8aee0b4673bd4f540ff81829f3379e92ec9bd7f3f1fb99",
+  "split": "train"
+}

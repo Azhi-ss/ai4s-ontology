@@ -1,0 +1,41 @@
+{
+  "domain_id": "superalloy",
+  "baseline_version": "0.4.0",
+  "generated_at": "2026-12-27T00:00:00Z",
+  "entries": [
+    {
+      "source_id": "NI_P01",
+      "code_number": "NI_P01",
+      "doi": null,
+      "inclusion_status": "included",
+      "exclusion_reason": null,
+      "sha256": "f95dd1fca467a5388e7ffe9409e5c313feea484a58f93eee1333171422c202e4",
+      "corpus_rel_path": "papers/NI_P01.md",
+      "pdf_rel_path": null,
+      "parsed_rel_path": "papers/NI_P01.md",
+      "title": "Directional Solidification of Ni-Based Single-Crystal Superalloy CMSX-4",
+      "kind": "research_article",
+      "reading_status": "read",
+      "readable": true,
+      "unreadable_reason": null,
+      "alias_source_ids": []
+    },
+    {
+      "source_id": "NI_P02",
+      "code_number": "NI_P02",
+      "doi": null,
+      "inclusion_status": "included",
+      "exclusion_reason": null,
+      "sha256": "1eb28287d941e38e2fe990a34d1c4bd477a1b5178b6e0c291232ebdd911004ae",
+      "corpus_rel_path": "papers/NI_P02.md",
+      "pdf_rel_path": null,
+      "parsed_rel_path": "papers/NI_P02.md",
+      "title": "Multi-Step Solution and Aging Heat Treatment of Superalloys",
+      "kind": "research_article",
+      "reading_status": "read",
+      "readable": true,
+      "unreadable_reason": null,
+      "alias_source_ids": []
+    }
+  ]
+}

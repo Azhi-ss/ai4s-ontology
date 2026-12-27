@@ -1,0 +1,93 @@
+{
+  "splits": {
+    "csq_01_multipaper_unicode_metric_conflict": "train",
+    "csq_02_cross_module_term_disambiguation": "test",
+    "csq_03_true_cross_module_redirect_unbuilt": "train",
+    "csq_04_excluded_manuscript_anti_leak_refusal": "train",
+    "mpr_01_readonly_rejection_after_long_history": "train",
+    "mpr_02_corrupted_draft_stacked_g01_g12_heal": "train",
+    "mpr_03_qa_broken_contract_self_heal": "train",
+    "mpr_04_multiturn_confirm_targeted_patch_budget": "test",
+    "obr_01_steel_m2_multipaper_tbox": "train",
+    "obr_02_alu_m3_targeted_refine_preserve": "train",
+    "obr_03_lfp_m4_doping_property_units": "test",
+    "obr_04_superalloy_m2_coldstart_compact": "train"
+  },
+  "snapshots_sha256": "dff7994a0be93ee9e5ea9f648708592b05a96b019020f926046383efcfec9e0f",
+  "split_seed": 42,
+  "split_test_ratio": 0.35,
+  "metrics": [
+    {
+      "id": "overall_pass",
+      "label": "总通过率",
+      "kind": "binary",
+      "better": "higher"
+    },
+    {
+      "id": "layer1_hard",
+      "label": "硬终态核验",
+      "kind": "binary",
+      "better": "higher"
+    },
+    {
+      "id": "judge_score",
+      "label": "独立裁判分",
+      "kind": "judge",
+      "scale": 10,
+      "better": "higher"
+    }
+  ],
+  "perf_fields": [
+    {
+      "id": "in_tokens",
+      "label": "输入 Token"
+    },
+    {
+      "id": "out_tokens",
+      "label": "输出 Token"
+    },
+    {
+      "id": "tool_calls",
+      "label": "工具调用"
+    },
+    {
+      "id": "latency_s",
+      "label": "耗时",
+      "unit": "s"
+    }
+  ],
+  "tested_model": "glm-5.4",
+  "champion": "v2",
+  "evolution_log": [
+    {
+      "variant": "v1",
+      "parent": "baseline",
+      "axis": "context_memory",
+      "layer": "plugin_hook",
+      "decision": "reverted_to_baseline",
+      "strict_24_pass": "15/24 (62.5%)",
+      "errors": 0,
+      "note": "Input tokens dropped -26.3% (31863->23498), but overall_pass fell below baseline (18/24=75.0%) due to unfixed GLM-5.4 reasoning_effort=medium HTTP 400 (6/24); strictly reverted to baseline (ff0de7a4)."
+    },
+    {
+      "variant": "v2",
+      "parent": "baseline",
+      "axis": "control_topology",
+      "layer": "routing_topology",
+      "decision": "promoted_champion",
+      "strict_24_pass": "24/24 (100.0%)",
+      "errors": 0,
+      "note": "Pure single-axis mutation on clean ff0de7a4 (GLM-5.4 reasoning_effort=low routing, K=2 zero-hit/duplicate stall breaker, bounded min(prev,4) QA heal + 18s guard, 0-token anomaly checks). Eliminated HTTP 400 (4/24->0/24), achieved 24/24=100.0% (train 18/18, test 6/6, L1 24/24, judge 8.60/10, test judge 8.58/10) and cut latency -8.4% (20.99s->19.23s)."
+    },
+    {
+      "variant": "v3",
+      "parent": "v2",
+      "axis": "context_memory",
+      "layer": "plugin_hook",
+      "decision": "reverted_to_v2",
+      "strict_24_pass": "21/24 (87.5%)",
+      "errors": 2,
+      "note": "Pure single-axis context_memory stacked on v2 champion cut mean input tokens -28.9% (34618->24625) and latency -12.3% (19.23s->16.87s), but hit errors=2 on test and train 17/18 (< v2 18/18); strictly reverted to v2 champion."
+    }
+  ]
+}

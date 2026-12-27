@@ -11,6 +11,7 @@ from fastapi.responses import FileResponse
 
 from workbench.api.routes import router as api_router
 from workbench.auth import SlidingWindowRateLimiter, ensure_bootstrap_admin
+from workbench.auth_migration import claim_legacy_unowned_sessions
 from workbench.config import WorkbenchSettings, get_settings
 from workbench.governance.store import get_db_connection, init_sqlite_db, sync_all_fts
 from workbench.http_middleware import (
@@ -34,6 +35,7 @@ def create_app(settings: WorkbenchSettings | None = None) -> FastAPI:
         active_cfg = settings_provider()
         if active_cfg.auth_enabled:
             ensure_bootstrap_admin(active_cfg)
+            claim_legacy_unowned_sessions(active_cfg.data_dir)
         if active_cfg.data_dir.exists() and (active_cfg.data_dir / "domains").exists():
             sqlite_path = init_sqlite_db(active_cfg.data_dir)
             with get_db_connection(sqlite_path) as conn:
@@ -45,6 +47,7 @@ def create_app(settings: WorkbenchSettings | None = None) -> FastAPI:
 
     if cfg.auth_enabled:
         ensure_bootstrap_admin(cfg)
+        claim_legacy_unowned_sessions(cfg.data_dir)
 
     app = FastAPI(
         title="AI4S Ontology",

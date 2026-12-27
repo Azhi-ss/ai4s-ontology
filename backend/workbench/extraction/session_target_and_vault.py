@@ -18,7 +18,8 @@ from workbench.extraction.builder_commands import (
     sync_candidates_to_workspace,
 )
 from workbench.extraction.job_manager import STAGE_LABELS, ExtractionMode
-from workbench.extraction.literature_service import stage_session_uploaded_literature, validate_domain_slug
+from workbench.extraction.literature_service import validate_domain_slug
+from workbench.extraction.session_upload_helper import stage_session_uploaded_file
 from workbench.extraction.module_boundary import format_module_session_title
 from workbench.meta_schema.atlas_v1 import require_valid_module_id
 from workbench.extraction.session_store import (
@@ -319,6 +320,7 @@ def patch_ontology_build_session(
     baseline_version: str | None = None,
     target_module_id: str | None = None,
     title: str | None = None,
+    pinned: bool | None = None,
     selected_candidate_ids: list[str] | None = None,
     excluded_codes: list[str] | None = None,
 ) -> dict[str, Any]:
@@ -399,9 +401,15 @@ def patch_ontology_build_session(
         else:
             raise ValueError(f"不支持的建模模式：{next_mode!r}")
 
-    if title is not None and title.strip():
-        updates["title"] = title.strip()
+    if title is not None:
+        clean_title = title.strip()
+        if not clean_title:
+            raise ValueError("会话标题不能为空。")
+        updates["title"] = clean_title
         updates["is_default_title"] = False
+
+    if pinned is not None:
+        updates["pinned"] = bool(pinned)
 
     if selected_candidate_ids is not None:
         sel_set = {c.strip() for c in selected_candidate_ids if isinstance(c, str) and c.strip()}
@@ -483,7 +491,7 @@ def upload_session_literature(
     did = str(sess["domain_id"] or "").strip()
     dirs = get_extraction_session_dirs(data_dir, session_id)
 
-    up_res = stage_session_uploaded_literature(
+    up_res = stage_session_uploaded_file(
         data_dir=data_dir,
         domain_id=did,
         baseline_version=str(sess["baseline_version"] or "0.0.0"),
@@ -508,6 +516,8 @@ def upload_session_literature(
         "pmcid": None,
         "format": str(entry_api.get("source_format") or "OTHER").lower(),
         "block_count": int(up_res.get("block_count") or 0),
+        "byte_size": int(up_res.get("byte_size") or len(content)),
+        "preview_snippet": str(up_res.get("preview_snippet") or ""),
         "has_pdf": bool(entry_api.get("has_pdf")),
         "readable": bool(up_res.get("readable")),
         "origin": "uploaded",
