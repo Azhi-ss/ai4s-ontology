@@ -13,11 +13,12 @@ import { runReleaseAndGateWorkflowE2E } from './releaseWorkflowHelper';
 import { runConcurrentIsolatedSessionsE2E } from './concurrentSessionsHelper';
 import { expectAtlasValue, selectAtlasOption } from './atlasSelectHelper';
 import {
+  computeIndependentTermGapCounts,
+  countHistoricalAuditGapsFromDisk,
   fetchDomainBundleInfo,
-  fetchDomainGapsSummary,
   fetchDomainHeads,
-  pickEntityWithEvidence,
   pickFirstActiveEntity,
+  requireEntityWithEvidence,
 } from './domainContextHelper';
 
 const MATERIALS_DIR = process.env.ONTOLOGY_MATERIALS_DIR || '';
@@ -63,8 +64,8 @@ test.describe.serial('AI4S Ontology End-to-End Verification (E2E-01 to E2E-06)',
     const aluInfo = await fetchDomainBundleInfo(request, 'alu');
     const lfpInfo = await fetchDomainBundleInfo(request, 'lfp');
     const aluSampleEntity = pickFirstActiveEntity(aluInfo.bundle, '制造对象');
-    const lfpEvidenceEntity = pickEntityWithEvidence(lfpInfo.bundle, {
-      preferredQuoteKind: 'verbatim_quote',
+    const lfpEvidenceEntity = requireEntityWithEvidence(lfpInfo.bundle, {
+      quoteKind: 'verbatim_quote',
       preferredName: '喷雾干燥',
     });
 
@@ -114,14 +115,12 @@ test.describe.serial('AI4S Ontology End-to-End Verification (E2E-01 to E2E-06)',
     await expect(labelsToggle).toBeChecked();
     await labelsToggle.uncheck();
 
-    // Search & click node with real evidence quotes (dynamically resolved from current head bundle)
+    // Search & click node with real verbatim evidence quotes (unconditional on current HEAD)
     await page.getByTestId('atlas-search-input').fill(lfpEvidenceEntity.name);
     await page.getByTestId('atlas-tree').getByText(lfpEvidenceEntity.name, { exact: true }).first().click();
     await expect(page.getByTestId('atlas-detail-panel')).toContainText(lfpEvidenceEntity.name);
     await expect(page.getByTestId('atlas-detail-panel')).toContainText(lfpEvidenceEntity.code);
-    await expect(page.getByTestId('atlas-detail-panel')).toContainText(
-      lfpEvidenceEntity.quoteKind === 'verbatim_quote' ? '原文引句' : '来源摘要',
-    );
+    await expect(page.getByTestId('atlas-detail-panel')).toContainText('原文引句');
     await page.getByTestId('atlas-search-input').fill('');
 
     // Open domain-rules right drawer from Atlas toolbar
@@ -167,98 +166,128 @@ test.describe.serial('AI4S Ontology End-to-End Verification (E2E-01 to E2E-06)',
     request,
   }) => {
     const heads = await fetchDomainHeads(request);
-    const steelGaps = await fetchDomainGapsSummary(request, 'steel');
-    const lfpGaps = await fetchDomainGapsSummary(request, 'lfp');
-    const lfpInfo = await fetchDomainBundleInfo(request, 'lfp');
-    const lfpTargetNode = pickEntityWithEvidence(lfpInfo.bundle, { preferredName: '喷雾干燥' });
+    // Independently derive expected gap counts directly from raw 4-group bundles & history-audits on disk (never echo /gaps)
+    const steel04Info = await fetchDomainBundleInfo(request, 'steel', '0.4');
+    const steelExpected = computeIndependentTermGapCounts(steel04Info.bundle);
+    expect(steelExpected.formalCount).toBe(0);
+    expect(steelExpected.candidateCount).toBe(425);
+    expect(steelExpected.pendingExpertReview).toBe(1);
+    expect(steelExpected.inGraphMissingAnchor).toBe(0);
+
+    const steelGapsApi = await (await request.get('/api/v1/domains/steel/gaps?version=0.4')).json();
+    expect(steelGapsApi.actionable_count).toBe(steelExpected.pendingExpertReview);
+    expect(steelGapsApi.counts_by_type.pending_expert_review || 0).toBe(steelExpected.pendingExpertReview);
+    expect(steelGapsApi.counts_by_type.in_graph_missing_anchor || 0).toBe(steelExpected.inGraphMissingAnchor);
+
+    const lfp13Info = await fetchDomainBundleInfo(request, 'lfp', '1.0.0+import.13');
+    const lfpExpected = computeIndependentTermGapCounts(lfp13Info.bundle);
+    const lfpHistoricalExpected = countHistoricalAuditGapsFromDisk(E2E_DATA_DIR, 'lfp');
+    expect(lfpExpected.pendingExpertReview).toBe(8);
+    expect(lfpExpected.inGraphMissingAnchor).toBe(34);
+    expect(lfpHistoricalExpected).toBe(6);
+    const lfpExpectedActionable = lfpExpected.pendingExpertReview + lfpHistoricalExpected;
+
+    const lfpGapsApi = await (
+      await request.get(`/api/v1/domains/lfp/gaps?version=${encodeURIComponent('1.0.0+import.13')}`)
+    ).json();
+    expect(lfpGapsApi.actionable_count).toBe(lfpExpectedActionable);
+    expect(lfpGapsApi.counts_by_type.pending_expert_review).toBe(lfpExpected.pendingExpertReview);
+    expect(lfpGapsApi.counts_by_type.in_graph_missing_anchor).toBe(lfpExpected.inGraphMissingAnchor);
+    expect(lfpGapsApi.counts_by_type.historical_unconfirmed).toBe(lfpHistoricalExpected);
+
+    const lfpHeadInfo = await fetchDomainBundleInfo(request, 'lfp');
+    const lfpHeadNode = requireEntityWithEvidence(lfpHeadInfo.bundle, {
+      quoteKind: 'verbatim_quote',
+      preferredName: '喷雾干燥',
+    });
 
     await page.goto('/');
     await page.getByTestId('nav-atlas').click();
 
-    // Steel HEAD: actionable badge & drawer split match live /api/v1/domains/steel/gaps
+    // Steel 0.4 (explicitly selected via version dropdown -> validates historical snapshot read-back even after 2.0.0):
+    // 425 all-candidate entries collapse into 1 domain-level actionable gap (unconditional hard assertions)
     await selectAtlasOption(page, page.getByTestId('domain-selector'), 'steel');
-    await expectAtlasValue(page.getByTestId('version-selector'), heads.steel);
-    await expect(page.getByTestId('gap-actionable-badge')).toHaveText(String(steelGaps.actionable_count));
+    await selectAtlasOption(page, page.getByTestId('version-selector'), '0.4');
+    await expectAtlasValue(page.getByTestId('version-selector'), '0.4');
+    await expect(page.getByTestId('gap-actionable-badge')).toHaveText(String(steelExpected.pendingExpertReview));
 
     await page.getByTestId('btn-gap-drawer').click();
     const steelGapDrawer = page.getByTestId('gap-drawer');
     await expect(steelGapDrawer).toBeVisible();
-    const steelPending = steelGaps.counts_by_type.pending_expert_review || 0;
-    const steelMissingAnchor = steelGaps.counts_by_type.in_graph_missing_anchor || 0;
-    await expect(page.getByTestId('gap-filter-pending_expert_review')).toContainText(String(steelPending));
-    await expect(page.getByTestId('gap-filter-in_graph_missing_anchor')).toContainText(String(steelMissingAnchor));
-    if (steelGaps.gaps.some((g) => g.summary.includes('全域未经专家审定'))) {
-      await expect(steelGapDrawer).toContainText('全域未经专家审定');
-    }
+    await expect(steelGapDrawer).toContainText('全域未经专家审定');
+    await expect(steelGapDrawer).toContainText('等待 04/05 参考资料包');
+    await expect(page.getByTestId('gap-filter-pending_expert_review')).toContainText(
+      String(steelExpected.pendingExpertReview),
+    );
+    await expect(page.getByTestId('gap-filter-in_graph_missing_anchor')).toContainText(
+      String(steelExpected.inGraphMissingAnchor),
+    );
     await steelGapDrawer.getByRole('button', { name: '关闭' }).click();
 
-    // LFP HEAD: actionable badge & split gap categories match live /api/v1/domains/lfp/gaps
+    // LFP 1.0.0+import.13 (explicitly selected via version dropdown):
+    // 14 actionable gaps (8 pending_expert_review + 6 historical), while 34 in_graph_missing_anchor & 6 missing_source_file stay separate
     await selectAtlasOption(page, page.getByTestId('domain-selector'), 'lfp');
-    await expectAtlasValue(page.getByTestId('version-selector'), heads.lfp);
-    await expect(page.getByTestId('gap-actionable-badge')).toHaveText(String(lfpGaps.actionable_count));
+    await selectAtlasOption(page, page.getByTestId('version-selector'), '1.0.0+import.13');
+    await expectAtlasValue(page.getByTestId('version-selector'), '1.0.0+import.13');
+    await expect(page.getByTestId('gap-actionable-badge')).toHaveText(String(lfpExpectedActionable));
 
     await page.getByTestId('btn-gap-drawer').click();
     const gapDrawer = page.getByTestId('gap-drawer');
     await expect(gapDrawer).toBeVisible();
-    const lfpPending = lfpGaps.counts_by_type.pending_expert_review || 0;
-    const lfpMissingAnchor = lfpGaps.counts_by_type.in_graph_missing_anchor || 0;
-    const lfpHistorical = lfpGaps.counts_by_type.historical_unconfirmed || 0;
-    const lfpMissingSource = lfpGaps.counts_by_type.missing_source_file || 0;
     await expect(page.getByTestId('gap-split-summary')).toContainText(
-      `待专家审定 ${lfpPending} 条 · 已入图，缺证据锚点 ${lfpMissingAnchor} 条`,
+      `待专家审定 ${lfpExpected.pendingExpertReview} 条 · 已入图，缺证据锚点 ${lfpExpected.inGraphMissingAnchor} 条`,
     );
 
-    // Verify split factual gap categories display separate non-overlapping counts
-    await expect(page.getByTestId('gap-filter-pending_expert_review')).toContainText(String(lfpPending));
-    await expect(page.getByTestId('gap-filter-in_graph_missing_anchor')).toContainText(String(lfpMissingAnchor));
-    await expect(page.getByTestId('gap-filter-historical_unconfirmed')).toContainText(String(lfpHistorical));
-    await expect(page.getByTestId('gap-filter-missing_source_file')).toContainText(String(lfpMissingSource));
+    // Verify all 4 split factual gap categories display separate non-overlapping counts unconditionally
+    await expect(page.getByTestId('gap-filter-pending_expert_review')).toContainText(
+      String(lfpExpected.pendingExpertReview),
+    );
+    await expect(page.getByTestId('gap-filter-in_graph_missing_anchor')).toContainText(
+      String(lfpExpected.inGraphMissingAnchor),
+    );
+    await expect(page.getByTestId('gap-filter-historical_unconfirmed')).toContainText(
+      String(lfpHistoricalExpected),
+    );
+    await expect(page.getByTestId('gap-filter-missing_source_file')).toContainText('6');
 
-    const gapCategories: Array<[string, number]> = [
-      ['pending_expert_review', lfpPending],
-      ['in_graph_missing_anchor', lfpMissingAnchor],
-      ['missing_source_file', lfpMissingSource],
-      ['historical_unconfirmed', lfpHistorical],
-    ];
-    let lastNonZeroCategory = '';
-    for (const [cat, cnt] of gapCategories) {
-      if (cnt > 0) {
-        await page.getByTestId(`gap-filter-${cat}`).click();
-        await expect(gapDrawer).toContainText(cat);
-        lastNonZeroCategory = cat;
-      }
-    }
+    await page.getByTestId('gap-filter-pending_expert_review').click();
+    await expect(gapDrawer).toContainText('pending_expert_review');
 
-    // Convert a gap into a ChangeProposal when any factual gap exists
-    if (lastNonZeroCategory) {
-      await page.getByTestId('btn-gap-to-proposal').first().click();
-      const propForm = page.getByRole('dialog', { name: '发起变更提案' });
-      await expect(propForm).toBeVisible();
-      await page.getByTestId('proposal-title-input').fill('补全 LFP 历史审计待核实条目');
-      await page.getByTestId('proposal-rationale-input').fill('依据工艺规范补全待确认SOP与字段约束');
-      await page.getByTestId('btn-submit-proposal').click();
-      await expect(propForm).toBeHidden();
-    } else {
-      await gapDrawer.getByRole('button', { name: '关闭' }).click();
-    }
+    await page.getByTestId('gap-filter-in_graph_missing_anchor').click();
+    await expect(gapDrawer).toContainText('in_graph_missing_anchor');
 
-    // Create a proposal directly from an Atlas node (dynamically resolved)
-    await page.getByTestId('atlas-search-input').fill(lfpTargetNode.name);
-    await page.getByTestId('atlas-tree').getByText(lfpTargetNode.name, { exact: true }).first().click();
+    await page.getByTestId('gap-filter-missing_source_file').click();
+    await expect(gapDrawer).toContainText('missing_source_file');
+
+    await page.getByTestId('gap-filter-historical_unconfirmed').click();
+    await expect(gapDrawer).toContainText('historical_unconfirmed');
+
+    // Unconditionally convert a gap into a ChangeProposal
+    await page.getByTestId('btn-gap-to-proposal').first().click();
+    const propForm = page.getByRole('dialog', { name: '发起变更提案' });
+    await expect(propForm).toBeVisible();
+    await page.getByTestId('proposal-title-input').fill('补全 LFP 历史审计待核实条目');
+    await page.getByTestId('proposal-rationale-input').fill('依据工艺规范补全待确认SOP与字段约束');
+    await page.getByTestId('btn-submit-proposal').click();
+    await expect(propForm).toBeHidden();
+
+    // Switch LFP back to current HEAD and create a proposal directly from an Atlas node
+    await selectAtlasOption(page, page.getByTestId('version-selector'), heads.lfp);
+    await expectAtlasValue(page.getByTestId('version-selector'), heads.lfp);
+    await page.getByTestId('atlas-search-input').fill(lfpHeadNode.name);
+    await page.getByTestId('atlas-tree').getByText(lfpHeadNode.name, { exact: true }).first().click();
     await page.getByTestId('btn-propose-from-node').click();
     const nodePropForm = page.getByRole('dialog', { name: '发起变更提案' });
-    await page.getByTestId('proposal-title-input').fill(`细化${lfpTargetNode.name}热风温度参数绑定`);
+    await page.getByTestId('proposal-title-input').fill(`细化${lfpHeadNode.name}热风温度参数绑定`);
     await page.getByTestId('proposal-rationale-input').fill('关联实测热风进出口温度字段');
     await page.getByTestId('btn-submit-proposal').click();
     await expect(nodePropForm).toBeHidden();
 
-    // Proposals appear in merged 变更与发版 pending queue
+    // Unconditionally verify BOTH proposals appear in merged 变更与发版 pending queue
     await page.getByTestId('nav-releases').click();
     const propList = page.getByTestId('proposal-list');
-    if (lastNonZeroCategory) {
-      await expect(propList).toContainText('补全 LFP 历史审计待核实条目');
-    }
-    await expect(propList).toContainText(`细化${lfpTargetNode.name}热风温度参数绑定`);
+    await expect(propList).toContainText('补全 LFP 历史审计待核实条目');
+    await expect(propList).toContainText(`细化${lfpHeadNode.name}热风温度参数绑定`);
   });
 
   test('E2E-04: LFP V0.1 demo in releases, Primary Chat Markdown + XSS protection + Seatbelt sandbox + Locate', async ({
@@ -267,8 +296,8 @@ test.describe.serial('AI4S Ontology End-to-End Verification (E2E-01 to E2E-06)',
   }) => {
     const heads = await fetchDomainHeads(request);
     const lfpInfo = await fetchDomainBundleInfo(request, 'lfp');
-    const lfpEvEntity = pickEntityWithEvidence(lfpInfo.bundle, {
-      preferredQuoteKind: 'verbatim_quote',
+    const lfpEvEntity = requireEntityWithEvidence(lfpInfo.bundle, {
+      quoteKind: 'verbatim_quote',
       preferredName: '喷雾干燥',
     });
     const lfpVer = heads.lfp;

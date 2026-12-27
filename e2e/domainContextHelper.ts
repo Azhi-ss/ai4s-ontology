@@ -1,4 +1,6 @@
 import { expect, type APIRequestContext } from '@playwright/test';
+import fs from 'node:fs';
+import path from 'node:path';
 
 export interface EvidenceAnchorLite {
   source_id?: string;
@@ -9,19 +11,23 @@ export interface EvidenceAnchorLite {
   doi?: string | null;
 }
 
-export interface EntityTypeLite {
+export interface TermLite {
   code: string;
   name: string;
   parent?: string | null;
   lifecycle_status?: string;
+  audit_status?: string;
+  adoption_status?: string;
   evidence?: EvidenceAnchorLite[];
 }
 
 export interface BundleLite {
   domain_id: string;
   version: string;
-  entity_types: EntityTypeLite[];
-  relation_types?: Array<{ code: string; source?: string[]; target?: string[]; lifecycle_status?: string }>;
+  entity_types: TermLite[];
+  relation_types?: TermLite[];
+  properties?: TermLite[];
+  parameter_catalog?: TermLite[];
 }
 
 export interface DomainBundleInfo {
@@ -30,13 +36,11 @@ export interface DomainBundleInfo {
   bundle: BundleLite;
 }
 
-export interface DomainGapsSummary {
-  domain_id: string;
-  version: string;
-  total: number;
-  actionable_count: number;
-  counts_by_type: Record<string, number>;
-  gaps: Array<{ gap_id: string; gap_type: string; summary: string }>;
+export interface IndependentTermGapCounts {
+  formalCount: number;
+  candidateCount: number;
+  pendingExpertReview: number;
+  inGraphMissingAnchor: number;
 }
 
 export interface PickedEvidenceEntity {
@@ -45,7 +49,7 @@ export interface PickedEvidenceEntity {
   sourceId: string;
   location: string;
   quote: string;
-  quoteKind: string;
+  quoteKind: 'verbatim_quote' | 'source_summary';
 }
 
 export async function fetchDomainHeads(
@@ -72,26 +76,102 @@ export async function fetchDomainBundleInfo(
 ): Promise<DomainBundleInfo> {
   const query = version ? `?version=${encodeURIComponent(version)}` : '';
   const resp = await request.get(`/api/v1/domains/${encodeURIComponent(domainId)}/bundle${query}`);
-  expect(resp.status(), `GET /api/v1/domains/${domainId}/bundle should succeed`).toBe(200);
-  const data = (await resp.json()) as DomainBundleInfo;
-  return data;
+  expect(resp.status(), `GET /api/v1/domains/${domainId}/bundle${query} should succeed`).toBe(200);
+  return (await resp.json()) as DomainBundleInfo;
 }
 
-export async function fetchDomainGapsSummary(
-  request: APIRequestContext,
-  domainId: string,
-  version?: string,
-): Promise<DomainGapsSummary> {
-  const query = version ? `?version=${encodeURIComponent(version)}` : '';
-  const resp = await request.get(`/api/v1/domains/${encodeURIComponent(domainId)}/gaps${query}`);
-  expect(resp.status(), `GET /api/v1/domains/${domainId}/gaps should succeed`).toBe(200);
-  return (await resp.json()) as DomainGapsSummary;
+function classifyTermAdoptionIndependent(term: TermLite): 'formal' | 'skeleton' | 'candidate' | 'deprecated' {
+  if (term.lifecycle_status === 'deprecated') return 'deprecated';
+  const primary = (term.audit_status || term.adoption_status || '').trim();
+  if (!primary) return 'candidate';
+  const low = primary.toLowerCase();
+  if (low === 'deprecated' || primary.includes('废弃')) return 'deprecated';
+  if (
+    low === 'candidate' ||
+    low === 'pending_expert_review' ||
+    low === 'draft' ||
+    low.includes('candidate') ||
+    ['候选', '未声明', '待审', '待专家审定'].some((m) => primary.includes(m))
+  ) {
+    return 'candidate';
+  }
+  if (
+    low === 'skeleton' ||
+    low === 'shared_skeleton' ||
+    low.includes('skeleton') ||
+    ['项目公共语义骨架', '项目设计', '共性骨架'].some((m) => primary.includes(m))
+  ) {
+    return 'skeleton';
+  }
+  return 'formal';
 }
 
-export function pickFirstActiveEntity(
-  bundle: BundleLite,
-  preferredName?: string,
-): EntityTypeLite {
+/** Independently compute pending_expert_review & in_graph_missing_anchor from raw 4-group bundle terms (never echoes /gaps). */
+export function computeIndependentTermGapCounts(bundle: BundleLite): IndependentTermGapCounts {
+  const allTerms: TermLite[] = [
+    ...(bundle.entity_types || []),
+    ...(bundle.relation_types || []),
+    ...(bundle.properties || []),
+    ...(bundle.parameter_catalog || []),
+  ];
+
+  let formalCount = 0;
+  let candidateCount = 0;
+  let formalMissingAnchor = 0;
+
+  for (const term of allTerms) {
+    if (term.lifecycle_status === 'deprecated') continue;
+    const category = classifyTermAdoptionIndependent(term);
+    if (category === 'formal') {
+      formalCount += 1;
+      const hasVerbatim = (term.evidence || []).some(
+        (ev) =>
+          Boolean((ev.quote || '').trim()) &&
+          ev.quote_kind === 'verbatim_quote' &&
+          (ev.source_id || '').trim() !== 'S0',
+      );
+      if (!hasVerbatim) {
+        formalMissingAnchor += 1;
+      }
+    } else if (category === 'candidate') {
+      candidateCount += 1;
+    }
+  }
+
+  if (formalCount === 0 && candidateCount > 0) {
+    return {
+      formalCount,
+      candidateCount,
+      pendingExpertReview: 1,
+      inGraphMissingAnchor: 0,
+    };
+  }
+  return {
+    formalCount,
+    candidateCount,
+    pendingExpertReview: candidateCount,
+    inGraphMissingAnchor: formalMissingAnchor,
+  };
+}
+
+/** Independently count historical_unconfirmed gap items directly from domain history-audits/*.json on disk. */
+export function countHistoricalAuditGapsFromDisk(dataDir: string, domainId: string): number {
+  const auditsDir = path.join(dataDir, 'domains', domainId, 'history-audits');
+  if (!fs.existsSync(auditsDir)) return 0;
+  let count = 0;
+  for (const name of fs.readdirSync(auditsDir).sort()) {
+    if (!name.endsWith('.json') || name.toLowerCase().startsWith('v')) continue;
+    const parsed = JSON.parse(fs.readFileSync(path.join(auditsDir, name), 'utf-8')) as {
+      remaining?: unknown[];
+    };
+    if (Array.isArray(parsed.remaining)) {
+      count += parsed.remaining.filter((item) => String(item || '').trim().length > 0).length;
+    }
+  }
+  return count;
+}
+
+export function pickFirstActiveEntity(bundle: BundleLite, preferredName?: string): TermLite {
   const active = (bundle.entity_types || []).filter((e) => e.lifecycle_status !== 'deprecated');
   if (preferredName) {
     const exact = active.find((e) => e.name === preferredName);
@@ -101,47 +181,39 @@ export function pickFirstActiveEntity(
   return active[0];
 }
 
-export function pickEntityWithEvidence(
+/** Strictly require an active entity carrying a non-S0 evidence anchor of the exact requested quoteKind (no fallback). */
+export function requireEntityWithEvidence(
   bundle: BundleLite,
-  opts?: { preferredQuoteKind?: 'verbatim_quote' | 'source_summary'; preferredName?: string },
+  opts: { quoteKind: 'verbatim_quote' | 'source_summary'; preferredName?: string },
 ): PickedEvidenceEntity {
   const active = (bundle.entity_types || []).filter((e) => e.lifecycle_status !== 'deprecated');
-  const candidates: PickedEvidenceEntity[] = [];
+  const matches: PickedEvidenceEntity[] = [];
 
   for (const ent of active) {
     for (const ev of ent.evidence || []) {
       const sid = (ev.source_id || '').trim();
       const quote = (ev.quote || '').trim();
+      const kind = ev.quote_kind || 'verbatim_quote';
       if (!sid || sid === 'S0' || !quote) continue;
-      candidates.push({
+      if (kind !== opts.quoteKind) continue;
+      matches.push({
         code: ent.code,
         name: ent.name,
         sourceId: sid,
         location: (ev.location || '').trim(),
         quote,
-        quoteKind: ev.quote_kind || 'verbatim_quote',
+        quoteKind: opts.quoteKind,
       });
     }
   }
 
-  expect(
-    candidates.length,
-    `Domain ${bundle.domain_id}@${bundle.version} should have at least 1 entity with non-S0 evidence`,
-  ).toBeGreaterThan(0);
+  const chosen = opts.preferredName
+    ? matches.find((m) => m.name === opts.preferredName) || matches[0]
+    : matches[0];
 
-  if (opts?.preferredName && opts?.preferredQuoteKind) {
-    const exactBoth = candidates.find(
-      (c) => c.name === opts.preferredName && c.quoteKind === opts.preferredQuoteKind,
-    );
-    if (exactBoth) return exactBoth;
-  }
-  if (opts?.preferredName) {
-    const exactName = candidates.find((c) => c.name === opts.preferredName);
-    if (exactName) return exactName;
-  }
-  if (opts?.preferredQuoteKind) {
-    const exactKind = candidates.find((c) => c.quoteKind === opts.preferredQuoteKind);
-    if (exactKind) return exactKind;
-  }
-  return candidates[0];
+  expect(
+    chosen,
+    `Expected at least 1 active entity in ${bundle.domain_id}@${bundle.version} with quote_kind=${opts.quoteKind}`,
+  ).toBeDefined();
+  return chosen!;
 }

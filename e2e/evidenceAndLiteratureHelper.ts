@@ -1,101 +1,118 @@
 import { expect, type Page } from '@playwright/test';
 import { expectAtlasValue, selectAtlasOption } from './atlasSelectHelper';
 import {
+  computeIndependentTermGapCounts,
   fetchDomainBundleInfo,
-  fetchDomainGapsSummary,
   fetchDomainHeads,
-  pickEntityWithEvidence,
   pickFirstActiveEntity,
+  requireEntityWithEvidence,
 } from './domainContextHelper';
 
 export async function runEvidenceQuoteKindAndG09E2E(page: Page) {
   const heads = await fetchDomainHeads(page.request);
-  const lfpInfo = await fetchDomainBundleInfo(page.request, 'lfp');
-  const steelInfo = await fetchDomainBundleInfo(page.request, 'steel');
-  const aluGaps = await fetchDomainGapsSummary(page.request, 'alu');
-  const lfpVerbatim = pickEntityWithEvidence(lfpInfo.bundle, {
-    preferredQuoteKind: 'verbatim_quote',
+  // 1. Live LFP HEAD MUST carry a real verbatim_quote entity (strict assertion; fails if absent)
+  const lfpHeadInfo = await fetchDomainBundleInfo(page.request, 'lfp');
+  const lfpVerbatim = requireEntityWithEvidence(lfpHeadInfo.bundle, {
+    quoteKind: 'verbatim_quote',
     preferredName: '喷雾干燥',
   });
-  const lfpSummary = pickEntityWithEvidence(lfpInfo.bundle, {
-    preferredQuoteKind: 'source_summary',
+  expect(lfpVerbatim.location.length, 'Verbatim evidence anchor must carry location').toBeGreaterThan(0);
+
+  // 2. Preserved historical snapshots (lfp@1.0.0+import.13, steel@0.4, alu@1.0.0+import.15)
+  //    MUST carry source_summary entities and expected independent bundle gap counts
+  const lfp13Info = await fetchDomainBundleInfo(page.request, 'lfp', '1.0.0+import.13');
+  const lfpSummary = requireEntityWithEvidence(lfp13Info.bundle, {
+    quoteKind: 'source_summary',
     preferredName: '喷雾干燥粉',
   });
-  const steelSummary = pickEntityWithEvidence(steelInfo.bundle, {
-    preferredQuoteKind: 'source_summary',
+
+  const steel04Info = await fetchDomainBundleInfo(page.request, 'steel', '0.4');
+  const steelSummary = requireEntityWithEvidence(steel04Info.bundle, {
+    quoteKind: 'source_summary',
     preferredName: '材料批次',
   });
-  const lfpParent = pickFirstActiveEntity(lfpInfo.bundle, '一次颗粒');
+
+  const alu15Info = await fetchDomainBundleInfo(page.request, 'alu', '1.0.0+import.15');
+  const aluExpected = computeIndependentTermGapCounts(alu15Info.bundle);
+  expect(aluExpected.pendingExpertReview).toBe(19);
+  expect(aluExpected.inGraphMissingAnchor).toBe(55);
+  const aluGapsApi = await (
+    await page.request.get(`/api/v1/domains/alu/gaps?version=${encodeURIComponent('1.0.0+import.15')}`)
+  ).json();
+  expect(aluGapsApi.counts_by_type.pending_expert_review).toBe(aluExpected.pendingExpertReview);
+  expect(aluGapsApi.counts_by_type.in_graph_missing_anchor).toBe(aluExpected.inGraphMissingAnchor);
+  expect(aluGapsApi.actionable_count).toBe(25);
+
+  const lfpParent = pickFirstActiveEntity(lfpHeadInfo.bundle, '一次颗粒');
 
   await page.goto('/');
   await page.getByTestId('nav-atlas').click();
 
-  // 1. Verbatim quote display on LFP HEAD (dynamically resolved)
+  // 1. Unconditional verbatim quote display on LFP current HEAD
   await selectAtlasOption(page, page.getByTestId('domain-selector'), 'lfp');
-  await selectAtlasOption(page, page.getByTestId('version-selector'), heads.lfp);
+  await expectAtlasValue(page.getByTestId('version-selector'), heads.lfp);
   await page.getByTestId('atlas-search-input').fill(lfpVerbatim.name);
   await page.getByTestId('atlas-tree').getByText(lfpVerbatim.name, { exact: true }).first().click();
 
   const evidenceSection = page.getByTestId('atlas-evidence-section');
   await expect(evidenceSection.getByTestId('badge-verbatim-quote').first()).toHaveText('原文引句');
-  if (lfpVerbatim.location) {
-    await expect(evidenceSection.getByTestId('evidence-location').first()).toContainText(lfpVerbatim.location);
-  }
+  await expect(evidenceSection.getByTestId('evidence-location').first()).toContainText(lfpVerbatim.location);
   await expect(evidenceSection.getByTestId('evidence-modeling-reason').first()).toBeVisible();
   const verbatimText = await evidenceSection.getByTestId('evidence-verbatim-quote').first().innerText();
   expect(verbatimText.trim().startsWith('“')).toBe(true);
   expect(verbatimText.trim().endsWith('”')).toBe(true);
   expect(verbatimText).toContain(lfpVerbatim.quote.slice(0, 32));
 
-  // 2. Source summary display on LFP and Steel HEAD (dynamically resolved)
-  if (lfpSummary.quoteKind === 'source_summary') {
-    await page.getByTestId('atlas-search-input').fill(lfpSummary.name);
-    await page.getByTestId('atlas-tree').getByText(lfpSummary.name, { exact: true }).first().click();
-    await expect(evidenceSection.getByTestId('badge-source-summary').first()).toHaveText('来源摘要');
-    const lfpSummaryText = await evidenceSection.getByTestId('evidence-summary-text').first().innerText();
-    expect(lfpSummaryText.trim().startsWith('“')).toBe(false);
-    expect(lfpSummaryText.trim().endsWith('”')).toBe(false);
-  }
+  // 2. Unconditional source summary display on preserved snapshots lfp@1.0.0+import.13 & steel@0.4
+  await selectAtlasOption(page, page.getByTestId('version-selector'), '1.0.0+import.13');
+  await expectAtlasValue(page.getByTestId('version-selector'), '1.0.0+import.13');
+  await page.getByTestId('atlas-search-input').fill(lfpSummary.name);
+  await page.getByTestId('atlas-tree').getByText(lfpSummary.name, { exact: true }).first().click();
+  await expect(evidenceSection.getByTestId('badge-source-summary').first()).toHaveText('来源摘要');
+  await expect(evidenceSection.getByTestId('evidence-verbatim-quote')).toHaveCount(0);
+  const lfpSummaryText = await evidenceSection.getByTestId('evidence-summary-text').first().innerText();
+  expect(lfpSummaryText.trim().startsWith('“')).toBe(false);
+  expect(lfpSummaryText.trim().endsWith('”')).toBe(false);
 
   await selectAtlasOption(page, page.getByTestId('domain-selector'), 'steel');
-  await expectAtlasValue(page.getByTestId('version-selector'), heads.steel);
+  await selectAtlasOption(page, page.getByTestId('version-selector'), '0.4');
+  await expectAtlasValue(page.getByTestId('version-selector'), '0.4');
   await page.getByTestId('atlas-search-input').fill(steelSummary.name);
   await page.getByTestId('atlas-tree').getByText(steelSummary.name, { exact: true }).first().click();
-  if (steelSummary.quoteKind === 'source_summary') {
-    await expect(evidenceSection.getByTestId('badge-source-summary').first()).toHaveText('来源摘要');
-    const steelSummaryText = await evidenceSection
-      .getByTestId('evidence-summary-text')
-      .first()
-      .innerText();
-    expect(steelSummaryText.trim().startsWith('“')).toBe(false);
-    expect(steelSummaryText.trim().endsWith('”')).toBe(false);
-  } else {
-    await expect(evidenceSection.getByTestId('badge-verbatim-quote').first()).toHaveText('原文引句');
-  }
+  await expect(evidenceSection.getByTestId('badge-source-summary').first()).toHaveText('来源摘要');
+  await expect(evidenceSection.getByTestId('evidence-verbatim-quote')).toHaveCount(0);
+  const steelSummaryText = await evidenceSection
+    .getByTestId('evidence-summary-text')
+    .first()
+    .innerText();
+  expect(steelSummaryText.trim().startsWith('“')).toBe(false);
+  expect(steelSummaryText.trim().endsWith('”')).toBe(false);
   await page.getByTestId('atlas-search-input').fill('');
 
-  // 3. Split gap counts on Aluminum HEAD (dynamically matched against live /gaps API)
+  // 3. Unconditional split gap counts on Aluminum 1.0.0+import.15 (independently reconciled from raw bundle)
   await selectAtlasOption(page, page.getByTestId('domain-selector'), 'alu');
-  await expectAtlasValue(page.getByTestId('version-selector'), heads.alu);
-  await expect(page.getByTestId('gap-actionable-badge')).toHaveText(String(aluGaps.actionable_count));
+  await selectAtlasOption(page, page.getByTestId('version-selector'), '1.0.0+import.15');
+  await expectAtlasValue(page.getByTestId('version-selector'), '1.0.0+import.15');
+  await expect(page.getByTestId('gap-actionable-badge')).toHaveText('25');
   await page.getByTestId('btn-gap-drawer').click();
   const aluDrawer = page.getByTestId('gap-drawer');
   await expect(aluDrawer).toBeVisible();
-  const aluPending = aluGaps.counts_by_type.pending_expert_review || 0;
-  const aluMissingAnchor = aluGaps.counts_by_type.in_graph_missing_anchor || 0;
   await expect(page.getByTestId('gap-split-summary')).toContainText(
-    `待专家审定 ${aluPending} 条 · 已入图，缺证据锚点 ${aluMissingAnchor} 条`,
+    `待专家审定 ${aluExpected.pendingExpertReview} 条 · 已入图，缺证据锚点 ${aluExpected.inGraphMissingAnchor} 条`,
   );
-  await expect(page.getByTestId('gap-filter-pending_expert_review')).toContainText(String(aluPending));
-  await expect(page.getByTestId('gap-filter-in_graph_missing_anchor')).toContainText(String(aluMissingAnchor));
-  if (aluMissingAnchor > 0) {
-    await page.getByTestId('gap-filter-in_graph_missing_anchor').click();
-    await expect(aluDrawer).toContainText('已入图正式词项');
-  }
+  await expect(page.getByTestId('gap-filter-pending_expert_review')).toContainText(
+    String(aluExpected.pendingExpertReview),
+  );
+  await expect(page.getByTestId('gap-filter-in_graph_missing_anchor')).toContainText(
+    String(aluExpected.inGraphMissingAnchor),
+  );
+  await page.getByTestId('gap-filter-in_graph_missing_anchor').click();
+  await expect(aluDrawer).toContainText('已入图正式词项');
   await aluDrawer.getByRole('button', { name: '关闭' }).click();
 
   // 4. G09 verbatim gate auto-downgrades an unverified formal term in a new draft to 设计候选
   await selectAtlasOption(page, page.getByTestId('domain-selector'), 'lfp');
+  await selectAtlasOption(page, page.getByTestId('version-selector'), heads.lfp);
   await page.getByTestId('nav-releases').click();
   await page.getByTestId('btn-open-import-modal').click();
   const summaryDraftPayload = {
@@ -221,6 +238,7 @@ export async function runLiteratureCitationDrawerE2E(page: Page) {
   await expect(drawer).toBeHidden();
 
   await selectAtlasOption(page, page.getByTestId('domain-selector'), 'steel');
+  await selectAtlasOption(page, page.getByTestId('version-selector'), '0.4');
   await page.getByTestId('btn-new-session').click();
   await page.getByTestId('agent-chat-input').fill('请说明 材料批次 的定义与来源依据');
   await page.getByTestId('btn-agent-send').click();
