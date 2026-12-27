@@ -60,6 +60,7 @@ export async function runReleaseAndGateWorkflowE2E(
   await page.getByTestId('btn-import-draft-json').click();
   await expect(page.getByTestId('draft-import-modal')).toBeHidden();
 
+  await page.getByRole('tab', { name: '来源与门禁详情' }).click();
   await expect(page.getByTestId('structural-gate-report')).toContainText('门禁拦截');
   await expect(page.getByTestId('structural-gate-report')).toContainText('G05');
   await expect(page.getByTestId('btn-approve-release')).toBeDisabled();
@@ -111,11 +112,8 @@ export async function runReleaseAndGateWorkflowE2E(
   await page.getByTestId('btn-import-draft-json').click();
   await expect(page.getByTestId('draft-import-modal')).toBeHidden();
 
+  await page.getByRole('tab', { name: '来源与门禁详情' }).click();
   await expect(page.getByTestId('structural-gate-report')).toContainText('门禁通过');
-  await expect(page.getByTestId('patch-diff-viewer')).toContainText('新增 1');
-  await expect(page.getByTestId('patch-diff-viewer')).toContainText('EnanoPrimary01');
-  await expect(page.getByTestId('patch-diff-graph')).toHaveAttribute('data-engine', 'antv-g6');
-  await expect(page.getByTestId('patch-diff-graph').locator('canvas').first()).toBeVisible();
   await expect(page.getByTestId('release-version-input')).toHaveValue(nextVer);
 
   // Download draft offline HTML & verify UI-SPEC palette & zero external links
@@ -132,7 +130,12 @@ export async function runReleaseAndGateWorkflowE2E(
   expect(draftHtmlContent).not.toMatch(/<script[^>]+src=["']https?:\/\//i);
   expect(draftHtmlContent).not.toMatch(/<link[^>]+href=["']https?:\/\//i);
 
-  // Preview red/green Diff in AtlasCanvas & exit back
+  // Verify red/green diff table & AntV G6 diff graph, then preview Diff in AtlasCanvas
+  await page.getByRole('tab', { name: /改动明细/ }).click();
+  await expect(page.getByTestId('patch-diff-viewer')).toContainText('新增 1');
+  await expect(page.getByTestId('patch-diff-viewer')).toContainText('EnanoPrimary01');
+  await expect(page.getByTestId('patch-diff-graph')).toHaveAttribute('data-engine', 'antv-g6');
+  await expect(page.getByTestId('patch-diff-graph').locator('canvas').first()).toBeVisible();
   await page.getByTestId('btn-preview-diff-atlas').click();
   await expect(page.getByTestId('atlas-diff-banner')).toContainText('LFP 一次颗粒细化');
   await page.getByRole('button', { name: '退出红绿 Diff 预览' }).click();

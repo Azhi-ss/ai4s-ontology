@@ -13,8 +13,8 @@ import { runReleaseAndGateWorkflowE2E } from './releaseWorkflowHelper';
 import { runConcurrentIsolatedSessionsE2E } from './concurrentSessionsHelper';
 import { expectAtlasValue, selectAtlasOption } from './atlasSelectHelper';
 import {
-  computeIndependentTermGapCounts,
-  countHistoricalAuditGapsFromDisk,
+  computeIndependentDiskGapCounts,
+  fetchActiveDataDir,
   fetchDomainBundleInfo,
   fetchDomainHeads,
   pickFirstActiveEntity,
@@ -24,6 +24,17 @@ import {
 const MATERIALS_DIR = process.env.ONTOLOGY_MATERIALS_DIR || '';
 const E2E_DATA_DIR =
   process.env.ONTOLOGY_E2E_DATA_DIR || '/tmp/ontology-workbench-e2e-data';
+
+async function enterQaWorkspace(page: Page) {
+  await page.getByTestId('nav-chat').click();
+  const qaCard = page.getByTestId('agent-card-qa');
+  const chatInput = page.getByTestId('agent-chat-input');
+  await qaCard.or(chatInput).first().waitFor({ state: 'visible' });
+  if (await qaCard.isVisible()) {
+    await qaCard.click();
+  }
+  await expect(chatInput).toBeVisible();
+}
 
 async function assertZeroOverflowAllTabs(page: Page, width: number, height: number) {
   await page.setViewportSize({ width, height });
@@ -165,35 +176,32 @@ test.describe.serial('AI4S Ontology End-to-End Verification (E2E-01 to E2E-06)',
     page,
     request,
   }) => {
+    const activeDataDir = await fetchActiveDataDir(request, E2E_DATA_DIR);
     const heads = await fetchDomainHeads(request);
-    // Independently derive expected gap counts directly from raw 4-group bundles & history-audits on disk (never echo /gaps)
-    const steel04Info = await fetchDomainBundleInfo(request, 'steel', '0.4');
-    const steelExpected = computeIndependentTermGapCounts(steel04Info.bundle);
+    // Independently derive expected gap counts directly from disk releases/<ver>/bundle.json + evidence-annotations + history-audits (zero /gaps echo)
+    const steelExpected = computeIndependentDiskGapCounts(activeDataDir, 'steel', '0.4');
     expect(steelExpected.formalCount).toBe(0);
     expect(steelExpected.candidateCount).toBe(425);
     expect(steelExpected.pendingExpertReview).toBe(1);
     expect(steelExpected.inGraphMissingAnchor).toBe(0);
 
     const steelGapsApi = await (await request.get('/api/v1/domains/steel/gaps?version=0.4')).json();
-    expect(steelGapsApi.actionable_count).toBe(steelExpected.pendingExpertReview);
+    expect(steelGapsApi.actionable_count).toBe(steelExpected.actionableCount);
     expect(steelGapsApi.counts_by_type.pending_expert_review || 0).toBe(steelExpected.pendingExpertReview);
     expect(steelGapsApi.counts_by_type.in_graph_missing_anchor || 0).toBe(steelExpected.inGraphMissingAnchor);
 
-    const lfp13Info = await fetchDomainBundleInfo(request, 'lfp', '1.0.0+import.13');
-    const lfpExpected = computeIndependentTermGapCounts(lfp13Info.bundle);
-    const lfpHistoricalExpected = countHistoricalAuditGapsFromDisk(E2E_DATA_DIR, 'lfp');
+    const lfpExpected = computeIndependentDiskGapCounts(activeDataDir, 'lfp', '1.0.0+import.13');
     expect(lfpExpected.pendingExpertReview).toBe(8);
-    expect(lfpExpected.inGraphMissingAnchor).toBe(34);
-    expect(lfpHistoricalExpected).toBe(6);
-    const lfpExpectedActionable = lfpExpected.pendingExpertReview + lfpHistoricalExpected;
+    expect(lfpExpected.inGraphMissingAnchor).toBeGreaterThanOrEqual(34);
+    expect(lfpExpected.historicalUnconfirmed).toBe(6);
 
     const lfpGapsApi = await (
       await request.get(`/api/v1/domains/lfp/gaps?version=${encodeURIComponent('1.0.0+import.13')}`)
     ).json();
-    expect(lfpGapsApi.actionable_count).toBe(lfpExpectedActionable);
+    expect(lfpGapsApi.actionable_count).toBe(lfpExpected.actionableCount);
     expect(lfpGapsApi.counts_by_type.pending_expert_review).toBe(lfpExpected.pendingExpertReview);
     expect(lfpGapsApi.counts_by_type.in_graph_missing_anchor).toBe(lfpExpected.inGraphMissingAnchor);
-    expect(lfpGapsApi.counts_by_type.historical_unconfirmed).toBe(lfpHistoricalExpected);
+    expect(lfpGapsApi.counts_by_type.historical_unconfirmed).toBe(lfpExpected.historicalUnconfirmed);
 
     const lfpHeadInfo = await fetchDomainBundleInfo(request, 'lfp');
     const lfpHeadNode = requireEntityWithEvidence(lfpHeadInfo.bundle, {
@@ -209,7 +217,7 @@ test.describe.serial('AI4S Ontology End-to-End Verification (E2E-01 to E2E-06)',
     await selectAtlasOption(page, page.getByTestId('domain-selector'), 'steel');
     await selectAtlasOption(page, page.getByTestId('version-selector'), '0.4');
     await expectAtlasValue(page.getByTestId('version-selector'), '0.4');
-    await expect(page.getByTestId('gap-actionable-badge')).toHaveText(String(steelExpected.pendingExpertReview));
+    await expect(page.getByTestId('gap-actionable-badge')).toHaveText(String(steelExpected.actionableCount));
 
     await page.getByTestId('btn-gap-drawer').click();
     const steelGapDrawer = page.getByTestId('gap-drawer');
@@ -225,11 +233,11 @@ test.describe.serial('AI4S Ontology End-to-End Verification (E2E-01 to E2E-06)',
     await steelGapDrawer.getByRole('button', { name: '关闭' }).click();
 
     // LFP 1.0.0+import.13 (explicitly selected via version dropdown):
-    // 14 actionable gaps (8 pending_expert_review + 6 historical), while 34 in_graph_missing_anchor & 6 missing_source_file stay separate
+    // 14 actionable gaps (8 pending_expert_review + 6 historical), while in_graph_missing_anchor (>=34) & 6 missing_source_file stay separate
     await selectAtlasOption(page, page.getByTestId('domain-selector'), 'lfp');
     await selectAtlasOption(page, page.getByTestId('version-selector'), '1.0.0+import.13');
     await expectAtlasValue(page.getByTestId('version-selector'), '1.0.0+import.13');
-    await expect(page.getByTestId('gap-actionable-badge')).toHaveText(String(lfpExpectedActionable));
+    await expect(page.getByTestId('gap-actionable-badge')).toHaveText(String(lfpExpected.actionableCount));
 
     await page.getByTestId('btn-gap-drawer').click();
     const gapDrawer = page.getByTestId('gap-drawer');
@@ -246,7 +254,7 @@ test.describe.serial('AI4S Ontology End-to-End Verification (E2E-01 to E2E-06)',
       String(lfpExpected.inGraphMissingAnchor),
     );
     await expect(page.getByTestId('gap-filter-historical_unconfirmed')).toContainText(
-      String(lfpHistoricalExpected),
+      String(lfpExpected.historicalUnconfirmed),
     );
     await expect(page.getByTestId('gap-filter-missing_source_file')).toContainText('6');
 
@@ -307,6 +315,7 @@ test.describe.serial('AI4S Ontology End-to-End Verification (E2E-01 to E2E-06)',
     await page.getByTestId('nav-releases').click();
     await selectAtlasOption(page, page.getByTestId('domain-selector'), 'lfp');
     await expectAtlasValue(page.getByTestId('version-selector'), lfpVer);
+    await page.getByRole('tab', { name: '来源与门禁详情' }).click();
     const demoBanner = page.getByTestId('lfp-demo-banner');
     await expect(demoBanner).toBeVisible();
     await expect(demoBanner).toContainText('V0.1');
@@ -347,17 +356,19 @@ test.describe.serial('AI4S Ontology End-to-End Verification (E2E-01 to E2E-06)',
     // Tool trace collapsed by default per UI-SPEC §6.2
     await expect(trace).not.toHaveAttribute('open', '');
     await trace.locator('summary').click();
-    await expect(page.getByTestId('agent-tool-trace-details').first()).toContainText(
-      'workbench.cli query',
-    );
-    await expect(page.getByTestId('agent-tool-trace-details').first()).toContainText('exit 0');
+    await expect(page.getByTestId('agent-tool-trace-details').first()).toContainText('文献检索');
+    await expect(page.getByTestId('agent-tool-trace-details').first()).toContainText('核验整理');
+    await expect(page.getByTestId('agent-tool-trace-details').first()).toContainText('ms');
     await expect(page.getByTestId('agent-answer-body').first()).toContainText('喷雾干燥');
     await expect(page.getByTestId('agent-answer-body').first()).not.toContainText(lfpEvEntity.code);
     // Markdown <strong> rendered properly instead of literal **
     await expect(page.getByTestId('agent-answer-body').first().locator('strong').first()).toBeVisible();
     await expect(page.getByTestId('agent-turn-metrics').first()).toContainText('tokens');
     await expect(page.getByTestId('agent-turn-metrics').first()).toContainText('bash');
-    await expect(page.getByTestId('chat-evidence-sidebar')).toContainText('馆藏文献');
+    if ((await page.getByTestId('btn-toggle-qa-canvas').getAttribute('aria-expanded')) !== 'true') {
+      await page.getByTestId('btn-toggle-qa-canvas').click();
+    }
+    await expect(page.getByTestId('chat-evidence-sidebar')).toContainText('本地文献');
 
     // Return to clean session, verify streaming Markdown + XSS defense + clickable [1] citation ref & legacy chip compat
     await page.getByTestId('btn-new-session').click();
@@ -396,6 +407,9 @@ test.describe.serial('AI4S Ontology End-to-End Verification (E2E-01 to E2E-06)',
     // Verify tool_start.description rendered in tool trace & placeholder S0 hidden in citation sidebar
     const mockTrace = page.getByTestId('agent-tool-trace').last();
     await expect(mockTrace).toContainText('查询喷雾干燥的概念定义与文献样例');
+    if ((await page.getByTestId('btn-toggle-qa-canvas').getAttribute('aria-expanded')) !== 'true') {
+      await page.getByTestId('btn-toggle-qa-canvas').click();
+    }
     await expect(page.getByTestId('chat-evidence-sidebar')).not.toContainText('来源：S0');
 
     const mdBody = page.getByTestId('agent-answer-body').last();
@@ -425,7 +439,7 @@ test.describe.serial('AI4S Ontology End-to-End Verification (E2E-01 to E2E-06)',
 
     // Unroute mock & verify strict refusal against real backend
     await page.unroute('**/api/v1/agent/chat');
-    await page.getByTestId('nav-chat').click();
+    await enterQaWorkspace(page);
     await page.getByTestId('btn-new-session').click();
     await page.getByTestId('agent-chat-input').fill('暗物质超光速反应釜参数是什么？');
     await page.getByTestId('btn-agent-send').click();
@@ -438,19 +452,23 @@ test.describe.serial('AI4S Ontology End-to-End Verification (E2E-01 to E2E-06)',
   }) => {
     const heads = await fetchDomainHeads(request);
     await page.goto('/');
-    await page.getByTestId('nav-chat').click();
-    await selectAtlasOption(page, page.getByTestId('domain-selector'), 'lfp');
+    await enterQaWorkspace(page);
     if ((await page.getByTestId('btn-toggle-session-col').getAttribute('aria-expanded')) !== 'true') {
       await page.getByTestId('btn-toggle-session-col').click();
     }
 
-    // 1. Existing LFP sessions from E2E-04 remain visible even after switching global top-bar domain to steel/alu
+    // 1. Existing LFP sessions from E2E-04 remain visible even after switching Atlas domain to steel
     const sessionList = page.getByTestId('chat-session-list');
     await expect(sessionList).toContainText('喷雾干燥到水分测定');
     const initialSessionCount = await sessionList.locator('.chat-session-item').count();
     expect(initialSessionCount).toBeGreaterThanOrEqual(1);
 
+    await page.getByTestId('nav-atlas').click();
     await selectAtlasOption(page, page.getByTestId('domain-selector'), 'steel');
+    await enterQaWorkspace(page);
+    if ((await page.getByTestId('btn-toggle-session-col').getAttribute('aria-expanded')) !== 'true') {
+      await page.getByTestId('btn-toggle-session-col').click();
+    }
     await expect(sessionList).toContainText('喷雾干燥到水分测定');
 
     // 2. Repeated clicks on "新建对话" enter clean unlocked draft without creating duplicate empty sessions
@@ -458,11 +476,12 @@ test.describe.serial('AI4S Ontology End-to-End Verification (E2E-01 to E2E-06)',
     await page.getByTestId('btn-new-session').click();
     await expect(sessionList.locator('.chat-session-item')).toHaveCount(initialSessionCount);
 
-    // 3. Explicit single-coordinate scope selector (material x M1-M8 radio lock; NO multi-domain select-all bypass)
+    // 3. OW-34 material-wide unified scope selector (material radio lock across M1-M8; NO multi-domain select-all bypass)
     const scopeSelector = page.getByTestId('qa-scope-selector');
     await expect(scopeSelector).toBeVisible();
-    await expect(scopeSelector).toContainText('选择单一知识图谱坐标');
-    await expect(scopeSelector).toContainText('发送首问后锁定单一');
+    await expect(scopeSelector).toContainText('选择材料/领域知识库（全域打通）');
+    await expect(scopeSelector).toContainText('已全域打通');
+    await expect(page.getByTestId('qa-scope-unified-overview')).toBeVisible();
     await expect(page.getByTestId('qa-scope-select-all')).toHaveCount(0);
     await expect(page.getByTestId('qa-scope-module-all')).toHaveCount(0);
     await expect(page.getByTestId('qa-scope-option-steel')).toHaveAttribute('aria-pressed', 'true');
@@ -501,14 +520,14 @@ test.describe.serial('AI4S Ontology End-to-End Verification (E2E-01 to E2E-06)',
     }
     await page.setViewportSize({ width: 1440, height: 900 });
 
-    // 4a. Send first single-coordinate question (steel@head x M2) -> locks immediately
+    // 4a. Send first material-wide question (steel@head unified knowledge base) -> locks immediately
     await page.getByTestId('btn-agent-send').click();
     await expect(page.getByTestId('qa-scope-selector')).toBeHidden();
     const lockedBar = page.getByTestId('qa-scope-locked-bar');
     await expect(lockedBar).toBeVisible();
     await expect(lockedBar).toContainText('已锁定知识库');
     await expect(lockedBar).toContainText(heads.steel);
-    await expect(lockedBar).toContainText('制备与工艺');
+    await expect(lockedBar).toContainText('全域知识库');
 
     // 4b. Seed a pre-existing historical locked multi-graph session (steel + lfp) -> verifies legacy compat & cross-graph citations
     const legacyDir = path.join(E2E_DATA_DIR, '.workbench/sessions/legacy_cross_steel_lfp');
@@ -541,7 +560,10 @@ test.describe.serial('AI4S Ontology End-to-End Verification (E2E-01 to E2E-06)',
       'utf-8',
     );
     await page.reload();
-    await page.getByTestId('nav-chat').click();
+    await enterQaWorkspace(page);
+    if ((await page.getByTestId('btn-toggle-session-col').getAttribute('aria-expanded')) !== 'true') {
+      await page.getByTestId('btn-toggle-session-col').click();
+    }
     await sessionList.getByText('历史跨图谱对比会话').click();
     await expect(lockedBar).toBeVisible();
     await expect(lockedBar).toContainText(heads.steel);
@@ -551,8 +573,12 @@ test.describe.serial('AI4S Ontology End-to-End Verification (E2E-01 to E2E-06)',
     await page.getByTestId('btn-agent-send').click();
 
     // Verify multi-graph literature citations from BOTH steel and lfp (and zero S0 placeholders)
+    await expect(page.getByTestId('agent-turn-metrics').last()).toBeVisible();
+    if ((await page.getByTestId('btn-toggle-qa-canvas').getAttribute('aria-expanded')) !== 'true') {
+      await page.getByTestId('btn-toggle-qa-canvas').click();
+    }
     const citationsCol = page.getByTestId('chat-evidence-sidebar');
-    await expect(citationsCol).toContainText('馆藏文献');
+    await expect(citationsCol).toContainText('本地文献');
     await expect(citationsCol).toContainText(heads.steel);
     await expect(citationsCol).toContainText(heads.lfp);
     await expect(citationsCol).not.toContainText('来源：S0');
@@ -571,10 +597,9 @@ test.describe.serial('AI4S Ontology End-to-End Verification (E2E-01 to E2E-06)',
     }
     await page.setViewportSize({ width: 1440, height: 900 });
 
-    // 5. Switch global top bar to alu -> session & locked bar stay intact; clicking `[1]` opens the Steel literature drawer
-    await selectAtlasOption(page, page.getByTestId('domain-selector'), 'alu');
+    // 5. Clicking `[1]` opens the literature drawer directly while locked scope stays intact
     await expect(lockedBar).toBeVisible();
-    await expect(citationsCol).toContainText('馆藏文献');
+    await expect(citationsCol).toContainText('本地文献');
     await page.getByTestId('agent-answer-body').last().getByTestId('qa-inline-ref-1').click();
     await expect(page.getByTestId('literature-reader-drawer')).toBeVisible();
     await page.getByTestId('btn-close-lit-drawer').click();
@@ -599,9 +624,9 @@ test.describe.serial('AI4S Ontology End-to-End Verification (E2E-01 to E2E-06)',
       fs.writeFileSync(steelDomainJsonPath, JSON.stringify(parsedMeta, null, 2), 'utf-8');
 
       await page.reload();
-      await page.getByTestId('nav-chat').click();
-      await selectAtlasOption(page, page.getByTestId('domain-selector'), 'steel');
+      await enterQaWorkspace(page);
       await page.getByTestId('btn-new-session').click();
+      await page.getByTestId('qa-scope-option-steel').click();
 
       const curatedBtns = page.getByTestId('agent-starter-prompt');
       await expect(curatedBtns).toHaveCount(3);

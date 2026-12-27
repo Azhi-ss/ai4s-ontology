@@ -36,11 +36,13 @@ export interface DomainBundleInfo {
   bundle: BundleLite;
 }
 
-export interface IndependentTermGapCounts {
+export interface IndependentDiskGapCounts {
   formalCount: number;
   candidateCount: number;
   pendingExpertReview: number;
   inGraphMissingAnchor: number;
+  historicalUnconfirmed: number;
+  actionableCount: number;
 }
 
 export interface PickedEvidenceEntity {
@@ -50,6 +52,19 @@ export interface PickedEvidenceEntity {
   location: string;
   quote: string;
   quoteKind: 'verbatim_quote' | 'source_summary';
+}
+
+export async function fetchActiveDataDir(
+  request: APIRequestContext,
+  fallbackDir?: string,
+): Promise<string> {
+  const resp = await request.get('/api/v1/health');
+  expect(resp.status(), 'GET /api/v1/health should succeed').toBe(200);
+  const data = (await resp.json()) as { data_dir?: string };
+  const resolved = (data.data_dir || fallbackDir || process.env.ONTOLOGY_E2E_DATA_DIR || '').trim();
+  expect(resolved.length, 'Active backend data_dir must be resolvable on disk').toBeGreaterThan(0);
+  expect(fs.existsSync(resolved), `Active backend data_dir must exist: ${resolved}`).toBe(true);
+  return resolved;
 }
 
 export async function fetchDomainHeads(
@@ -106,52 +121,23 @@ function classifyTermAdoptionIndependent(term: TermLite): 'formal' | 'skeleton' 
   return 'formal';
 }
 
-/** Independently compute pending_expert_review & in_graph_missing_anchor from raw 4-group bundle terms (never echoes /gaps). */
-export function computeIndependentTermGapCounts(bundle: BundleLite): IndependentTermGapCounts {
-  const allTerms: TermLite[] = [
-    ...(bundle.entity_types || []),
-    ...(bundle.relation_types || []),
-    ...(bundle.properties || []),
-    ...(bundle.parameter_catalog || []),
-  ];
-
-  let formalCount = 0;
-  let candidateCount = 0;
-  let formalMissingAnchor = 0;
-
-  for (const term of allTerms) {
-    if (term.lifecycle_status === 'deprecated') continue;
-    const category = classifyTermAdoptionIndependent(term);
-    if (category === 'formal') {
-      formalCount += 1;
-      const hasVerbatim = (term.evidence || []).some(
-        (ev) =>
-          Boolean((ev.quote || '').trim()) &&
-          ev.quote_kind === 'verbatim_quote' &&
-          (ev.source_id || '').trim() !== 'S0',
-      );
-      if (!hasVerbatim) {
-        formalMissingAnchor += 1;
-      }
-    } else if (category === 'candidate') {
-      candidateCount += 1;
-    }
-  }
-
-  if (formalCount === 0 && candidateCount > 0) {
-    return {
-      formalCount,
-      candidateCount,
-      pendingExpertReview: 1,
-      inGraphMissingAnchor: 0,
-    };
-  }
-  return {
-    formalCount,
-    candidateCount,
-    pendingExpertReview: candidateCount,
-    inGraphMissingAnchor: formalMissingAnchor,
+function loadEvidenceAnnotationMap(
+  dataDir: string,
+  domainId: string,
+  version: string,
+): Map<string, 'verbatim_quote' | 'source_summary'> {
+  const map = new Map<string, 'verbatim_quote' | 'source_summary'>();
+  const annPath = path.join(dataDir, 'domains', domainId, 'evidence-annotations', `${version}.json`);
+  if (!fs.existsSync(annPath)) return map;
+  const parsed = JSON.parse(fs.readFileSync(annPath, 'utf-8')) as {
+    anchors?: Array<{ term_code?: string; source_id?: string; quote?: string; quote_kind?: string }>;
   };
+  for (const row of parsed.anchors || []) {
+    if (!row || !row.term_code) continue;
+    const key = `${row.term_code}\u0000${row.source_id || ''}\u0000${row.quote || ''}`;
+    map.set(key, row.quote_kind === 'verbatim_quote' ? 'verbatim_quote' : 'source_summary');
+  }
+  return map;
 }
 
 /** Independently count historical_unconfirmed gap items directly from domain history-audits/*.json on disk. */
@@ -169,6 +155,65 @@ export function countHistoricalAuditGapsFromDisk(dataDir: string, domainId: stri
     }
   }
   return count;
+}
+
+/** Independently compute gap counts directly from disk releases/<ver>/bundle.json + evidence-annotations/<ver>.json + history-audits (zero API echo). */
+export function computeIndependentDiskGapCounts(
+  dataDir: string,
+  domainId: string,
+  version: string,
+): IndependentDiskGapCounts {
+  const bundlePath = path.join(dataDir, 'domains', domainId, 'releases', version, 'bundle.json');
+  expect(fs.existsSync(bundlePath), `Expected release bundle on disk: ${bundlePath}`).toBe(true);
+  const bundle = JSON.parse(fs.readFileSync(bundlePath, 'utf-8')) as BundleLite;
+  const annMap = loadEvidenceAnnotationMap(dataDir, domainId, version);
+
+  const allTerms: TermLite[] = [
+    ...(bundle.entity_types || []),
+    ...(bundle.relation_types || []),
+    ...(bundle.properties || []),
+    ...(bundle.parameter_catalog || []),
+  ];
+
+  let formalCount = 0;
+  let candidateCount = 0;
+  let formalMissingAnchor = 0;
+
+  for (const term of allTerms) {
+    if (term.lifecycle_status === 'deprecated') continue;
+    const category = classifyTermAdoptionIndependent(term);
+    if (category === 'formal') {
+      formalCount += 1;
+      const hasVerbatim = (term.evidence || []).some((ev) => {
+        const sid = (ev.source_id || '').trim();
+        const quote = (ev.quote || '').trim();
+        if (!quote || sid === 'S0') return false;
+        const annKey = `${term.code}\u0000${ev.source_id || ''}\u0000${ev.quote || ''}`;
+        const effKind = annMap.has(annKey)
+          ? annMap.get(annKey)
+          : ev.quote_kind || 'verbatim_quote';
+        return effKind === 'verbatim_quote';
+      });
+      if (!hasVerbatim) {
+        formalMissingAnchor += 1;
+      }
+    } else if (category === 'candidate') {
+      candidateCount += 1;
+    }
+  }
+
+  const historicalUnconfirmed = countHistoricalAuditGapsFromDisk(dataDir, domainId);
+  const pendingExpertReview = formalCount === 0 && candidateCount > 0 ? 1 : candidateCount;
+  const inGraphMissingAnchor = formalCount === 0 ? 0 : formalMissingAnchor;
+
+  return {
+    formalCount,
+    candidateCount,
+    pendingExpertReview,
+    inGraphMissingAnchor,
+    historicalUnconfirmed,
+    actionableCount: pendingExpertReview + historicalUnconfirmed,
+  };
 }
 
 export function pickFirstActiveEntity(bundle: BundleLite, preferredName?: string): TermLite {

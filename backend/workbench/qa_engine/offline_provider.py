@@ -219,11 +219,12 @@ class ScriptedOfflineChatProvider(fh_providers.Chat):
                         node_label = lambda n: str(n.get("name") or "") if isinstance(n, dict) else str(n or "")
                         parts: list[str] = [node_label(nodes[0])]
                         for idx_e, ed in enumerate(edges):
-                            rname = (
-                                str(ed.get("relation_name") or ed.get("relation_code") or "").strip()
-                                if isinstance(ed, dict)
-                                else str(ed or "").strip()
-                            )
+                            if isinstance(ed, dict):
+                                rname = str(ed.get("relation_name") or "").strip()
+                            else:
+                                raw_ed = str(ed or "").strip()
+                                rel_m = re.search(r"-\[(?:reverse:)?([^(\]]+)(?:\([^)]*\))?\]->", raw_ed)
+                                rname = rel_m.group(1).strip() if rel_m else ""
                             tgt_name = node_label(nodes[idx_e + 1]).strip()
                             if rname:
                                 parts.append(f"—[{rname}]→ {tgt_name}")

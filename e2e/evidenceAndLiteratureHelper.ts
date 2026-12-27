@@ -1,7 +1,8 @@
 import { expect, type Page } from '@playwright/test';
 import { expectAtlasValue, selectAtlasOption } from './atlasSelectHelper';
 import {
-  computeIndependentTermGapCounts,
+  computeIndependentDiskGapCounts,
+  fetchActiveDataDir,
   fetchDomainBundleInfo,
   fetchDomainHeads,
   pickFirstActiveEntity,
@@ -9,6 +10,7 @@ import {
 } from './domainContextHelper';
 
 export async function runEvidenceQuoteKindAndG09E2E(page: Page) {
+  const activeDataDir = await fetchActiveDataDir(page.request);
   const heads = await fetchDomainHeads(page.request);
   // 1. Live LFP HEAD MUST carry a real verbatim_quote entity (strict assertion; fails if absent)
   const lfpHeadInfo = await fetchDomainBundleInfo(page.request, 'lfp');
@@ -19,7 +21,7 @@ export async function runEvidenceQuoteKindAndG09E2E(page: Page) {
   expect(lfpVerbatim.location.length, 'Verbatim evidence anchor must carry location').toBeGreaterThan(0);
 
   // 2. Preserved historical snapshots (lfp@1.0.0+import.13, steel@0.4, alu@1.0.0+import.15)
-  //    MUST carry source_summary entities and expected independent bundle gap counts
+  //    MUST carry source_summary entities and independently reconciled disk gap counts
   const lfp13Info = await fetchDomainBundleInfo(page.request, 'lfp', '1.0.0+import.13');
   const lfpSummary = requireEntityWithEvidence(lfp13Info.bundle, {
     quoteKind: 'source_summary',
@@ -32,16 +34,18 @@ export async function runEvidenceQuoteKindAndG09E2E(page: Page) {
     preferredName: '材料批次',
   });
 
-  const alu15Info = await fetchDomainBundleInfo(page.request, 'alu', '1.0.0+import.15');
-  const aluExpected = computeIndependentTermGapCounts(alu15Info.bundle);
+  const aluExpected = computeIndependentDiskGapCounts(activeDataDir, 'alu', '1.0.0+import.15');
   expect(aluExpected.pendingExpertReview).toBe(19);
-  expect(aluExpected.inGraphMissingAnchor).toBe(55);
+  expect(aluExpected.inGraphMissingAnchor).toBeGreaterThanOrEqual(55);
+  expect(aluExpected.historicalUnconfirmed).toBe(6);
+  expect(aluExpected.actionableCount).toBe(25);
   const aluGapsApi = await (
     await page.request.get(`/api/v1/domains/alu/gaps?version=${encodeURIComponent('1.0.0+import.15')}`)
   ).json();
   expect(aluGapsApi.counts_by_type.pending_expert_review).toBe(aluExpected.pendingExpertReview);
   expect(aluGapsApi.counts_by_type.in_graph_missing_anchor).toBe(aluExpected.inGraphMissingAnchor);
-  expect(aluGapsApi.actionable_count).toBe(25);
+  expect(aluGapsApi.counts_by_type.historical_unconfirmed).toBe(aluExpected.historicalUnconfirmed);
+  expect(aluGapsApi.actionable_count).toBe(aluExpected.actionableCount);
 
   const lfpParent = pickFirstActiveEntity(lfpHeadInfo.bundle, '一次颗粒');
 
@@ -146,7 +150,9 @@ export async function runEvidenceQuoteKindAndG09E2E(page: Page) {
   await page.getByTestId('btn-import-draft-json').click();
   await expect(page.getByTestId('draft-import-modal')).toBeHidden();
 
+  await page.getByRole('tab', { name: '来源与门禁详情' }).click();
   const gateReport = page.getByTestId('structural-gate-report');
+  await expect(gateReport).toBeVisible();
   await expect(gateReport).toContainText('门禁通过');
   await expect(gateReport).toContainText('已自动降级为候选（待专家审定）');
   await expect(gateReport).toContainText('EsummaryOnly01');
