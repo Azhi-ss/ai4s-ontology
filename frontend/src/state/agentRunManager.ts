@@ -75,14 +75,50 @@ let state: AgentRunSnapshot = {
   qaView: {
     activeRunKey: null,
     activeSessionId: null,
-    showSessionCol: true,
+    showSessionCol: false,
   },
   builderRuns: {},
   builderView: {
     activeSessionId: null,
-    showSessionCol: true,
+    showSessionCol: false,
   },
 };
+
+export function resetAgentRunManagerState(): void {
+  for (const run of Object.values(state.qaRuns)) {
+    if (run.streaming) {
+      try {
+        run.abortController.abort();
+      } catch {
+        // Ignore abort errors
+      }
+    }
+  }
+  for (const run of Object.values(state.builderRuns)) {
+    if (run.runningTurn) {
+      try {
+        run.abortController.abort();
+      } catch {
+        // Ignore abort errors
+      }
+    }
+  }
+  pendingBuilderStops.clear();
+  updateState(() => ({
+    qaRuns: {},
+    qaSessionToRunKey: {},
+    qaView: {
+      activeRunKey: null,
+      activeSessionId: null,
+      showSessionCol: false,
+    },
+    builderRuns: {},
+    builderView: {
+      activeSessionId: null,
+      showSessionCol: false,
+    },
+  }));
+}
 
 function emitChange(): void {
   for (const listener of listeners) {
@@ -316,6 +352,8 @@ function mutateQaRun(
 export async function startQaRun(args: {
   runKey: string;
   sessionId: string | null;
+  attachmentSessionId?: string | null;
+  modelId?: string | null;
   initialMessages: AgentChatMessage[];
   historyPayload: Array<{ role: 'user' | 'assistant'; content: string }>;
   scopes: AgentScope[];
@@ -327,6 +365,8 @@ export async function startQaRun(args: {
   const {
     runKey,
     sessionId,
+    attachmentSessionId,
+    modelId,
     initialMessages,
     historyPayload,
     scopes,
@@ -382,6 +422,8 @@ export async function startQaRun(args: {
         messages: historyPayload,
         scopes,
         session_id: sessionId ?? undefined,
+        attachment_session_id: attachmentSessionId ?? undefined,
+        model_id: modelId ?? undefined,
         web_search_enabled: webSearchEnabled,
       },
       {
@@ -565,6 +607,7 @@ export async function startBuilderRun(args: {
     content: string;
     action?: 'auto' | 'search_only' | 'start_extraction' | 'refine';
     selected_candidate_ids?: string[];
+    model_id?: string;
   };
   onSessionDone?: (sess: ExtractionSessionDetail, turnKind?: string) => void;
   onSessionsRefresh?: () => Promise<void>;

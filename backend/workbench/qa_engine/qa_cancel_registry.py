@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import OrderedDict
 import logging
 from pathlib import Path
 import threading
@@ -9,15 +10,57 @@ import time
 from typing import Any
 
 from workbench.qa_engine.offline_bash import approx_tokens, compute_turn_metrics
-from workbench.qa_engine.sessions import save_session_turn
+from workbench.qa_engine.sessions import QaSessionDeletedError, save_session_turn
 
 logger = logging.getLogger(__name__)
 _CANCEL_LOCK = threading.Lock()
-_ACTIVE_QA_CANCEL_ENTRIES: dict[tuple[str, str], tuple[threading.Event, list[Any]]] = {}
+_CANCEL_COND = threading.Condition(_CANCEL_LOCK)
+_ACTIVE_QA_CANCEL_ENTRIES: dict[tuple[str, str], list[tuple[threading.Event, list[Any]]]] = {}
+_DELETED_QA_TOMBSTONES: OrderedDict[tuple[str, str], float] = OrderedDict()
+_MAX_DELETED_TOMBSTONES = 8192
 
 
 def _registry_key(data_dir: Path, session_id: str) -> tuple[str, str]:
     return (str(data_dir.resolve()), str(session_id or "").strip())
+
+
+def _record_tombstone_locked(key: tuple[str, str]) -> None:
+    _DELETED_QA_TOMBSTONES[key] = time.monotonic()
+    _DELETED_QA_TOMBSTONES.move_to_end(key)
+    while len(_DELETED_QA_TOMBSTONES) > _MAX_DELETED_TOMBSTONES:
+        _DELETED_QA_TOMBSTONES.popitem(last=False)
+
+
+def mark_qa_session_deleted(data_dir: Path, session_id: str) -> None:
+    """Permanently record a deletion tombstone so in-flight or late streams cannot resurrect this session."""
+    key = _registry_key(data_dir, session_id)
+    with _CANCEL_LOCK:
+        _record_tombstone_locked(key)
+
+
+def is_qa_session_deleted(data_dir: Path, session_id: str) -> bool:
+    """Return True if `session_id` has been tombstoned for deletion."""
+    key = _registry_key(data_dir, session_id)
+    with _CANCEL_LOCK:
+        return key in _DELETED_QA_TOMBSTONES
+
+
+def preregister_active_qa_turn(
+    data_dir: Path,
+    session_id: str,
+    cancel_event: threading.Event | None = None,
+) -> threading.Event:
+    """Atomically verify `session_id` is not deleted and pre-register an active turn slot before disk writes."""
+    key = _registry_key(data_dir, session_id)
+    ev = cancel_event if cancel_event is not None else threading.Event()
+    with _CANCEL_LOCK:
+        if key in _DELETED_QA_TOMBSTONES:
+            ev.set()
+            raise QaSessionDeletedError(f"QA 会话 '{session_id}' 已被删除，拒绝启动或写盘。")
+        slots = _ACTIVE_QA_CANCEL_ENTRIES.setdefault(key, [])
+        if not any(slot[0] is ev for slot in slots):
+            slots.append((ev, []))
+    return ev
 
 
 def register_active_qa_turn(
@@ -25,10 +68,8 @@ def register_active_qa_turn(
     session_id: str,
     cancel_event: threading.Event,
 ) -> None:
-    """Register an active QA streaming turn so /cancel can signal it."""
-    key = _registry_key(data_dir, session_id)
-    with _CANCEL_LOCK:
-        _ACTIVE_QA_CANCEL_ENTRIES[key] = (cancel_event, [])
+    """Register an active QA streaming turn so /cancel and delete can signal it; fails closed if tombstoned."""
+    preregister_active_qa_turn(data_dir, session_id, cancel_event)
 
 
 def attach_active_qa_agent(
@@ -39,16 +80,19 @@ def attach_active_qa_agent(
 ) -> None:
     """Bind the live FreeHand agent instance to the currently registered turn."""
     key = _registry_key(data_dir, session_id)
+    should_cancel = False
     with _CANCEL_LOCK:
-        entry = _ACTIVE_QA_CANCEL_ENTRIES.get(key)
-        if entry is not None and entry[0] is cancel_event:
-            entry[1].clear()
-            entry[1].append(agent)
-            if cancel_event.is_set():
-                try:
-                    agent.cancel()
-                except Exception:  # noqa: BLE001
-                    logger.warning("Failed to cancel active QA agent for session %s", session_id, exc_info=True)
+        for ev, agent_ref in _ACTIVE_QA_CANCEL_ENTRIES.get(key, []):
+            if ev is cancel_event:
+                agent_ref.clear()
+                agent_ref.append(agent)
+                should_cancel = ev.is_set() or (key in _DELETED_QA_TOMBSTONES)
+                break
+    if should_cancel:
+        try:
+            agent.cancel()
+        except Exception:  # noqa: BLE001
+            logger.warning("Failed to cancel active QA agent for session %s", session_id, exc_info=True)
 
 
 def unregister_active_qa_turn(
@@ -56,25 +100,64 @@ def unregister_active_qa_turn(
     session_id: str,
     cancel_event: threading.Event,
 ) -> None:
-    """Remove the turn entry only if still owned by `cancel_event`."""
+    """Remove only the slot owned by `cancel_event` and wake any deleter waiting on this session."""
     key = _registry_key(data_dir, session_id)
     with _CANCEL_LOCK:
-        entry = _ACTIVE_QA_CANCEL_ENTRIES.get(key)
-        if entry is not None and entry[0] is cancel_event:
-            _ACTIVE_QA_CANCEL_ENTRIES.pop(key, None)
+        slots = _ACTIVE_QA_CANCEL_ENTRIES.get(key)
+        if not slots:
+            return
+        remaining = [slot for slot in slots if slot[0] is not cancel_event]
+        if len(remaining) != len(slots):
+            if remaining:
+                _ACTIVE_QA_CANCEL_ENTRIES[key] = remaining
+            else:
+                _ACTIVE_QA_CANCEL_ENTRIES.pop(key, None)
+            _CANCEL_COND.notify_all()
+
+
+def cancel_and_wait_qa_session_for_delete(
+    data_dir: Path,
+    session_id: str,
+    *,
+    timeout: float = 3.0,
+) -> bool:
+    """Mark permanent deletion tombstone, cancel all active/pre-registered slots, and wait until all exit."""
+    key = _registry_key(data_dir, session_id)
+    agents: list[Any] = []
+    with _CANCEL_LOCK:
+        _record_tombstone_locked(key)
+        for ev, agent_ref in _ACTIVE_QA_CANCEL_ENTRIES.get(key, []):
+            ev.set()
+            if agent_ref:
+                agents.append(agent_ref[0])
+    for agent in agents:
+        try:
+            agent.cancel()
+        except Exception:  # noqa: BLE001
+            logger.warning("Failed to cancel active QA agent during delete for %s", session_id, exc_info=True)
+    deadline = time.monotonic() + max(0.0, float(timeout))
+    with _CANCEL_LOCK:
+        while key in _ACTIVE_QA_CANCEL_ENTRIES:
+            rem = deadline - time.monotonic()
+            if rem <= 0:
+                return False
+            _CANCEL_COND.wait(timeout=min(rem, 0.25))
+    return True
 
 
 def request_cancel_qa_session(data_dir: Path, session_id: str) -> bool:
-    """Signal cancellation for an in-flight QA turn and invoke `agent.cancel()` if attached."""
+    """Signal cancellation for in-flight QA turns and invoke `agent.cancel()` if attached."""
     key = _registry_key(data_dir, session_id)
+    agents: list[Any] = []
     with _CANCEL_LOCK:
-        entry = _ACTIVE_QA_CANCEL_ENTRIES.get(key)
-        if entry is None:
+        slots = _ACTIVE_QA_CANCEL_ENTRIES.get(key)
+        if not slots:
             return False
-        cancel_event, agent_ref = entry
-        cancel_event.set()
-        agent = agent_ref[0] if agent_ref else None
-    if agent is not None:
+        for ev, agent_ref in slots:
+            ev.set()
+            if agent_ref:
+                agents.append(agent_ref[0])
+    for agent in agents:
         try:
             agent.cancel()
         except Exception:  # noqa: BLE001
@@ -140,7 +223,7 @@ def finalize_aborted_qa_turn(
         model_calls=0,
         cost_usd=None,
     )
-    if persist:
+    if persist and not is_qa_session_deleted(data_dir, session_id):
         save_session_turn(
             data_dir,
             session_id,

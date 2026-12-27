@@ -1,14 +1,22 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
+import {
+  formatFileSizeShort,
+  type ComposerAttachmentChip,
+  type QaAttachmentItem,
+} from '../../types/agentSession';
 import {
   ATLAS_V1_MODULE_MAP,
   type AgentChatMessage,
   type AgentCitation,
+  type AgentConfigStatus,
   type AgentScope,
   type AtlasModuleId,
   type DomainInfo,
   type PanoramaCoverageResponse,
   type QaModuleRedirectSpec,
 } from '../../types/ontology';
+import { AgentPillComposer } from '../common/AgentPillComposer';
+import type { AtlasSelectOption } from '../common/AtlasSelect';
 import { MarkdownAnswer } from '../MarkdownAnswer';
 import { QaArchivalTraceBar } from './QaArchivalTraceBar';
 import { QaModuleRedirectCard } from './QaModuleRedirectCard';
@@ -41,6 +49,18 @@ export interface ChatComposerGroup {
   streaming: boolean;
   input: string;
   webSearchEnabled: boolean;
+  attachments?: QaAttachmentItem[];
+  uploadingAttachment?: boolean;
+  uploadAttachmentError?: string | null;
+  fileInputRef?: React.RefObject<HTMLInputElement>;
+  agentConfig?: AgentConfigStatus | null;
+  selectedModelValue?: string;
+  modelOptions?: AtlasSelectOption[];
+  modelSelectDisabled?: boolean;
+  onSelectModel?: (val: string) => void;
+  onUploadFiles?: (files: FileList) => void;
+  onRemoveAttachment?: (attachmentId: string) => void;
+  onDismissUploadError?: () => void;
   messagesEndRef: React.RefObject<HTMLDivElement>;
   onChangeInput: (val: string) => void;
   onToggleWebSearch: () => void;
@@ -112,12 +132,43 @@ export const ChatMessageStream: React.FC<ChatMessageStreamProps> = ({
     streaming,
     input,
     webSearchEnabled,
+    attachments = [],
+    uploadingAttachment = false,
+    uploadAttachmentError = null,
+    fileInputRef,
+    agentConfig = null,
+    selectedModelValue,
+    modelOptions,
+    modelSelectDisabled = false,
+    onSelectModel,
+    onUploadFiles,
+    onRemoveAttachment,
+    onDismissUploadError,
     messagesEndRef,
     onChangeInput,
     onToggleWebSearch,
     onSend,
     onStop,
   } = composer;
+  const [dragActive, setDragActive] = useState(false);
+
+  const composerAttachments = useMemo<ComposerAttachmentChip[]>(
+    () =>
+      attachments.map((att) => ({
+        id: att.attachment_id,
+        label: att.filename,
+        format: att.format || 'FILE',
+        metaText:
+          att.block_count > 0
+            ? `${att.block_count}段`
+            : formatFileSizeShort(att.byte_size),
+        unreadable: !att.readable,
+        onRemove: onRemoveAttachment
+          ? () => onRemoveAttachment(att.attachment_id)
+          : undefined,
+      })),
+    [attachments, onRemoveAttachment],
+  );
   const {
     onLocateInAtlas,
     onOpenCitationLiterature,
@@ -171,81 +222,69 @@ export const ChatMessageStream: React.FC<ChatMessageStreamProps> = ({
   ) : null;
 
   const composerForm = (
-    <form
-      className={`chat-composer-form ${isEmptyWelcome ? 'is-home-composer' : 'is-reading-composer'}`}
-      onSubmit={(e) => {
-        e.preventDefault();
-        onSend();
-      }}
-    >
-      <div className="chat-composer-box">
-        <textarea
-          data-testid="agent-chat-input"
-          rows={isEmptyWelcome ? 3 : 2}
-          value={input}
-          onChange={(e) => onChangeInput(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey) {
-              e.preventDefault();
-              onSend();
-            }
-          }}
-          placeholder={
-            isEmptyWelcome
-              ? '输入领域工艺流程、材料机理、设备条件或技术标准问题…'
-              : '在左侧阅读流继续追问，右侧科研画板同步呈现本轮图解、指标曲线与文献证据…'
-          }
-          aria-label="输入问答问题"
-        />
-        <div className="chat-composer-footer">
-          <div className="row-wrap chat-composer-controls">
-            <button
-              type="button"
-              className={`qa-web-search-pill ${webSearchEnabled ? 'is-enabled' : ''}`}
-              data-testid="qa-web-search-toggle"
-              aria-pressed={webSearchEnabled}
-              disabled={streaming}
-              onClick={onToggleWebSearch}
-              title={
-                webSearchEnabled
-                  ? '馆藏优先；馆藏未覆盖处自动检索开放学术文献与技术网页'
-                  : '严格离线仅查馆藏文献，不发起任何外部检索'
-              }
-            >
-              <span className="qa-web-search-dot" aria-hidden="true" />
-              <span>{webSearchEnabled ? '联网补充：开' : '联网补充：关'}</span>
-            </button>
-            <span className="meta-text chat-composer-note">
-              {selectedScopes.length === 0
-                ? '请至少选择一个领域知识库后再提问'
-                : webSearchEnabled
-                  ? '馆藏优先 · 未覆盖处联网检索补充 · Enter 发送'
-                  : '仅查当前馆藏文献（100% 离线） · Enter 发送'}
-            </span>
-          </div>
-          <div className="chat-composer-actions">
-            {streaming && (
-              <button
-                type="button"
-                className="btn-danger"
-                data-testid="btn-agent-stop"
-                onClick={onStop}
-              >
-                停止生成
+    <AgentPillComposer
+      className={isEmptyWelcome ? 'is-home-composer' : 'is-reading-composer'}
+      value={input}
+      minRows={isEmptyWelcome ? 3 : 2}
+      placeholder={
+        isEmptyWelcome
+          ? '输入领域工艺、机理或标准问题，或点击 + 上传文件查找内容…'
+          : '继续追问，或点击 + 上传文件对照检索…'
+      }
+      ariaLabel="输入问答问题"
+      inputTestId="agent-chat-input"
+      sendTestId="btn-agent-send"
+      stopTestId="btn-agent-stop"
+      uploadTriggerTestId="btn-qa-upload-trigger"
+      uploadInputTestId="qa-upload-input"
+      modelSelectTestId="qa-model-select"
+      busy={streaming}
+      uploading={uploadingAttachment}
+      sendDisabled={selectedScopes.length === 0}
+      dragActive={dragActive}
+      attachments={composerAttachments}
+      agentConfig={agentConfig}
+      selectedModelValue={selectedModelValue}
+      modelOptions={modelOptions}
+      modelSelectDisabled={modelSelectDisabled}
+      onSelectModel={onSelectModel}
+      fileInputRef={fileInputRef}
+      topAccessory={
+        uploadAttachmentError ? (
+          <div className="banner banner-error" style={{ width: '100%' }}>
+            <span>{uploadAttachmentError}</span>
+            {onDismissUploadError && (
+              <button type="button" onClick={onDismissUploadError}>
+                关闭
               </button>
             )}
-            <button
-              type="submit"
-              className="btn-primary"
-              data-testid="btn-agent-send"
-              disabled={streaming || !input.trim() || selectedScopes.length === 0}
-            >
-              {streaming ? '回答中…' : isEmptyWelcome ? '发送' : '追问'}
-            </button>
           </div>
-        </div>
-      </div>
-    </form>
+        ) : undefined
+      }
+      leftAccessory={
+        <button
+          type="button"
+          className={`qa-web-search-pill ${webSearchEnabled ? 'is-enabled' : ''}`}
+          data-testid="qa-web-search-toggle"
+          aria-pressed={webSearchEnabled}
+          disabled={streaming}
+          onClick={onToggleWebSearch}
+          title={
+            webSearchEnabled
+              ? '馆藏优先；馆藏未覆盖处自动检索开放学术文献与技术网页'
+              : '严格离线仅查馆藏文献，不发起任何外部检索'
+          }
+        >
+          <span className="qa-web-search-dot" aria-hidden="true" />
+          <span>{webSearchEnabled ? '联网补充' : '仅查馆藏'}</span>
+        </button>
+      }
+      onChange={onChangeInput}
+      onSubmit={() => onSend()}
+      onStop={onStop}
+      onUploadFiles={(files) => onUploadFiles?.(files)}
+      onSetDragActive={setDragActive}
+    />
   );
 
   if (isEmptyWelcome) {
@@ -296,11 +335,10 @@ export const ChatMessageStream: React.FC<ChatMessageStreamProps> = ({
                 </button>
               ))}
             </div>
-
-            {composerForm}
           </div>
           <div ref={messagesEndRef} />
         </div>
+        <div className="qa-home-composer-dock">{composerForm}</div>
       </div>
     );
   }

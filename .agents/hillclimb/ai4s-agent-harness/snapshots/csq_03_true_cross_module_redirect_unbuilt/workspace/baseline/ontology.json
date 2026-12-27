@@ -1,0 +1,24 @@
+{
+  "bundle_format": "ontology-bundle-1",
+  "domain_id": "lfp",
+  "domain_name": "磷酸铁锂",
+  "version": "0.2.0",
+  "root_code": "HydrothermalSynthesis",
+  "entity_types": [
+    {
+      "code": "HydrothermalSynthesis",
+      "name": "水热合成工艺",
+      "definition": "磷酸铁锂水热制备工艺。",
+      "parent": null,
+      "module": "M2 制备与工艺"
+    }
+  ],
+  "relation_types": [],
+  "properties": [],
+  "parameter_catalog": [],
+  "sources": [],
+  "emmo": {},
+  "domain_rules": "",
+  "metadata": {},
+  "sha256": "f9bc3b94585f552ec48afe0282bf4b51424228a6badb0b150144e861b37cac53"
+}

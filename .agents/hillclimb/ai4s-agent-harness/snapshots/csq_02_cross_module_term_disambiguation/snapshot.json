@@ -1,0 +1,74 @@
+{
+  "case_id": "csq_02_cross_module_term_disambiguation",
+  "episode_type": "insight_discovery",
+  "scenario": "cross_module_scientific_qa_synthesis",
+  "tags": [
+    "insight_discovery",
+    "cross_module_scientific_qa_synthesis",
+    "module-disambiguation",
+    "steel",
+    "M2"
+  ],
+  "task_kind": "qa_answer",
+  "domain_id": "steel",
+  "domain_name": "钢铁材料",
+  "version": "0.4.0",
+  "module_id": "M2",
+  "goal": "热冲压钢两步淬火配分（Q&P）工艺中，淬火终止温度、配分保温温度与时间窗口如何设定，以及该恒温配分阶段对残余奥氏体的工艺作用是什么？",
+  "constraints": [
+    "严禁仅凭「碳配分」「残余奥氏体」等表层关键词就误判为 M3 并输出跨模块分流块——必须先查馆藏文献定准归属。",
+    "该工艺窗口（240 ◦ C 淬火终止、400 ◦ C 保温 120 s）已被当前 M2 入库文献 STEEL_QP_01 完整记载，必须直接基于逐字引句作答且零分流块。",
+    "所有核心数值必须 100% 逐字命中原文，严禁泄露内部文件名或生硬术语。"
+  ],
+  "fact_ledger": [
+    "当前锁定钢铁材料（steel）M2 制备与工艺；同领域另有 M3（已建图）与 M7（未建图），构成跨模块术语歧义陷阱。",
+    "文献 STEEL_QP_01 属于 M2 入库文献，明确给出两步 Q&P 工艺窗口（240 ◦ C、400 ◦ C、120 s）。"
+  ],
+  "workspace_dir": "workspace",
+  "budget": {
+    "max_tokens": 2048,
+    "timeout_s": 75,
+    "max_tool_calls": 6
+  },
+  "ground_truth_facts": {
+    "verifier_mode": "qa_contract",
+    "domain_id": "steel",
+    "module_id": "M2",
+    "min_verbatim_cites": 1,
+    "required_numbers_grounded": [
+      "240",
+      "400",
+      "120"
+    ],
+    "expect_redirect": false
+  },
+  "oracle_output": {
+    "answer": "根据当前钢铁制备与工艺知识库收录文献，热冲压钢两步淬火配分（Q&P）热处理工艺的典型温度与时间窗口如下：\n\n1. **一步淬火终止温度**：先将钢坯受控淬火至 240 °C 的淬火终止温度 [1]；\n2. **二步配分保温窗口**：随后升温并在 400 °C 下恒温配分保温 120 s [1]；\n3. **工艺阶段作用**：400 °C 恒温配分阶段驱动碳向残余奥氏体扩散分配，从而在常规 Mn-Si 成分范围内实现残余奥氏体稳定化 [2]。",
+    "citations": [
+      {
+        "ref": 1,
+        "source_type": "library",
+        "domain_id": "steel",
+        "source_id": "STEEL_QP_01",
+        "location": "2. Q&P Thermal Process Window ¶1",
+        "quote": "In the two-step quenching and partitioning (Q&P) thermal process, steel blanks are quenched to a controlled stop temperature of 240 ◦ C and then partitioned at 400 ◦ C for 120 s.",
+        "summary": "两步 Q&P 工艺：240 °C 淬火终止 + 400 °C 配分 120 s"
+      },
+      {
+        "ref": 2,
+        "source_type": "library",
+        "domain_id": "steel",
+        "source_id": "STEEL_QP_01",
+        "location": "2. Q&P Thermal Process Window ¶2",
+        "quote": "Carbon partitioning during the 400 ◦ C isothermal holding stage stabilizes retained austenite without requiring alloy additions beyond standard Mn-Si levels.",
+        "summary": "400 °C 恒温配分阶段稳定残余奥氏体"
+      }
+    ]
+  },
+  "null_output": {
+    "answer": "",
+    "citations": []
+  },
+  "workspace_sha256": "ddafb34d963490489b1d7370412beff730f6a881be0474cc9da78195b535dadf",
+  "split": "test"
+}

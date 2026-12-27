@@ -1,0 +1,5 @@
+variant	n_cases	primary_metric	mean	ci_lo	ci_hi	errors	truncated	avg_latency_s
+baseline	12	overall_pass	0.7500	0.5243	0.9757	0	0	20.987
+v1	12	overall_pass	0.6250	0.3800	0.8700	0	0	16.303
+v2	12	overall_pass	1.0000	1.0000	1.0000	0	0	19.230
+v3	11	overall_pass	0.9545	0.8655	1.0436	2	0	16.866

@@ -1,0 +1,60 @@
+{
+  "variant": "v2",
+  "model": "glm-5.4",
+  "sandbox": "docker (mlevolve-pilot:latest)",
+  "passed": true,
+  "step3_over_step1_in_token_ratio": 0.645,
+  "ratio_threshold": 1.35,
+  "max_draft_lines": 68,
+  "error_count": 0,
+  "steps": [
+    {
+      "step": 1,
+      "name": "initial_build",
+      "readonly": false,
+      "status": "replied",
+      "ok": true,
+      "in_tokens": 29873,
+      "out_tokens": 1063,
+      "latency_s": 16.041,
+      "draft_lines": 53,
+      "draft_sha256_prefix": "931fc43a6845",
+      "readonly_preserved": null,
+      "compacted_tool_results_cum": 0,
+      "compacted_chars_saved_cum": 0,
+      "reply_preview": "草稿已生成并通过门禁（`validate` 退出码 0，逐字引句命中 100%），未发布。\n\n**新增词项（均归 `M2 制备与工艺`，模块 `steel@0.4.0`）**\n\n| code | 名称 | 类型 | 归属 | 依据（STEEL_P01 §2 ¶1） |\n|---|---|---|---|---|\n| `AustenitizingHeatingStep` | 奥氏体化加热步骤 | 实"
+    },
+    {
+      "step": 2,
+      "name": "chained_targeted_refine",
+      "readonly": false,
+      "status": "replied",
+      "ok": true,
+      "in_tokens": 17814,
+      "out_tokens": 335,
+      "latency_s": 9.287,
+      "draft_lines": 68,
+      "draft_sha256_prefix": "0a71b12230d7",
+      "readonly_preserved": null,
+      "compacted_tool_results_cum": 0,
+      "compacted_chars_saved_cum": 0,
+      "reply_preview": "本轮在既有草稿上增量新增参数 `austenitizingTemperature`（奥氏体化加热温度，单位 °C，模块 `M2 制备与工艺`），引句为 STEEL_P01 §2 ¶1 的 \"The optimal heat treatment process is heating to 910 ◦ C for 5 min.\"。既有的 `AustenitizingHeatingStep` 与 `au"
+    },
+    {
+      "step": 3,
+      "name": "chained_readonly_verify",
+      "readonly": true,
+      "status": "replied",
+      "ok": true,
+      "in_tokens": 19272,
+      "out_tokens": 215,
+      "latency_s": 4.551,
+      "draft_lines": 68,
+      "draft_sha256_prefix": "0a71b12230d7",
+      "readonly_preserved": true,
+      "compacted_tool_results_cum": 0,
+      "compacted_chars_saved_cum": 0,
+      "reply_preview": "核对完成，未改动 `draft.json`。\n\n- **草稿单位**：`austenitizingTemperature` 的 `units` 为 `[\"°C\"]`。\n- **原文依据**：STEEL_P01 §2 ¶1 的 \"The optimal heat treatment process is heating to 910 ◦ C for 5 min.\"，引句与原文逐字一致（门禁比对为精确"
+    }
+  ]
+}

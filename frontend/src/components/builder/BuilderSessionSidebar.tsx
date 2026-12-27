@@ -1,13 +1,17 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   ATLAS_V1_MODULE_MAP,
   type ExtractionSessionSummary,
 } from '../../types/ontology';
 import {
   ChromeIconButton,
-  CloseModalIcon,
   NewChatComposeIcon,
 } from '../common/ChromeIconButtons';
+import {
+  SessionInlineRenameInput,
+  SessionPinBadge,
+  SessionRowActionMenu,
+} from '../common/SessionRowActionMenu';
 import { formatBuilderModuleBadge, isValidAtlasModule } from './builderTargetHelpers';
 
 export const SESSION_STATUS_LABELS: Record<string, string> = {
@@ -26,6 +30,8 @@ interface BuilderSessionSidebarProps {
   runningSessionIds?: Set<string>;
   onStartNewSessionDraft: () => void;
   onSelectSession: (sessionId: string) => void;
+  onPinSession: (sessionId: string, nextPinned: boolean) => void;
+  onRenameSession: (sessionId: string, nextTitle: string) => void;
   onDeleteSession: (sessionId: string) => void;
   onCollapseSidebar?: () => void;
 }
@@ -36,8 +42,12 @@ export const BuilderSessionSidebar: React.FC<BuilderSessionSidebarProps> = ({
   runningSessionIds,
   onStartNewSessionDraft,
   onSelectSession,
+  onPinSession,
+  onRenameSession,
   onDeleteSession,
 }) => {
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+
   return (
     <aside
       className="chat-session-sidebar builder-sidebar"
@@ -66,6 +76,8 @@ export const BuilderSessionSidebar: React.FC<BuilderSessionSidebarProps> = ({
           sessions.map((s) => {
             const selected = s.session_id === activeSessionId;
             const isRunning = Boolean(runningSessionIds?.has(s.session_id));
+            const isPinned = Boolean(s.pinned);
+            const isRenaming = renamingId === s.session_id;
             const modId = s.target_module_id;
             const hasValidMod = Boolean(modId && isValidAtlasModule(modId));
             const modDomain = hasValidMod
@@ -78,48 +90,69 @@ export const BuilderSessionSidebar: React.FC<BuilderSessionSidebarProps> = ({
             return (
               <div
                 key={s.session_id}
-                className={`chat-session-item builder-session-row ${selected ? 'is-selected' : ''} ${isRunning ? 'is-running' : ''}`}
+                className={`chat-session-item builder-session-row ${selected ? 'is-selected' : ''} ${isRunning ? 'is-running' : ''} ${isPinned ? 'is-pinned' : ''}`}
                 data-testid={`builder-session-item-${s.session_id}`}
+                data-pinned={isPinned ? 'true' : 'false'}
               >
-                <button
-                  type="button"
-                  className="chat-session-select-btn"
-                  onClick={() => onSelectSession(s.session_id)}
-                >
-                  <span className="builder-session-title">{s.title || s.session_id}</span>
-                  <span className="builder-session-sub">
-                    <span
-                      className={`builder-module-badge ${
-                        modDomain === 'epistemic'
-                          ? 'is-epistemic'
-                          : hasValidMod
-                            ? ''
-                            : 'is-legacy'
-                      }`}
-                      data-testid={`builder-session-module-${s.session_id}`}
-                    >
-                      {formatBuilderModuleBadge(modId)}
+                {isRenaming ? (
+                  <div className="session-inline-rename-wrap">
+                    <SessionInlineRenameInput
+                      initialValue={s.title || s.session_id}
+                      sessionId={s.session_id}
+                      onCommit={(nextTitle) => {
+                        setRenamingId(null);
+                        onRenameSession(s.session_id, nextTitle);
+                      }}
+                      onCancel={() => setRenamingId(null)}
+                    />
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    className="chat-session-select-btn"
+                    onClick={() => onSelectSession(s.session_id)}
+                  >
+                    <span className="builder-session-title session-title-with-pin">
+                      {isPinned && <SessionPinBadge />}
+                      <span className="truncate-text">{s.title || s.session_id}</span>
                     </span>
-                    <span className="builder-session-status">{statusLabel}</span>
-                    {isRunning && (
+                    <span className="builder-session-sub">
                       <span
-                        className="session-running-pill"
-                        data-testid={`builder-session-running-${s.session_id}`}
+                        className={`builder-module-badge ${
+                          modDomain === 'epistemic'
+                            ? 'is-epistemic'
+                            : hasValidMod
+                              ? ''
+                              : 'is-legacy'
+                        }`}
+                        data-testid={`builder-session-module-${s.session_id}`}
                       >
-                        <span className="session-running-dot" aria-hidden="true" />
-                        生成中
+                        {formatBuilderModuleBadge(modId)}
                       </span>
-                    )}
-                  </span>
-                </button>
-                <ChromeIconButton
-                  size="sm"
-                  className="chrome-row-delete builder-session-delete"
-                  data-testid={`btn-delete-builder-session-${s.session_id}`}
-                  label={`删除建本体会话 ${s.title}`}
-                  icon={<CloseModalIcon size={14} />}
-                  onClick={() => onDeleteSession(s.session_id)}
-                />
+                      <span className="builder-session-status">{statusLabel}</span>
+                      {isRunning && (
+                        <span
+                          className="session-running-pill"
+                          data-testid={`builder-session-running-${s.session_id}`}
+                        >
+                          <span className="session-running-dot" aria-hidden="true" />
+                          生成中
+                        </span>
+                      )}
+                    </span>
+                  </button>
+                )}
+
+                {!isRenaming && (
+                  <SessionRowActionMenu
+                    sessionId={s.session_id}
+                    sessionTitle={s.title || s.session_id}
+                    pinned={isPinned}
+                    onTogglePin={onPinSession}
+                    onStartRename={(sid) => setRenamingId(sid)}
+                    onDelete={onDeleteSession}
+                  />
+                )}
               </div>
             );
           })

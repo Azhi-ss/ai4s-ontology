@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { apiClient } from '../api/client';
+import { useInlineModelSelector } from '../hooks/useInlineModelSelector';
 import {
   getAgentRunSnapshot,
   getRunningBuilderSessionIds,
@@ -7,6 +8,7 @@ import {
   syncBuilderSessionSnapshot,
   useAgentRunSnapshot,
 } from '../state/agentRunManager';
+import { loadLastSessionId } from '../state/sessionStorageScope';
 import type {
   AgentModeId,
   AtlasModuleId,
@@ -73,13 +75,14 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
   onOpenSubmittedDraft,
 }) => {
   const runSnap = useAgentRunSnapshot();
+  const modelSel = useInlineModelSelector();
   const builderSplit = useSplitPaneRatio({
     storageKey: 'builder-split-left-pct',
     defaultPct: 56,
   });
   const [showSessionCol, setShowSessionCol] = useState(() => runSnap.builderView.showSessionCol);
   const [showCanvas, setShowCanvas] = useState(false);
-  const [userCollapsedCanvas, setUserCollapsedCanvas] = useState(false);
+  const [_userCollapsedCanvas, setUserCollapsedCanvas] = useState(false);
   const [canvasTab, setCanvasTab] = useState<'graph' | 'terms' | 'materials'>('graph');
 
   const [sessions, setSessions] = useState<ExtractionSessionSummary[]>([]);
@@ -166,9 +169,13 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
   const draftActionsStubRef = useRef<{
     setSubmitConflict: (v: null) => void;
     setUploadNotice: (v: string | null) => void;
+    pendingFiles: File[];
+    handleClearPendingFiles: () => void;
   }>({
     setSubmitConflict: () => undefined,
     setUploadNotice: () => undefined,
+    pendingFiles: [],
+    handleClearPendingFiles: () => undefined,
   });
   const setSubmitConflictStub = useCallback((v: null) => {
     draftActionsStubRef.current.setSubmitConflict(v);
@@ -176,6 +183,10 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
   const setUploadNoticeStub = useCallback((v: string | null) => {
     draftActionsStubRef.current.setUploadNotice(v);
   }, []);
+  const clearPendingFilesStub = useCallback(() => {
+    draftActionsStubRef.current.handleClearPendingFiles();
+  }, []);
+  const getPendingFilesStub = useCallback(() => draftActionsStubRef.current.pendingFiles, []);
   const handlePrefillColdDomainId = useCallback((id: string) => {
     setDraftColdDomainId(id);
     setDraftColdIdIsCustom(Boolean(id.trim()));
@@ -188,6 +199,8 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
     handleConfirmCreateSession,
     handleStartNewSessionDraft,
     handleSelectSession,
+    handlePinSession,
+    handleRenameSession,
     handleStopTurn,
     handleDeleteSession,
     executeTurn,
@@ -210,6 +223,10 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
     draftColdDomainName,
     draftTargetModuleId,
     input,
+    selectedModelId: modelSel.requestModelId,
+    pendingFiles: draftActionsStubRef.current.pendingFiles,
+    getPendingFiles: getPendingFilesStub,
+    onClearPendingFiles: clearPendingFilesStub,
     skipInitialAutoSelectRef,
     setSessions,
     setActiveSession,
@@ -237,6 +254,9 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
     uploadingFile,
     uploadNotice,
     setUploadNotice,
+    pendingFiles,
+    handleRemovePendingFile,
+    handleClearPendingFiles,
     submittingDraft,
     submitConflict,
     setSubmitConflict,
@@ -257,7 +277,12 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
     setCanvasTab,
     setErrorBanner,
   });
-  draftActionsStubRef.current = { setSubmitConflict, setUploadNotice };
+  draftActionsStubRef.current = {
+    setSubmitConflict,
+    setUploadNotice,
+    pendingFiles,
+    handleClearPendingFiles,
+  };
 
   const selectedDomainInfo = useMemo(
     () => domains.find((d) => d.id === draftDomainId) ?? domains[0] ?? null,
@@ -279,7 +304,8 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
         const list = res.sessions ?? [];
         setSessions(list);
         const snap = getAgentRunSnapshot();
-        const targetSid = preferSessionId ?? snap.builderView.activeSessionId;
+        const targetSid =
+          preferSessionId ?? snap.builderView.activeSessionId ?? loadLastSessionId('builder');
         if (targetSid) {
           const run = snap.builderRuns[targetSid];
           if (run?.sessionSnapshot) {
@@ -336,17 +362,6 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
     setInput,
     syncFormWithSession,
   });
-
-  // Auto-expand right Canvas when materials or private draft arrive (unless user manually collapsed it)
-  useEffect(() => {
-    if (!effectiveSession) return;
-    const hasArtifacts =
-      (effectiveSession.materials?.length ?? 0) > 0 ||
-      Boolean(effectiveSession.private_draft?.draft);
-    if (hasArtifacts && !userCollapsedCanvas) {
-      setShowCanvas(true);
-    }
-  }, [effectiveSession, userCollapsedCanvas]);
 
   useEffect(() => {
     if ((effectiveSession?.messages?.length ?? 0) > 0 || runningTurn) {
@@ -479,6 +494,8 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
             runningSessionIds={runningSessionIds}
             onStartNewSessionDraft={handleStartNewSessionDraft}
             onSelectSession={(sid) => void handleSelectSession(sid)}
+            onPinSession={(sid, nextPinned) => void handlePinSession(sid, nextPinned)}
+            onRenameSession={(sid, nextTitle) => void handleRenameSession(sid, nextTitle)}
             onDeleteSession={(sid) => void handleDeleteSession(sid)}
             onCollapseSidebar={() => {
               setShowSessionCol(false);
@@ -551,8 +568,15 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
           composer={{
             starterPrompts,
             uploadingFile,
+            pendingFiles,
             dragActive,
             input,
+            agentConfig: modelSel.agentConfig,
+            selectedModelValue: modelSel.selectedModelValue,
+            modelOptions: modelSel.modelOptions,
+            modelSelectDisabled: modelSel.switchingModel,
+            onSelectModel: (val) => void modelSel.handleSelectModel(val),
+            onRemovePendingFile: handleRemovePendingFile,
             fileInputRef,
             messagesEndRef,
             onUploadFiles: (files) => void handleUploadFiles(files),
@@ -564,10 +588,6 @@ export const OntologyBuilderWorkspace: React.FC<OntologyBuilderWorkspaceProps> =
               void handleToggleCandidatePaper(candId, checked),
             onExecuteTurn: (opts) => void executeTurn(opts),
             onStopTurn: () => void handleStopTurn(),
-            onOpenMaterialsTab: () => {
-              setShowCanvas(true);
-              setCanvasTab('materials');
-            },
             onLocateInAtlas,
           }}
         />

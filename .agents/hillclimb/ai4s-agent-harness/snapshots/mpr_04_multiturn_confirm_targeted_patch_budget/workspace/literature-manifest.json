@@ -1,0 +1,24 @@
+{
+  "domain_id": "lfp",
+  "baseline_version": "0.4.0",
+  "generated_at": "2026-12-27T00:00:00Z",
+  "entries": [
+    {
+      "source_id": "LFP_COAT_01",
+      "code_number": "LFP_COAT_01",
+      "doi": null,
+      "inclusion_status": "included",
+      "exclusion_reason": null,
+      "sha256": "ccf9f566f6c70231fb89007eb28bfe8d8f87703b4abd3c8755a23cfe9222cb59",
+      "corpus_rel_path": "papers/LFP_COAT_01.md",
+      "pdf_rel_path": null,
+      "parsed_rel_path": "papers/LFP_COAT_01.md",
+      "title": "Carbon Surface Modification of LiFePO4 Cathode Particles",
+      "kind": "research_article",
+      "reading_status": "read",
+      "readable": true,
+      "unreadable_reason": null,
+      "alias_source_ids": []
+    }
+  ]
+}

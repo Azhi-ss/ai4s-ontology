@@ -28,12 +28,12 @@ export function useBuilderDraftActions({
   ensureSessionOnServer,
   setActiveSession,
   setSessions,
-  setShowCanvas,
   setCanvasTab,
   setErrorBanner,
 }: UseBuilderDraftActionsArgs) {
   const [uploadingFile, setUploadingFile] = useState(false);
   const [uploadNotice, setUploadNotice] = useState<string | null>(null);
+  const [pendingFiles, setPendingFiles] = useState<File[]>([]);
   const [submittingDraft, setSubmittingDraft] = useState(false);
   const [submitConflict, setSubmitConflict] = useState<DependencyConflictState | null>(null);
 
@@ -42,12 +42,32 @@ export function useBuilderDraftActions({
     [activeSession?.excluded_codes],
   );
 
+  const handleRemovePendingFile = (index: number) => {
+    setPendingFiles((prev) => prev.filter((_, idx) => idx !== index));
+  };
+
+  const handleClearPendingFiles = () => {
+    setPendingFiles([]);
+  };
+
   const handleUploadFiles = async (files: FileList | File[]) => {
     const fileArr = Array.from(files);
     if (fileArr.length === 0 || uploadingFile || runningTurn) return;
-    setUploadingFile(true);
     setErrorBanner(null);
     setUploadNotice(null);
+
+    // Pre-lock staging: before a session is created on server, stage attachments cleanly in the pill composer
+    if (!activeSession) {
+      setPendingFiles((prev) => {
+        const existingKeys = new Set(prev.map((f) => `${f.name}:${f.size}`));
+        const added = fileArr.filter((f) => !existingKeys.has(`${f.name}:${f.size}`));
+        return [...prev, ...added];
+      });
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      return;
+    }
+
+    setUploadingFile(true);
     try {
       let sess = await ensureSessionOnServer();
       const uploadedTitles: string[] = [];
@@ -59,13 +79,11 @@ export function useBuilderDraftActions({
         uploadedTitles.push(`${upRes.entry.title.slice(0, 42)}（${upRes.block_count} 段）`);
       }
       setActiveSession(sess);
-      setShowCanvas(true);
-      setCanvasTab('materials');
-      setUploadNotice(`已解析入库并挂载到本会话材料箱：${uploadedTitles.join('；')}`);
+      setUploadNotice(`已解析并挂载到本会话文件区：${uploadedTitles.join('；')}`);
       const listRes = await apiClient.listExtractionSessions();
       setSessions(listRes.sessions ?? []);
     } catch (err) {
-      setErrorBanner(err instanceof Error ? err.message : '上传文献解析失败');
+      setErrorBanner(err instanceof Error ? err.message : '上传文件解析失败');
     } finally {
       setUploadingFile(false);
       if (fileInputRef.current) {
@@ -148,6 +166,9 @@ export function useBuilderDraftActions({
     uploadingFile,
     uploadNotice,
     setUploadNotice,
+    pendingFiles,
+    handleRemovePendingFile,
+    handleClearPendingFiles,
     submittingDraft,
     submitConflict,
     setSubmitConflict,

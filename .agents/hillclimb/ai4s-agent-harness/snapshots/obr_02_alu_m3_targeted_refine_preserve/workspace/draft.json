@@ -1,0 +1,127 @@
+{
+  "analysis": {
+    "scope": "铝合金 M3 组织与结构增量草稿",
+    "competency_questions": [
+      "热稳定性如何受纳米析出相与晶界取向差控制？"
+    ],
+    "modeling_decisions": [
+      "基于 ALU_P01 建立晶粒与析出相组织词项。"
+    ]
+  },
+  "additions": {
+    "entity_types": [
+      {
+        "code": "FineGrainZone",
+        "name": "细晶区组织",
+        "definition": "平均晶粒尺寸小于 5 微米的高热稳定细晶微观组织区域。",
+        "parent": "GrainStructure",
+        "module": "M3 组织与结构"
+      },
+      {
+        "code": "NanoPrecipitatePhase",
+        "name": "纳米析出物",
+        "definition": "抑制晶界迁移的纳米尺度铝钪锆金属间化合物析出相。",
+        "parent": "GrainStructure",
+        "module": "M3 组织与结构"
+      },
+      {
+        "code": "LowAngleGrainBoundary",
+        "name": "小角度晶界",
+        "definition": "相邻晶粒取向差介于 2° 至 5° 之间的晶界特征类别。",
+        "parent": "MicrostructureFeature",
+        "module": "M3 组织与结构"
+      }
+    ],
+    "relation_types": [
+      {
+        "code": "pinsGrainBoundary",
+        "name": "钉扎晶界",
+        "definition": "纳米析出相对细晶区晶界迁移产生热力学钉扎约束。",
+        "source": [
+          "NanoPrecipitatePhase"
+        ],
+        "target": [
+          "FineGrainZone"
+        ],
+        "module": "M3 组织与结构"
+      }
+    ],
+    "properties": [
+      {
+        "code": "grainBoundaryCategory",
+        "name": "晶界类型分级",
+        "definition": "按取向差阈值划分的晶界受控类别。",
+        "owners": [
+          "LowAngleGrainBoundary"
+        ],
+        "datatype": "enum:low|medium|high",
+        "module": "M3 组织与结构"
+      }
+    ],
+    "parameter_catalog": [
+      {
+        "code": "meanGrainSize",
+        "name": "平均晶粒尺寸",
+        "definition": "细晶组织在热暴露后的平均等效晶粒直径。",
+        "units": [
+          "μm"
+        ],
+        "module": "M3 组织与结构"
+      },
+      {
+        "code": "grainBoundaryMisorientationAngle",
+        "name": "晶界取向差角",
+        "definition": "相邻晶粒之间的晶体学取向差角度指标。",
+        "units": [
+          "enum:low|medium|high"
+        ],
+        "module": "M3 组织与结构"
+      }
+    ]
+  },
+  "evidence": [
+    {
+      "code": "FineGrainZone",
+      "source_id": "ALU_P01",
+      "quote": "They maintain mean grain sizes below 5 μm after a 10 h thermal test at 450 °C, attributed to the presence of nano Al3(Sc,Zr) precipitates within the microstructures.",
+      "modeling_reason": "原文给出平均晶粒尺寸低于 5 μm 的热稳定细晶特征。"
+    },
+    {
+      "code": "NanoPrecipitatePhase",
+      "source_id": "ALU_P01",
+      "quote": "They maintain mean grain sizes below 5 μm after a 10 h thermal test at 450 °C, attributed to the presence of nano Al3(Sc,Zr) precipitates within the microstructures.",
+      "modeling_reason": "原文指出纳米 Al3(Sc,Zr) 析出相稳定显微组织。"
+    },
+    {
+      "code": "LowAngleGrainBoundary",
+      "source_id": "ALU_P01",
+      "quote": "Low, medium, and high-angle grain boundaries (HAGBs) with misorientations (θ) of 2° ≤ θ < 5°, 5° ≤ θ < 15°, and 15° ≤ θ are represented in EBSD maps.",
+      "modeling_reason": "原文定义小角度晶界取向差范围。"
+    },
+    {
+      "code": "pinsGrainBoundary",
+      "source_id": "ALU_P01",
+      "quote": "They maintain mean grain sizes below 5 μm after a 10 h thermal test at 450 °C, attributed to the presence of nano Al3(Sc,Zr) precipitates within the microstructures.",
+      "modeling_reason": "原文将晶粒稳定性归因于纳米析出相。"
+    },
+    {
+      "code": "grainBoundaryCategory",
+      "source_id": "ALU_P01",
+      "quote": "Low, medium, and high-angle grain boundaries (HAGBs) with misorientations (θ) of 2° ≤ θ < 5°, 5° ≤ θ < 15°, and 15° ≤ θ are represented in EBSD maps.",
+      "modeling_reason": "原文给出低/中/高角度晶界分级。"
+    },
+    {
+      "code": "meanGrainSize",
+      "source_id": "ALU_P01",
+      "quote": "They maintain mean grain sizes below 5 μm after a 10 h thermal test at 450 °C, attributed to the presence of nano Al3(Sc,Zr) precipitates within the microstructures.",
+      "modeling_reason": "原文给出平均晶粒尺寸单位 μm。"
+    },
+    {
+      "code": "grainBoundaryMisorientationAngle",
+      "source_id": "ALU_P01",
+      "quote": "Low, medium, and high-angle grain boundaries (HAGBs) with misorientations (θ) of 2° ≤ θ < 5°, 5° ≤ θ < 15°, and 15° ≤ θ are represented in EBSD maps.",
+      "modeling_reason": "原文给出取向差角度单位 °。"
+    }
+  ],
+  "conflicts": []
+}

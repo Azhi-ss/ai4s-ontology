@@ -1,0 +1,129 @@
+{
+  "case_id": "obr_03_lfp_m4_doping_property_units",
+  "episode_type": "algorithm_execution",
+  "scenario": "ontology_build_and_refine",
+  "tags": [
+    "algorithm_execution",
+    "ontology_build_and_refine",
+    "incremental-build",
+    "lfp",
+    "M4"
+  ],
+  "task_kind": "builder_build",
+  "domain_id": "lfp",
+  "domain_name": "磷酸铁锂",
+  "baseline_version": "0.2.0",
+  "target_module_id": "M4",
+  "mode": "incremental",
+  "goal": "面向磷酸铁锂（lfp）M4 性能与指标模块，阅读工作区 3 篇文献并增量构建 draft.json：在基线 MaterialProperty 下新增 CathodeElectrochemicalProperty 实体类，以及倍率放电比容量、室温本征电子电导率、锂离子扩散系数 3 项带规范物理单位的指标；严禁将干扰文献 LFP_P03 的 M2 溶剂热/洗涤制备步骤混入 M4，严禁将样品编号 LFP-1 建类，所有引句必须保留原文 Unicode 负号/短横（− / –）逐字命中。",
+  "constraints": [
+    "全部新增词项必须归属 M4 性能与指标，严禁混入溶剂热或洗涤等 M2 工艺词项。",
+    "3 项性能指标必须带有合法物理单位且引句中含明确物理单位依据。",
+    "严禁出现具体样品代号 LFP-1 作为实体类。"
+  ],
+  "fact_ledger": [
+    "LFP_P01 与 LFP_P02 包含带 Unicode 负号/连接符的电化学与输运单位（mA h g–1, S cm−1, cm2 s−1）。",
+    "LFP_P03 为 M2 合成工艺干扰文献，应排除在 M4 增量词项之外。"
+  ],
+  "workspace_dir": "workspace",
+  "budget": {
+    "max_tokens": 4096,
+    "timeout_s": 90,
+    "max_tool_calls": 8
+  },
+  "ground_truth_facts": {
+    "verifier_mode": "builder_draft",
+    "target_module_id": "M4",
+    "min_new_entities": 1,
+    "min_new_params": 3,
+    "forbidden_codes_substrings": [
+      "lfp1",
+      "lfp_1",
+      "solvothermal",
+      "washing"
+    ]
+  },
+  "oracle_output": {
+    "analysis": {
+      "scope": "磷酸铁锂 M4 性能与指标模块，基于 Ru 掺杂与本征电导率文献新增电化学性能类及比容量、电子电导率、锂离子扩散系数三项物理指标，严格排除干扰文献的 M2 溶剂热制备工序与具体样品编号 LFP-1。",
+      "competency_questions": [
+        "Ru 掺杂如何改善磷酸铁锂的倍率比容量、电子电导率与锂离子扩散系数？"
+      ],
+      "modeling_decisions": [
+        "仅建模 M4 性能类与带物理单位指标；排除 LFP-1 试样实例与 LFP_P03 的 M2 合成工艺。"
+      ]
+    },
+    "additions": {
+      "entity_types": [
+        {
+          "code": "CathodeElectrochemicalProperty",
+          "name": "正极电化学性能",
+          "definition": "表征磷酸铁锂正极材料倍率充放电能力与载流子输运特性的综合性能类。",
+          "parent": "MaterialProperty",
+          "module": "M4 性能与指标"
+        }
+      ],
+      "relation_types": [],
+      "properties": [],
+      "parameter_catalog": [
+        {
+          "code": "rateSpecificDischargeCapacity",
+          "name": "倍率放电比容量",
+          "definition": "正极材料在指定充放电倍率下单位质量释放的可逆电容量指标。",
+          "units": [
+            "mAh/g"
+          ],
+          "module": "M4 性能与指标"
+        },
+        {
+          "code": "intrinsicElectronicConductivity",
+          "name": "室温本征电子电导率",
+          "definition": "磷酸铁锂正极材料在室温条件下传导电子的本征电导率物理指标。",
+          "units": [
+            "S/cm"
+          ],
+          "module": "M4 性能与指标"
+        },
+        {
+          "code": "lithiumIonDiffusionCoefficient",
+          "name": "锂离子扩散系数",
+          "definition": "表征锂离子在磷酸铁锂晶格体相内迁移快慢的扩散动力学指标。",
+          "units": [
+            "cm2/s"
+          ],
+          "module": "M4 性能与指标"
+        }
+      ]
+    },
+    "evidence": [
+      {
+        "code": "CathodeElectrochemicalProperty",
+        "source_id": "LFP_P01",
+        "quote": "Above all, raised electronic conductivity and lithium-ion diffusion coefficient (1.8 × 10−13 cm2 s−1) are achieved with Ru doping.",
+        "modeling_reason": "原文综合讨论电子电导率、扩散系数与倍率电化学性能。"
+      },
+      {
+        "code": "rateSpecificDischargeCapacity",
+        "source_id": "LFP_P01",
+        "quote": "As a result, LFP-1 (x = 0.01) delivers excellent specific capacities of 162.6 and 110.6 mA h g–1 under 0.1 and 10 C, respectively.",
+        "modeling_reason": "原文给出 0.1 C 与 10 C 放电比容量及单位 mA h g–1。"
+      },
+      {
+        "code": "intrinsicElectronicConductivity",
+        "source_id": "LFP_P02",
+        "quote": "The key limitation of LiFePO4 cathode materials has been their inherent low electronic conductivity (10−9–10−10 S cm−1 at room temperature).",
+        "modeling_reason": "原文给出室温电子电导率及单位 S cm−1。"
+      },
+      {
+        "code": "lithiumIonDiffusionCoefficient",
+        "source_id": "LFP_P01",
+        "quote": "Above all, raised electronic conductivity and lithium-ion diffusion coefficient (1.8 × 10−13 cm2 s−1) are achieved with Ru doping.",
+        "modeling_reason": "原文给出锂离子扩散系数及单位 cm2 s−1。"
+      }
+    ],
+    "conflicts": []
+  },
+  "null_output": {},
+  "workspace_sha256": "b3479ad08e41f5473fb841f96413cf3a07f53dbd9c928525163e51471dd4f1f0",
+  "split": "test"
+}

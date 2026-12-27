@@ -32,6 +32,7 @@ export interface AtlasSelectProps {
   className?: string;
   menuClassName?: string;
   size?: 'sm' | 'md';
+  preferPlacement?: 'auto' | 'bottom' | 'top';
   fullWidth?: boolean;
   style?: React.CSSProperties;
 }
@@ -48,7 +49,7 @@ interface MenuPosition {
 const MENU_GAP = 5;
 const VIEWPORT_PADDING = 8;
 const PREFERRED_MAX_HEIGHT = 280;
-const MIN_BELOW_FOR_DOWNWARD = 112;
+const MIN_BELOW_FOR_DOWNWARD = 168;
 
 const ChevronDownIcon: React.FC<{ open: boolean }> = ({ open }) => (
   <svg
@@ -105,6 +106,7 @@ function findNextEnabledIndex(
 function computeAnchorPosition(
   triggerEl: HTMLButtonElement,
   menuEl: HTMLDivElement | null,
+  preferPlacement: 'auto' | 'bottom' | 'top' = 'auto',
 ): MenuPosition {
   const rect = triggerEl.getBoundingClientRect();
   const vw = window.innerWidth;
@@ -113,7 +115,11 @@ function computeAnchorPosition(
   const availAbove = rect.top - MENU_GAP - VIEWPORT_PADDING;
 
   const shouldFlipUp =
-    availBelow < MIN_BELOW_FOR_DOWNWARD && availAbove > availBelow + 40;
+    preferPlacement === 'top'
+      ? availAbove >= 96 || availAbove > availBelow
+      : preferPlacement === 'bottom'
+        ? false
+        : availBelow < MIN_BELOW_FOR_DOWNWARD && availAbove > availBelow + 24;
   const placement: 'bottom' | 'top' = shouldFlipUp ? 'top' : 'bottom';
   const maxHeight = Math.max(
     96,
@@ -159,6 +165,7 @@ export const AtlasSelect: React.FC<AtlasSelectProps> = ({
   className = '',
   menuClassName = '',
   size = 'md',
+  preferPlacement = 'auto',
   fullWidth = false,
   style,
 }) => {
@@ -181,8 +188,8 @@ export const AtlasSelect: React.FC<AtlasSelectProps> = ({
   const updatePosition = useCallback(() => {
     const triggerEl = triggerRef.current;
     if (!triggerEl) return;
-    setMenuPos(computeAnchorPosition(triggerEl, menuRef.current));
-  }, []);
+    setMenuPos(computeAnchorPosition(triggerEl, menuRef.current, preferPlacement));
+  }, [preferPlacement]);
 
   const closeMenu = useCallback((returnFocus = false) => {
     setOpen(false);
@@ -200,10 +207,10 @@ export const AtlasSelect: React.FC<AtlasSelectProps> = ({
         : findFirstEnabledIndex(options);
     setHighlightedIndex(initialIdx);
     if (triggerRef.current) {
-      setMenuPos(computeAnchorPosition(triggerRef.current, null));
+      setMenuPos(computeAnchorPosition(triggerRef.current, null, preferPlacement));
     }
     setOpen(true);
-  }, [disabled, options, selectedIndex]);
+  }, [disabled, options, preferPlacement, selectedIndex]);
 
   const commitOption = useCallback(
     (opt: AtlasSelectOption) => {

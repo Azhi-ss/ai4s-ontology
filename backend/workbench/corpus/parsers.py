@@ -9,6 +9,7 @@ import re
 import shutil
 import subprocess
 import xml.etree.ElementTree as ET
+from workbench.extraction.xml_safety import reject_unsafe_xml_file
 
 
 @dataclass(frozen=True)
@@ -86,7 +87,9 @@ def _extract_jats_text(elem: ET.Element) -> str:
 
 def extract_jats_metadata_safe(xml_path: Path) -> tuple[str | None, str | None, str | None]:
     """Extract `(doi, pmcid, title)` from a JATS XML file, falling back to regex if XML is truncated."""
-    raw_text = xml_path.read_text(encoding="utf-8", errors="replace")
+    raw_text = reject_unsafe_xml_file(
+        xml_path, context="JATS XML", allow_public_jats_dtd=True
+    ).decode("utf-8", errors="replace")
     try:
         root = ET.fromstring(raw_text)
         doi: str | None = None
@@ -196,7 +199,10 @@ def _format_figure(fig: ET.Element, fallback_idx: int) -> tuple[str, str]:
 
 def parse_jats_xml_to_markdown(xml_path: Path, title_hint: str = "") -> tuple[str, str]:
     """Convert a JATS XML article into structured Markdown with `## Section` and `[¶n]` numbering."""
-    root = ET.parse(xml_path).getroot()
+    safe_bytes = reject_unsafe_xml_file(
+        xml_path, context="JATS XML", allow_public_jats_dtd=True
+    )
+    root = ET.fromstring(safe_bytes)
     _doi, _pmcid, extracted_title = extract_jats_metadata_safe(xml_path)
     doc_title = extracted_title or title_hint or xml_path.stem
 

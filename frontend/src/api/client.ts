@@ -1,4 +1,8 @@
 import type {
+  QaAttachmentItem,
+  QaAttachmentUploadResponse,
+} from '../types/agentSession';
+import type {
   AgentConfigStatus,
   AgentScope,
   AgentSessionDetail,
@@ -388,6 +392,7 @@ export const apiClient = {
       baseline_version?: string;
       target_module_id?: string;
       title?: string;
+      pinned?: boolean;
       selected_candidate_ids?: string[];
       excluded_codes?: string[];
     },
@@ -472,11 +477,43 @@ export const apiClient = {
 
   patchAgentSession(
     sessionId: string,
-    payload: { scopes?: AgentScope[]; title?: string; web_search_enabled?: boolean },
+    payload: { scopes?: AgentScope[]; title?: string; pinned?: boolean; web_search_enabled?: boolean },
   ) {
     return requestJson<{ session: AgentSessionDetail }>(
       `${API_BASE}/agent/sessions/${encodeURIComponent(sessionId)}`,
       jsonInit('PATCH', payload),
+    );
+  },
+
+  uploadQaAttachment(formData: FormData) {
+    return requestJson<QaAttachmentUploadResponse>(`${API_BASE}/agent/attachments`, {
+      method: 'POST',
+      body: formData,
+    });
+  },
+
+  listQaAttachments(qaSessionId: string) {
+    return requestJson<{ qa_session_id: string; attachments: QaAttachmentItem[] }>(
+      `${API_BASE}/agent/attachments/${encodeURIComponent(qaSessionId)}`,
+    );
+  },
+
+  deleteQaAttachments(qaSessionId: string) {
+    return requestJson<{ ok: boolean; qa_session_id: string; removed: boolean }>(
+      `${API_BASE}/agent/attachments/${encodeURIComponent(qaSessionId)}`,
+      { method: 'DELETE' },
+    );
+  },
+
+  deleteSingleQaAttachment(qaSessionId: string, attachmentId: string) {
+    return requestJson<{
+      ok: boolean;
+      qa_session_id: string;
+      attachment_id: string;
+      attachments: QaAttachmentItem[];
+    }>(
+      `${API_BASE}/agent/attachments/${encodeURIComponent(qaSessionId)}/${encodeURIComponent(attachmentId)}`,
+      { method: 'DELETE' },
     );
   },
 

@@ -1,0 +1,24 @@
+{
+  "domain_id": "alu",
+  "baseline_version": "0.4.0",
+  "generated_at": "2026-12-27T00:00:00Z",
+  "entries": [
+    {
+      "source_id": "ALU_P01",
+      "code_number": "ALU_P01",
+      "doi": null,
+      "inclusion_status": "included",
+      "exclusion_reason": null,
+      "sha256": "8b6e842634234bebafae611f949eee4cc031609a483f5ac3dc47827fae1c3341",
+      "corpus_rel_path": "papers/ALU_P01.md",
+      "pdf_rel_path": null,
+      "parsed_rel_path": "papers/ALU_P01.md",
+      "title": "Thermal Stability and Grain Boundary Evolution of Al-Sc-Zr Alloys",
+      "kind": "research_article",
+      "reading_status": "read",
+      "readable": true,
+      "unreadable_reason": null,
+      "alias_source_ids": []
+    }
+  ]
+}

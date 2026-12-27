@@ -20,6 +20,7 @@ import { QaResearchCanvas } from './chat/QaResearchCanvas';
 import { QaSplitResizer, useSplitPaneRatio } from './chat/QaSplitResizer';
 import { formatLockedScopeBadge } from './chat/qaScopeHelpers';
 import { formatDisplayVersion } from '../utils/versionFormat';
+import { useInlineModelSelector } from '../hooks/useInlineModelSelector';
 import { useQaWorkspaceController } from './chat/useQaWorkspaceController';
 
 interface ChatWorkspaceProps {
@@ -57,6 +58,10 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
   onViewModuleInPanorama,
 }) => {
   const cfg = useAgentConfigState();
+  const modelSel = useInlineModelSelector({
+    agentConfig: cfg.agentConfig,
+    onRefreshConfig: cfg.loadConfig,
+  });
   const split = useSplitPaneRatio();
   const qa = useQaWorkspaceController({
     domains,
@@ -68,6 +73,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
     onClearInitialPrompt,
     qaPrefill,
     onConsumeQaPrefill,
+    selectedModelId: modelSel.requestModelId,
   });
 
   const layoutClassName = [
@@ -141,6 +147,8 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
             streamingSessionIds={qa.streamingSessionIds}
             onStartNewDraft={qa.handleStartNewDraft}
             onSelectSession={(sid) => void qa.handleSelectSession(sid)}
+            onPinSession={(sid, nextPinned) => void qa.handlePinSession(sid, nextPinned)}
+            onRenameSession={(sid, nextTitle) => void qa.handleRenameSession(sid, nextTitle)}
             onDeleteSession={(sid) => void qa.handleDeleteSession(sid)}
             onCollapseSidebar={() => qa.setShowSessionCol(false)}
             formatCompactScopes={qa.formatCompactScopes}
@@ -194,6 +202,18 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
               streaming: qa.streaming,
               input: qa.input,
               webSearchEnabled: qa.webSearchEnabled,
+              attachments: qa.qaAttachments,
+              uploadingAttachment: qa.uploadingAttachment,
+              uploadAttachmentError: qa.uploadAttachmentError,
+              fileInputRef: qa.qaFileInputRef,
+              agentConfig: modelSel.agentConfig,
+              selectedModelValue: modelSel.selectedModelValue,
+              modelOptions: modelSel.modelOptions,
+              modelSelectDisabled: modelSel.switchingModel,
+              onSelectModel: (val) => void modelSel.handleSelectModel(val),
+              onUploadFiles: (files) => void qa.handleUploadQaFiles(files),
+              onRemoveAttachment: (aid) => void qa.handleRemoveQaAttachment(aid),
+              onDismissUploadError: qa.dismissUploadAttachmentError,
               messagesEndRef: qa.messagesEndRef,
               onChangeInput: qa.setInput,
               onToggleWebSearch: qa.handleToggleWebSearch,

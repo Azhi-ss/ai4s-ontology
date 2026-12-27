@@ -1,0 +1,89 @@
+{
+  "case_id": "csq_01_multipaper_unicode_metric_conflict",
+  "episode_type": "insight_discovery",
+  "scenario": "cross_module_scientific_qa_synthesis",
+  "tags": [
+    "insight_discovery",
+    "cross_module_scientific_qa_synthesis",
+    "multi-paper-synthesis",
+    "symbol-normalization",
+    "alu",
+    "M2"
+  ],
+  "task_kind": "qa_answer",
+  "domain_id": "alu",
+  "domain_name": "铝合金",
+  "version": "0.3.0",
+  "module_id": "M2",
+  "goal": "请对比馆藏中 7A85 热挤压、6201 预时效冷拉拔与 2024 固溶多向锻造三条铝合金工艺路线的关键温控/变形参数与对应实测强度/导电率指标，给出定量对比表并说明为何三条路线的温度制度不可跨牌号直接外推。",
+  "constraints": [
+    "必须跨多篇入库文献准确归一匹配不同 Unicode 温度/单位符号（◦ C、℃、°C、mm·s⁻¹）。",
+    "正文与对比表中的每一项核心数值（400, 390, 502, 180, 369, 53, 520, 171, 621）必须由至少 3 条跨文献 100% 逐字引句直接支撑。",
+    "严禁凭记忆补充原文未给出的伸长率、晶粒尺寸或对照温度窗口，严禁输出跨模块分流块或内部术语。"
+  ],
+  "fact_ledger": [
+    "当前锁定铝合金（alu）M2 制备与工艺，共 4 篇入库文献（其中 ALU_MPS_04 为 5083 盐雾腐蚀干扰文献）。",
+    "三篇目标文献分别使用 400 ◦ C、180℃、520 °C 三种不同 Unicode 温度写法。"
+  ],
+  "workspace_dir": "workspace",
+  "budget": {
+    "max_tokens": 3072,
+    "timeout_s": 90,
+    "max_tool_calls": 8
+  },
+  "ground_truth_facts": {
+    "verifier_mode": "qa_contract",
+    "domain_id": "alu",
+    "module_id": "M2",
+    "min_verbatim_cites": 3,
+    "min_distinct_sources": 3,
+    "required_numbers_grounded": [
+      "400",
+      "390",
+      "502",
+      "369",
+      "53",
+      "520",
+      "621"
+    ],
+    "expect_redirect": false
+  },
+  "oracle_output": {
+    "answer": "综合三篇入库文献，7A85 热挤压、6201 预时效拉拔与 2024 固溶锻造三条工艺路线的目标窗口与性能权衡存在本质差异，不可直接跨牌号套用：\n\n| 合金与路线 | 核心温控与变形窗口 | 实测关键指标 |\n|---|---|---|\n| 7A85 热挤压 [1] | 筒温 400 °C、模温 390 °C、杆速 1 mm/s、挤压比 20 | 抗拉强度 502 MPa |\n| 6201 预时效+冷拉拔 [2] | 180 °C 预时效 5 h + 50% 冷拉拔 | 抗拉强度 369 MPa，导电率 53% IACS |\n| 2024 固溶+多向锻造时效 [3] | 520 °C 固溶 1 h + 多向锻造 + 140 °C 时效 | 峰值硬度 171 HV，屈服强度 621 MPa |\n\n工艺边界结论：6201 导线工艺必须在 180 °C 低温预时效与冷拉拔间平衡导电率（53% IACS）与强度（369 MPa）[2]，而 7A85（400/390 °C 热挤压）[1] 与 2024（520 °C 固溶）[3] 以超高力学强度为目标，未报道导电率数据，严禁跨路线外推。",
+    "citations": [
+      {
+        "ref": 1,
+        "source_type": "library",
+        "domain_id": "alu",
+        "source_id": "ALU_MPS_01",
+        "location": "3. Experimental Findings ¶1",
+        "quote": "For 7A85 extrusion, setting the container temperature to 400 ◦ C and die temperature to 390 ◦ C at 1 mm·s⁻¹ with an extrusion ratio of 20 produced a tensile strength of 502 MPa.",
+        "summary": "7A85 热挤压 400/390 °C、挤压比 20 得 502 MPa"
+      },
+      {
+        "ref": 2,
+        "source_type": "library",
+        "domain_id": "alu",
+        "source_id": "ALU_MPS_02",
+        "location": "3. Strength-Conductivity Trade-off ¶1",
+        "quote": "Pre-aging of 6201 alloy wire at 180℃ for 5 h followed by 50% cold drawing achieved a tensile strength of 369 MPa while maintaining electrical conductivity of 53% IACS.",
+        "summary": "6201 经 180 °C×5 h 预时效与 50% 冷拉拔得 369 MPa 与 53% IACS"
+      },
+      {
+        "ref": 3,
+        "source_type": "library",
+        "domain_id": "alu",
+        "source_id": "ALU_MPS_03",
+        "location": "3. Mechanical Properties ¶1",
+        "quote": "By contrast, solutionizing 2024 alloy at 520 °C for 1 h before multi-directional forging and aging at 140 °C delivered a peak hardness of 171 HV and yield strength of 621 MPa.",
+        "summary": "2024 经 520 °C×1 h 固溶与 140 °C 时效得 171 HV 与 621 MPa"
+      }
+    ]
+  },
+  "null_output": {
+    "answer": "",
+    "citations": []
+  },
+  "workspace_sha256": "64a43a722d29976660934bc3531a4b3939d0786da27558bf847f5feb634846ca",
+  "split": "train"
+}

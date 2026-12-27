@@ -1,0 +1,24 @@
+{
+  "domain_id": "alu",
+  "baseline_version": "0.4.0",
+  "generated_at": "2026-12-27T00:00:00Z",
+  "entries": [
+    {
+      "source_id": "ALU_EXT_01",
+      "code_number": "ALU_EXT_01",
+      "doi": null,
+      "inclusion_status": "included",
+      "exclusion_reason": null,
+      "sha256": "b0da18f2a360b149e6e1fc2019657c73a14e3e48fe13af881537c9d812d18d01",
+      "corpus_rel_path": "papers/ALU_EXT_01.md",
+      "pdf_rel_path": null,
+      "parsed_rel_path": "papers/ALU_EXT_01.md",
+      "title": "Hot Extrusion Process Parameters and Peak Mechanical Properties of 7A85 Alloy",
+      "kind": "research_article",
+      "reading_status": "read",
+      "readable": true,
+      "unreadable_reason": null,
+      "alias_source_ids": []
+    }
+  ]
+}

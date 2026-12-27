@@ -1,7 +1,15 @@
-import React, { useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { EditTargetIcon } from '../common/ChromeIconButtons';
+import { AgentPillComposer } from '../common/AgentPillComposer';
+import type { AtlasSelectOption } from '../common/AtlasSelect';
+import {
+  formatFileSizeShort,
+  inferFormatBadgeFromFilename,
+  type ComposerAttachmentChip,
+} from '../../types/agentSession';
 import {
   ATLAS_V1_MODULE_MAP,
+  type AgentConfigStatus,
   type AtlasModuleId,
   type DomainInfo,
   type ExtractionJobMetrics,
@@ -62,8 +70,15 @@ export interface BuilderTurnStatusGroup {
 export interface BuilderComposerGroup {
   starterPrompts: string[];
   uploadingFile: boolean;
+  pendingFiles?: File[];
   dragActive: boolean;
   input: string;
+  agentConfig?: AgentConfigStatus | null;
+  selectedModelValue?: string;
+  modelOptions?: AtlasSelectOption[];
+  modelSelectDisabled?: boolean;
+  onSelectModel?: (val: string) => void;
+  onRemovePendingFile?: (index: number) => void;
   fileInputRef: React.RefObject<HTMLInputElement>;
   messagesEndRef: React.RefObject<HTMLDivElement>;
   onUploadFiles: (files: FileList) => void;
@@ -78,7 +93,6 @@ export interface BuilderStreamActionsGroup {
     action?: 'auto' | 'search_only' | 'start_extraction' | 'refine';
   }) => void;
   onStopTurn?: () => void;
-  onOpenMaterialsTab: () => void;
   onLocateInAtlas: (code: string, targetDomainId?: string, targetVersion?: string) => void;
 }
 
@@ -132,8 +146,15 @@ export const BuilderMessageStream: React.FC<BuilderMessageStreamProps> = ({
   const {
     starterPrompts,
     uploadingFile,
+    pendingFiles = [],
     dragActive,
     input,
+    agentConfig = null,
+    selectedModelValue,
+    modelOptions,
+    modelSelectDisabled = false,
+    onSelectModel,
+    onRemovePendingFile,
     fileInputRef,
     messagesEndRef,
     onUploadFiles,
@@ -144,7 +165,6 @@ export const BuilderMessageStream: React.FC<BuilderMessageStreamProps> = ({
     onToggleCandidatePaper,
     onExecuteTurn,
     onStopTurn,
-    onOpenMaterialsTab,
     onLocateInAtlas,
   } = actions;
 
@@ -175,13 +195,26 @@ export const BuilderMessageStream: React.FC<BuilderMessageStreamProps> = ({
   );
   const hasG12Issues = g12Errors.length > 0 || g12Warnings.length > 0;
 
+  const composerAttachments = useMemo<ComposerAttachmentChip[]>(
+    () =>
+      pendingFiles.map((file, idx) => ({
+        id: `pending-${idx}-${file.name}`,
+        label: file.name,
+        format: inferFormatBadgeFromFilename(file.name),
+        metaText: formatFileSizeShort(file.size) || '待上传',
+        pending: true,
+        onRemove: onRemovePendingFile ? () => onRemovePendingFile(idx) : undefined,
+      })),
+    [onRemovePendingFile, pendingFiles],
+  );
+
   return (
     <div
       className="chat-main-stream"
       data-testid="builder-chat-main"
       aria-label="建本体对话主区"
     >
-      {isTargetLocked && activeSession ? (
+      {isTargetLocked && activeSession && (
         <div className="builder-locked-wrap">
           <div
             className="qa-scope-locked-bar builder-locked-bar"
@@ -249,61 +282,62 @@ export const BuilderMessageStream: React.FC<BuilderMessageStreamProps> = ({
             </details>
           )}
         </div>
-      ) : (
-        <BuilderTargetPicker
-          domains={domains}
-          selectedDomainInfo={selectedDomainInfo}
-          draftMode={draftMode}
-          draftDomainId={draftDomainId}
-          draftBaselineVersion={draftBaselineVersion}
-          draftColdDomainId={draftColdDomainId}
-          draftColdDomainName={draftColdDomainName}
-          draftTargetModuleId={draftTargetModuleId}
-          panoramaCoverage={panoramaCoverage}
-          disabled={runningTurn}
-          creatingSession={creatingSession}
-          onChangeDraftMode={onChangeDraftMode}
-          onChangeDraftDomain={onChangeDraftDomain}
-          onChangeDraftBaselineVersion={onChangeDraftBaselineVersion}
-          onChangeDraftColdDomainId={onChangeDraftColdDomainId}
-          onChangeDraftColdDomainName={onChangeDraftColdDomainName}
-          onChangeTargetModuleId={onChangeTargetModuleId}
-          onConfirmCreateSession={onConfirmCreateSession}
-        />
-      )}
-
-      {hasG12Issues && (
-        <div
-          className={`builder-g12-diagnostics ${
-            g12Errors.length === 0 ? 'is-warning-only' : ''
-          }`}
-          data-testid="builder-g12-diagnostics"
-          role="alert"
-        >
-          <div className="builder-g12-head">
-            <strong>G12_MODULE_BOUNDARY · 单模块边界门禁诊断</strong>
-            <span className={`tag ${g12Errors.length > 0 ? 'tag-error' : 'tag-warning'}`}>
-              {g12Errors.length > 0
-                ? `${g12Errors.length} 项越界拦截`
-                : `${g12Warnings.length} 项越界提示`}
-            </span>
-          </div>
-          {g12Errors.map((errItem, idx) => (
-            <span key={`g12e-${idx}`} className="wrap-anywhere">
-              拦截 [{errItem.rule_id}]{errItem.code ? ` ${errItem.code}: ` : ' '}
-              {errItem.message}
-            </span>
-          ))}
-          {g12Warnings.map((warnItem, idx) => (
-            <span key={`g12w-${idx}`} className="wrap-anywhere">
-              提示 [{warnItem.rule_id}]{warnItem.code ? ` ${warnItem.code}: ` : ' '}
-              {warnItem.message}
-            </span>
-          ))}
-        </div>
       )}
 
       <div className="chat-messages-scroll" data-testid="builder-message-list">
+        {!(isTargetLocked && activeSession) && (
+          <BuilderTargetPicker
+            domains={domains}
+            selectedDomainInfo={selectedDomainInfo}
+            draftMode={draftMode}
+            draftDomainId={draftDomainId}
+            draftBaselineVersion={draftBaselineVersion}
+            draftColdDomainId={draftColdDomainId}
+            draftColdDomainName={draftColdDomainName}
+            draftTargetModuleId={draftTargetModuleId}
+            panoramaCoverage={panoramaCoverage}
+            disabled={runningTurn}
+            creatingSession={creatingSession}
+            onChangeDraftMode={onChangeDraftMode}
+            onChangeDraftDomain={onChangeDraftDomain}
+            onChangeDraftBaselineVersion={onChangeDraftBaselineVersion}
+            onChangeDraftColdDomainId={onChangeDraftColdDomainId}
+            onChangeDraftColdDomainName={onChangeDraftColdDomainName}
+            onChangeTargetModuleId={onChangeTargetModuleId}
+            onConfirmCreateSession={onConfirmCreateSession}
+          />
+        )}
+
+        {hasG12Issues && (
+          <div
+            className={`builder-g12-diagnostics ${
+              g12Errors.length === 0 ? 'is-warning-only' : ''
+            }`}
+            data-testid="builder-g12-diagnostics"
+            role="alert"
+          >
+            <div className="builder-g12-head">
+              <strong>G12_MODULE_BOUNDARY · 单模块边界门禁诊断</strong>
+              <span className={`tag ${g12Errors.length > 0 ? 'tag-error' : 'tag-warning'}`}>
+                {g12Errors.length > 0
+                  ? `${g12Errors.length} 项越界拦截`
+                  : `${g12Warnings.length} 项越界提示`}
+              </span>
+            </div>
+            {g12Errors.map((errItem, idx) => (
+              <span key={`g12e-${idx}`} className="wrap-anywhere">
+                拦截 [{errItem.rule_id}]{errItem.code ? ` ${errItem.code}: ` : ' '}
+                {errItem.message}
+              </span>
+            ))}
+            {g12Warnings.map((warnItem, idx) => (
+              <span key={`g12w-${idx}`} className="wrap-anywhere">
+                提示 [{warnItem.rule_id}]{warnItem.code ? ` ${warnItem.code}: ` : ' '}
+                {warnItem.message}
+              </span>
+            ))}
+          </div>
+        )}
         {!activeSession || (activeSession.messages?.length ?? 0) === 0 ? (
           <div className="builder-welcome">
             <h3>想建哪一块本体？</h3>
@@ -579,141 +613,75 @@ export const BuilderMessageStream: React.FC<BuilderMessageStreamProps> = ({
         <div ref={messagesEndRef} />
       </div>
 
-      <form
-        className={`chat-composer-form ${dragActive ? 'is-drag-active' : ''}`}
-        onDragOver={(e) => {
-          e.preventDefault();
-          onSetDragActive(true);
+      <AgentPillComposer
+        value={input}
+        placeholder={
+          privateDraft
+            ? '继续提问或讨论；用 /refine 直接改稿…'
+            : activeSession?.status === 'awaiting_selection'
+              ? '用 /search 补搜，勾选文献后输入 /build 开始构建…'
+              : '输入建模议题，或点击 + 上传文件（PDF / XML / MD / TXT / CSV / JSON / DOCX）…'
+        }
+        ariaLabel="建本体对话输入框"
+        inputTestId="builder-chat-input"
+        sendTestId="btn-builder-send"
+        stopTestId="btn-builder-stop"
+        uploadTriggerTestId="btn-builder-upload-trigger"
+        uploadInputTestId="builder-upload-input"
+        modelSelectTestId="builder-model-select"
+        busy={runningTurn}
+        stopping={stoppingTurn}
+        uploading={uploadingFile}
+        dragActive={dragActive}
+        attachments={composerAttachments}
+        agentConfig={agentConfig}
+        selectedModelValue={selectedModelValue}
+        modelOptions={modelOptions}
+        modelSelectDisabled={modelSelectDisabled}
+        onSelectModel={onSelectModel}
+        textareaRef={textareaRef}
+        fileInputRef={fileInputRef}
+        topAccessory={
+          <BuilderSlashCommandBar
+            input={input}
+            activeIndex={slashIndex}
+            disabled={runningTurn}
+            onSelectCommand={handleApplySlashCommand}
+          />
+        }
+        onChange={(nextVal) => {
+          onChangeInput(nextVal);
+          setSlashIndex(0);
         }}
-        onDragLeave={() => onSetDragActive(false)}
-        onDrop={(e) => {
-          e.preventDefault();
-          onSetDragActive(false);
-          if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-            onUploadFiles(e.dataTransfer.files);
-          }
-        }}
-        onSubmit={(e) => {
-          e.preventDefault();
-          onExecuteTurn({ text: input });
-        }}
-      >
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept=".pdf,.xml,application/pdf,application/xml,text/xml"
-          multiple
-          data-testid="builder-upload-input"
-          style={{ display: 'none' }}
-          onChange={(e) => {
-            if (e.target.files && e.target.files.length > 0) {
-              onUploadFiles(e.target.files);
-            }
-          }}
-        />
-
-        {(activeSession?.materials?.length ?? 0) > 0 && (
-          <div className="row-wrap" data-testid="builder-attached-materials-bar">
-            <span className="meta-text">材料箱 ({activeSession!.materials.length})：</span>
-            {activeSession!.materials.slice(0, 4).map((mat) => (
-              <button
-                key={mat.source_id}
-                type="button"
-                className="tag"
-                data-testid={`builder-material-chip-${mat.source_id}`}
-                onClick={onOpenMaterialsTab}
-              >
-                {mat.title.slice(0, 26)} ({mat.block_count}段)
-              </button>
-            ))}
-          </div>
-        )}
-
-        <BuilderSlashCommandBar
-          input={input}
-          activeIndex={slashIndex}
-          disabled={runningTurn}
-          onSelectCommand={handleApplySlashCommand}
-        />
-
-        <textarea
-          ref={textareaRef}
-          data-testid="builder-chat-input"
-          rows={3}
-          value={input}
-          disabled={runningTurn}
-          onChange={(e) => {
-            onChangeInput(e.target.value);
-            setSlashIndex(0);
-          }}
-          onKeyDown={(e) => {
-            const matches = getMatchingSlashCommands(input);
-            if (matches.length > 0) {
-              if (e.key === 'ArrowDown') {
-                e.preventDefault();
-                setSlashIndex((prev) => (prev + 1) % matches.length);
-                return;
-              }
-              if (e.key === 'ArrowUp') {
-                e.preventDefault();
-                setSlashIndex((prev) => (prev - 1 + matches.length) % matches.length);
-                return;
-              }
-              if (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey && isIncompleteSlashPrefix(input))) {
-                e.preventDefault();
-                handleApplySlashCommand(matches[slashIndex % matches.length]);
-                return;
-              }
-            }
-            if (e.key === 'Enter' && !e.shiftKey) {
+        onTextareaKeyDown={(e) => {
+          const matches = getMatchingSlashCommands(input);
+          if (matches.length > 0) {
+            if (e.key === 'ArrowDown') {
               e.preventDefault();
-              onExecuteTurn({ text: input });
+              setSlashIndex((prev) => (prev + 1) % matches.length);
+              return true;
             }
-          }}
-          placeholder={
-            privateDraft
-              ? '继续提问或讨论；用 /refine 直接改稿…'
-              : activeSession?.status === 'awaiting_selection'
-                ? '用 /search 补搜，勾选文献后输入 /build 开始构建…'
-                : '输入建模议题，或拖拽上传 PDF / XML…'
+            if (e.key === 'ArrowUp') {
+              e.preventDefault();
+              setSlashIndex((prev) => (prev - 1 + matches.length) % matches.length);
+              return true;
+            }
+            if (
+              e.key === 'Tab' ||
+              (e.key === 'Enter' && !e.shiftKey && isIncompleteSlashPrefix(input))
+            ) {
+              e.preventDefault();
+              handleApplySlashCommand(matches[slashIndex % matches.length]);
+              return true;
+            }
           }
-        />
-
-        <div className="builder-composer-footer">
-          <div className="row-wrap">
-            <button
-              type="button"
-              data-testid="btn-builder-upload-trigger"
-              disabled={uploadingFile || runningTurn}
-              onClick={() => fileInputRef.current?.click()}
-            >
-              {uploadingFile ? '解析上传中…' : '上传 PDF / XML'}
-            </button>
-          </div>
-
-          <div className="row-wrap">
-            {runningTurn && onStopTurn && (
-              <button
-                type="button"
-                className="btn-danger-ghost"
-                data-testid="btn-builder-stop"
-                disabled={stoppingTurn}
-                onClick={onStopTurn}
-              >
-                {stoppingTurn ? '正在停止…' : '停止生成'}
-              </button>
-            )}
-            <button
-              type="submit"
-              className={primarySlot === 'send' ? 'btn-primary' : ''}
-              data-testid="btn-builder-send"
-              disabled={runningTurn || !input.trim()}
-            >
-              {runningTurn ? '执行中…' : '发送'}
-            </button>
-          </div>
-        </div>
-      </form>
+          return false;
+        }}
+        onSubmit={() => onExecuteTurn({ text: input })}
+        onStop={onStopTurn}
+        onUploadFiles={onUploadFiles}
+        onSetDragActive={onSetDragActive}
+      />
     </div>
   );
 };

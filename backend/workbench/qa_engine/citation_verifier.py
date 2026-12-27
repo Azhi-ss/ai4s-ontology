@@ -36,6 +36,7 @@ from workbench.qa_engine.literature_reader import (
     infer_source_format,
     read_domain_literature_manifest,
 )
+from workbench.qa_engine.qa_attachments import verify_qa_attachment_citation
 from workbench.qa_engine.web_search_bridge import (
     SSRFBlockedError,
     normalize_external_url,
@@ -777,6 +778,14 @@ def verify_turn_citations_json(
                 bundles_by_dom=bundles_by_dom,
                 doc_cache=doc_cache,
             )
+            if res is None:
+                res = verify_qa_attachment_citation(
+                    session_dir=session_dir,
+                    item=item,
+                    ref_num=ref_num,
+                    primary_domain=primary_domain,
+                    primary_version=scopes_by_dom.get(primary_domain, ""),
+                )
 
         if res is not None:
             raw_claim = str(item.get("claim") or "").strip()

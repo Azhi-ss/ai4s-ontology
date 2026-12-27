@@ -1,0 +1,24 @@
+{
+  "bundle_format": "ontology-bundle-1",
+  "domain_id": "steel",
+  "domain_name": "钢铁材料",
+  "version": "0.4.0",
+  "root_code": "SteelThermalProcess",
+  "entity_types": [
+    {
+      "code": "SteelThermalProcess",
+      "name": "钢铁热处理工艺",
+      "definition": "钢铁淬火配分与热冲压工艺类。",
+      "parent": null,
+      "module": "M2 制备与工艺"
+    }
+  ],
+  "relation_types": [],
+  "properties": [],
+  "parameter_catalog": [],
+  "sources": [],
+  "emmo": {},
+  "domain_rules": "",
+  "metadata": {},
+  "sha256": "dbd431157a3547db73163076c7990df1923228577b3dcfeb8df55ddbb5a522f7"
+}

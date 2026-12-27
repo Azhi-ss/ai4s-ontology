@@ -64,6 +64,7 @@ def get_extraction_session_dirs(data_dir: Path, session_id: str) -> dict[str, Pa
         session_dir / "baseline",
         session_dir / "papers",
         session_dir / "sources",
+        session_dir / "uploads",
         host_vault_dir,
         host_vault_dir / "papers",
         host_vault_dir / "sources",
@@ -91,6 +92,7 @@ def ensure_extraction_session_tables(data_dir: Path) -> Path:
                 session_id TEXT PRIMARY KEY,
                 title TEXT NOT NULL,
                 is_default_title INTEGER NOT NULL DEFAULT 1,
+                pinned INTEGER NOT NULL DEFAULT 0,
                 mode TEXT NOT NULL DEFAULT 'incremental',
                 target_locked INTEGER NOT NULL DEFAULT 0,
                 target_module_id TEXT NOT NULL DEFAULT '',
@@ -149,6 +151,10 @@ def ensure_extraction_session_tables(data_dir: Path) -> Path:
             conn.execute(
                 "ALTER TABLE extraction_sessions ADD COLUMN target_module_id TEXT NOT NULL DEFAULT ''"
             )
+        if "pinned" not in cols:
+            conn.execute(
+                "ALTER TABLE extraction_sessions ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0"
+            )
     return sqlite_path
 
 
@@ -195,6 +201,7 @@ def _deserialize_session_row(row: Any, *, include_private_draft: bool) -> dict[s
         "session_id": str(row["session_id"]),
         "title": str(row["title"]),
         "is_default_title": bool(row["is_default_title"]),
+        "pinned": bool(row["pinned"]) if "pinned" in row.keys() else False,
         "mode": str(row["mode"]),
         "target_locked": bool(row["target_locked"]),
         "target_module_id": str(row["target_module_id"] or "") if "target_module_id" in row.keys() else "",
@@ -304,7 +311,7 @@ def list_extraction_session_records(
                        (SELECT COUNT(*) FROM extraction_session_messages m WHERE m.session_id = s.session_id) AS message_count
                 FROM extraction_sessions s
                 WHERE s.domain_id = ?
-                ORDER BY s.updated_at DESC
+                ORDER BY s.pinned DESC, s.updated_at DESC
                 LIMIT ?
                 """,
                 (domain_id.strip(), max(1, min(limit, 200))),
@@ -315,7 +322,7 @@ def list_extraction_session_records(
                 SELECT s.*,
                        (SELECT COUNT(*) FROM extraction_session_messages m WHERE m.session_id = s.session_id) AS message_count
                 FROM extraction_sessions s
-                ORDER BY s.updated_at DESC
+                ORDER BY s.pinned DESC, s.updated_at DESC
                 LIMIT ?
                 """,
                 (max(1, min(limit, 200)),),
@@ -398,7 +405,7 @@ def update_extraction_session_record(
         "submitted_at",
         "last_error",
     }
-    bool_cols = {"is_default_title", "target_locked"}
+    bool_cols = {"is_default_title", "target_locked", "pinned"}
     json_cols = {
         "candidate_papers": "candidate_papers_json",
         "materials": "materials_json",
@@ -535,16 +542,24 @@ def update_extraction_session_message_logs(
 
 
 def delete_extraction_session_record(data_dir: Path, session_id: str) -> None:
-    """Delete a multi-turn ontology-building session from SQLite and remove its workspace directory."""
+    """Delete a multi-turn ontology-building session from SQLite and securely purge its workspace directory."""
     sid = validate_extraction_session_id(session_id)
     sqlite_path = ensure_extraction_session_tables(data_dir)
     with get_db_connection(sqlite_path) as conn:
+        conn.execute(
+            "DELETE FROM extraction_session_messages WHERE session_id = ?",
+            (sid,),
+        )
         cur = conn.execute(
             "DELETE FROM extraction_sessions WHERE session_id = ?",
             (sid,),
         )
         if cur.rowcount == 0:
             raise FileNotFoundError(f"未找到建本体会话：{sid}")
-    root_dir = get_extraction_session_root_dir(data_dir, sid)
+    sessions_root = extraction_sessions_root(data_dir).resolve()
+    root_dir = get_extraction_session_root_dir(data_dir, sid).resolve()
+    root_dir.relative_to(sessions_root)
+    if root_dir == sessions_root:
+        raise ValueError("拒绝删除建本体会话根目录")
     if root_dir.exists():
-        shutil.rmtree(root_dir, ignore_errors=True)
+        shutil.rmtree(root_dir)

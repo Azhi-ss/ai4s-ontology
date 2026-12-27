@@ -24,6 +24,7 @@ from workbench.extraction.academic_search import (
     run_verify_file,
     unwrap_oai_pmh_article_if_present,
 )
+from workbench.extraction.xml_safety import reject_unsafe_xml_bytes
 from workbench.extraction.path_safety import (
     UnsafeWorkspacePathError,
     resolve_contained_no_symlink,
@@ -271,6 +272,9 @@ def _validate_and_normalize_upload_bytes(
             )
         if expected_fmt == "xml":
             try:
+                final_bytes = reject_unsafe_xml_bytes(
+                    final_bytes, context="JATS XML", allow_public_jats_dtd=True
+                )
                 final_bytes = unwrap_oai_pmh_article_if_present(final_bytes)
             except Exception as exc:  # noqa: BLE001
                 raise LiteratureUploadValidationError(

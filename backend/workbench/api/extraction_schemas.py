@@ -47,6 +47,7 @@ class ExtractionSessionPatchRequest(BaseModel):
     baseline_version: str | None = None
     target_module_id: str | None = None
     title: str | None = None
+    pinned: bool | None = None
     selected_candidate_ids: list[str] | None = None
     excluded_codes: list[str] | None = None
 
@@ -55,6 +56,7 @@ class ExtractionSessionMessageRequest(BaseModel):
     content: str = ""
     action: TurnAction = "auto"
     selected_candidate_ids: list[str] | None = None
+    model_id: str | None = None
     direct_bypass: bool = False
     stub_mode: bool = False
     stub_delay_ms: int | None = Field(default=None, ge=0, le=30000)

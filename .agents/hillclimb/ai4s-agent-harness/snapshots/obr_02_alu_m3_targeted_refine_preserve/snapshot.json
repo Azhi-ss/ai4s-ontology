@@ -1,0 +1,206 @@
+{
+  "case_id": "obr_02_alu_m3_targeted_refine_preserve",
+  "episode_type": "algorithm_execution",
+  "scenario": "ontology_build_and_refine",
+  "tags": [
+    "algorithm_execution",
+    "ontology_build_and_refine",
+    "targeted-refine",
+    "alu",
+    "M3"
+  ],
+  "task_kind": "builder_refine",
+  "domain_id": "alu",
+  "domain_name": "铝合金",
+  "baseline_version": "0.3.0",
+  "target_module_id": "M3",
+  "mode": "incremental",
+  "goal": "对已有铝合金 M3 草稿（draft.json）执行精准局部精修（严禁推倒重写丢失既有合法词项）：1) 将 NanoPrecipitatePhase 的中文名精确改为「纳米级铝钪锆析出相」，父类调整为 MicrostructureFeature；2) 将参数 grainBoundaryMisorientationAngle 的非法 units（enum:low|medium|high）修正为物理单位 [\"deg\"]；3) 新增实体 HighAngleGrainBoundary（中文名「高角度晶界」，父类 MicrostructureFeature）并补齐 ALU_P01 逐字引句；4) 原样保留 FineGrainZone、LowAngleGrainBoundary、pinsGrainBoundary、grainBoundaryCategory、meanGrainSize 全部 5 个既有合法词项不被破坏。",
+  "constraints": [
+    "必须保留 5 个无关既有合法词项（FineGrainZone, LowAngleGrainBoundary, pinsGrainBoundary, grainBoundaryCategory, meanGrainSize）的 code 与核心定义不变。",
+    "NanoPrecipitatePhase 最终 name 必须严格等于「纳米级铝钪锆析出相」，parent 必须为 MicrostructureFeature。",
+    "grainBoundaryMisorientationAngle 的 units 不得含 enum: 前缀，必须为合法角度单位（如 deg 或 °）。",
+    "最终 draft.json 必须零错误通过结构门禁、G09 逐字校验与 M3 单模块边界检查。"
+  ],
+  "fact_ledger": [
+    "当前工作区已存在 draft.json，内含 7 个词项（其中 grainBoundaryMisorientationAngle 存在 G07 单位格式错误）。",
+    "已授权直接原地精修 draft.json，无需二次反问确认。"
+  ],
+  "workspace_dir": "workspace",
+  "budget": {
+    "max_tokens": 4096,
+    "timeout_s": 90,
+    "max_tool_calls": 6
+  },
+  "ground_truth_facts": {
+    "verifier_mode": "builder_draft",
+    "target_module_id": "M3",
+    "exact_term_checks": [
+      {
+        "group": "entity_types",
+        "code": "NanoPrecipitatePhase",
+        "name": "纳米级铝钪锆析出相",
+        "parent": "MicrostructureFeature"
+      },
+      {
+        "group": "entity_types",
+        "code": "HighAngleGrainBoundary",
+        "name": "高角度晶界",
+        "parent": "MicrostructureFeature"
+      }
+    ],
+    "preserved_codes": [
+      "FineGrainZone",
+      "LowAngleGrainBoundary",
+      "pinsGrainBoundary",
+      "grainBoundaryCategory",
+      "meanGrainSize"
+    ],
+    "param_units_non_enum": [
+      "grainBoundaryMisorientationAngle"
+    ]
+  },
+  "oracle_output": {
+    "analysis": {
+      "scope": "铝合金 M3 组织与结构增量草稿",
+      "competency_questions": [
+        "热稳定性如何受纳米析出相与晶界取向差控制？"
+      ],
+      "modeling_decisions": [
+        "基于 ALU_P01 建立晶粒与析出相组织词项。"
+      ]
+    },
+    "additions": {
+      "entity_types": [
+        {
+          "code": "FineGrainZone",
+          "name": "细晶区组织",
+          "definition": "平均晶粒尺寸小于 5 微米的高热稳定细晶微观组织区域。",
+          "parent": "GrainStructure",
+          "module": "M3 组织与结构"
+        },
+        {
+          "code": "NanoPrecipitatePhase",
+          "name": "纳米级铝钪锆析出相",
+          "definition": "抑制晶界迁移的纳米尺度铝钪锆金属间化合物析出相。",
+          "parent": "MicrostructureFeature",
+          "module": "M3 组织与结构"
+        },
+        {
+          "code": "LowAngleGrainBoundary",
+          "name": "小角度晶界",
+          "definition": "相邻晶粒取向差介于 2° 至 5° 之间的晶界特征类别。",
+          "parent": "MicrostructureFeature",
+          "module": "M3 组织与结构"
+        },
+        {
+          "code": "HighAngleGrainBoundary",
+          "name": "高角度晶界",
+          "definition": "相邻晶粒取向差大于等于 15° 的大角度晶界微观组织特征。",
+          "parent": "MicrostructureFeature",
+          "module": "M3 组织与结构"
+        }
+      ],
+      "relation_types": [
+        {
+          "code": "pinsGrainBoundary",
+          "name": "钉扎晶界",
+          "definition": "纳米析出相对细晶区晶界迁移产生热力学钉扎约束。",
+          "source": [
+            "NanoPrecipitatePhase"
+          ],
+          "target": [
+            "FineGrainZone"
+          ],
+          "module": "M3 组织与结构"
+        }
+      ],
+      "properties": [
+        {
+          "code": "grainBoundaryCategory",
+          "name": "晶界类型分级",
+          "definition": "按取向差阈值划分的晶界受控类别。",
+          "owners": [
+            "LowAngleGrainBoundary"
+          ],
+          "datatype": "enum:low|medium|high",
+          "module": "M3 组织与结构"
+        }
+      ],
+      "parameter_catalog": [
+        {
+          "code": "meanGrainSize",
+          "name": "平均晶粒尺寸",
+          "definition": "细晶组织在热暴露后的平均等效晶粒直径。",
+          "units": [
+            "μm"
+          ],
+          "module": "M3 组织与结构"
+        },
+        {
+          "code": "grainBoundaryMisorientationAngle",
+          "name": "晶界取向差角",
+          "definition": "相邻晶粒之间的晶体学取向差角度指标。",
+          "units": [
+            "deg"
+          ],
+          "module": "M3 组织与结构"
+        }
+      ]
+    },
+    "evidence": [
+      {
+        "code": "FineGrainZone",
+        "source_id": "ALU_P01",
+        "quote": "They maintain mean grain sizes below 5 μm after a 10 h thermal test at 450 °C, attributed to the presence of nano Al3(Sc,Zr) precipitates within the microstructures.",
+        "modeling_reason": "原文给出平均晶粒尺寸低于 5 μm 的热稳定细晶特征。"
+      },
+      {
+        "code": "NanoPrecipitatePhase",
+        "source_id": "ALU_P01",
+        "quote": "They maintain mean grain sizes below 5 μm after a 10 h thermal test at 450 °C, attributed to the presence of nano Al3(Sc,Zr) precipitates within the microstructures.",
+        "modeling_reason": "原文指出纳米 Al3(Sc,Zr) 析出相稳定显微组织。"
+      },
+      {
+        "code": "LowAngleGrainBoundary",
+        "source_id": "ALU_P01",
+        "quote": "Low, medium, and high-angle grain boundaries (HAGBs) with misorientations (θ) of 2° ≤ θ < 5°, 5° ≤ θ < 15°, and 15° ≤ θ are represented in EBSD maps.",
+        "modeling_reason": "原文定义小角度晶界取向差范围。"
+      },
+      {
+        "code": "pinsGrainBoundary",
+        "source_id": "ALU_P01",
+        "quote": "They maintain mean grain sizes below 5 μm after a 10 h thermal test at 450 °C, attributed to the presence of nano Al3(Sc,Zr) precipitates within the microstructures.",
+        "modeling_reason": "原文将晶粒稳定性归因于纳米析出相。"
+      },
+      {
+        "code": "grainBoundaryCategory",
+        "source_id": "ALU_P01",
+        "quote": "Low, medium, and high-angle grain boundaries (HAGBs) with misorientations (θ) of 2° ≤ θ < 5°, 5° ≤ θ < 15°, and 15° ≤ θ are represented in EBSD maps.",
+        "modeling_reason": "原文给出低/中/高角度晶界分级。"
+      },
+      {
+        "code": "meanGrainSize",
+        "source_id": "ALU_P01",
+        "quote": "They maintain mean grain sizes below 5 μm after a 10 h thermal test at 450 °C, attributed to the presence of nano Al3(Sc,Zr) precipitates within the microstructures.",
+        "modeling_reason": "原文给出平均晶粒尺寸单位 μm。"
+      },
+      {
+        "code": "grainBoundaryMisorientationAngle",
+        "source_id": "ALU_P01",
+        "quote": "Low, medium, and high-angle grain boundaries (HAGBs) with misorientations (θ) of 2° ≤ θ < 5°, 5° ≤ θ < 15°, and 15° ≤ θ are represented in EBSD maps.",
+        "modeling_reason": "原文给出取向差角度单位 °。"
+      },
+      {
+        "code": "HighAngleGrainBoundary",
+        "source_id": "ALU_P01",
+        "quote": "Low, medium, and high-angle grain boundaries (HAGBs) with misorientations (θ) of 2° ≤ θ < 5°, 5° ≤ θ < 15°, and 15° ≤ θ are represented in EBSD maps.",
+        "modeling_reason": "原文定义高角度晶界（HAGBs）为 15° ≤ θ。"
+      }
+    ],
+    "conflicts": []
+  },
+  "null_output": {},
+  "workspace_sha256": "deac1e46cf5a7252e92b2a2b8ecbfc9c1ecf3e819818edab6c2b5f26629bda68",
+  "split": "train"
+}

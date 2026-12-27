@@ -1,0 +1,772 @@
+--- /dev/null
++++ b/backend/.pytest_cache/.gitignore
+@@ -0,0 +1,2 @@
++# Created by pytest automatically.
++*
+--- /dev/null
++++ b/backend/.pytest_cache/CACHEDIR.TAG
+@@ -0,0 +1,4 @@
++Signature: 8a477f597d28d172789f06886806bc55
++# This file is a cache directory tag created by pytest.
++# For information about cache directory tags, see:
++#	https://bford.info/cachedir/spec.html
+--- /dev/null
++++ b/backend/.pytest_cache/README.md
+@@ -0,0 +1,8 @@
++# pytest cache directory #
++
++This directory contains data from the pytest's cache plugin,
++which provides the `--lf` and `--ff` options, as well as the `cache` fixture.
++
++**Do not** commit this to version control.
++
++See [the docs](https://docs.pytest.org/en/stable/how-to/cache.html) for more information.
+--- /dev/null
++++ b/backend/.pytest_cache/v/cache/lastfailed
+@@ -0,0 +1 @@
++{}
+\ No newline at end of file
+--- /dev/null
++++ b/backend/.pytest_cache/v/cache/nodeids
+@@ -0,0 +1,175 @@
++[
++  "tests/test_blurt_h0003_builder.py::test_ow30_in_flight_agent_submit_cancel_calls_interrupted_and_blocks_post_overwrite",
++  "tests/test_blurt_h0003_builder.py::test_ow30_stop_builder_session_clears_running_status_and_preserves_history",
++  "tests/test_blurt_h0003_builder.py::test_ow30_stop_endpoint_enforces_401_and_403_under_team_auth",
++  "tests/test_blurt_h0003_builder.py::test_ow32_cold_start_chinese_only_auto_slug_path_safety_and_isolated_build",
++  "tests/test_blurt_h0003_builder.py::test_ow32_cold_start_rejects_published_domains_and_regenerates_slug_on_rename",
++  "tests/test_blurt_h0009_qa_polish.py::test_p1_coalesced_column_table_preserves_target_column_block_anchors",
++  "tests/test_blurt_h0009_qa_polish.py::test_p1_module_guard_redirect_template_has_no_hardcoded_m2_or_mounted",
++  "tests/test_blurt_h0009_qa_polish.py::test_p1_qa_cite_cli_never_skips_verification_without_pydantic",
++  "tests/test_blurt_h0009_qa_polish.py::test_sa12_sa13_trace_title_mapping_native_tools_and_legacy_backfill",
++  "tests/test_blurt_h0009_qa_polish.py::test_sa14_reader_coalescing_dedupes_page_headers_merges_tables_and_preserves_target",
++  "tests/test_blurt_h0009_qa_polish.py::test_sa15_citation_claim_extraction_and_full_sentence_expansion",
++  "tests/test_blurt_h0009_qa_polish.py::test_sa9_sa10_module_guard_natural_copy_jargon_ban_and_grader_compat",
++  "tests/test_builder_minimal_harness.py::test_atomic_draft_ops_and_cli_roundtrip",
++  "tests/test_builder_minimal_harness.py::test_builder_eval_telemetry_extractor",
++  "tests/test_builder_minimal_harness.py::test_draft_path_traversal_and_symlink_escape_blocked",
++  "tests/test_builder_minimal_harness.py::test_dual_state_readonly_guard_blocks_plain_chat_and_allows_confirmation",
++  "tests/test_builder_minimal_harness.py::test_native_tools_draft_edit_and_validate_draft",
++  "tests/test_builder_minimal_harness.py::test_readonly_guard_rejection_and_bounded_self_heal",
++  "tests/test_builder_minimal_harness.py::test_sandbox_blocks_reading_repo_agents_ground_truth",
++  "tests/test_builder_minimal_harness.py::test_single_shot_self_heal_and_cancel_compatibility",
++  "tests/test_builder_minimal_harness.py::test_stop_cancellation_during_session_turn",
++  "tests/test_bwrap_sandbox_and_unix_bridges.py::test_build_bwrap_argv_masks_secrets_scopes_and_mounts_socket",
++  "tests/test_bwrap_sandbox_and_unix_bridges.py::test_build_docker_argv_and_strict_docker_argv_mask_workbench_and_dotenv",
++  "tests/test_bwrap_sandbox_and_unix_bridges.py::test_build_extraction_bwrap_argv_isolates_workspace_and_masks_vault",
++  "tests/test_bwrap_sandbox_and_unix_bridges.py::test_detect_sandbox_status_prefers_bwrap_on_linux",
++  "tests/test_bwrap_sandbox_and_unix_bridges.py::test_extraction_bridge_unix_socket_roundtrip",
++  "tests/test_bwrap_sandbox_and_unix_bridges.py::test_qa_search_bridge_unix_socket_roundtrip",
++  "tests/test_concurrent_session_isolation.py::test_builder_concurrent_sse_streams_and_isolated_drafts",
++  "tests/test_concurrent_session_isolation.py::test_qa_concurrent_sse_streams_and_same_session_409",
++  "tests/test_concurrent_session_isolation.py::test_qa_per_session_turn_lock_isolates_distinct_sessions",
++  "tests/test_contract_and_corpus.py::test_d1_and_g02_code_syntax_and_length",
++  "tests/test_contract_and_corpus.py::test_d2_and_g01_capacity_min_entity_and_2mb_limit",
++  "tests/test_contract_and_corpus.py::test_d3_and_g01_g02_text_non_empty_and_length_limits",
++  "tests/test_contract_and_corpus.py::test_d4_and_g03_default_project_iri_and_uri_syntax",
++  "tests/test_contract_and_corpus.py::test_d5_and_g07_datatype_whitelist_and_multi_value_enum",
++  "tests/test_contract_and_corpus.py::test_d6_and_g07_parameter_units_bounds_and_dimensionless",
++  "tests/test_contract_and_corpus.py::test_d7_kg_ontology_1_optional_fields_roundtrip",
++  "tests/test_contract_and_corpus.py::test_d8_native_modeling_notes_directory_and_zip_import",
++  "tests/test_contract_and_corpus.py::test_d9_source_record_and_evidence_anchor_role_compat_and_manifest_validation",
++  "tests/test_contract_and_corpus.py::test_four_evidence_format_mappers_and_source_resolution",
++  "tests/test_contract_and_corpus.py::test_g09_four_normalizations_location_backfill_downgrade_and_g11_hook",
++  "tests/test_contract_and_corpus.py::test_gap_split_in_graph_missing_anchor_never_mixed_into_pending_expert_review",
++  "tests/test_contract_and_corpus.py::test_jats_xml_html_and_scanned_pdf_parsers",
++  "tests/test_contract_and_corpus.py::test_review_regressions_compound_hyphen_excluded_doi_rebase_and_closure_release",
++  "tests/test_contract_and_corpus.py::test_review_seam_fixes_coarse_annotator_backfill_g09_local_sid_and_4th_domain",
++  "tests/test_dedicated_config.py::test_default_data_and_corpus_dir_fallback_resolution",
++  "tests/test_dedicated_config.py::test_llm_priority_offline_and_env_override_workbench_config",
++  "tests/test_dedicated_config.py::test_missing_or_empty_workbench_models_falls_back_to_pi_agent",
++  "tests/test_dedicated_config.py::test_resolve_workbench_config_dir_default_and_expanduser",
++  "tests/test_dedicated_config.py::test_search_json_tavily_fallback_and_ssrf_redline",
++  "tests/test_dedicated_config.py::test_workbench_models_json_isolates_pi_agent_and_masks_secrets",
++  "tests/test_eval_telemetry.py::test_build_eval_trace_turns_from_journal_and_transcript_fallback",
++  "tests/test_eval_telemetry.py::test_journal_telemetry_multi_turn_slice_and_incomplete",
++  "tests/test_eval_telemetry.py::test_metrics_preserve_zero_raw_usage_without_approx_overwrite",
++  "tests/test_eval_telemetry.py::test_stream_freehand_chat_exposes_served_model_usage_and_trace",
++  "tests/test_extraction_sessions.py::test_cold_start_builder_executes_graph_tool_against_empty_baseline",
++  "tests/test_extraction_sessions.py::test_cold_start_upload_sse_slash_refine_and_legacy_session_compatibility",
++  "tests/test_extraction_sessions.py::test_immutable_boundaries_skills_commands_and_readonly_sandbox_mount",
++  "tests/test_extraction_sessions.py::test_locked_cold_start_post_release_continuation_and_failed_gate_recovery",
++  "tests/test_extraction_sessions.py::test_session_extraction_turn_per_session_409_and_cross_session_concurrency",
++  "tests/test_extraction_sessions.py::test_single_freehand_loop_hash_sync_readonly_chat_and_deferred_g11_submit",
++  "tests/test_freehand_graph_tool.py::test_evidence_annotations_overlay_in_graph_tool_citations_and_cli_gaps",
++  "tests/test_freehand_graph_tool.py::test_extract_cited_codes_with_hints_from_graph_tool_search_and_combined_chip",
++  "tests/test_freehand_graph_tool.py::test_freehand_agent_streams_ontology_graph_persists_output_and_truncates",
++  "tests/test_freehand_graph_tool.py::test_ontology_graph_empty_allowed_scopes_fails_closed",
++  "tests/test_freehand_graph_tool.py::test_ontology_graph_executor_actions_batching_and_scope_isolation",
++  "tests/test_freehand_graph_tool.py::test_ontology_graph_gaps_parity_with_governance_and_owner_registered_sqlite",
++  "tests/test_freehand_graph_tool.py::test_ontology_graph_multi_scope_relations_gaps_and_rules",
++  "tests/test_freehand_graph_tool.py::test_ontology_graph_samples_provenance_and_unmatched_node_code_none",
++  "tests/test_freehand_vendor.py::test_extraction_builder_max_cost_usd_unlimited",
++  "tests/test_freehand_vendor.py::test_model_edits_transcript_and_next_turn_sends_edited_version",
++  "tests/test_freehand_vendor.py::test_qa_max_cost_usd_unlimited_for_new_and_resumed_sessions",
++  "tests/test_freehand_vendor.py::test_sandbox_unavailable_refuses_without_degrading",
++  "tests/test_freehand_vendor.py::test_sse_order_compat_truncation_and_zero_secret_in_session_files",
++  "tests/test_freehand_vendor.py::test_strict_sandbox_escape_prevention_via_freehand_agent",
++  "tests/test_freehand_vendor.py::test_vendored_prompt_tool_specs_and_context_block",
++  "tests/test_fulltext_qa.py::test_cli_and_graph_tool_paper_toc_paragraph_and_page_reading",
++  "tests/test_fulltext_qa.py::test_default_corpus_dir_and_symlink_alias_resolution",
++  "tests/test_fulltext_qa.py::test_freehand_vendored_prompt_md_strictly_unmodified",
++  "tests/test_fulltext_qa.py::test_literature_detail_and_pdf_preview_api_security_boundaries",
++  "tests/test_fulltext_qa.py::test_quote_honesty_source_summary_no_quotes_and_literature_citation_fusion",
++  "tests/test_fulltext_qa.py::test_seatbelt_and_cli_fulltext_isolation_fail_closed_and_excluded_rejection",
++  "tests/test_governance_and_qa.py::test_agent_config_masking_and_streaming_tool_loop",
++  "tests/test_governance_and_qa.py::test_cli_export_draft_html",
++  "tests/test_governance_and_qa.py::test_cli_query_compact_inheritance_and_sandbox_truncation",
++  "tests/test_governance_and_qa.py::test_cli_query_paths_detail_samples_and_no_s0_placeholder",
++  "tests/test_governance_and_qa.py::test_dynamic_fourth_domain_discovery_in_maturity_matrix",
++  "tests/test_governance_and_qa.py::test_fts5_search_paths_and_tbox_qa",
++  "tests/test_governance_and_qa.py::test_gap_deinflation_all_candidates_and_package_grouping",
++  "tests/test_governance_and_qa.py::test_gaps_proposals_and_draft_lifecycle_with_git_tag",
++  "tests/test_governance_and_qa.py::test_qa_engine_never_imports_governance_ast",
++  "tests/test_governance_and_qa.py::test_seatbelt_sandbox_escape_prevention",
++  "tests/test_governance_and_qa.py::test_stage_mapping_and_prompt_assembler",
++  "tests/test_governance_and_qa.py::test_suggested_questions_passthrough_and_sync_preservation",
++  "tests/test_harness_evolve_hooks.py::test_compact_prior_conversation_keeps_tail_two_turns",
++  "tests/test_harness_evolve_hooks.py::test_context_compactor_folds_stale_tools_and_keeps_recent_two",
++  "tests/test_harness_evolve_hooks.py::test_detect_qa_output_anomalies_and_bounded_heal",
++  "tests/test_harness_evolve_hooks.py::test_resolve_qa_reasoning_effort_glm54_safety",
++  "tests/test_harness_evolve_hooks.py::test_stall_breaker_caches_duplicates_and_flags_k2_zero_hits",
++  "tests/test_harness_evolve_hooks.py::test_workspace_preindex_builder_and_qa",
++  "tests/test_http_perf_and_auth_boundary.py::test_auth_enabled_strict_single_layer_security_boundary",
++  "tests/test_http_perf_and_auth_boundary.py::test_gzip_compresses_large_json_and_skips_sse_streams",
++  "tests/test_http_perf_and_auth_boundary.py::test_static_assets_and_spa_html_cache_control_headers",
++  "tests/test_materials_contract.py::test_bootstrap_from_materials_exact_parity_and_original_sha256",
++  "tests/test_meta_schema.py::test_atlas_payload_and_canonical_sha256",
++  "tests/test_meta_schema.py::test_compile_offline_atlas_html_zero_external_links",
++  "tests/test_meta_schema.py::test_converter_design_ontology_synthesis_and_parameter_default_module",
++  "tests/test_meta_schema.py::test_converter_include_deprecated_flag",
++  "tests/test_meta_schema.py::test_converter_round_trip_exact_release_equality",
++  "tests/test_meta_schema.py::test_full_snapshot_marks_missing_active_items_pending_deprecation",
++  "tests/test_meta_schema.py::test_gate_r1_duplicate_code_and_immutable_history",
++  "tests/test_meta_schema.py::test_gate_r2_broken_references",
++  "tests/test_meta_schema.py::test_gate_r3_inheritance_cycle",
++  "tests/test_meta_schema.py::test_gate_r4_endpoint_and_value_constraints",
++  "tests/test_meta_schema.py::test_gate_r5_evidence_completeness",
++  "tests/test_meta_schema.py::test_gate_r6_soft_deprecation_isolation",
++  "tests/test_meta_schema.py::test_rebase_success_and_field_level_conflict",
++  "tests/test_meta_schema.py::test_structural_gate_valid_bundle_passes",
++  "tests/test_meta_schema.py::test_subgraph_upsert_preserves_untouched_items",
++  "tests/test_online_extraction.py::test_academic_search_whitelist_oai_unwrap_antibot_stop_and_manifest_annotation",
++  "tests/test_online_extraction.py::test_background_builder_prompts_include_locked_graph_tool",
++  "tests/test_online_extraction.py::test_builder_graph_tool_reads_only_locked_baseline",
++  "tests/test_online_extraction.py::test_bundle_importer_full_closure_incremental_diff_and_cold_start",
++  "tests/test_online_extraction.py::test_deepseek_gateway_request_extra_configuration",
++  "tests/test_online_extraction.py::test_g07_units_rejects_enum_prefix",
++  "tests/test_online_extraction.py::test_global_mutex_lock_409_cancel_archival_and_selective_release",
++  "tests/test_online_extraction.py::test_literature_upload_and_list_api_security_and_scan_pdf",
++  "tests/test_online_extraction.py::test_review_security_and_spec_regressions",
++  "tests/test_online_extraction.py::test_seatbelt_extraction_sandbox_and_loopback_review_bridge",
++  "tests/test_online_extraction.py::test_vendored_three_skills_integrity_and_zero_domain_rules",
++  "tests/test_panorama_v1_modular.py::test_builder_sqlite_migration_legacy_session_and_target_module_lock",
++  "tests/test_panorama_v1_modular.py::test_declarative_atlas_v1_mapping_json_override",
++  "tests/test_panorama_v1_modular.py::test_g12_module_boundary_detection_and_validate_gate",
++  "tests/test_panorama_v1_modular.py::test_panorama_coverage_and_bundle_api_endpoints",
++  "tests/test_panorama_v1_modular.py::test_qa_offline_cross_module_redirect_blocks_web_search",
++  "tests/test_panorama_v1_modular.py::test_qa_scope_module_lock_and_two_layer_catalog_zero_camel_case",
++  "tests/test_panorama_v1_modular.py::test_real_legacy_bundles_atlas_v1_classification_and_m5_zero",
++  "tests/test_qa_graph_scope.py::test_multi_scope_session_crud_patch_and_legacy_normalization",
++  "tests/test_qa_graph_scope.py::test_scope_lock_409_and_multi_graph_chat_attribution",
++  "tests/test_qa_graph_scope.py::test_seatbelt_sandbox_and_cli_enforce_locked_scopes",
++  "tests/test_qa_minimal_harness.py::test_contract_guard_checks_all_objective_violations",
++  "tests/test_qa_minimal_harness.py::test_deadline_monotonic_truncates_retry_and_aborts_self_heal",
++  "tests/test_qa_minimal_harness.py::test_qa_cite_cli_atomic_and_sandbox_cwd_safe",
++  "tests/test_qa_minimal_harness.py::test_retrying_provider_proxy_retries_429_and_not_400",
++  "tests/test_qa_minimal_harness.py::test_sandbox_denies_repo_agents_eval_truth",
++  "tests/test_qa_minimal_harness.py::test_stream_one_shot_self_heal_emits_reset_and_repairs_once",
++  "tests/test_qa_minimal_harness.py::test_v2_native_tools_unicode_search_isolation_and_submit",
++  "tests/test_qa_minimal_harness.py::test_variant_switching_and_web_compat",
++  "tests/test_qa_pure_knowledge_and_web_bridge.py::test_bare_and_range_page_matching_zero_sciencedirect_header_bug",
++  "tests/test_qa_pure_knowledge_and_web_bridge.py::test_catalog_md_excludes_meta_modeling_terms_and_camel_case_codes",
++  "tests/test_qa_pure_knowledge_and_web_bridge.py::test_citations_json_sub100ms_verification_honesty_and_fake_url_rejection",
++  "tests/test_qa_pure_knowledge_and_web_bridge.py::test_pdf_white_bullet_celsius_and_chemical_subscript_verbatim_matching",
++  "tests/test_qa_pure_knowledge_and_web_bridge.py::test_review_regressions_cjk_sanitize_multipage_and_stub_ssrf",
++  "tests/test_qa_pure_knowledge_and_web_bridge.py::test_ssrf_defense_and_controlled_web_search_loopback_bridge",
++  "tests/test_qa_pure_knowledge_and_web_bridge.py::test_windowed_literature_reader_api_under_150kb_on_10000_block_handbook",
++  "tests/test_qa_trace_and_rich_prompt.py::test_trace_step_classification_sanitization_and_hits",
++  "tests/test_qa_trace_and_rich_prompt.py::test_trace_steps_sse_streaming_and_session_persistence",
++  "tests/test_qa_trace_and_rich_prompt.py::test_workspace_context_rich_media_and_anti_hallucination_rules",
++  "tests/test_team_auth.py::test_auth_disabled_preserves_local_single_owner_mode",
++  "tests/test_team_auth.py::test_auth_login_and_register_rate_limiting",
++  "tests/test_team_auth.py::test_team_auth_login_invite_register_roles_and_session_isolation",
++  "tests/test_walkthrough_batch_fixes.py::test_academic_fetcher_stub_fallback_doi_has_no_fake_doi",
++  "tests/test_walkthrough_batch_fixes.py::test_bonus_13_unbuilt_same_module_redirects_before_web_stub",
++  "tests/test_walkthrough_batch_fixes.py::test_cascade_dismiss_gap_failure_rolls_back_proposal",
++  "tests/test_walkthrough_batch_fixes.py::test_finding_10b_10c_cancel_registry_and_aborted_turn_persistence",
++  "tests/test_walkthrough_batch_fixes.py::test_finding_1_offline_stubs_and_web_citation_tamper_guard",
++  "tests/test_walkthrough_batch_fixes.py::test_finding_2c_search_tbox_ranks_entity_above_generic_bound_attributes",
++  "tests/test_walkthrough_batch_fixes.py::test_finding_2d_bare_page_source_summary_never_highlights_header",
++  "tests/test_walkthrough_batch_fixes.py::test_finding_5b_offline_html_template_syncs_selection_on_filter",
++  "tests/test_walkthrough_batch_fixes.py::test_finding_6_paths_prioritize_forward_process_and_multi_pair_plan",
++  "tests/test_walkthrough_batch_fixes.py::test_finding_7_domain_candidate_backfills_real_manifest_title",
++  "tests/test_walkthrough_batch_fixes.py::test_finding_8a_8c_gap_module_id_and_cascade_close_proposal",
++  "tests/test_walkthrough_batch_fixes.py::test_stream_freehand_agent_chat_cancel_and_disconnect_release_turn_lock"
++]
+\ No newline at end of file
+--- a/backend/tests/test_harness_evolve_hooks.py
++++ b/backend/tests/test_harness_evolve_hooks.py
+@@ -1,15 +1,27 @@
+-"""Offline unit tests for harness-evolve v2 (qa_turn_controller & bounded contract self-heal)."""
++"""Offline unit tests for harness-evolve v1 (context_compactor) and v2 (qa_turn_controller & bounded heal)."""
+ 
+ from __future__ import annotations
+ 
++import json
+ from pathlib import Path
+ import queue
+ import threading
+ import time
+ from typing import Any
+ 
++from workbench.extraction.builder_commands import build_builder_workspace_context
++from workbench.extraction.review_proposal_normalizer import GROUPS
++from workbench.qa_engine.context_compactor import (
++    ContextCompactingProviderProxy,
++    build_builder_workspace_preindex,
++    build_qa_workspace_preindex,
++    compact_prior_conversation_block,
++    fold_tool_output_text,
++    wrap_provider_with_context_compactor,
++)
+ from workbench.qa_engine.qa_contract_guard import (
+     check_qa_turn_contract,
++    compose_initial_submit_text,
+     run_agent_with_contract_heal,
+ )
+ from workbench.qa_engine.qa_turn_controller import (
+@@ -19,6 +31,99 @@
+ )
+ 
+ 
++def test_context_compactor_folds_stale_tools_and_keeps_recent_two() -> None:
++    calls: list[list[dict[str, Any]]] = []
++
++    class _FakeInner:
++        def send(self, agent: Any, token: str | None, kind: str) -> dict[str, Any]:
++            calls.append(json.loads(json.dumps(agent.items)))
++            return {"ok": True}
++
++    class _FakeAgent:
++        def __init__(self) -> None:
++            self.meta: dict[str, Any] = {}
++            self.items: list[dict[str, Any]] = [
++                {"role": "user", "content": "start"},
++                {"role": "tool", "tool_call_id": "c1", "content": "A" * 2000 + "\nERROR: sample diag\n" + "Z" * 200},
++                {"role": "tool", "tool_call_id": "c2", "content": "B" * 1800},
++                {"role": "tool", "tool_call_id": "c3", "content": "C" * 1500},
++                {"role": "tool", "tool_call_id": "c4", "content": "D" * 1400},
++            ]
++
++    agent = _FakeAgent()
++    proxy = wrap_provider_with_context_compactor(_FakeInner(), keep_recent_tools=2, fold_threshold_chars=900)
++    assert isinstance(proxy, ContextCompactingProviderProxy)
++    assert wrap_provider_with_context_compactor(proxy) is proxy
++
++    proxy.send(agent, None, "turn")
++    assert len(calls) == 1
++    sent = calls[0]
++    # c1 & c2 folded; c3 & c4 untouched
++    assert sent[1]["content"].startswith("[folded prior tool output:")
++    assert "ERROR: sample diag" in sent[1]["content"]
++    assert sent[2]["content"].startswith("[folded prior tool output:")
++    assert sent[3]["content"] == "C" * 1500
++    assert sent[4]["content"] == "D" * 1400
++    assert agent.meta["compacted_tool_results"] == 2
++    assert agent.meta["compacted_chars_saved"] > 2000
++
++
++def test_compact_prior_conversation_keeps_tail_two_turns() -> None:
++    turns = [f"[user] turn {i} " + ("x" * 600) + f"\n[assistant] reply {i} " + ("y" * 600) for i in range(1, 6)]
++    raw = "prefix\n<prior_conversation>\n" + "\n".join(turns) + "\n</prior_conversation>\nsuffix"
++    compacted = compact_prior_conversation_block(raw, max_chars=2000, keep_tail_turns=2)
++    assert len(compacted) < len(raw) * 0.45
++    assert "turn 5" in compacted
++    assert "reply 5" in compacted
++    assert "已折叠前" in compacted
++
++
++def test_workspace_preindex_builder_and_qa(tmp_path: Path) -> None:
++    ent_k, _rel_k, _prop_k, param_k = GROUPS
++    (tmp_path / "baseline").mkdir()
++    (tmp_path / "baseline" / "ontology.json").write_text(
++        json.dumps({"domain_id": "demo_domain", "version": "1.0.0", ent_k: [{"code": "ManufacturingProcess"}], param_k: []}),
++        encoding="utf-8",
++    )
++    (tmp_path / "literature-manifest.json").write_text(
++        json.dumps({"entries": [{"source_id": "P1", "title": "Hot Stamping", "inclusion_status": "included"}]}),
++        encoding="utf-8",
++    )
++    (tmp_path / "draft.json").write_text(
++        json.dumps({"additions": {ent_k: [{"code": "StepA", "name": "工序甲", "parent": "ManufacturingProcess"}], param_k: []}}),
++        encoding="utf-8",
++    )
++    (tmp_path / "CATALOG.md").write_text("# Catalog\n- P1: Hot Stamping\n", encoding="utf-8")
++
++    b_idx = build_builder_workspace_preindex(tmp_path, draft_readonly=True)
++    assert "[READONLY_TURN]" in b_idx
++    assert "ManufacturingProcess" in b_idx
++    assert "StepA" in b_idx
++    assert "xsd:double" in b_idx
++
++    ctx = build_builder_workspace_context(
++        mode="incremental",
++        domain_id="demo_domain",
++        domain_name="示例领域",
++        baseline_version="1.0.0",
++        target_module_id="M1",
++        session_dir=tmp_path,
++        draft_readonly=True,
++    )
++    assert "[0-Token 工作区预索引" in ctx
++
++    q_idx = build_qa_workspace_preindex(tmp_path)
++    assert "P1: Hot Stamping" in q_idx
++    sub = compose_initial_submit_text(
++        variant="v2",
++        effective_scopes=[{"domain_id": "demo_domain", "display_name": "示例领域", "version": "1.0.0", "module_id": "M1"}],
++        web_search_enabled=False,
++        user_text="hello",
++        session_dir=tmp_path,
++    )
++    assert "[0-Token 馆藏与模块状态速览" in sub
++
++
+ def test_resolve_qa_reasoning_effort_glm54_safety() -> None:
+     assert resolve_qa_reasoning_effort("glm-5.4") == "low"
+     assert resolve_qa_reasoning_effort("GLM-5.4", "medium") == "low"
+@@ -41,9 +146,11 @@
+ 
+     r1 = fn({"action": "search", "query": "q1"}, 1)
+     assert "熔断提示" not in r1
++    # Exact duplicate call hits cache without invoking underlying handler
+     r1_dup = fn({"action": "search", "query": "q1"}, 2)
+     assert "重复调用拦截" in r1_dup
+     assert call_count == 1
++    # Second distinct 0-hit search triggers K=2 circuit-breaker advisory
+     r2 = fn({"action": "search", "query": "q2"}, 3)
+     assert "K-strike 零命中熔断提示" in r2
+     assert call_count == 2
+@@ -71,6 +178,7 @@
+     ref_anoms = detect_qa_output_anomalies(answer_text=leaky_refusal, verified_citations=[], redirect_objs=[])
+     assert any("refusal_padded_with_unrelated_numbers" in x for x in ref_anoms)
+ 
++    # Verify bounded heal caps max_turns to min(prev, 4) and restores in finally, and skips when <18s left
+     class _HealAgent:
+         def __init__(self) -> None:
+             self.cfg: dict[str, Any] = {"max_turns": 12}
+@@ -103,9 +211,10 @@
+     )
+     assert healed is True
+     assert ag.seen_max_turns == [12, 4]
+-    assert ag.cfg["max_turns"] == 12
++    assert ag.cfg["max_turns"] == 12  # restored in finally
+     assert "修复后的干净回答" in ans
+ 
++    # Tight deadline (<18s remaining) skips heal cleanly without raising TimeoutError
+     ag2 = _HealAgent()
+     st2, ans2, healed2, issues2 = run_agent_with_contract_heal(
+         agent=ag2,
+@@ -129,6 +238,7 @@
+     assert st2 == "replied"
+     assert issues2
+ 
++    # Ensure check_qa_turn_contract integrates anomaly checks
+     full_issues = check_qa_turn_contract(
+         answer_text=leaky_refusal,
+         citations=[],
+@@ -137,3 +247,4 @@
+         session_dir=tmp_path,
+     )
+     assert any("refusal_padded_with_unrelated_numbers" in x for x in full_issues)
++    assert fold_tool_output_text("short")[1] == 0
+--- a/backend/workbench/extraction/builder_commands.py
++++ b/backend/workbench/extraction/builder_commands.py
+@@ -16,6 +16,7 @@
+     safe_write_bytes_no_symlink,
+ )
+ from workbench.meta_schema.atlas_v1 import ATLAS_MODULE_BY_ID, module_tag, normalize_module_id
++from workbench.qa_engine.context_compactor import build_builder_workspace_preindex
+ 
+ BuilderSlashCommand = Literal["search", "build", "refine"]
+ BUILDER_SLASH_COMMANDS: tuple[str, ...] = ("/search", "/build", "/refine")
+@@ -109,6 +110,8 @@
+     domain_name: str,
+     baseline_version: str,
+     target_module_id: str = "",
++    session_dir: Path | None = None,
++    draft_readonly: bool = False,
+ ) -> str:
+     """Build the first-turn workspace guide injected once at the start of a FreeHand Builder session."""
+     mode_desc = (
+@@ -159,8 +162,11 @@
+         "3. **写稿必自检闭环**：",
+         "   - 凡被授权写入或修改 `draft.json`，必须在当轮沙箱内运行 `python3 extraction_cli.py validate`；",
+         "   - 必须修复至结构零错误（`exit 0`）后再结束本轮，严禁自动发布。",
+-        "</workspace_context>",
+     ]
++    preindex = build_builder_workspace_preindex(session_dir, draft_readonly=draft_readonly)
++    if preindex:
++        lines.extend(["", preindex])
++    lines.append("</workspace_context>")
+     return "\n".join(lines)
+ 
+ 
+--- a/backend/workbench/extraction/job_prompts_and_stub.py
++++ b/backend/workbench/extraction/job_prompts_and_stub.py
+@@ -34,6 +34,10 @@
+     OntologyBundle,
+ )
+ from workbench.meta_schema.verbatim_matcher import parse_structured_markdown
++from workbench.qa_engine.context_compactor import (
++    DEFAULT_TOOL_OUTPUT_MAX_CHARS,
++    wrap_provider_with_context_compactor,
++)
+ from workbench.qa_engine.freehand_adapter import _resolve_pricing_per_token
+ from workbench.qa_engine.freehand_runtime import agent as fh_agent
+ from workbench.qa_engine.freehand_runtime import calltrace as fh_trace
+@@ -457,7 +461,7 @@
+         },
+         "workdir": str(session_dir.resolve()),
+         "bash_timeout_s": bash_timeout_s,
+-        "tool_output_max_chars": 40000,
++        "tool_output_max_chars": DEFAULT_TOOL_OUTPUT_MAX_CHARS,
+         "status_line": True,
+         "max_turns": max_turns,
+         "max_cost_usd": max_cost_usd,
+@@ -518,6 +522,8 @@
+         agent.credentials = lambda force_refresh=False: (None, "none")  # type: ignore[method-assign]
+     if provider_override is not None:
+         agent.provider = provider_override
++    elif runtime_llm.online:
++        agent.provider = wrap_provider_with_context_compactor(agent.provider)
+     return agent
+ 
+ 
+--- a/backend/workbench/extraction/session_extraction_turn.py
++++ b/backend/workbench/extraction/session_extraction_turn.py
+@@ -469,7 +469,13 @@
+             has_harness_marker = file_sha256_no_symlink(session_dir, harness_marker_rel) is not None
+             if len(agent.items) == 0:
+                 ctx_block = build_builder_workspace_context(
+-                    mode=mode, domain_id=did, domain_name=dname, baseline_version=bver, target_module_id=t_mod,
++                    mode=mode,
++                    domain_id=did,
++                    domain_name=dname,
++                    baseline_version=bver,
++                    target_module_id=t_mod,
++                    session_dir=session_dir,
++                    draft_readonly=readonly_guarded,
+                 )
+                 prompt_to_send = f"{ctx_block}\n\n{turn_body}"
+                 safe_write_bytes_no_symlink(session_dir, harness_marker_rel, b"v2\n")
+--- /dev/null
++++ b/backend/workbench/qa_engine/context_compactor.py
+@@ -0,0 +1,232 @@
++"""Zero-vendor-diff Before-Turn context compactor proxy and 0-token workspace pre-indexers."""
++
++from __future__ import annotations
++
++import json
++from pathlib import Path
++import re
++from typing import Any
++
++from workbench.extraction.review_proposal_normalizer import GROUPS
++
++DEFAULT_TOOL_OUTPUT_MAX_CHARS = 14000
++_ENT_KEY, _REL_KEY, _PROP_KEY, _PARAM_KEY = GROUPS
++_FOLDED_MARKER = "[folded prior tool output:"
++_PRIOR_CONV_RE = re.compile(r"(<prior_conversation>\n)(.*?)(\n</prior_conversation>)", re.DOTALL)
++_CONV_TURN_RE = re.compile(r"(?m)^\[(user|assistant)\]\s+")
++_DIAG_LINE_RE = re.compile(r"(?:ERROR|WARN|REJECTED|FAIL|exit_code:|Traceback|G0\d|G1[0-2])")
++
++
++def compact_prior_conversation_block(text: str, *, max_chars: int = 2400, keep_tail_turns: int = 2) -> str:
++    """Fold verbose historical multi-turn filler inside `<prior_conversation>` while keeping the last N turns verbatim."""
++    if not text or "<prior_conversation>" not in text:
++        return text
++
++    def _repl(match: re.Match[str]) -> str:
++        body = match.group(2)
++        if len(body) <= max_chars:
++            return match.group(0)
++        starts = [m.start() for m in _CONV_TURN_RE.finditer(body)]
++        if len(starts) <= keep_tail_turns:
++            head = body[: max_chars - 240].rstrip()
++            return f"{match.group(1)}{head}\n...[已折叠前序冗余上下文 {len(body) - len(head)} 字]...\n{match.group(3)}"
++        cut = starts[-keep_tail_turns]
++        omitted_turns = len(starts) - keep_tail_turns
++        tail = body[cut:].strip()
++        summary = (
++            f"[已折叠前 {omitted_turns} 轮历史巡检与背景对话（原 {cut} 字），以下保留最近 {keep_tail_turns} 轮完整上下文]\n"
++            f"{tail}"
++        )
++        return f"{match.group(1)}{summary}{match.group(3)}"
++
++    return _PRIOR_CONV_RE.sub(_repl, text)
++
++
++def fold_tool_output_text(text: str, *, threshold_chars: int = 1600) -> tuple[str, int]:
++    """Fold a stale verbose tool result into a compact structured tombstone; returns (new_text, chars_saved)."""
++    if not text or len(text) <= threshold_chars or text.startswith(_FOLDED_MARKER):
++        return text, 0
++
++    lines = text.splitlines()
++    diag_lines: list[str] = []
++    for ln in lines:
++        s = ln.strip()
++        if s and _DIAG_LINE_RE.search(s):
++            diag_lines.append(s[:160])
++            if len(diag_lines) >= 3:
++                break
++
++    head = text[:280].strip()
++    tail = text[-140:].strip()
++    parts = [f"{_FOLDED_MARKER} {len(text)} chars -> kept compact summary]"]
++    parts.append(f"head: {head}")
++    if diag_lines:
++        parts.append("signals: " + " | ".join(diag_lines))
++    if tail and tail not in head:
++        parts.append(f"tail: {tail}")
++    folded = "\n".join(parts)
++    if len(folded) >= len(text):
++        return text, 0
++    return folded, len(text) - len(folded)
++
++
++class ContextCompactingProviderProxy:
++    """Before-Turn provider proxy folding stale tool outputs & bloated history without touching `freehand_runtime/`."""
++
++    def __init__(
++        self,
++        inner: Any,
++        *,
++        keep_recent_tools: int = 3,
++        fold_threshold_chars: int = 1600,
++    ) -> None:
++        self._inner = inner
++        self._keep_recent_tools = max(1, int(keep_recent_tools))
++        self._fold_threshold_chars = max(300, int(fold_threshold_chars))
++
++    def __getattr__(self, name: str) -> Any:
++        return getattr(self._inner, name)
++
++    def _compact_agent_items(self, agent: Any) -> int:
++        items = getattr(agent, "items", None)
++        if not isinstance(items, list) or not items:
++            return 0
++        saved = 0
++        tool_indices: list[int] = []
++        for idx, it in enumerate(items):
++            if not isinstance(it, dict):
++                continue
++            role = it.get("role")
++            if role == "user" and isinstance(it.get("content"), str) and "<prior_conversation>" in it["content"]:
++                compacted = compact_prior_conversation_block(it["content"])
++                if len(compacted) < len(it["content"]):
++                    saved += len(it["content"]) - len(compacted)
++                    it["content"] = compacted
++            elif role == "tool" and isinstance(it.get("content"), str):
++                tool_indices.append(idx)
++
++        stale_cut = max(0, len(tool_indices) - self._keep_recent_tools)
++        folded_cnt = 0
++        for idx in tool_indices[:stale_cut]:
++            it = items[idx]
++            new_txt, delta = fold_tool_output_text(
++                str(it.get("content") or ""),
++                threshold_chars=self._fold_threshold_chars,
++            )
++            if delta > 0:
++                it["content"] = new_txt
++                saved += delta
++                folded_cnt += 1
++
++        if saved > 0 and hasattr(agent, "meta") and isinstance(agent.meta, dict):
++            agent.meta["compacted_tool_results"] = int(agent.meta.get("compacted_tool_results") or 0) + folded_cnt
++            agent.meta["compacted_chars_saved"] = int(agent.meta.get("compacted_chars_saved") or 0) + saved
++        return saved
++
++    def send(self, agent: Any, token: str | None, kind: str) -> dict[str, Any]:
++        self._compact_agent_items(agent)
++        return self._inner.send(agent, token, kind)
++
++
++def wrap_provider_with_context_compactor(
++    provider: Any,
++    *,
++    keep_recent_tools: int = 3,
++    fold_threshold_chars: int = 1600,
++) -> Any:
++    """Wrap a FreeHand provider with Before-Turn context compaction (idempotent)."""
++    if isinstance(provider, ContextCompactingProviderProxy):
++        return provider
++    return ContextCompactingProviderProxy(
++        provider,
++        keep_recent_tools=keep_recent_tools,
++        fold_threshold_chars=fold_threshold_chars,
++    )
++
++
++def build_builder_workspace_preindex(
++    session_dir: Path | None,
++    *,
++    draft_readonly: bool = False,
++    max_chars: int = 1600,
++) -> str:
++    """Build a compact 0-token workspace outline for Builder turns (eliminating blind Turn 1-2 file dumps)."""
++    if session_dir is None or not session_dir.is_dir():
++        return ""
++    lines: list[str] = ["[0-Token 工作区预索引（免重复全量 cat 摸底）]"]
++    if draft_readonly:
++        lines.append("- ⚠️ [READONLY_TURN] 本轮为只读核对模式，`draft.json` 已受 0444 写保护，严禁尝试修改或写入草稿。")
++
++    base_path = session_dir / "baseline" / "ontology.json"
++    if base_path.is_file():
++        try:
++            b = json.loads(base_path.read_text(encoding="utf-8"))
++            ent_list = b.get(_ENT_KEY) or []
++            prm_list = b.get(_PARAM_KEY) or []
++            ent_codes = [str(x.get("code") or "") for x in ent_list if isinstance(x, dict)][:18]
++            prm_codes = [str(x.get("code") or "") for x in prm_list if isinstance(x, dict)][:12]
++            lines.append(
++                f"- 基线本体 `{b.get('domain_id', '')}@{b.get('version', '')}`：实体({len(ent_list)})={ent_codes}；指标({len(prm_list)})={prm_codes}"
++            )
++        except Exception:
++            pass
++
++    mf_path = session_dir / "literature-manifest.json"
++    if mf_path.is_file():
++        try:
++            mf = json.loads(mf_path.read_text(encoding="utf-8"))
++            inc = [e for e in (mf.get("entries") or []) if isinstance(e, dict) and e.get("inclusion_status") == "included"]
++            if inc:
++                p_items = [f"{e.get('source_id')}({str(e.get('title') or '')[:42]})" for e in inc[:8]]
++                lines.append(f"- 已挂载入库文献({len(inc)}篇，可直接读 `papers/<source_id>.md`，无需再拉取)：" + "; ".join(p_items))
++        except Exception:
++            pass
++
++    draft_path = session_dir / "draft.json"
++    if draft_path.is_file():
++        try:
++            d = json.loads(draft_path.read_text(encoding="utf-8"))
++            adds = d.get("additions") if isinstance(d, dict) else {}
++            if isinstance(adds, dict):
++                e_sum = [f"{x.get('code')}(parent={x.get('parent')},name={x.get('name')})" for x in (adds.get(_ENT_KEY) or []) if isinstance(x, dict)][:10]
++                r_sum = [str(x.get("code") or "") for x in (adds.get(_REL_KEY) or []) if isinstance(x, dict)][:6]
++                pr_sum = [f"{x.get('code')}(owners={x.get('owners')})" for x in (adds.get(_PROP_KEY) or []) if isinstance(x, dict)][:6]
++                pm_sum = [f"{x.get('code')}(units={x.get('units')})" for x in (adds.get(_PARAM_KEY) or []) if isinstance(x, dict)][:10]
++                lines.append(f"- 现有 `draft.json` 词项清单：实体={e_sum} | 关系={r_sum} | 属性={pr_sum} | 指标={pm_sum}")
++        except Exception:
++            pass
++
++    lines.append(
++        "- 契约速查：属性 `datatype` 仅允许 `xsd:string|xsd:decimal|xsd:integer|xsd:boolean|xsd:date|enum:A|B`（禁填 `xsd:double`）；指标 `units` 须为原文物理单位（无量纲填 `[\"1\"]`，禁填 `enum:...`）。"
++    )
++    out = "\n".join(lines)
++    return out[:max_chars] if len(out) > max_chars else out
++
++
++def build_qa_workspace_preindex(session_dir: Path | None, *, max_chars: int = 1200) -> str:
++    """Build a compact 0-token QA catalog outline so Turn 1 skips redundant `catalog` round-trips."""
++    if session_dir is None or not session_dir.is_dir():
++        return ""
++    cat_path = session_dir / "CATALOG.md"
++    if not cat_path.is_file():
++        return ""
++    try:
++        raw = cat_path.read_text(encoding="utf-8", errors="replace").strip()
++    except OSError:
++        return ""
++    if not raw:
++        return ""
++    snippet = raw[: max_chars - 80].rstrip()
++    suffix = "\n...(完整目录见工作区)" if len(raw) > max_chars - 80 else ""
++    return f"[0-Token 馆藏与模块状态速览（可直接检索/精读具体文献，免首轮重复查目录）]\n{snippet}{suffix}"
++
++
++__all__ = [
++    "ContextCompactingProviderProxy",
++    "DEFAULT_TOOL_OUTPUT_MAX_CHARS",
++    "build_builder_workspace_preindex",
++    "build_qa_workspace_preindex",
++    "compact_prior_conversation_block",
++    "fold_tool_output_text",
++    "wrap_provider_with_context_compactor",
++]
+--- a/backend/workbench/qa_engine/freehand_adapter.py
++++ b/backend/workbench/qa_engine/freehand_adapter.py
+@@ -19,6 +19,10 @@
+     reset_session_citations_file,
+     verify_turn_citations_json,
+ )
++from workbench.qa_engine.context_compactor import (
++    DEFAULT_TOOL_OUTPUT_MAX_CHARS,
++    wrap_provider_with_context_compactor,
++)
+ from workbench.qa_engine.eval_telemetry import (
+     build_done_sse_payload,
+     build_turn_metrics_and_telemetry,
+@@ -137,7 +141,7 @@
+         "compaction": {"enabled": True, "threshold_tokens": None, "reserve_tokens": 0, "keep_recent_tokens": 20000},
+         "workdir": str(session_dir.resolve()),
+         "bash_timeout_s": 30,
+-        "tool_output_max_chars": 40000,
++        "tool_output_max_chars": DEFAULT_TOOL_OUTPUT_MAX_CHARS,
+         "status_line": True,
+         "max_turns": max_turns,
+         "max_cost_usd": max_cost_usd,
+@@ -233,7 +237,7 @@
+         agent.provider = provider_override
+     elif variant in ("v1", "v2") and runtime_llm.online:
+         agent.provider = wrap_provider_with_retry(
+-            agent.provider,
++            wrap_provider_with_context_compactor(agent.provider),
+             max_retries=4,
+             deadline_monotonic=deadline_monotonic,
+         )
+@@ -385,6 +389,7 @@
+                 effective_scopes=effective_scopes,
+                 web_search_enabled=web_search_enabled,
+                 user_text=user_text,
++                session_dir=sdir,
+             )
+         else:
+             toggle_note = (
+--- a/backend/workbench/qa_engine/qa_contract_guard.py
++++ b/backend/workbench/qa_engine/qa_contract_guard.py
+@@ -13,6 +13,7 @@
+ 
+ from workbench.meta_schema.atlas_v1 import normalize_module_id
+ from workbench.qa_engine.citation_verifier import verify_turn_citations_json
++from workbench.qa_engine.context_compactor import build_qa_workspace_preindex
+ from workbench.qa_engine.qa_turn_controller import detect_qa_output_anomalies
+ from workbench.qa_engine.freehand_runtime import providers as fh_providers
+ from workbench.qa_engine.graph_loader import load_optional_bundle
+@@ -399,8 +400,9 @@
+     effective_scopes: list[dict[str, str]],
+     web_search_enabled: bool,
+     user_text: str,
++    session_dir: Path | None = None,
+ ) -> str:
+-    """Build first-turn `<context>` + optional harness addendum + user prompt."""
++    """Build first-turn `<context>` + optional harness addendum + 0-token QA pre-index + user prompt."""
+     ctx_block = build_scopes_context_block(
+         effective_scopes, web_search_enabled=web_search_enabled
+     )
+@@ -409,9 +411,11 @@
+         scopes=effective_scopes,
+         web_search_enabled=web_search_enabled,
+     )
+-    if addendum and "</workspace_context>" in ctx_block:
++    preindex = build_qa_workspace_preindex(session_dir) if variant in ("v1", "v2") else ""
++    extra = addendum + (f"\n{preindex}\n" if preindex else "")
++    if extra and "</workspace_context>" in ctx_block:
+         ctx_block = ctx_block.replace(
+-            "</workspace_context>", f"{addendum}</workspace_context>", 1
++            "</workspace_context>", f"{extra}</workspace_context>", 1
+         )
+     return ctx_block + user_text
+ 

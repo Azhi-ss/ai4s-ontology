@@ -87,6 +87,9 @@ export async function runPanoramaV1ModularE2E(page: Page) {
   await page.getByTestId('builder-module-pill-M2').click();
   await expect(page.getByTestId('builder-module-mode-indicator')).toContainText('增量扩充');
   await page.getByTestId('builder-create-session-confirm').click();
+  if ((await page.getByTestId('btn-toggle-builder-sessions').getAttribute('aria-expanded')) !== 'true') {
+    await page.getByTestId('btn-toggle-builder-sessions').click();
+  }
   await expect(page.getByTestId('builder-session-list')).toContainText('[M2 制备与工艺]');
   await expect(page.getByTestId('builder-module-boundary-preview')).toBeVisible();
 
@@ -126,6 +129,7 @@ export async function runPanoramaV1ModularE2E(page: Page) {
   await expect(unbuiltCard.getByTestId('qa-redirect-goto-builder')).toBeVisible();
 
   // Verify `在全景图中查看 M5` deep-link highlights M5 in Panorama
+  await unbuiltCard.getByTestId('qa-redirect-toggle').click();
   await unbuiltCard.getByTestId('qa-redirect-view-panorama').click();
   await expect(page.getByTestId('nav-panorama')).toHaveAttribute('aria-current', 'page');
   await expect(page.getByTestId('panorama-highlight-banner')).toContainText('服役表现');

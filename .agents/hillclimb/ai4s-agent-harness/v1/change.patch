@@ -1,0 +1,410 @@
+diff --git a/backend/workbench/extraction/builder_commands.py b/backend/workbench/extraction/builder_commands.py
+index dcbd51d..ec374e1 100644
+--- a/backend/workbench/extraction/builder_commands.py
++++ b/backend/workbench/extraction/builder_commands.py
+@@ -16,6 +16,7 @@ from workbench.extraction.path_safety import (
+     safe_write_bytes_no_symlink,
+ )
+ from workbench.meta_schema.atlas_v1 import ATLAS_MODULE_BY_ID, module_tag, normalize_module_id
++from workbench.qa_engine.context_compactor import build_builder_workspace_preindex
+ 
+ BuilderSlashCommand = Literal["search", "build", "refine"]
+ BUILDER_SLASH_COMMANDS: tuple[str, ...] = ("/search", "/build", "/refine")
+@@ -109,6 +110,8 @@ def build_builder_workspace_context(
+     domain_name: str,
+     baseline_version: str,
+     target_module_id: str = "",
++    session_dir: Path | None = None,
++    draft_readonly: bool = False,
+ ) -> str:
+     """Build the first-turn workspace guide injected once at the start of a FreeHand Builder session."""
+     mode_desc = (
+@@ -159,8 +162,11 @@ def build_builder_workspace_context(
+         "3. **写稿必自检闭环**：",
+         "   - 凡被授权写入或修改 `draft.json`，必须在当轮沙箱内运行 `python3 extraction_cli.py validate`；",
+         "   - 必须修复至结构零错误（`exit 0`）后再结束本轮，严禁自动发布。",
+-        "</workspace_context>",
+     ]
++    preindex = build_builder_workspace_preindex(session_dir, draft_readonly=draft_readonly)
++    if preindex:
++        lines.extend(["", preindex])
++    lines.append("</workspace_context>")
+     return "\n".join(lines)
+ 
+ 
+diff --git a/backend/workbench/extraction/job_prompts_and_stub.py b/backend/workbench/extraction/job_prompts_and_stub.py
+index c52a380..d50ae4f 100644
+--- a/backend/workbench/extraction/job_prompts_and_stub.py
++++ b/backend/workbench/extraction/job_prompts_and_stub.py
+@@ -34,6 +34,10 @@ from workbench.meta_schema.models import (
+     OntologyBundle,
+ )
+ from workbench.meta_schema.verbatim_matcher import parse_structured_markdown
++from workbench.qa_engine.context_compactor import (
++    DEFAULT_TOOL_OUTPUT_MAX_CHARS,
++    wrap_provider_with_context_compactor,
++)
+ from workbench.qa_engine.freehand_adapter import _resolve_pricing_per_token
+ from workbench.qa_engine.freehand_runtime import agent as fh_agent
+ from workbench.qa_engine.freehand_runtime import calltrace as fh_trace
+@@ -457,7 +461,7 @@ def _prepare_freehand_extraction_agent(
+         },
+         "workdir": str(session_dir.resolve()),
+         "bash_timeout_s": bash_timeout_s,
+-        "tool_output_max_chars": 40000,
++        "tool_output_max_chars": DEFAULT_TOOL_OUTPUT_MAX_CHARS,
+         "status_line": True,
+         "max_turns": max_turns,
+         "max_cost_usd": max_cost_usd,
+@@ -518,6 +522,8 @@ def _prepare_freehand_extraction_agent(
+         agent.credentials = lambda force_refresh=False: (None, "none")  # type: ignore[method-assign]
+     if provider_override is not None:
+         agent.provider = provider_override
++    elif runtime_llm.online:
++        agent.provider = wrap_provider_with_context_compactor(agent.provider)
+     return agent
+ 
+ 
+diff --git a/backend/workbench/extraction/session_extraction_turn.py b/backend/workbench/extraction/session_extraction_turn.py
+index 7593114..002dbf7 100644
+--- a/backend/workbench/extraction/session_extraction_turn.py
++++ b/backend/workbench/extraction/session_extraction_turn.py
+@@ -469,7 +469,13 @@ def _run_single_freehand_session_turn(
+             has_harness_marker = file_sha256_no_symlink(session_dir, harness_marker_rel) is not None
+             if len(agent.items) == 0:
+                 ctx_block = build_builder_workspace_context(
+-                    mode=mode, domain_id=did, domain_name=dname, baseline_version=bver, target_module_id=t_mod,
++                    mode=mode,
++                    domain_id=did,
++                    domain_name=dname,
++                    baseline_version=bver,
++                    target_module_id=t_mod,
++                    session_dir=session_dir,
++                    draft_readonly=readonly_guarded,
+                 )
+                 prompt_to_send = f"{ctx_block}\n\n{turn_body}"
+                 safe_write_bytes_no_symlink(session_dir, harness_marker_rel, b"v2\n")
+diff --git a/backend/workbench/qa_engine/freehand_adapter.py b/backend/workbench/qa_engine/freehand_adapter.py
+index 484900d..c425fa2 100644
+--- a/backend/workbench/qa_engine/freehand_adapter.py
++++ b/backend/workbench/qa_engine/freehand_adapter.py
+@@ -19,6 +19,10 @@ from workbench.qa_engine.citation_verifier import (
+     reset_session_citations_file,
+     verify_turn_citations_json,
+ )
++from workbench.qa_engine.context_compactor import (
++    DEFAULT_TOOL_OUTPUT_MAX_CHARS,
++    wrap_provider_with_context_compactor,
++)
+ from workbench.qa_engine.eval_telemetry import (
+     build_done_sse_payload,
+     build_turn_metrics_and_telemetry,
+@@ -135,7 +139,7 @@ def build_freehand_config(
+         "compaction": {"enabled": True, "threshold_tokens": None, "reserve_tokens": 0, "keep_recent_tokens": 20000},
+         "workdir": str(session_dir.resolve()),
+         "bash_timeout_s": 30,
+-        "tool_output_max_chars": 40000,
++        "tool_output_max_chars": DEFAULT_TOOL_OUTPUT_MAX_CHARS,
+         "status_line": True,
+         "max_turns": max_turns,
+         "max_cost_usd": max_cost_usd,
+@@ -230,10 +234,12 @@ def prepare_freehand_agent(
+     if provider_override is not None:
+         agent.provider = provider_override
+     elif variant in ("v1", "v2") and runtime_llm.online:
+-        agent.provider = wrap_provider_with_retry(
+-            agent.provider,
+-            max_retries=4,
+-            deadline_monotonic=deadline_monotonic,
++        agent.provider = wrap_provider_with_context_compactor(
++            wrap_provider_with_retry(
++                agent.provider,
++                max_retries=4,
++                deadline_monotonic=deadline_monotonic,
++            )
+         )
+     return agent
+ 
+@@ -383,6 +389,7 @@ def stream_freehand_agent_chat(
+                 effective_scopes=effective_scopes,
+                 web_search_enabled=web_search_enabled,
+                 user_text=user_text,
++                session_dir=sdir,
+             )
+         else:
+             toggle_note = (
+diff --git a/backend/workbench/qa_engine/qa_contract_guard.py b/backend/workbench/qa_engine/qa_contract_guard.py
+index 6c309c0..789008c 100644
+--- a/backend/workbench/qa_engine/qa_contract_guard.py
++++ b/backend/workbench/qa_engine/qa_contract_guard.py
+@@ -13,6 +13,7 @@ from typing import Any
+ 
+ from workbench.meta_schema.atlas_v1 import normalize_module_id
+ from workbench.qa_engine.citation_verifier import verify_turn_citations_json
++from workbench.qa_engine.context_compactor import build_qa_workspace_preindex
+ from workbench.qa_engine.freehand_runtime import providers as fh_providers
+ from workbench.qa_engine.graph_loader import load_optional_bundle
+ from workbench.qa_engine.module_guard import (
+@@ -390,8 +391,9 @@ def compose_initial_submit_text(
+     effective_scopes: list[dict[str, str]],
+     web_search_enabled: bool,
+     user_text: str,
++    session_dir: Path | None = None,
+ ) -> str:
+-    """Build first-turn `<context>` + optional harness addendum + user prompt."""
++    """Build first-turn `<context>` + optional harness addendum + 0-token QA pre-index + user prompt."""
+     ctx_block = build_scopes_context_block(
+         effective_scopes, web_search_enabled=web_search_enabled
+     )
+@@ -400,9 +402,11 @@ def compose_initial_submit_text(
+         scopes=effective_scopes,
+         web_search_enabled=web_search_enabled,
+     )
+-    if addendum and "</workspace_context>" in ctx_block:
++    preindex = build_qa_workspace_preindex(session_dir) if variant in ("v1", "v2") else ""
++    extra = addendum + (f"\n{preindex}\n" if preindex else "")
++    if extra and "</workspace_context>" in ctx_block:
+         ctx_block = ctx_block.replace(
+-            "</workspace_context>", f"{addendum}</workspace_context>", 1
++            "</workspace_context>", f"{extra}</workspace_context>", 1
+         )
+     return ctx_block + user_text
+ 
+--- /dev/null	2026-12-27 16:18:48
++++ b/backend/workbench/qa_engine/context_compactor.py	2026-12-27 16:18:10
+@@ -0,0 +1,234 @@
++"""Zero-vendor-diff Before-Turn context compactor proxy and 0-token workspace pre-indexers."""
++
++from __future__ import annotations
++
++import json
++from pathlib import Path
++import re
++from typing import Any
++
++from workbench.extraction.review_proposal_normalizer import GROUPS
++
++DEFAULT_TOOL_OUTPUT_MAX_CHARS = 14000
++_ENT_KEY, _REL_KEY, _PROP_KEY, _PARAM_KEY = GROUPS
++_FOLDED_MARKER = "[folded prior tool output:"
++_PRIOR_CONV_RE = re.compile(r"(<prior_conversation>\n)(.*?)(\n</prior_conversation>)", re.DOTALL)
++_CONV_TURN_RE = re.compile(r"(?m)^\[(user|assistant)\]\s+")
++_DIAG_LINE_RE = re.compile(r"(?:ERROR|WARN|REJECTED|FAIL|exit_code:|Traceback|G0\d|G1[0-2])")
++
++
++def compact_prior_conversation_block(text: str, *, max_chars: int = 2400, keep_tail_turns: int = 2) -> str:
++    """Fold verbose historical multi-turn filler inside `<prior_conversation>` while keeping the last N turns verbatim."""
++    if not text or "<prior_conversation>" not in text:
++        return text
++
++    def _repl(match: re.Match[str]) -> str:
++        body = match.group(2)
++        if len(body) <= max_chars:
++            return match.group(0)
++        starts = [m.start() for m in _CONV_TURN_RE.finditer(body)]
++        if len(starts) <= keep_tail_turns:
++            head = body[: max_chars - 240].rstrip()
++            return f"{match.group(1)}{head}\n...[已折叠前序冗余上下文 {len(body) - len(head)} 字]...\n{match.group(3)}"
++        cut = starts[-keep_tail_turns]
++        omitted_turns = len(starts) - keep_tail_turns
++        tail = body[cut:].strip()
++        summary = (
++            f"[已折叠前 {omitted_turns} 轮历史巡检与背景对话（原 {cut} 字），以下保留最近 {keep_tail_turns} 轮完整上下文]\n"
++            f"{tail}"
++        )
++        return f"{match.group(1)}{summary}{match.group(3)}"
++
++    return _PRIOR_CONV_RE.sub(_repl, text)
++
++
++def fold_tool_output_text(text: str, *, threshold_chars: int = 900) -> tuple[str, int]:
++    """Fold a stale verbose tool result into a compact structured tombstone; returns (new_text, chars_saved)."""
++    if not text or len(text) <= threshold_chars or text.startswith(_FOLDED_MARKER):
++        return text, 0
++
++    lines = text.splitlines()
++    diag_lines: list[str] = []
++    for ln in lines:
++        s = ln.strip()
++        if s and _DIAG_LINE_RE.search(s):
++            diag_lines.append(s[:160])
++            if len(diag_lines) >= 3:
++                break
++
++    head = text[:240].strip()
++    tail = text[-120:].strip()
++    parts = [f"{_FOLDED_MARKER} {len(text)} chars -> kept compact summary]"]
++    parts.append(f"head: {head}")
++    if diag_lines:
++        parts.append("signals: " + " | ".join(diag_lines))
++    if tail and tail not in head:
++        parts.append(f"tail: {tail}")
++    folded = "\n".join(parts)
++    if len(folded) >= len(text):
++        return text, 0
++    return folded, len(text) - len(folded)
++
++
++class ContextCompactingProviderProxy:
++    """Before-Turn provider proxy folding stale tool outputs & bloated history without touching `freehand_runtime/`."""
++
++    def __init__(
++        self,
++        inner: Any,
++        *,
++        keep_recent_tools: int = 2,
++        fold_threshold_chars: int = 900,
++    ) -> None:
++        self._inner = inner
++        self._keep_recent_tools = max(1, int(keep_recent_tools))
++        self._fold_threshold_chars = max(300, int(fold_threshold_chars))
++
++    def __getattr__(self, name: str) -> Any:
++        return getattr(self._inner, name)
++
++    def _compact_agent_items(self, agent: Any) -> int:
++        items = getattr(agent, "items", None)
++        if not isinstance(items, list) or not items:
++            return 0
++        saved = 0
++        tool_indices: list[int] = []
++        for idx, it in enumerate(items):
++            if not isinstance(it, dict):
++                continue
++            role = it.get("role")
++            if role == "user" and isinstance(it.get("content"), str) and "<prior_conversation>" in it["content"]:
++                compacted = compact_prior_conversation_block(it["content"])
++                if len(compacted) < len(it["content"]):
++                    saved += len(it["content"]) - len(compacted)
++                    it["content"] = compacted
++            elif role == "tool" and isinstance(it.get("content"), str):
++                tool_indices.append(idx)
++
++        stale_cut = max(0, len(tool_indices) - self._keep_recent_tools)
++        folded_cnt = 0
++        for idx in tool_indices[:stale_cut]:
++            it = items[idx]
++            new_txt, delta = fold_tool_output_text(
++                str(it.get("content") or ""),
++                threshold_chars=self._fold_threshold_chars,
++            )
++            if delta > 0:
++                it["content"] = new_txt
++                saved += delta
++                folded_cnt += 1
++
++        if saved > 0 and hasattr(agent, "meta") and isinstance(agent.meta, dict):
++            agent.meta["compacted_tool_results"] = int(agent.meta.get("compacted_tool_results") or 0) + folded_cnt
++            agent.meta["compacted_chars_saved"] = int(agent.meta.get("compacted_chars_saved") or 0) + saved
++        return saved
++
++    def send(self, agent: Any, token: str | None, kind: str) -> dict[str, Any]:
++        self._compact_agent_items(agent)
++        return self._inner.send(agent, token, kind)
++
++
++def wrap_provider_with_context_compactor(
++    provider: Any,
++    *,
++    keep_recent_tools: int = 2,
++    fold_threshold_chars: int = 900,
++) -> Any:
++    """Wrap a FreeHand provider with Before-Turn context compaction (idempotent)."""
++    if isinstance(provider, ContextCompactingProviderProxy):
++        return provider
++    return ContextCompactingProviderProxy(
++        provider,
++        keep_recent_tools=keep_recent_tools,
++        fold_threshold_chars=fold_threshold_chars,
++    )
++
++
++def build_builder_workspace_preindex(
++    session_dir: Path | None,
++    *,
++    draft_readonly: bool = False,
++    max_chars: int = 1600,
++) -> str:
++    """Build a compact 0-token workspace outline for Builder turns (eliminating blind Turn 1-2 file dumps)."""
++    if session_dir is None or not session_dir.is_dir():
++        return ""
++    lines: list[str] = ["[0-Token 工作区预索引（免重复全量 cat 摸底）]"]
++    if draft_readonly:
++        lines.append("- ⚠️ [READONLY_TURN] 本轮为只读核对模式，`draft.json` 已受 0444 写保护，严禁尝试修改或写入草稿。")
++
++    # 1. Baseline ontology codes
++    base_path = session_dir / "baseline" / "ontology.json"
++    if base_path.is_file():
++        try:
++            b = json.loads(base_path.read_text(encoding="utf-8"))
++            ent_list = b.get(_ENT_KEY) or []
++            prm_list = b.get(_PARAM_KEY) or []
++            ent_codes = [str(x.get("code") or "") for x in ent_list if isinstance(x, dict)][:18]
++            prm_codes = [str(x.get("code") or "") for x in prm_list if isinstance(x, dict)][:12]
++            lines.append(
++                f"- 基线本体 `{b.get('domain_id', '')}@{b.get('version', '')}`：实体({len(ent_list)})={ent_codes}；指标({len(prm_list)})={prm_codes}"
++            )
++        except Exception:
++            pass
++
++    # 2. Mounted papers summary
++    mf_path = session_dir / "literature-manifest.json"
++    if mf_path.is_file():
++        try:
++            mf = json.loads(mf_path.read_text(encoding="utf-8"))
++            inc = [e for e in (mf.get("entries") or []) if isinstance(e, dict) and e.get("inclusion_status") == "included"]
++            if inc:
++                p_items = [f"{e.get('source_id')}({str(e.get('title') or '')[:42]})" for e in inc[:8]]
++                lines.append(f"- 已挂载入库文献({len(inc)}篇，可直接读 `papers/<source_id>.md`，无需再拉取)：" + "; ".join(p_items))
++        except Exception:
++            pass
++
++    # 3. Existing draft.json inventory
++    draft_path = session_dir / "draft.json"
++    if draft_path.is_file():
++        try:
++            d = json.loads(draft_path.read_text(encoding="utf-8"))
++            adds = d.get("additions") if isinstance(d, dict) else {}
++            if isinstance(adds, dict):
++                e_sum = [f"{x.get('code')}(parent={x.get('parent')},name={x.get('name')})" for x in (adds.get(_ENT_KEY) or []) if isinstance(x, dict)][:10]
++                r_sum = [str(x.get("code") or "") for x in (adds.get(_REL_KEY) or []) if isinstance(x, dict)][:6]
++                pr_sum = [f"{x.get('code')}(owners={x.get('owners')})" for x in (adds.get(_PROP_KEY) or []) if isinstance(x, dict)][:6]
++                pm_sum = [f"{x.get('code')}(units={x.get('units')})" for x in (adds.get(_PARAM_KEY) or []) if isinstance(x, dict)][:10]
++                lines.append(f"- 现有 `draft.json` 词项清单：实体={e_sum} | 关系={r_sum} | 属性={pr_sum} | 指标={pm_sum}")
++        except Exception:
++            pass
++
++    lines.append(
++        "- 契约速查：属性 `datatype` 仅允许 `xsd:string|xsd:decimal|xsd:integer|xsd:boolean|xsd:date|enum:A|B`（禁填 `xsd:double`）；指标 `units` 须为原文物理单位（无量纲填 `[\"1\"]`，禁填 `enum:...`）。"
++    )
++    out = "\n".join(lines)
++    return out[:max_chars] if len(out) > max_chars else out
++
++
++def build_qa_workspace_preindex(session_dir: Path | None, *, max_chars: int = 1000) -> str:
++    """Build a compact 0-token QA catalog outline so Turn 1 skips redundant `catalog` round-trips."""
++    if session_dir is None or not session_dir.is_dir():
++        return ""
++    cat_path = session_dir / "CATALOG.md"
++    if not cat_path.is_file():
++        return ""
++    try:
++        raw = cat_path.read_text(encoding="utf-8", errors="replace").strip()
++    except OSError:
++        return ""
++    if not raw:
++        return ""
++    snippet = raw[: max_chars - 80].rstrip()
++    suffix = "\n...(完整目录见工作区)" if len(raw) > max_chars - 80 else ""
++    return f"[0-Token 馆藏与模块状态速览（可直接检索/精读具体文献，免首轮重复查目录）]\n{snippet}{suffix}"
++
++
++__all__ = [
++    "ContextCompactingProviderProxy",
++    "DEFAULT_TOOL_OUTPUT_MAX_CHARS",
++    "build_builder_workspace_preindex",
++    "build_qa_workspace_preindex",
++    "compact_prior_conversation_block",
++    "fold_tool_output_text",
++    "wrap_provider_with_context_compactor",
++]

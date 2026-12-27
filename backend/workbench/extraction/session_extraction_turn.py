@@ -30,6 +30,7 @@ from workbench.extraction.builder_guard_and_heal import (
 from workbench.extraction.job_manager import (
     ExtractionMode,
     _prepare_freehand_extraction_agent,
+    build_extraction_request_extra,
     extraction_job_manager,
     resolve_extraction_llm,
 )
@@ -59,12 +60,13 @@ from workbench.extraction.session_target_and_vault import (
     _validate_explicit_cold_start_slug,
 )
 from workbench.extraction.session_turn_finalize import finalize_completed_session_turn
+from workbench.extraction.session_upload_helper import format_builder_uploaded_files_context
 from workbench.extraction.literature_service import validate_domain_slug
 from workbench.extraction.module_boundary import format_locked_topic_title
 from workbench.governance.store import read_literature_manifest, utc_now_iso
 from workbench.plugin_host.bundle_importer import build_empty_baseline_bundle
 from workbench.qa_engine.freehand_runtime import agent as fh_agent
-from workbench.qa_engine.llm_config import RuntimeLlmConfig
+from workbench.qa_engine.llm_config import RuntimeLlmConfig, resolve_whitelisted_model_override
 
 
 def _run_single_freehand_session_turn(
@@ -77,6 +79,7 @@ def _run_single_freehand_session_turn(
     user_text: str,
     action: TurnAction,
     selected_candidate_ids: list[str] | None,
+    model_id: str | None = None,
     direct_bypass: bool,
     use_stub: bool,
     stub_delay_ms: int,
@@ -142,6 +145,13 @@ def _run_single_freehand_session_turn(
         )
         if not has_selected_cand and not has_readable_mat:
             raise ValueError("请至少勾选 1 篇候选文献或上传可读本地 PDF/XML 全文后再开始建本体。")
+
+    # Validate explicit whitelisted model_id BEFORE acquiring lock or mutating messages (P2-2)
+    explicit_model_cfg: RuntimeLlmConfig | None = None
+    if model_id and model_id.strip():
+        explicit_model_cfg = resolve_whitelisted_model_override(data_dir, model_id)
+        if not explicit_model_cfg.online:
+            use_stub = True
 
     lock_id = turn_id or f"{sid}-turn-{uuid.uuid4().hex[:6]}"
     now_iso = utc_now_iso()
@@ -327,7 +337,11 @@ def _run_single_freehand_session_turn(
             effective_provider = provider_override
             model_tag = "test:scripted-test"
         else:
-            runtime_llm, request_extra = resolve_extraction_llm(data_dir)
+            if explicit_model_cfg is not None:
+                runtime_llm = explicit_model_cfg
+                request_extra = build_extraction_request_extra(runtime_llm.model)
+            else:
+                runtime_llm, request_extra = resolve_extraction_llm(data_dir)
             if not runtime_llm.online or not runtime_llm.api_key or not runtime_llm.base_url:
                 raise RuntimeError(
                     "当前未配置可用的在线大模型 API 通道（请检查 WORKBENCH_LLM_* 或 ~/.pi/agent/models.json）。"
@@ -465,6 +479,11 @@ def _run_single_freehand_session_turn(
                 if effective_cmd is not None
                 else user_text
             )
+            uploaded_ctx = format_builder_uploaded_files_context(
+                session_dir, list(materials_by_sid.values())
+            )
+            if uploaded_ctx:
+                turn_body = f"{uploaded_ctx}\n\n{turn_body}"
             harness_marker_rel = ".state/harness_v2"
             has_harness_marker = file_sha256_no_symlink(session_dir, harness_marker_rel) is not None
             if len(agent.items) == 0:

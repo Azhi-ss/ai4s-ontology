@@ -291,6 +291,9 @@ def build_bwrap_argv(
             args.extend(["--ro-bind", "/dev/null", str(denied)])
 
     args.extend(["--bind", str(sess_real), str(sess_real)])
+    uploads_dir = sess_real / "uploads"
+    if uploads_dir.is_dir():
+        args.extend(["--ro-bind", str(uploads_dir), str(uploads_dir)])
     for ro_name in ("CATALOG.md", "qa_search.py", "qa_cite.py"):
         ro_file = sess_real / ro_name
         if ro_file.exists():
@@ -394,6 +397,9 @@ def build_strict_docker_argv(
     extra_mounts, extra_envs = _build_docker_scope_args(data_real, allowed_scopes)
     dotenv_mounts = _build_docker_dotenv_args(repo_real)
     ro_session_mounts: list[str] = []
+    uploads_dir = sess_real / "uploads"
+    if uploads_dir.is_dir() and not uploads_dir.is_symlink():
+        ro_session_mounts.extend(["-v", f"{uploads_dir}:/session/uploads:ro"])
     for ro_name in ("CATALOG.md", "qa_search.py", "qa_cite.py"):
         ro_file = sess_real / ro_name
         if ro_file.is_file() and not ro_file.is_symlink():

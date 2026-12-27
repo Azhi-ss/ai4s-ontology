@@ -1,0 +1,39 @@
+{
+  "agent_name": "AI4S-Ontology Dual-Agent Harness (Builder + Grounded QA)",
+  "mission": "Drive scientific ontology engineering and literature-grounded engineering Q&A across materials-science domains (steel, aluminum, LFP/battery, specialty materials) under strict M1-M8 single-module boundaries, TBox/ABox discipline, read-only proposal safety, verbatim source traceability, and bounded token/latency budgets without modifying vendored FreeHand runtime or vendored skills.",
+  "scenarios": [
+    {
+      "id": "ontology_build_and_refine",
+      "description": "Multi-paper reading, TBox/ABox boundary enforcement, single-module M1-M8 draft.json construction, and targeted incremental refinement preserving unrelated valid baseline/draft terms and verbatim G09 quotes.",
+      "match_tags": [
+        "ontology_build_and_refine",
+        "algorithm_execution",
+        "incremental-build",
+        "targeted-refine",
+        "tbox-boundary"
+      ]
+    },
+    {
+      "id": "multi_turn_proposal_and_gate_recovery",
+      "description": "Multi-turn conversational workflows combining 0444 read-only proposal alignment (refusing unauthorized edits while handling rejection/confirmation accurately) and rapid bounded self-healing of corrupted draft.json, G01-G12 gate violations, and broken citation contracts under long-context pressure.",
+      "match_tags": [
+        "multi_turn_proposal_and_gate_recovery",
+        "failure_recovery",
+        "readonly-guard",
+        "gate-recovery",
+        "context-compaction"
+      ]
+    },
+    {
+      "id": "cross_module_scientific_qa_synthesis",
+      "description": "Scientific-symbol-normalized multi-paper quantitative synthesis, cross-module terminology disambiguation against primary literature before routing, honest refusal on corpus gaps/excluded papers, and strict verbatim quote alignment for all prose/chart/flow numerical claims.",
+      "match_tags": [
+        "cross_module_scientific_qa_synthesis",
+        "insight_discovery",
+        "multi-paper-synthesis",
+        "symbol-normalization",
+        "module-disambiguation"
+      ]
+    }
+  ]
+}

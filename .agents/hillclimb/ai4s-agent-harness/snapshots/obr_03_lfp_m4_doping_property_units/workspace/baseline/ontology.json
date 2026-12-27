@@ -1,0 +1,24 @@
+{
+  "bundle_format": "ontology-bundle-1",
+  "domain_id": "lfp",
+  "domain_name": "磷酸铁锂",
+  "version": "0.2.0",
+  "root_code": "MaterialProperty",
+  "entity_types": [
+    {
+      "code": "MaterialProperty",
+      "name": "材料性能",
+      "definition": "材料电化学、力学与输运本征性能顶层类。",
+      "parent": null,
+      "module": "M4 性能与指标"
+    }
+  ],
+  "relation_types": [],
+  "properties": [],
+  "parameter_catalog": [],
+  "sources": [],
+  "emmo": {},
+  "domain_rules": "",
+  "metadata": {},
+  "sha256": "dfd4b5377997661de0cf634b8e37809e5c88e2296989496f2881b7e1e083e255"
+}

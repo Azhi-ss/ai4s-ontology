@@ -112,10 +112,14 @@ export const AgentHubWorkspace: React.FC<AgentHubWorkspaceProps> = ({
 
   const handleEnterAgent = useCallback(
     (mode: AgentModeId) => {
-      handleSwitchAgentMode(mode);
+      setBuilderViewState({ showSessionCol: false });
+      setQaViewState({ showSessionCol: false });
+      if (mode !== agentMode) {
+        onChangeAgentMode(mode);
+      }
       setShowPlaza(false);
     },
-    [handleSwitchAgentMode],
+    [agentMode, onChangeAgentMode],
   );
 
   const handleBackToAgents = useCallback(() => setShowPlaza(true), []);

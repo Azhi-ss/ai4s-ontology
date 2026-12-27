@@ -1,0 +1,398 @@
+/* ============================================================================
+ * Gemini-style Scholarly Atlas Pill Composer (SA-20, SA-21)
+ * Ivory surface, warm hairline border, embedded + upload, upward model select,
+ * circular send/stop icon button. Zero hardcoded hex colors.
+ * ========================================================================== */
+
+.agent-pill-composer-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 16px 14px;
+  flex-shrink: 0;
+}
+
+.qa-home-stage .agent-pill-composer-form {
+  padding: 0;
+}
+
+.agent-pill-top-accessory {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.agent-pill-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px 8px 14px;
+  border-radius: 22px;
+  border: 1px solid var(--line-strong);
+  background: var(--bg-panel);
+  box-shadow: var(--shadow-subtle);
+  transition: border-color var(--motion-fast) ease, box-shadow var(--motion-fast) ease, background var(--motion-fast) ease;
+}
+
+.agent-pill-shell:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 2px 12px var(--sa-series-celadon-fill);
+}
+
+.agent-pill-composer-form.is-drag-active .agent-pill-shell {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+/* Attachment chips bar at top of pill */
+.agent-pill-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 2px 6px;
+  border-bottom: 1px solid var(--sa-subtle-line);
+}
+
+.agent-pill-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: min(240px, 100%);
+  padding: 3px 8px 3px 6px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--line);
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.agent-pill-chip.is-pending {
+  border-style: dashed;
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+}
+
+.agent-pill-chip.is-warning {
+  border-color: var(--warning-border);
+  background: var(--warning-soft);
+}
+
+.agent-pill-chip-fmt {
+  flex: 0 0 auto;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+.agent-pill-chip-name,
+button.agent-pill-chip-name-btn {
+  display: block;
+  flex: 0 1 auto;
+  min-width: 0;
+  min-height: 0;
+  line-height: 18px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-primary);
+}
+
+button.agent-pill-chip-name-btn {
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+}
+
+button.agent-pill-chip-name-btn:hover:not(:disabled) {
+  color: var(--accent);
+  background: transparent;
+  border-color: transparent;
+  text-decoration: underline;
+}
+
+.agent-pill-chip-meta {
+  flex: 0 0 auto;
+  font-size: 11px;
+  color: var(--text-tertiary);
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+button.agent-pill-chip-remove {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  min-width: 18px;
+  min-height: 18px;
+  padding: 0;
+  border: none;
+  border-radius: 9999px;
+  background: transparent;
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background var(--motion-fast) ease, color var(--motion-fast) ease;
+}
+
+button.agent-pill-chip-remove:hover:not(:disabled) {
+  background: var(--bg-hover);
+  border-color: transparent;
+  color: var(--danger);
+}
+
+/* Borderless adaptive textarea inside pill */
+.agent-pill-textarea {
+  width: 100%;
+  min-height: 44px;
+  max-height: 180px;
+  padding: 4px 2px;
+  border: none !important;
+  outline: none !important;
+  box-shadow: none !important;
+  resize: none;
+  background: transparent !important;
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 22px;
+  overflow-y: auto;
+}
+
+.agent-pill-textarea::placeholder {
+  color: var(--text-tertiary);
+}
+
+/* Embedded bottom tool row */
+.agent-pill-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 2px;
+}
+
+.agent-pill-toolbar-left,
+.agent-pill-toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.agent-pill-plus-btn {
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  min-height: 34px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 9999px;
+  background: transparent;
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background var(--motion-fast) ease, color var(--motion-fast) ease, border-color var(--motion-fast) ease;
+}
+
+.agent-pill-plus-btn:hover:not(:disabled),
+.agent-pill-plus-btn.is-open {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.agent-pill-plus-btn:focus-visible {
+  outline: 2px solid var(--copper-focus);
+  outline-offset: 1px;
+}
+
+.agent-pill-plus-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.agent-pill-uploading-hint {
+  font-size: 12px;
+  color: var(--accent);
+}
+
+/* Compact borderless ghost trigger for inline model select */
+.atlas-select-trigger.agent-pill-model-select {
+  height: 30px;
+  min-height: 30px;
+  max-width: 196px;
+  padding: 0 9px;
+  border: 1px solid transparent;
+  border-radius: 9999px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 500;
+  gap: 5px;
+}
+
+.atlas-select-trigger.agent-pill-model-select:hover:not(:disabled),
+.atlas-select-trigger.agent-pill-model-select.is-open {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+  border-color: var(--line);
+}
+
+/* Circular send / stop icon button */
+.agent-pill-submit-btn {
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  min-height: 34px;
+  padding: 0;
+  border: none;
+  border-radius: 9999px;
+  background: var(--accent);
+  color: var(--sa-on-accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background var(--motion-fast) ease, opacity var(--motion-fast) ease;
+}
+
+.agent-pill-submit-btn:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+.agent-pill-submit-btn:disabled {
+  background: var(--bg-bubble);
+  color: var(--text-disabled);
+  cursor: not-allowed;
+}
+
+.agent-pill-submit-btn.is-stop {
+  background: var(--danger);
+  color: var(--sa-on-accent);
+}
+
+.agent-pill-submit-btn.is-stop:hover:not(:disabled) {
+  opacity: 0.9;
+}
+
+.agent-pill-submit-btn:focus-visible {
+  outline: 2px solid var(--copper-focus);
+  outline-offset: 2px;
+}
+
+/* Upload popover above + button */
+.agent-pill-upload-popover {
+  position: fixed;
+  z-index: 1200;
+  min-width: 232px;
+  padding: 5px;
+  border-radius: var(--radius-panel);
+  border: 1px solid var(--line-strong);
+  background: var(--bg-panel);
+  box-shadow: var(--sa-popover-shadow);
+}
+
+.agent-pill-upload-option {
+  width: 100%;
+  padding: 8px 10px;
+  border: none;
+  border-radius: var(--radius-inner);
+  background: transparent;
+  color: var(--text-primary);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--motion-fast) ease;
+}
+
+.agent-pill-upload-option:hover,
+.agent-pill-upload-option:focus-visible {
+  background: var(--bg-hover);
+  outline: none;
+}
+
+.agent-pill-upload-option-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.agent-pill-upload-option-text strong {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.agent-pill-upload-option-text span {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+@media (min-width: 761px) and (max-width: 1180px) {
+  .agent-hub-body.with-sessions .with-canvas .agent-pill-composer-form {
+    padding: 6px 10px 10px;
+  }
+
+  .builder-clean-root .agent-hub-body.with-sessions .with-canvas .agent-pill-composer-form {
+    padding: 2px 0 0;
+  }
+
+  .agent-hub-body.with-sessions .with-canvas .agent-pill-shell {
+    padding: 8px 10px 6px 12px;
+  }
+
+  .agent-hub-body.with-sessions .with-canvas .agent-pill-toolbar {
+    gap: 4px;
+  }
+
+  .agent-hub-body.with-sessions .with-canvas .atlas-select-trigger.agent-pill-model-select {
+    max-width: 142px;
+    padding: 0 7px;
+    font-size: 12px;
+  }
+
+  .agent-hub-body.with-sessions .with-canvas .qa-web-search-pill {
+    padding: 4px 8px;
+    font-size: 12px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .agent-hub-body.with-sessions .with-canvas .builder-slash-pill {
+    padding: 3px 8px;
+    font-size: 12px;
+    min-height: 28px;
+  }
+}
+
+@media (max-width: 720px) {
+  .agent-pill-composer-form {
+    padding: 6px 10px 10px;
+  }
+
+  .agent-pill-textarea {
+    font-size: 16px;
+  }
+
+  .atlas-select-trigger.agent-pill-model-select {
+    max-width: 140px;
+  }
+}

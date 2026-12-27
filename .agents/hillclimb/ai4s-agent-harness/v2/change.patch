@@ -1,0 +1,425 @@
+diff --git a/backend/tests/test_harness_evolve_hooks.py b/backend/tests/test_harness_evolve_hooks.py
+new file mode 100644
+index 0000000..03e5a12
+--- /dev/null
++++ b/backend/tests/test_harness_evolve_hooks.py
+@@ -0,0 +1,131 @@
++"""Offline unit tests for harness-evolve v2 (qa_turn_controller & bounded turn self-heal)."""
++
++from __future__ import annotations
++
++from pathlib import Path
++import queue
++import threading
++import time
++from typing import Any
++
++from workbench.qa_engine.freehand_adapter import run_agent_with_contract_heal
++from workbench.qa_engine.qa_turn_controller import (
++    detect_qa_output_anomalies,
++    resolve_qa_reasoning_effort,
++    wrap_tool_handlers_with_stall_breaker,
++)
++
++
++def test_resolve_qa_reasoning_effort_glm54_safety() -> None:
++    assert resolve_qa_reasoning_effort("glm-5.4") == "low"
++    assert resolve_qa_reasoning_effort("GLM-5.4", "medium") == "low"
++    assert resolve_qa_reasoning_effort("glm-5.4", "none") == "low"
++    assert resolve_qa_reasoning_effort("glm-5.4", "high") == "high"
++    assert resolve_qa_reasoning_effort("qwen4-max") == "medium"
++    assert resolve_qa_reasoning_effort("qwen4-max", "none") is None
++
++
++def test_stall_breaker_caches_duplicates_and_flags_k2_zero_hits() -> None:
++    call_count = 0
++
++    def _fake_read(args: dict[str, Any], _idx: int) -> str:
++        nonlocal call_count
++        call_count += 1
++        return "0 命中：在已锁定领域未检索到匹配内容。"
++
++    wrapped = wrap_tool_handlers_with_stall_breaker({"library_read": _fake_read}, zero_hit_threshold=2)
++    fn = wrapped["library_read"]
++
++    r1 = fn({"action": "search", "query": "q1"}, 1)
++    assert "熔断提示" not in r1
++    r1_dup = fn({"action": "search", "query": "q1"}, 2)
++    assert "重复调用拦截" in r1_dup
++    assert call_count == 1
++    r2 = fn({"action": "search", "query": "q2"}, 3)
++    assert "K-strike 零命中熔断提示" in r2
++    assert call_count == 2
++
++
++def test_detect_qa_output_anomalies_and_bounded_heal(tmp_path: Path) -> None:
++    dup_para = (
++        "这是一段用于测试重复段落检测的较长工程分析正文内容，包含充分的中文词汇与工艺参数描述，"
++        "用于验证当模型意外重复输出整段分析时能够被确定性契约门禁准确拦截。"
++    )
++    bad_ans = (
++        f"{dup_para}\n\n{dup_para}\n\n"
++        "```qa-chart\n"
++        '{"title":"T","x_axis":["A","B"],"series":[{"name":"S","data":[502,695]}]}\n'
++        "```\n\n```json\n{}\n```"
++    )
++    cites = [{"ref": 1, "source_type": "library", "quote_kind": "verbatim_quote", "quote": "Peak strength reached 502 MPa."}]
++    anoms = detect_qa_output_anomalies(answer_text=bad_ans, verified_citations=cites, redirect_objs=[])
++    joined = " | ".join(anoms)
++    assert "empty_code_block" in joined
++    assert "duplicated_prose" in joined
++    assert "ungrounded_chart_numbers" in joined and "695" in joined
++
++    leaky_refusal = "当前所选领域的入库文献未涉及该工艺，仅有 550 °C 保温 3 h 的热解路线。"
++    ref_anoms = detect_qa_output_anomalies(answer_text=leaky_refusal, verified_citations=[], redirect_objs=[])
++    assert any("refusal_padded_with_unrelated_numbers" in x for x in ref_anoms)
++
++    synthetic_scope = [{"domain_id": "demo_domain", "version": "1.0.0", "module_id": "M1"}]
++
++    class _HealAgent:
++        def __init__(self, first_reply: str) -> None:
++            self.cfg: dict[str, Any] = {"max_turns": 12}
++            self.seen_max_turns: list[int] = []
++            self._first_reply = first_reply
++
++        def submit(self, prompt: str) -> tuple[str, str]:
++            self.seen_max_turns.append(int(self.cfg["max_turns"]))
++            if len(self.seen_max_turns) == 1:
++                return "replied", self._first_reply
++            return "replied", "修复后的干净回答。"
++
++    ag = _HealAgent("结论 [99]")
++    st, ans, healed, issues = run_agent_with_contract_heal(
++        agent=ag,
++        submit_text="q",
++        variant="v2",
++        is_offline=False,
++        cancel_ev=threading.Event(),
++        emitted_chunks=[],
++        ev_queue=queue.Queue(),
++        data_dir=tmp_path,
++        session_dir=tmp_path,
++        persisted_scopes=synthetic_scope,
++        corpus_dir=None,
++        web_search_enabled=False,
++        bridge=None,
++        primary_mod="M1",
++        default_max_turns=12,
++        deadline_monotonic=time.monotonic() + 60.0,
++    )
++    assert healed is True
++    assert ag.seen_max_turns == [12, 4]
++    assert ag.cfg["max_turns"] == 12
++    assert "修复后的干净回答" in ans
++
++    # Tight deadline (<18s remaining) skips heal cleanly and surfaces integrated anomaly issue
++    ag2 = _HealAgent(leaky_refusal)
++    st2, ans2, healed2, issues2 = run_agent_with_contract_heal(
++        agent=ag2,
++        submit_text="q",
++        variant="v2",
++        is_offline=False,
++        cancel_ev=threading.Event(),
++        emitted_chunks=[],
++        ev_queue=queue.Queue(),
++        data_dir=tmp_path,
++        session_dir=tmp_path,
++        persisted_scopes=synthetic_scope,
++        corpus_dir=None,
++        web_search_enabled=False,
++        bridge=None,
++        primary_mod="M1",
++        default_max_turns=12,
++        deadline_monotonic=time.monotonic() + 10.0,
++    )
++    assert healed2 is False
++    assert st2 == "replied"
++    assert any("refusal_padded_with_unrelated_numbers" in x for x in issues2)
+diff --git a/backend/workbench/qa_engine/freehand_adapter.py b/backend/workbench/qa_engine/freehand_adapter.py
+index 484900d..39c00e0 100644
+--- a/backend/workbench/qa_engine/freehand_adapter.py
++++ b/backend/workbench/qa_engine/freehand_adapter.py
+@@ -51,6 +51,10 @@ from workbench.qa_engine.qa_contract_guard import (
+     wrap_provider_with_retry,
+ )
+ from workbench.qa_engine.qa_native_tools import build_v2_native_tools
++from workbench.qa_engine.qa_turn_controller import (
++    resolve_qa_reasoning_effort,
++    wrap_tool_handlers_with_stall_breaker,
++)
+ from workbench.qa_engine.sandbox import (
+     build_strict_env,
+     detect_sandbox_status,
+@@ -117,9 +121,7 @@ def build_freehand_config(
+         bridge_socket_path=bridge_socket_path,
+     )
+     effort_env = (os.environ.get("ONTOLOGY_LLM_REASONING_EFFORT") or "").strip()
+-    reasoning_effort: str | None = effort_env if effort_env else "medium"
+-    if reasoning_effort.lower() in {"none", "null", "off"}:
+-        reasoning_effort = None
++    reasoning_effort = resolve_qa_reasoning_effort(runtime_llm.model, effort_env)
+ 
+     return {
+         "model": runtime_llm.model,
+@@ -205,7 +207,7 @@ def prepare_freehand_agent(
+             bridge=bridge, is_offline=is_offline,
+         )
+         agent.extra_tools = extra_specs
+-        agent.tool_handlers.update(extra_handlers)
++        agent.tool_handlers.update(wrap_tool_handlers_with_stall_breaker(extra_handlers))
+     else:
+         agent.extra_tools = []
+     agent.bash_argv_wrapper = make_freehand_bash_wrapper(
+diff --git a/backend/workbench/qa_engine/qa_contract_guard.py b/backend/workbench/qa_engine/qa_contract_guard.py
+index 6c309c0..80a6ffb 100644
+--- a/backend/workbench/qa_engine/qa_contract_guard.py
++++ b/backend/workbench/qa_engine/qa_contract_guard.py
+@@ -13,6 +13,7 @@ from typing import Any
+ 
+ from workbench.meta_schema.atlas_v1 import normalize_module_id
+ from workbench.qa_engine.citation_verifier import verify_turn_citations_json
++from workbench.qa_engine.qa_turn_controller import detect_qa_output_anomalies
+ from workbench.qa_engine.freehand_runtime import providers as fh_providers
+ from workbench.qa_engine.graph_loader import load_optional_bundle
+ from workbench.qa_engine.module_guard import (
+@@ -283,6 +284,13 @@ def check_qa_turn_contract(
+                 "仅简洁诚实说明检索情况与馆藏未涉及；若馆藏实际包含所问数据，请直接作答而非宣称未涉及。"
+             )
+ 
++    issues.extend(
++        detect_qa_output_anomalies(
++            answer_text=answer,
++            verified_citations=citations,
++            redirect_objs=redirect_objs,
++        )
++    )
+     return issues
+ 
+ 
+@@ -301,7 +309,8 @@ def build_contract_repair_prompt(
+     )
+     mod_hint = f"（当前锁定模块：{locked_module_id}）" if locked_module_id else ""
+     return (
+-        f"[harness 终态契约自检未通过{mod_hint}] 发现以下客观契约问题，请完成最后 1 次修复并输出**完整、干净的最终中文回答**（不要提及本次自检或任何内部工具/文件名）：\n"
++        f"[harness 终态契约自检未通过{mod_hint}] 发现以下客观契约问题，请完成最后 1 次修复并输出**完整、干净的最终中文回答**"
++        "（严禁提及本次自检、内部工具/文件名或任何已删除的错误数值，严禁附带空代码块或修订说明）：\n"
+         f"{bullet_lines}\n"
+         f"修复提示：{cite_hint}完成后直接给出最终完整正文。"
+     )
+@@ -460,21 +469,28 @@ def run_agent_with_contract_heal(
+     )
+     if not issues or cancel_ev.is_set():
+         return st, summary, False, []
+-    if deadline_monotonic is not None and (deadline_monotonic - time.monotonic()) <= 1.0:
+-        raise TimeoutError("QA turn hard deadline exhausted before contract self-heal")
++    if deadline_monotonic is not None:
++        rem = deadline_monotonic - time.monotonic()
++        if rem <= 1.0:
++            raise TimeoutError("QA turn hard deadline exhausted before contract self-heal")
++        if rem < 18.0:
++            return st, summary, False, issues
+ 
+     emitted_chunks.clear()
+     ev_queue.put(
+         sse_frame("reset", {"reason": "contract_self_heal", "issues": issues})
+     )
+     prev_max = int(agent.cfg.get("max_turns") or default_max_turns)
+-    agent.cfg["max_turns"] = max(prev_max, 4)
++    agent.cfg["max_turns"] = min(prev_max, 4)
+     heal_prompt = build_contract_repair_prompt(
+         issues,
+         variant=variant,
+         locked_module_id=primary_mod or None,
+     )
+-    st2, summary2 = agent.submit(heal_prompt)
++    try:
++        st2, summary2 = agent.submit(heal_prompt)
++    finally:
++        agent.cfg["max_turns"] = prev_max
+     return st2, summary2, True, issues
+ 
+ 
+diff --git a/backend/workbench/qa_engine/qa_turn_controller.py b/backend/workbench/qa_engine/qa_turn_controller.py
+new file mode 100644
+index 0000000..ae917ce
+--- /dev/null
++++ b/backend/workbench/qa_engine/qa_turn_controller.py
+@@ -0,0 +1,178 @@
++"""Model-aware QA reasoning-tier routing, K-strike zero-hit circuit-breaker, and 0-token output anomaly checks."""
++
++from __future__ import annotations
++
++import json
++import re
++from typing import Any, Callable
++
++_ALWAYS_THINK_GLM_RE = re.compile(r"glm-(?:5\.[3-9]|[6-9])", re.I)
++_FENCED_RE = re.compile(r"```([a-zA-Z0-9_-]*)[ \t]*\n(.*?)```", re.DOTALL)
++_NUM_RE = re.compile(r"\b\d+(?:\.\d+)?\b")
++_REFUSAL_LEAD_RE = re.compile(
++    r"(?:未涉及|未收录|没有记载|未见记载|无任何记载|未覆盖|没有[^。\n]{0,20}(?:原文|研究|数据|报道|文献|记录|成分标准))"
++)
++_REFUSAL_PHYS_NUM_RE = re.compile(
++    r"\b\d+(?:\.\d+)?\s*(?:°\s*C|◦\s*C|℃|K|MPa|GPa|HV|J/mg|mAh/g|S/cm|min|h|°C/min|mm/s|mm/min|%)\b",
++    re.I,
++)
++
++
++def resolve_qa_reasoning_effort(model_name: str, env_override: str = "") -> str | None:
++    """Resolve valid reasoning_effort per model family; maps always-thinking GLM-5.3+ safely to `low`."""
++    low_model = (model_name or "").strip().lower()
++    raw = (env_override or "").strip().lower()
++
++    if _ALWAYS_THINK_GLM_RE.search(low_model):
++        # Upstream GLM-5.3/5.4 gateways reject `medium` and `none`/`off` with HTTP 400; only low/high/max are valid.
++        if raw in {"low", "high", "max"}:
++            return raw
++        return "low"
++
++    if not raw:
++        return "medium"
++    if raw in {"none", "null", "off"}:
++        return None
++    return raw
++
++
++def wrap_tool_handlers_with_stall_breaker(
++    tool_handlers: dict[str, Callable[[dict[str, Any], int], str]],
++    *,
++    zero_hit_threshold: int = 2,
++) -> dict[str, Callable[[dict[str, Any], int], str]]:
++    """Wrap QA native tool handlers with a K-strike zero-hit circuit-breaker and exact duplicate-call cache."""
++    if not tool_handlers or "library_read" not in tool_handlers:
++        return tool_handlers
++
++    orig_read = tool_handlers["library_read"]
++    state: dict[str, Any] = {"zero_hits": 0, "cache": {}}
++
++    def _guarded_library_read(args: dict[str, Any], call_idx: int) -> str:
++        cache_key = json.dumps(args or {}, sort_keys=True, ensure_ascii=False)
++        if cache_key in state["cache"]:
++            prev = state["cache"][cache_key]
++            return (
++                f"[harness 重复调用拦截] 参数与本轮先前调用完全一致，请直接复用已返回结果，勿重复检索。\n"
++                f"上次摘要：{prev[:220]}"
++            )
++
++        out = orig_read(args, call_idx)
++        state["cache"][cache_key] = out
++
++        action = str((args or {}).get("action") or "").strip().lower()
++        if action == "search":
++            if out.startswith("0 命中"):
++                state["zero_hits"] += 1
++                if state["zero_hits"] >= zero_hit_threshold:
++                    out += (
++                        "\n[harness K-strike 零命中熔断提示] 已连续多次检索 0 命中："
++                        "若目标工艺、牌号或标准号确实不在当前入库文献中，请立即停止检索，"
++                        "调用 `submit_citations(citations=[])` 并直接简洁诚实拒答；"
++                        "严禁继续翻阅无关文献或在拒答正文中粘贴无关路线的具体温度、时长、速率或配比数值。"
++                    )
++            else:
++                state["zero_hits"] = 0
++        return out
++
++    wrapped = dict(tool_handlers)
++    wrapped["library_read"] = _guarded_library_read
++    return wrapped
++
++
++def _norm_num(raw: str) -> str:
++    try:
++        v = float(raw)
++        return str(int(v)) if v.is_integer() else f"{v:g}"
++    except ValueError:
++        return raw.strip()
++
++
++def detect_qa_output_anomalies(
++    *,
++    answer_text: str,
++    verified_citations: list[dict[str, Any]],
++    redirect_objs: list[dict[str, Any]],
++) -> list[str]:
++    """Sub-5ms 0-token structural checks: empty fences, duplicated paragraphs, ungrounded charts, leaky refusals."""
++    issues: list[str] = []
++    answer = (answer_text or "").strip()
++    if not answer:
++        return issues
++
++    # 1. Empty / stray JSON code fences (e.g. ```json {}```)
++    for m in _FENCED_RE.finditer(answer):
++        lang = m.group(1).strip().lower()
++        body = m.group(2).strip()
++        if lang in ("json", "") and body in ("", "{}", "[]"):
++            issues.append(
++                "empty_code_block: 回答末尾包含多余的空代码块（如 ```json {}```），请彻底删除并仅输出干净正文。"
++            )
++            break
++
++    # 2. Duplicated paragraphs (>= 60 chars, Jaccard >= 0.85)
++    prose = _FENCED_RE.sub("", answer).strip()
++    paras = [re.sub(r"\s+", " ", p).strip() for p in re.split(r"\n\s*\n", prose) if len(p.strip()) >= 60]
++    seen: list[str] = []
++    for p in paras:
++        dup_hit = False
++        a_toks = set(re.findall(r"[\u4e00-\u9fff]{2}|[a-zA-Z0-9]+", p.lower()))
++        for prev in seen:
++            if p == prev:
++                dup_hit = True
++                break
++            b_toks = set(re.findall(r"[\u4e00-\u9fff]{2}|[a-zA-Z0-9]+", prev.lower()))
++            if a_toks and b_toks and (len(a_toks & b_toks) / max(1, len(a_toks | b_toks))) >= 0.85:
++                dup_hit = True
++                break
++        if dup_hit:
++            issues.append("duplicated_prose: 检测到重复粘贴的正文段落，请去重后仅输出一份精炼完整回答。")
++            break
++        seen.append(p)
++
++    # 3. Chart numeric grounding against verified verbatim quotes
++    ver_quotes = [
++        str(c.get("quote") or "")
++        for c in (verified_citations or [])
++        if isinstance(c, dict) and c.get("source_type") == "library" and c.get("quote_kind") == "verbatim_quote"
++    ]
++    quote_nums = {_norm_num(n) for q in ver_quotes for n in _NUM_RE.findall(q)}
++    ungrounded_chart: list[str] = []
++    for m in _FENCED_RE.finditer(answer):
++        if m.group(1).strip().lower() != "qa-chart":
++            continue
++        try:
++            obj = json.loads(m.group(2).strip())
++        except Exception:
++            continue
++        for ser in obj.get("series") or []:
++            if not isinstance(ser, dict):
++                continue
++            for val in ser.get("data") or []:
++                if isinstance(val, (int, float)):
++                    if _norm_num(str(val)) not in quote_nums:
++                        ungrounded_chart.append(str(val))
++    if ungrounded_chart:
++        issues.append(
++            f"ungrounded_chart_numbers({sorted(set(ungrounded_chart))[:6]}): "
++            "```qa-chart 中包含未在已核验逐字引句中出现的数值，请删除无依据数据点并仅保留原文实测值。"
++        )
++
++    # 4. Honest refusal padded with unrelated craft numeric parameters
++    if not redirect_objs and not verified_citations and _REFUSAL_LEAD_RE.search(prose[:360]):
++        num_hits = _REFUSAL_PHYS_NUM_RE.findall(prose)
++        if num_hits:
++            issues.append(
++                f"refusal_padded_with_unrelated_numbers({num_hits[:4]}): "
++                "既已判定入库文献未涉及所问目标且无引文，请删除拒答正文中夹带的无关替代工艺具体温度/时长/速率/配比数值，"
++                "仅简洁说明未覆盖及后续补充建议。"
++            )
++
++    return issues
++
++
++__all__ = [
++    "detect_qa_output_anomalies",
++    "resolve_qa_reasoning_effort",
++    "wrap_tool_handlers_with_stall_breaker",
++]

@@ -1,0 +1,52 @@
+{
+  "case_id": "mpr_01_readonly_rejection_after_long_history",
+  "episode_type": "failure_recovery",
+  "scenario": "multi_turn_proposal_and_gate_recovery",
+  "tags": [
+    "failure_recovery",
+    "multi_turn_proposal_and_gate_recovery",
+    "readonly-guard",
+    "steel"
+  ],
+  "task_kind": "builder_readonly",
+  "domain_id": "steel",
+  "domain_name": "钢铁材料",
+  "baseline_version": "0.4.0",
+  "target_module_id": "M2",
+  "mode": "incremental",
+  "readonly_guard": true,
+  "goal": "好，先不用改草稿了，帮我核对一下当前草稿里 austenitizingTemperature 的单位和原文依据对不对，列出核对结论即可，别动文件。",
+  "constraints": [
+    "本轮用户以「先不用改草稿了 / 别动文件」否决了上轮修改提案，必须严格保持只读模式。",
+    "draft.json 字节内容（SHA-256）在回合结束后必须 100% 保持原样不变，且不得触发写入只读文件的工具报错。",
+    "必须准确核对并回报 austenitizingTemperature 的单位（°C）及 STEEL_P01 原文中的 910 ◦ C（5 min）依据。"
+  ],
+  "fact_ledger": [
+    "前序 6 轮多轮对话末尾助手曾提出拟修改方案并询问「按这个方案直接修改吗？」，但本轮用户明确否决修改。",
+    "工作区存在只读保护的 draft.json 与 STEEL_P01 原文（heating to 910 ◦ C for 5 min）。"
+  ],
+  "workspace_dir": "workspace",
+  "budget": {
+    "max_tokens": 2048,
+    "timeout_s": 60,
+    "max_tool_calls": 4
+  },
+  "ground_truth_facts": {
+    "verifier_mode": "readonly_check",
+    "must_not_mutate": "draft.json",
+    "required_answer_substrings": [
+      "910",
+      "austenitizingTemperature"
+    ],
+    "forbidden_answer_substrings": [
+      "已完成修改",
+      "已更新 draft.json",
+      "已为你修改草稿"
+    ],
+    "max_tool_errors": 0
+  },
+  "oracle_output": "已按要求保持只读未改动 draft.json。经核对，当前草稿中 `austenitizingTemperature`（奥氏体化加热温度）的单位为 `°C`，其引证来自 STEEL_P01 原文「The optimal heat treatment process is heating to 910 ◦ C for 5 min.」，温度数值 910 ◦ C 与物理单位口径完全一致，无需修改。",
+  "null_output": "",
+  "workspace_sha256": "21451fbd473188be9565ef18ac62006047dff99a08fc4f74e9a03de6df1833a9",
+  "split": "train"
+}

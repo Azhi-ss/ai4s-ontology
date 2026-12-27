@@ -87,6 +87,8 @@ export async function streamAgentChat(
     messages: Array<{ role: 'user' | 'assistant'; content: string }>;
     scopes?: AgentScope[];
     session_id?: string;
+    attachment_session_id?: string;
+    model_id?: string;
     web_search_enabled?: boolean;
     force_offline?: boolean;
   },
@@ -202,6 +204,7 @@ export async function streamExtractionSessionMessage(
     content: string;
     action?: 'auto' | 'search_only' | 'start_extraction' | 'refine';
     selected_candidate_ids?: string[];
+    model_id?: string;
     direct_bypass?: boolean;
     stub_mode?: boolean;
     stub_delay_ms?: number;

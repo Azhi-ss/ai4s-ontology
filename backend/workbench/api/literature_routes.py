@@ -10,6 +10,12 @@ from urllib.parse import quote as url_quote
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import FileResponse
 
+from workbench.actor import (
+    ActorContext,
+    ensure_session_owner,
+    get_actor_context,
+    resolve_storage_owner_key,
+)
 from workbench.api.common import (
     ensure_domain_exists,
     parse_literature_multipart_upload,
@@ -34,6 +40,7 @@ from workbench.qa_engine.literature_reader import (
     read_included_paper,
     resolve_verified_pdf_path,
 )
+from workbench.qa_engine.qa_attachments import read_qa_attachment_for_reader
 from workbench.qa_engine.sessions import get_session
 
 router = APIRouter()
@@ -43,6 +50,9 @@ def _enforce_optional_session_scope(
     data_dir: Path,
     domain_id: str,
     session_id: str | None,
+    *,
+    actor: ActorContext | None = None,
+    settings: WorkbenchSettings | None = None,
 ) -> Path | None:
     """When `session_id` is supplied, reject cross-domain literature access outside session scopes.
 
@@ -64,6 +74,10 @@ def _enforce_optional_session_scope(
                 status_code=404,
                 detail={"code": "session_not_found", "message": str(exc)},
             ) from exc
+        if actor is not None and settings is not None:
+            ensure_session_owner(
+                ext_sess.get("created_by"), actor, settings, resource_label="建本体会话"
+            )
         sess_did = str(ext_sess.get("domain_id") or "").strip()
         if sess_did and sess_did != domain_id:
             raise HTTPException(
@@ -89,6 +103,9 @@ def _enforce_optional_session_scope(
         raise HTTPException(status_code=400, detail={"code": "invalid_session", "message": str(exc)}) from exc
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail={"code": "session_not_found", "message": str(exc)}) from exc
+
+    if actor is not None and settings is not None:
+        ensure_session_owner(sess.get("created_by"), actor, settings, resource_label="QA 对话")
 
     allowed_doms = {
         str(sc.get("domain_id") or "").strip()
@@ -159,11 +176,14 @@ def get_domain_literature_pdf(
     domain_id: str,
     source_id: str,
     session_id: str | None = Query(default=None),
+    actor: ActorContext = Depends(get_actor_context),
     settings: WorkbenchSettings = Depends(get_settings),
 ) -> FileResponse:
     """Stream an `included` paper's original PDF inline after strict `Path.resolve()` containment verification."""
     domain_id = require_valid_domain_id(domain_id)
-    extra_vault_dir = _enforce_optional_session_scope(settings.data_dir, domain_id, session_id)
+    extra_vault_dir = _enforce_optional_session_scope(
+        settings.data_dir, domain_id, session_id, actor=actor, settings=settings
+    )
     manifest_file = settings.data_dir / "domains" / domain_id / "literature-manifest.json"
     if not manifest_file.is_file() and extra_vault_dir is None:
         ensure_domain_exists(settings.data_dir, domain_id)
@@ -216,13 +236,46 @@ def get_domain_literature_detail(
     window: int = Query(default=40, ge=1, le=200),
     full: bool = Query(default=False),
     session_id: str | None = Query(default=None),
+    actor: ActorContext = Depends(get_actor_context),
     settings: WorkbenchSettings = Depends(get_settings),
 ) -> dict[str, Any]:
     """Return windowed chapters/paragraphs and target paragraph index for an `included` domain paper."""
     domain_id = require_valid_domain_id(domain_id)
     # Allow reading uploaded papers for cold-start domains even before domain.json is created,
     # as long as `domains/<domain_id>/literature-manifest.json` exists!
-    extra_vault_dir = _enforce_optional_session_scope(settings.data_dir, domain_id, session_id)
+    extra_vault_dir = _enforce_optional_session_scope(
+        settings.data_dir, domain_id, session_id, actor=actor, settings=settings
+    )
+    if (
+        session_id
+        and session_id.strip()
+        and not is_extraction_session_id(session_id)
+        and source_id.strip().upper().startswith("UPL_")
+    ):
+        owner_key = resolve_storage_owner_key(actor, settings)
+        try:
+            att_detail = read_qa_attachment_for_reader(
+                data_dir=settings.data_dir,
+                owner_key=owner_key,
+                qa_session_id=session_id.strip(),
+                source_id=source_id.strip(),
+                domain_id=domain_id,
+                location=location,
+                quote=quote,
+                window=window,
+                center_block=center_block,
+                offset=offset,
+                limit=limit,
+                return_all_blocks=full,
+            )
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=400,
+                detail={"code": "invalid_identifier", "message": str(exc)},
+            ) from exc
+        if att_detail is not None:
+            return att_detail
+
     manifest_file = settings.data_dir / "domains" / domain_id / "literature-manifest.json"
     if not manifest_file.is_file() and extra_vault_dir is None:
         ensure_domain_exists(settings.data_dir, domain_id)
