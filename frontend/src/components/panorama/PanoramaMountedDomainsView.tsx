@@ -269,7 +269,7 @@ export const PanoramaMountedDomainsView: React.FC<PanoramaMountedDomainsViewProp
               材料统一大图（一材一图八分区 · World Model）
             </h2>
             <span className="pano-band-meta">
-              同一材料的 M1–M8 为同一张连通大图上的八个分区；点击未建分区可直接在原图上增量融合
+              同一材料的八大分区为同一张连通大图上的有机分区；点击未建分区可直接在原图上增量融合
             </span>
           </div>
 

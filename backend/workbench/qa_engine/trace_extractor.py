@@ -263,7 +263,7 @@ def build_scopes_context_block(
         return ""
 
     scope_lines = "\n".join(
-        f"- {s['display_name']}（材料统一大图 · 全域打通 M1–M8）(domain={s['domain_id']}, version={s['version']})"
+        f"- {s['display_name']}（材料统一大图 · 八大分区全域打通）(domain={s['domain_id']}, version={s['version']})"
         for s in norm
     )
     module_rules = build_module_lock_prompt_rules(norm, web_search_enabled=web_search_enabled)

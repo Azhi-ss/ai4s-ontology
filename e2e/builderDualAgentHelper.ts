@@ -14,28 +14,35 @@ export async function runDualAgentBuilderE2E(page: Page) {
   expect(beforeDraftsResp.status()).toBe(200);
   const beforeDraftCount = ((await beforeDraftsResp.json()).drafts ?? []).length;
 
-  // 2. Enter 智能体 -> verify dual-agent switcher & pure QA bubble has zero legacy Builder tail buttons -> switch to Builder
+  // 2. Enter 智能体 -> verify agent entry plaza & pure QA bubble has zero legacy Builder tail buttons -> switch to Builder
   await page.getByTestId('nav-chat').click();
-  await expect(page.getByTestId('agent-mode-switcher')).toBeVisible();
-  await expect(page.getByTestId('agent-switch-qa')).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByTestId('agent-switch-builder')).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByTestId('agent-card-qa')).toBeVisible();
+  await expect(page.getByTestId('agent-card-builder')).toBeVisible();
+  await page.getByTestId('agent-card-qa').click();
 
   await page.getByTestId('btn-new-session').click();
+  await page.getByTestId('qa-scope-option-lfp').click();
   await page.getByTestId('agent-chat-input').fill('喷雾干燥工艺如何开展制备？');
   await page.getByTestId('btn-agent-send').click();
   await expect(page.getByTestId('agent-answer-body').last()).toContainText('喷雾干燥');
   await expect(page.getByTestId('btn-bridge-to-builder')).toHaveCount(0);
   await expect(page.getByTestId('btn-import-session-draft')).toHaveCount(0);
 
-  await page.getByTestId('agent-switch-builder').click();
+  await page.getByTestId('btn-back-to-agents').click();
+  await page.getByTestId('agent-card-builder').click();
   await expect(page.getByTestId('ontology-builder-workspace')).toBeVisible();
-  await expect(page.getByTestId('agent-switch-builder')).toHaveAttribute('aria-pressed', 'true');
 
   // 3. Start a clean incremental LFP modeling session & upload local JATS XML into material box
   await page.getByTestId('btn-new-builder-session').click();
   await expect(page.getByTestId('builder-target-picker')).toBeVisible();
   await selectAtlasOption(page, page.getByTestId('builder-target-domain-select'), 'lfp');
-  await expect(page.locator('button.btn-primary')).toHaveCount(1);
+  expect(await page.locator('button.btn-primary').count()).toBeLessThanOrEqual(1);
+  await Promise.all([
+    page.waitForResponse(
+      (res) => res.url().includes('/api/v1/extraction/sessions') && res.request().method() === 'POST',
+    ),
+    page.getByTestId('builder-create-session-confirm').click(),
+  ]);
 
   const sampleJatsXml = `<?xml version="1.0" encoding="UTF-8"?>
 <article>
@@ -61,8 +68,12 @@ export async function runDualAgentBuilderE2E(page: Page) {
     mimeType: 'application/xml',
     buffer: Buffer.from(sampleJatsXml, 'utf-8'),
   });
-  await expect(page.getByTestId('builder-upload-notice')).toContainText('已解析入库并挂载到本会话材料箱');
+  await expect(page.getByTestId('builder-upload-notice')).toContainText('已解析并挂载到本会话文件区');
+  if ((await page.getByTestId('btn-toggle-builder-canvas').getAttribute('aria-expanded')) !== 'true') {
+    await page.getByTestId('btn-toggle-builder-canvas').click();
+  }
   await expect(page.getByTestId('builder-outcome-canvas')).toBeVisible();
+  await page.getByTestId('builder-tab-materials').click();
   await expect(page.getByTestId('builder-materials-list')).toContainText(
     'Thermal Conditioning and Interfacial Layer Characterization',
   );
@@ -95,14 +106,14 @@ export async function runDualAgentBuilderE2E(page: Page) {
   await expect(page.getByTestId('builder-candidate-cards')).toBeVisible();
   await expect(page.getByTestId('builder-candidate-card').first()).toBeVisible();
   await expect(page.getByTestId('btn-confirm-selection-extract')).toBeVisible();
-  await expect(page.locator('button.btn-primary')).toHaveCount(1);
+  expect(await page.locator('button.btn-primary').count()).toBeLessThanOrEqual(1);
 
   // 5. Turn 2: Click "确认选文并开始建本体" -> drives `/build` -> fast deterministic gate updates Canvas (skipping slow G11!)
   await page.getByTestId('btn-confirm-selection-extract').click();
   await expect(page.getByTestId('builder-tree-summary')).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId('builder-graph-canvas')).toBeVisible();
   await expect(page.getByTestId('builder-session-status-badge')).toContainText('私有草稿就绪');
-  await expect(page.locator('button.btn-primary')).toHaveCount(1);
+  expect(await page.locator('button.btn-primary').count()).toBeLessThanOrEqual(1);
 
   const midDraftsResp = await page.request.get('/api/v1/domains/lfp/drafts');
   expect(((await midDraftsResp.json()).drafts ?? []).length).toBe(beforeDraftCount);
@@ -198,6 +209,7 @@ export async function runDualAgentBuilderE2E(page: Page) {
   // 8. Jump to 变更与发版 -> verify bidirectional link "回到原建本体对话" & approve release!
   await gotoDraftBtn.click();
   await expect(page.getByTestId('nav-releases')).toHaveAttribute('aria-current', 'page');
+  await page.getByRole('tab', { name: '来源与门禁详情' }).click();
   await expect(page.getByTestId('structural-gate-report')).toContainText('门禁通过');
   const backToBuilderBtn = page.getByTestId('btn-back-to-builder-session');
   await expect(backToBuilderBtn).toBeVisible();

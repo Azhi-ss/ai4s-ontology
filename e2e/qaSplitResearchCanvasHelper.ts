@@ -1,12 +1,16 @@
 import { expect, type Page } from '@playwright/test';
-import { selectAtlasOption } from './atlasSelectHelper';
 
 export async function runSplitResearchCanvasVariantBE2E(page: Page) {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
   await page.getByTestId('nav-chat').click();
-  await selectAtlasOption(page, page.getByTestId('domain-selector'), 'steel');
+  const qaCard = page.getByTestId('agent-card-qa');
+  await qaCard.or(page.getByTestId('agent-chat-input')).first().waitFor({ state: 'visible' });
+  if (await qaCard.isVisible()) {
+    await qaCard.click();
+  }
   await page.getByTestId('btn-new-session').click();
+  await page.getByTestId('qa-scope-option-steel').click();
 
   // 1. Empty Home Screen: centered guided welcome screen, no empty right canvas void
   await expect(page.getByTestId('qa-home-host')).toBeVisible();
@@ -140,12 +144,12 @@ export async function runSplitResearchCanvasVariantBE2E(page: Page) {
   // 3. Verify Archival Trace Bar collapsed capsule & expanded trace steps
   const traceBar = page.getByTestId('agent-tool-trace').first();
   await expect(traceBar).toBeVisible();
-  await expect(traceBar).toContainText('已核查 1 篇馆藏文献 · 检索 1 条外部来源 · 3 步查阅');
+  await expect(traceBar).toContainText('已查阅 1 篇文献 · 核验 2 处引文 · 联网补充 1 条');
   await traceBar.getByTestId('qa-trace-toggle').click();
   await expect(traceBar.getByTestId('qa-trace-step-kind')).toHaveText([
-    '馆藏目录',
-    '馆藏检索',
-    '联网检索',
+    '文献目录',
+    '文献检索',
+    '外部检索',
   ]);
 
   // 4. Verify Core Thesis block, KaTeX math & chemical formulas, and zero XSS / zero raw JSON in prose
@@ -196,8 +200,8 @@ export async function runSplitResearchCanvasVariantBE2E(page: Page) {
   await ref1Badge.hover();
   const popover1 = ansBody.getByTestId('qa-cite-popover-1').first();
   await expect(popover1).toBeVisible();
-  await expect(popover1).toContainText('馆藏文献');
-  await expect(popover1).toContainText('STEEL_N08');
+  await expect(popover1).toContainText('本地文献');
+  await expect(popover1).toContainText('Iron and Steel Production BREF');
   await popover1.getByTestId('qa-popover-open-text-1').click();
 
   const litDrawer = page.getByTestId('literature-reader-drawer');

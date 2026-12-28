@@ -1,4 +1,11 @@
-import type { EntityType, RelationType } from '../types/ontology';
+import {
+  ATLAS_V1_MODULES,
+  ATLAS_V1_MODULE_MAP,
+  type AtlasModuleId,
+  type EntityType,
+  type RelationType,
+} from '../types/ontology';
+import { stripModulePrefix } from './termHelpers';
 
 export const VIRTUAL_MODULE_PREFIX = 'vmod::';
 
@@ -42,6 +49,7 @@ export interface VisibleProjection {
     node: ForestNode;
     isCollapsed: boolean;
     hiddenEntityCount: number;
+    hiddenDirectChildCount: number;
   }>;
   visibleIdSet: Set<string>;
   visibleRepByEntityCode: Map<string, string>;
@@ -80,10 +88,38 @@ export function normalizeRelEndpoints(raw: string | string[] | undefined): strin
 export function buildHierarchyForest(
   entities: EntityType[],
   fallbackModuleName = '未分组模块',
+  resolvePartition?: (ent: EntityType) => AtlasModuleId,
 ): HierarchyForest {
   const entByCode = new Map(entities.map((e) => [e.code, e]));
 
-  // Detect real roots (cycle-guarded)
+  const hasParentCycle = (ent: EntityType): boolean => {
+    let cur: string | null | undefined = ent.parent;
+    const seen = new Set<string>([ent.code]);
+    while (cur && entByCode.has(cur)) {
+      if (seen.has(cur)) return true;
+      seen.add(cur);
+      cur = entByCode.get(cur)?.parent;
+    }
+    return false;
+  };
+
+  // Detect authentic real roots first to determine whether virtual L1 partition cores apply
+  const rawRealRoots: EntityType[] = [];
+  for (const e of entities) {
+    const p = e.parent;
+    if (!p || p === e.code || !entByCode.has(p) || hasParentCycle(e)) {
+      rawRealRoots.push(e);
+    }
+  }
+
+  const useVirtualModuleL1 = rawRealRoots.length > 12;
+  const partitionByCode = new Map<string, AtlasModuleId>();
+  if (useVirtualModuleL1 && resolvePartition) {
+    for (const e of entities) {
+      partitionByCode.set(e.code, resolvePartition(e));
+    }
+  }
+
   const realRoots: EntityType[] = [];
   const realChildrenByParent = new Map<string, EntityType[]>();
   for (const e of entities) {
@@ -92,30 +128,23 @@ export function buildHierarchyForest(
 
   for (const e of entities) {
     const p = e.parent;
-    if (!p || p === e.code || !entByCode.has(p)) {
+    if (!p || p === e.code || !entByCode.has(p) || hasParentCycle(e)) {
       realRoots.push(e);
-    } else {
-      // Guard against accidental parent cycles
-      let cur: string | null | undefined = p;
-      const seen = new Set<string>([e.code]);
-      let hasCycle = false;
-      while (cur && entByCode.has(cur)) {
-        if (seen.has(cur)) {
-          hasCycle = true;
-          break;
-        }
-        seen.add(cur);
-        cur = entByCode.get(cur)?.parent;
-      }
-      if (hasCycle) {
-        realRoots.push(e);
-      } else {
-        realChildrenByParent.get(p)!.push(e);
-      }
+      continue;
     }
+    // When using canonical M1-M8 virtual partition cores, keep each entity anchored
+    // under its own partition core so partition counts match the top filter bar 1:1.
+    if (
+      useVirtualModuleL1 &&
+      resolvePartition &&
+      partitionByCode.get(e.code) !== partitionByCode.get(p)
+    ) {
+      realRoots.push(e);
+      continue;
+    }
+    realChildrenByParent.get(p)!.push(e);
   }
 
-  const useVirtualModuleL1 = realRoots.length > 12;
   const nodesById = new Map<string, ForestNode>();
   const rootIds: string[] = [];
 
@@ -151,8 +180,42 @@ export function buildHierarchyForest(
       rootIds.push(r.code);
       attachRealSubtree(r, null, 1);
     }
+  } else if (resolvePartition) {
+    // Group realRoots under canonical M1-M8 virtual L1 partition cores (1:1 with top bar)
+    const rootsByPartition = new Map<AtlasModuleId, EntityType[]>();
+    for (const r of realRoots) {
+      const pid = partitionByCode.get(r.code) ?? resolvePartition(r);
+      const arr = rootsByPartition.get(pid) ?? [];
+      arr.push(r);
+      rootsByPartition.set(pid, arr);
+    }
+
+    for (const modMeta of ATLAS_V1_MODULES) {
+      const modRoots = rootsByPartition.get(modMeta.id);
+      if (!modRoots || modRoots.length === 0) continue;
+      const vId = `${VIRTUAL_MODULE_PREFIX}${modMeta.id}`;
+      rootIds.push(vId);
+      const vNode: ForestNode = {
+        id: vId,
+        isVirtualModule: true,
+        code: null,
+        name: ATLAS_V1_MODULE_MAP[modMeta.id].name,
+        module: modMeta.id,
+        level: 1,
+        parentId: null,
+        childIds: modRoots.map((r) => r.code),
+        totalEntityDescendants: 0,
+      };
+      nodesById.set(vId, vNode);
+
+      let desc = 0;
+      for (const r of modRoots) {
+        desc += 1 + attachRealSubtree(r, vId, 2);
+      }
+      vNode.totalEntityDescendants = desc;
+    }
   } else {
-    // Group realRoots under verbatim module virtual L1 nodes
+    // Fallback: group realRoots under verbatim module virtual L1 nodes
     const rootsByMod = new Map<string, EntityType[]>();
     for (const r of realRoots) {
       const mod = (r.module || '').trim() || fallbackModuleName;
@@ -167,13 +230,14 @@ export function buildHierarchyForest(
 
     for (const [modName, modRoots] of sortedMods) {
       const vId = `${VIRTUAL_MODULE_PREFIX}${modName}`;
+      const cleanModName = stripModulePrefix(modName) || modName;
       rootIds.push(vId);
       const vNode: ForestNode = {
         id: vId,
         isVirtualModule: true,
         code: null,
-        name: modName,
-        module: modName,
+        name: cleanModName,
+        module: cleanModName,
         level: 1,
         parentId: null,
         childIds: modRoots.map((r) => r.code),
@@ -362,6 +426,32 @@ export function projectForestToVisibleGraph(params: {
     }
   };
 
+  const countDirectVisibleChildren = (parentId: string): number => {
+    const parent = forest.nodesById.get(parentId);
+    if (!parent) return 0;
+    let count = 0;
+    const collect = (cid: string) => {
+      const child = forest.nodesById.get(cid);
+      if (!child) return;
+      const childSelfAllowed =
+        !child.isVirtualModule &&
+        Boolean(child.code && allowedEntityCodes.has(child.code));
+      if (childSelfAllowed) {
+        count += 1;
+        return;
+      }
+      if ((allowedSubtreeCount.get(cid) ?? 0) > 0) {
+        for (const gcid of child.childIds) {
+          collect(gcid);
+        }
+      }
+    };
+    for (const cid of parent.childIds) {
+      collect(cid);
+    }
+    return count;
+  };
+
   let visibleRealEntityCount = 0;
 
   const walk = (nodeId: string, visibleParentId: string | null) => {
@@ -376,13 +466,25 @@ export function projectForestToVisibleGraph(params: {
       return;
     }
 
-    const isCollapsed = node.childIds.length > 0 && collapsedIds.has(nodeId);
+    // When a non-virtual ancestor is excluded by the active filter, skip rendering it
+    // and re-attach its matching descendants to the nearest visible parent so visible
+    // entity counts never exceed the filtered pool.
+    if (!node.isVirtualModule && !selfAllowed) {
+      for (const cid of node.childIds) {
+        walk(cid, visibleParentId);
+      }
+      return;
+    }
+
+    const isCollapsed = node.childIds.length > 0 && descAllowedCount > 0 && collapsedIds.has(nodeId);
     const hiddenEntityCount = isCollapsed ? descAllowedCount : 0;
+    const hiddenDirectChildCount = isCollapsed ? countDirectVisibleChildren(nodeId) : 0;
 
     visibleNodes.push({
       node,
       isCollapsed,
       hiddenEntityCount,
+      hiddenDirectChildCount,
     });
     visibleIdSet.add(nodeId);
 

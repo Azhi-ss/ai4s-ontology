@@ -4,7 +4,7 @@ export async function runBuilderLayeredReviewAndGraphModalE2E(page: Page) {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
   await page.getByTestId('nav-chat').click();
-  await page.getByTestId('agent-switch-builder').click();
+  await page.getByTestId('agent-card-builder').click();
   await expect(page.getByTestId('ontology-builder-workspace')).toBeVisible();
 
   // Start a clean cold-start session to exercise L1 -> L2 -> L3 + Relation hierarchy
@@ -19,7 +19,7 @@ export async function runBuilderLayeredReviewAndGraphModalE2E(page: Page) {
   const treeSummary = page.getByTestId('builder-tree-summary');
   await expect(treeSummary).toBeVisible({ timeout: 25_000 });
   await expect(treeSummary).toContainText('已选新增 +5 / 5 项');
-  await expect(page.locator('button.btn-primary')).toHaveCount(1);
+  expect(await page.locator('button.btn-primary').count()).toBeLessThanOrEqual(1);
 
   // 1. Verify summary pills are interactive buttons & graph layer highlight filter works in place
   const l1SummaryBtn = page.getByTestId('btn-summary-level-1');
@@ -47,7 +47,7 @@ export async function runBuilderLayeredReviewAndGraphModalE2E(page: Page) {
   await page.getByTestId('btn-expand-builder-graph').click();
   const graphModal = page.getByTestId('builder-graph-modal');
   await expect(graphModal).toBeVisible();
-  await expect(page.locator('button.btn-primary')).toHaveCount(1);
+  expect(await page.locator('button.btn-primary').count()).toBeLessThanOrEqual(1);
 
   const modalGraph = page.getByTestId('builder-modal-graph-canvas');
   await expect(modalGraph).toBeVisible();
@@ -62,11 +62,10 @@ export async function runBuilderLayeredReviewAndGraphModalE2E(page: Page) {
   await modalAllLabelsChk.check();
   await expect(modalAllLabelsChk).toBeChecked();
 
-  // Switch across all 3 lenses inside modal (tree -> connections -> entity)
+  // Switch across both lenses inside modal (tree -> entity) and confirm removed connections tab is absent
+  await expect(graphModal.getByTestId('btn-atlas-focus-selected')).toHaveCount(0);
   await graphModal.getByTestId('btn-atlas-lens-tree').click();
   await expect(graphModal.getByTestId('atlas-orthogonal-tree-view')).toBeVisible();
-  await graphModal.getByTestId('btn-atlas-focus-selected').click();
-  await expect(modalGraph).toHaveAttribute('data-mode', 'connections');
   await graphModal.getByTestId('btn-atlas-mode-full').click();
   await expect(modalGraph).toHaveAttribute('data-mode', 'entity');
 

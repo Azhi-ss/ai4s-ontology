@@ -62,6 +62,11 @@ export const AtlasConceptTreePane: React.FC<AtlasConceptTreePaneProps> = ({
           const hasChildren = hasChildEntities.has(entity.code);
           const isCollapsed = collapsedCodes.has(entity.code);
           const isDeprecated = entity.lifecycle_status === 'deprecated';
+          const showFoldToggle =
+            hasChildren &&
+            searchQuery.trim() === '' &&
+            stageFilter === 'all' &&
+            atlasModuleFilter === 'all';
           return (
             <button
               key={entity.code}
@@ -70,40 +75,30 @@ export const AtlasConceptTreePane: React.FC<AtlasConceptTreePaneProps> = ({
               className={`tree-row ${isSelected ? 'is-selected' : ''} ${
                 isDeprecated ? 'is-deprecated' : ''
               }`}
-              title={entity.code}
-              style={{ paddingLeft: `${8 + Math.min(depth, 5) * 14}px` }}
+              title={`${entity.name} (${entity.code})`}
+              style={{ paddingLeft: `${8 + Math.min(depth, 5) * 12}px` }}
               onClick={() => onSelectCode(entity.code)}
             >
-              <span
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  minWidth: 0,
-                }}
-              >
-                {hasChildren &&
-                  searchQuery.trim() === '' &&
-                  stageFilter === 'all' &&
-                  atlasModuleFilter === 'all' && (
-                  <span
-                    role="button"
-                    tabIndex={0}
-                    aria-label={isCollapsed ? '展开子概念' : '收起子概念'}
-                    onClick={(e) => onToggleCollapse(entity.code, e)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        onToggleCollapse(entity.code, e as unknown as React.MouseEvent);
-                      }
-                    }}
-                    style={{ padding: '0 4px', fontSize: '12px' }}
-                  >
-                    {isCollapsed ? '+' : '−'}
-                  </span>
-                )}
-                <span className="wrap-anywhere">{entity.name}</span>
+              {showFoldToggle && (
+                <span
+                  role="button"
+                  tabIndex={0}
+                  className="tree-row-toggle"
+                  aria-label={isCollapsed ? '展开子概念' : '收起子概念'}
+                  onClick={(e) => onToggleCollapse(entity.code, e)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      onToggleCollapse(entity.code, e as unknown as React.MouseEvent);
+                    }
+                  }}
+                >
+                  {isCollapsed ? '+' : '−'}
+                </span>
+              )}
+              <span className="tree-row-content">
+                <span className="tree-row-name">{entity.name}</span>
+                <span className="tree-row-code">{entity.code}</span>
               </span>
-              <span className="meta-text">{entity.code}</span>
             </button>
           );
         })}
@@ -119,11 +114,13 @@ export const AtlasConceptTreePane: React.FC<AtlasConceptTreePaneProps> = ({
                 className={`tree-row ${activeCode === rel.code ? 'is-selected' : ''} ${
                   rel.lifecycle_status === 'deprecated' ? 'is-deprecated' : ''
                 }`}
-                title={rel.code}
+                title={`${rel.name} (${rel.code})`}
                 onClick={() => onSelectCode(rel.code)}
               >
-                <span className="wrap-anywhere">{rel.name}</span>
-                <span className="meta-text">{rel.code}</span>
+                <span className="tree-row-content">
+                  <span className="tree-row-name">{rel.name}</span>
+                  <span className="tree-row-code">{rel.code}</span>
+                </span>
               </button>
             ))}
           </>
@@ -138,11 +135,13 @@ export const AtlasConceptTreePane: React.FC<AtlasConceptTreePaneProps> = ({
                 type="button"
                 data-code={prop.code}
                 className={`tree-row ${activeCode === prop.code ? 'is-selected' : ''}`}
-                title={prop.code}
+                title={`${prop.name} (${prop.code})`}
                 onClick={() => onSelectCode(prop.code)}
               >
-                <span className="wrap-anywhere">{prop.name}</span>
-                <span className="meta-text">{prop.code}</span>
+                <span className="tree-row-content">
+                  <span className="tree-row-name">{prop.name}</span>
+                  <span className="tree-row-code">{prop.code}</span>
+                </span>
               </button>
             ))}
           </>
@@ -157,11 +156,13 @@ export const AtlasConceptTreePane: React.FC<AtlasConceptTreePaneProps> = ({
                 type="button"
                 data-code={param.code}
                 className={`tree-row ${activeCode === param.code ? 'is-selected' : ''}`}
-                title={param.code}
+                title={`${param.name} (${param.code})`}
                 onClick={() => onSelectCode(param.code)}
               >
-                <span className="wrap-anywhere">{param.name}</span>
-                <span className="meta-text">{param.code}</span>
+                <span className="tree-row-content">
+                  <span className="tree-row-name">{param.name}</span>
+                  <span className="tree-row-code">{param.code}</span>
+                </span>
               </button>
             ))}
           </>

@@ -1,22 +1,9 @@
-import type { EdgeData, NodeData } from '@antv/g6';
-import type { PatchEntry } from '../../types/ontology';
-import {
-  ATLAS_FONT_SANS,
-  YONGXIN_PALETTE,
-  diffBadgeForOp,
-  diffStrokeForOp,
-  estimateTextWidth,
-  isRemovalOp,
-  truncateText,
-  type AllowedRelationEdge,
-  type AtlasG6EdgeMeta,
-  type AtlasG6GraphResult,
-  type AtlasG6NodeMeta,
-  type OrthogonalCardEdge,
-  type OrthogonalCardLayoutNode,
-  type OrthogonalTreeLayoutResult,
-  type ResolvedAttributeItem,
-  type YongxinOntologyIndex,
+import type {
+  OrthogonalCardEdge,
+  OrthogonalCardLayoutNode,
+  OrthogonalTreeLayoutResult,
+  ResolvedAttributeItem,
+  YongxinOntologyIndex,
 } from './atlasYongxinTypesAndIndex';
 
 /**
@@ -159,12 +146,28 @@ export function layoutOrthogonalTreeCards(params: {
     return maxBottom;
   };
 
-  let rootCursorX = PAD_X;
+  const ROOT_GAP = Math.round(H_GAP * 1.5);
+  const ROW_GAP = 56;
+  const MAX_ROW_WIDTH = 1320;
+
+  let rowCursorX = PAD_X;
+  let rowTopY = PAD_Y;
+  let rowMaxBottom = PAD_Y;
+  let maxRowRight = PAD_X;
   let globalMaxBottom = PAD_Y;
+
   for (const r of validRoots) {
-    const b = placeSubtree(r, rootCursorX, PAD_Y, null, new Set([r]));
+    const rWidth = subtreeWidth.get(r) ?? CARD_W;
+    if (validRoots.length > 1 && rowCursorX > PAD_X && rowCursorX + rWidth > MAX_ROW_WIDTH) {
+      rowCursorX = PAD_X;
+      rowTopY = rowMaxBottom + ROW_GAP;
+      rowMaxBottom = rowTopY;
+    }
+    const b = placeSubtree(r, rowCursorX, rowTopY, null, new Set([r]));
+    if (b > rowMaxBottom) rowMaxBottom = b;
     if (b > globalMaxBottom) globalMaxBottom = b;
-    rootCursorX += (subtreeWidth.get(r) ?? CARD_W) + H_GAP * 1.8;
+    rowCursorX += rWidth + ROOT_GAP;
+    if (rowCursorX > maxRowRight) maxRowRight = rowCursorX;
   }
 
   for (const card of cards) {
@@ -187,265 +190,7 @@ export function layoutOrthogonalTreeCards(params: {
   return {
     cards,
     edges,
-    totalWidth: Math.max(560, Math.round(rootCursorX + PAD_X)),
+    totalWidth: Math.max(560, Math.round(maxRowRight + PAD_X)),
     totalHeight: Math.max(380, Math.round(globalMaxBottom + PAD_Y + 16)),
-  };
-}
-
-/**
- * Build Lens 2 (`实体关系图`) G6 GraphData:
- * Celadon rounded-rect capsules (`#e3ede4` / `#296b68`) connected by copper/dashed curved relation arrows.
- */
-export function buildAtlasCapsuleGraph(params: {
-  index: YongxinOntologyIndex;
-  activeEntityCode: string | null;
-  relFilter: string;
-  diffOpByCode: ReadonlyMap<string, PatchEntry['op']>;
-}): AtlasG6GraphResult {
-  const { index, activeEntityCode, relFilter, diffOpByCode } = params;
-
-  const isSpecificRelationOnly =
-    relFilter !== 'all' &&
-    (!activeEntityCode || !index.entityByCode.has(activeEntityCode));
-
-  const relEdges = isSpecificRelationOnly
-    ? index.allowedRelationsByRelCode(relFilter)
-    : activeEntityCode && index.entityByCode.has(activeEntityCode)
-      ? index.allowedRelationsForEntity(activeEntityCode, relFilter)
-      : relFilter !== 'all'
-        ? index.allowedRelationsByRelCode(relFilter)
-        : [];
-
-  const nodeCodes = new Set<string>();
-  if (activeEntityCode && index.entityByCode.has(activeEntityCode)) {
-    nodeCodes.add(activeEntityCode);
-  }
-  for (const e of relEdges) {
-    nodeCodes.add(e.sourceCode);
-    nodeCodes.add(e.targetCode);
-  }
-
-  const centerCode =
-    activeEntityCode && nodeCodes.has(activeEntityCode)
-      ? activeEntityCode
-      : [...nodeCodes][0] ?? null;
-
-  const incomingOnly: string[] = [];
-  const outgoingOnly: string[] = [];
-  const biOrOther: string[] = [];
-
-  for (const code of nodeCodes) {
-    if (code === centerCode) continue;
-    const hasIn = relEdges.some(
-      (e) => e.sourceCode === code && e.targetCode === centerCode,
-    );
-    const hasOut = relEdges.some(
-      (e) => e.sourceCode === centerCode && e.targetCode === code,
-    );
-    if (hasIn && !hasOut) incomingOnly.push(code);
-    else if (hasOut && !hasIn) outgoingOnly.push(code);
-    else biOrOther.push(code);
-  }
-
-  const posByCode = new Map<string, { x: number; y: number }>();
-  if (centerCode) {
-    posByCode.set(centerCode, { x: 0, y: 0 });
-  }
-
-  const others = [...outgoingOnly, ...biOrOther, ...incomingOnly];
-  const totalNeighbors = others.length;
-
-  if (totalNeighbors > 0) {
-    const rx = totalNeighbors <= 6 ? 235 : totalNeighbors <= 14 ? 295 : 355;
-    const ry = totalNeighbors <= 6 ? 165 : totalNeighbors <= 14 ? 215 : 265;
-    others.forEach((code, idx) => {
-      const angle = (2 * Math.PI * idx) / totalNeighbors - Math.PI / 2;
-      const ringScale = totalNeighbors > 12 && idx % 2 === 1 ? 1.17 : 1.0;
-      posByCode.set(code, {
-        x: Math.round(Math.cos(angle) * rx * ringScale),
-        y: Math.round(Math.sin(angle) * ry * ringScale),
-      });
-    });
-  }
-
-  const nodes: NodeData[] = [];
-  const nodeMetaById = new Map<string, AtlasG6NodeMeta>();
-  let minX = -220;
-  let maxX = 220;
-  let minY = -160;
-  let maxY = 160;
-
-  for (const code of nodeCodes) {
-    const ent = index.entityByCode.get(code);
-    const name = ent?.name ?? code;
-    const isCenter = code === centerCode;
-    const diffOp = diffOpByCode.get(code);
-    const pos = posByCode.get(code) ?? { x: 0, y: 0 };
-    const textW = estimateTextWidth(truncateText(name, 14), isCenter ? 13.5 : 12.5);
-    const width = Math.max(96, Math.min(204, textW + 30));
-    const height = isCenter ? 40 : 36;
-
-    if (pos.x - width / 2 < minX) minX = pos.x - width / 2;
-    if (pos.x + width / 2 > maxX) maxX = pos.x + width / 2;
-    if (pos.y - height / 2 < minY) minY = pos.y - height / 2;
-    if (pos.y + height / 2 > maxY) maxY = pos.y + height / 2;
-
-    nodeMetaById.set(code, {
-      id: code,
-      code,
-      name,
-      kind: 'entity',
-      module: ent?.module ?? '',
-      isVirtualModule: false,
-      hasFoldableChildren: false,
-      isCollapsed: false,
-      hiddenDescendantCount: 0,
-      diffOp,
-    });
-
-    nodes.push({
-      id: code,
-      type: 'rect',
-      states: [],
-      style: {
-        x: pos.x,
-        y: pos.y,
-        size: [width, height],
-        radius: 18,
-        fill: isCenter
-          ? YONGXIN_PALETTE.accent
-          : diffOp === 'add'
-            ? YONGXIN_PALETTE.diffAddBg
-            : diffOp === 'modify'
-              ? YONGXIN_PALETTE.diffModBg
-              : isRemovalOp(diffOp)
-                ? YONGXIN_PALETTE.diffDepBg
-                : YONGXIN_PALETTE.capsuleFill,
-        stroke: isCenter
-          ? diffOp
-            ? diffStrokeForOp(diffOp, YONGXIN_PALETTE.selectedGold)
-            : '#1e524f'
-          : diffStrokeForOp(diffOp, YONGXIN_PALETTE.capsuleStroke),
-        lineWidth: isCenter || diffOp ? 2.2 : 1.35,
-        shadowColor: isCenter ? 'rgba(41, 107, 104, 0.22)' : 'rgba(54, 45, 32, 0.06)',
-        shadowBlur: isCenter ? 14 : 6,
-        cursor: 'pointer',
-        zIndex: isCenter ? 20 : 10,
-        labelText: truncateText(name, 14),
-        labelPlacement: 'center',
-        labelFill: isCenter
-          ? '#fffdf8'
-          : diffOp
-            ? diffStrokeForOp(diffOp, YONGXIN_PALETTE.capsuleText)
-            : YONGXIN_PALETTE.capsuleText,
-        labelFontSize: isCenter ? 13.5 : 12.5,
-        labelFontWeight: isCenter ? 700 : 600,
-        labelFontFamily: ATLAS_FONT_SANS,
-        badges: diffBadgeForOp(diffOp),
-        badgeFontSize: 9.5,
-        badgePadding: [1, 5],
-      },
-    });
-  }
-
-  const pairBuckets = new Map<string, AllowedRelationEdge[]>();
-  for (const e of relEdges) {
-    const pairKey = [e.sourceCode, e.targetCode].sort().join('::');
-    if (!pairBuckets.has(pairKey)) pairBuckets.set(pairKey, []);
-    pairBuckets.get(pairKey)!.push(e);
-  }
-
-  const edges: EdgeData[] = [];
-  const edgeMetaById = new Map<string, AtlasG6EdgeMeta>();
-
-  for (const group of pairBuckets.values()) {
-    group.forEach((e, idx) => {
-      const isSelfLoop = e.sourceCode === e.targetCode;
-      const centered = idx - (group.length - 1) / 2;
-      const sign = e.sourceCode <= e.targetCode ? 1 : -1;
-      const curveOffset = isSelfLoop
-        ? 0
-        : group.length === 1
-          ? 18 * sign
-          : (centered * 32 + (centered === 0 ? 12 : 0)) * sign;
-
-      const stroke = e.inherited
-        ? YONGXIN_PALETTE.inheritedRelEdge
-        : YONGXIN_PALETTE.copperEdge;
-
-      edgeMetaById.set(e.key, {
-        id: e.key,
-        source: e.sourceCode,
-        target: e.targetCode,
-        label: e.relName,
-        kind: 'rel',
-        inherited: e.inherited,
-        isRollup: false,
-      });
-
-      edges.push({
-        id: e.key,
-        source: e.sourceCode,
-        target: e.targetCode,
-        type: isSelfLoop ? 'cubic' : 'quadratic',
-        states: [],
-        style: {
-          stroke,
-          lineWidth: e.inherited ? 1.3 : 1.75,
-          lineDash: e.inherited ? [5, 4] : undefined,
-          strokeOpacity: e.inherited ? 0.84 : 0.94,
-          curveOffset: isSelfLoop ? undefined : curveOffset,
-          loopPlacement: isSelfLoop ? 'top' : undefined,
-          loopDist: isSelfLoop ? 54 : undefined,
-          endArrow: true,
-          endArrowSize: 7,
-          endArrowType: 'vee',
-          labelText: e.inherited ? `${e.relName} (继承)` : e.relName,
-          labelFontSize: 11,
-          labelFontWeight: e.inherited ? 500 : 600,
-          labelFontFamily: ATLAS_FONT_SANS,
-          labelFill: e.inherited ? '#6e685f' : '#69452c',
-          labelBackground: true,
-          labelBackgroundFill: YONGXIN_PALETTE.pillBackdrop,
-          labelBackgroundStroke: YONGXIN_PALETTE.pillStroke,
-          labelBackgroundLineWidth: 1,
-          labelBackgroundRadius: 9,
-          labelPadding: [2, 7],
-          zIndex: e.inherited ? 4 : 7,
-        },
-      });
-    });
-  }
-
-  const focusName = centerCode
-    ? index.entityByCode.get(centerCode)?.name ?? centerCode
-    : '';
-  const directCount = relEdges.filter((e) => !e.inherited).length;
-  const inheritedCount = relEdges.length - directCount;
-
-  const summaryText =
-    relEdges.length === 0
-      ? `实体关系图 · ${focusName || '当前实体'} 暂无声明的业务关系（可切换左侧其他实体）`
-      : `实体关系图 · 围绕「${focusName}」共 ${nodes.length} 个胶囊实体 · ${relEdges.length} 条关系（直接 ${directCount}${inheritedCount > 0 ? ` · 继承 ${inheritedCount}` : ''}）`;
-
-  return {
-    mode: 'connections',
-    data: { nodes, edges },
-    focusCode: centerCode,
-    focusTermName: focusName,
-    entityNodeCount: nodes.length,
-    hiddenEntityCount: Math.max(0, index.entities.length - nodes.length),
-    propertyNodeCount: 0,
-    totalEntityPoolCount: index.entities.length,
-    edgeCount: edges.length,
-    summaryText,
-    masterBounds: {
-      minX: minX - 48,
-      maxX: maxX + 48,
-      minY: minY - 40,
-      maxY: maxY + 40,
-    },
-    nodeMetaById,
-    edgeMetaById,
   };
 }

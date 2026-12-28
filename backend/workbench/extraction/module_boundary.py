@@ -124,8 +124,8 @@ def format_module_ids_tag(
     if mids == ["M6", "M7", "M8"]:
         return "[认知观测域 3模块]"
     if len(mids) <= 3:
-        return f"[{'+'.join(mids)}]"
-    return f"[{'+'.join(mids[:2])}等{len(mids)}模块]"
+        return f"[{'+'.join(module_label(m) for m in mids)}]"
+    return f"[{module_label(mids[0])}+{module_label(mids[1])}等{len(mids)}模块]"
 
 
 def format_module_session_title(
@@ -249,7 +249,8 @@ def render_builder_target_markdown(
             *forbidden_lines,
             "",
             "## 4. `draft.json` 填写与校验要求",
-            f"- 每个新增词项的 `module` 字段请准确填写为已勾选分区之一（如 `{mids[0]} {module_label(mids[0])}`）；跨分区关联边可连接任意已勾选分区或基线既有核心概念。",
+            f"- 每个新增词项的 `module` 字段请准确填写为已勾选分区之一（如 `{module_label(mids[0])}`）；跨分区关联边可连接任意已勾选分区或基线既有核心概念。",
+            "- 对用户汇报或说明分区归属时，一律直接称呼中文分区名（如「制备与工艺」「服役表现」），严禁向用户暴露内部代号 `M1`–`M8`。",
             "- 运行 `python3 extraction_cli.py validate` 时会自动执行 `G01–G10`、`G12_MODULE_BOUNDARY` 与 `G13_TBOX_STABILITY` 确定性门禁校验。",
             "",
         ]

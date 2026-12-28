@@ -47,7 +47,7 @@ const LIFECYCLE_ITEMS: LifecycleItem[] = [
     status: 'reviewed',
     statusLabel: '专家已审定',
     title: '磷酸铁锂（LFP）',
-    version: 'v1.0.0',
+    version: 'v1.0',
     milestone: '专家复核',
     description: '内部领域专家已完成词项与关系复核，待确认正式发布。',
     scope: '词项复核 · 关系复核',

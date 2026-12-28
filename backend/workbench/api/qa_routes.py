@@ -138,7 +138,7 @@ def _resolve_and_validate_scopes(
     if enforce_single_domain and len({s["domain_id"] for s in resolved}) != 1:
         raise HTTPException(
             status_code=422,
-            detail="新建问答会话需选定单一材料/领域（该材料下 M1–M8 全域打通），暂不支持跨材料混选。",
+            detail="新建问答会话需选定单一材料/领域（该材料下八大分区全域打通），暂不支持跨材料混选。",
         )
     return resolved
 

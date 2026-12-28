@@ -442,21 +442,39 @@ export const PanoramaStandardsView: React.FC<PanoramaStandardsViewProps> = ({
           </svg>
         )}
 
-        <div className="pano-band-head pano-standards-band-head">
-          <h2 className="pano-band-title is-ontic">客观本体域 · OnticDomain</h2>
+        <div
+          className="pano-std-band-well is-ontic"
+          data-testid="panorama-band-ontic"
+        >
+          <div className="pano-band-head pano-standards-band-head">
+            <h2 className="pano-band-title is-ontic">
+              <span className="pano-band-dot is-ontic" aria-hidden="true" />
+              <span>客观本体域 · OnticDomain</span>
+            </h2>
+            <span className="pano-band-meta">物质与工程演化主链 · 5 模块</span>
+          </div>
+
+          <section className="pano-row-ontic" aria-label="客观本体域标准对照">
+            {ONTIC_MODULE_IDS.map(renderModuleBox)}
+          </section>
         </div>
 
-        <section className="pano-row-ontic" aria-label="客观本体域标准对照">
-          {ONTIC_MODULE_IDS.map(renderModuleBox)}
-        </section>
+        <div
+          className="pano-std-band-well is-epistemic"
+          data-testid="panorama-band-epistemic"
+        >
+          <div className="pano-band-head pano-standards-band-head">
+            <h2 className="pano-band-title is-epistemic">
+              <span className="pano-band-dot is-epistemic" aria-hidden="true" />
+              <span>认知观测域 · EpistemicDomain</span>
+            </h2>
+            <span className="pano-band-meta">科学表征与观测溯源 · 3 模块</span>
+          </div>
 
-        <div className="pano-band-head pano-standards-band-head">
-          <h2 className="pano-band-title is-epistemic">认知观测域 · EpistemicDomain</h2>
+          <section className="pano-row-epistemic" aria-label="认知观测域标准对照">
+            {EPISTEMIC_MODULE_IDS.map(renderModuleBox)}
+          </section>
         </div>
-
-        <section className="pano-row-epistemic" aria-label="认知观测域标准对照">
-          {EPISTEMIC_MODULE_IDS.map(renderModuleBox)}
-        </section>
       </div>
       )}
 

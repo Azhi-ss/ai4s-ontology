@@ -144,12 +144,12 @@
 .tree-row {
   display: flex;
   flex: none;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 5px;
   width: 100%;
-  min-height: 32px;
-  padding: 4px 8px;
+  min-height: 36px;
+  padding: 5px 8px;
   text-align: left;
   font-size: 13px;
   font-weight: 500;
@@ -163,19 +163,53 @@
   border-color: transparent;
 }
 
-/* 中文名优先分配宽度，过长编码省略，避免名称被挤成一字一行 */
-.tree-row > :first-child {
-  flex: 1 1 auto;
-  min-width: 0;
+.tree-row-toggle {
+  flex: 0 0 16px;
+  width: 16px;
+  height: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  line-height: 1;
+  color: var(--text-tertiary);
 }
 
-.tree-row > .meta-text {
-  flex: 0 1 auto;
+/* 紧凑双行排版：主行完整显示中文名，次行等宽单行省略英文编码，窄屏绝不拆字断词 */
+.tree-row-content {
+  flex: 1 1 auto;
   min-width: 0;
-  max-width: 50%;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.tree-row-name {
+  display: block;
+  font-size: 13px;
+  line-height: 18px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  word-break: keep-all;
+}
+
+.tree-row-code {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 15px;
+  font-weight: 400;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  word-break: normal;
+}
+
+.tree-row.is-selected .tree-row-code {
+  color: var(--accent);
+  opacity: 0.82;
 }
 
 .tree-row.is-selected {
@@ -709,4 +743,11 @@
   background-color: var(--accent-soft);
   color: var(--accent);
   border: 1px solid var(--accent-border);
+}
+
+@media (max-width: 780px) {
+  .atlas-m-filter-pill {
+    min-height: 36px;
+    padding: 5px 9px;
+  }
 }

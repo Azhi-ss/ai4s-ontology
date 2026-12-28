@@ -9,7 +9,7 @@ import {
   type SourceRecord,
   type UnifiedTermItem,
 } from '../../types/ontology';
-import { formatAtlasModuleLabel } from '../termHelpers';
+import { formatAtlasModuleLabel, stripModulePrefix } from '../termHelpers';
 
 interface AtlasTermInspectorProps {
   bundle: OntologyBundle;
@@ -27,6 +27,7 @@ interface AtlasTermInspectorProps {
   onProposeFromNode?: (term: UnifiedTermItem, stages: ProcessStageId[]) => void;
   onAskFromNode?: (term: UnifiedTermItem) => void;
   onOpenLiterature: (req: LiteratureOpenRequest) => void;
+  hasFilteredTerms?: boolean;
 }
 
 export const AtlasTermInspector: React.FC<AtlasTermInspectorProps> = ({
@@ -45,6 +46,7 @@ export const AtlasTermInspector: React.FC<AtlasTermInspectorProps> = ({
   onProposeFromNode,
   onAskFromNode,
   onOpenLiterature,
+  hasFilteredTerms = true,
 }) => {
   const orderedAtlasModules: AtlasModuleId[] = primaryAtlasModule
     ? [
@@ -102,7 +104,7 @@ export const AtlasTermInspector: React.FC<AtlasTermInspectorProps> = ({
                     : '指标'}
             </span>
             <span className="tag">
-              模块：{activeTerm.module || bundle.domain_name || bundle.domain_id}
+              模块：{stripModulePrefix(activeTerm.module) || bundle.domain_name || bundle.domain_id}
             </span>
             {activeTerm.adoption_status && (
               <span
@@ -162,7 +164,7 @@ export const AtlasTermInspector: React.FC<AtlasTermInspectorProps> = ({
             <div className="detail-section prose-measure">
               <span className="field-label">建模理由</span>
               <p className="meta-text" style={{ color: 'var(--text-primary)' }}>
-                {activeTerm.why_needed}
+                {stripModulePrefix(activeTerm.why_needed)}
               </p>
             </div>
           )}
@@ -235,7 +237,7 @@ export const AtlasTermInspector: React.FC<AtlasTermInspectorProps> = ({
                     <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
                       <div className="row-wrap">
                         <strong style={{ fontSize: '12px' }}>
-                          {src?.name ?? ev.source_id}
+                          {stripModulePrefix(src?.name) || ev.source_id}
                         </strong>
                         <span
                           className={`tag ${isSummary ? 'tag-warning' : ''}`}
@@ -252,7 +254,7 @@ export const AtlasTermInspector: React.FC<AtlasTermInspectorProps> = ({
                     </div>
                     {ev.location && (
                       <span className="meta-text" data-testid="evidence-location">
-                        位置：{ev.location}
+                        位置：{stripModulePrefix(ev.location)}
                       </span>
                     )}
                     {(ev.modeling_reason || ev.role) && (
@@ -260,7 +262,7 @@ export const AtlasTermInspector: React.FC<AtlasTermInspectorProps> = ({
                         className="meta-text wrap-anywhere"
                         data-testid="evidence-modeling-reason"
                       >
-                        角色与理由：{ev.modeling_reason || ev.role}
+                        角色与理由：{stripModulePrefix(ev.modeling_reason || ev.role)}
                       </span>
                     )}
                     {ev.quote ? (
@@ -269,7 +271,7 @@ export const AtlasTermInspector: React.FC<AtlasTermInspectorProps> = ({
                           className="evidence-summary wrap-anywhere"
                           data-testid="evidence-summary-text"
                         >
-                          {ev.quote}
+                          {stripModulePrefix(ev.quote)}
                         </div>
                       ) : (
                         <blockquote
@@ -339,7 +341,9 @@ export const AtlasTermInspector: React.FC<AtlasTermInspectorProps> = ({
       ) : (
         <div className="detail-scroll">
           <p className="meta-text" data-testid="atlas-empty-inspector">
-            当前筛选条件下无匹配词项，已清空详情面板；请切换模块或调整搜索条件。
+            {hasFilteredTerms
+              ? '未选中节点 — 点击图谱中的任意节点或左侧概念目录，即可查看词项定义、继承链与文献证据。'
+              : '当前筛选条件下无匹配词项，已清空详情面板；请切换模块或调整搜索条件。'}
           </p>
         </div>
       )}

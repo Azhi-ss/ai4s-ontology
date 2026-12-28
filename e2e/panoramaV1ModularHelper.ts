@@ -96,7 +96,7 @@ export async function runPanoramaV1ModularE2E(page: Page) {
   if ((await page.getByTestId('btn-toggle-builder-sessions').getAttribute('aria-expanded')) !== 'true') {
     await page.getByTestId('btn-toggle-builder-sessions').click();
   }
-  await expect(page.getByTestId('builder-session-list')).toContainText('[M1+M2+M5]');
+  await expect(page.getByTestId('builder-session-list')).toContainText('[成分与配方+制备与工艺+服役表现]');
 
   // OW-33: Cold-start new material (钙钛矿) supports 8-of-8 multi-selection via preset
   await page.getByTestId('btn-new-builder-session').click();

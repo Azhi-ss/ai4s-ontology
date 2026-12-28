@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChromeIconButton, CloseModalIcon } from '../common/ChromeIconButtons';
 import type {
   ExtractionSessionDetail,
@@ -8,6 +8,7 @@ import type {
 } from '../../types/ontology';
 import { AtlasStudioStagePane } from '../atlas/AtlasStudioStagePane';
 import { AtlasTermInspector } from '../atlas/AtlasTermInspector';
+import { useAtlasFullscreen } from '../atlas/useAtlasFullscreen';
 import {
   filterBundleAndPatchByExcludedCodes,
   useAtlasStageModel,
@@ -51,6 +52,8 @@ export const BuilderGraphModal: React.FC<BuilderGraphModalProps> = ({
 }) => {
   const [modalView, setModalView] = useState<'graph' | 'table'>('graph');
   const [selectedNodeCode, setSelectedNodeCode] = useState<string | null>(null);
+  const [fullscreenInspectorOpen, setFullscreenInspectorOpen] = useState(false);
+  const isFullscreenRef = useRef(false);
 
   useEffect(() => {
     if (!open) return;
@@ -79,33 +82,63 @@ export const BuilderGraphModal: React.FC<BuilderGraphModalProps> = ({
     }
   }, [open, hierarchy, addedEntries, excludedSet, selectedNodeCode]);
 
-  useEffect(() => {
-    if (!open) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !hasOpenLiteratureDrawer) {
-        e.stopPropagation();
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [open, hasOpenLiteratureDrawer, onClose]);
-
   const domainId =
     activeSession?.domain_id ||
     privateDraft.merged_bundle.domain_id ||
     'pending_cold_start';
+
+  const handleSelectNodeFromStage = useCallback((code: string) => {
+    setSelectedNodeCode(code);
+    if (isFullscreenRef.current) {
+      setFullscreenInspectorOpen(true);
+    }
+  }, []);
+
+  const handleSelectionClearedFromStage = useCallback(() => {
+    if (isFullscreenRef.current) {
+      setFullscreenInspectorOpen(false);
+    }
+  }, []);
 
   const stage = useAtlasStageModel({
     bundle: open ? filteredBundle : null,
     domainId,
     selectedVersion: filteredBundle.version || 'draft',
     selectedCode: selectedNodeCode,
-    onSelectCode: setSelectedNodeCode,
+    onSelectCode: handleSelectNodeFromStage,
+    onSelectionCleared: handleSelectionClearedFromStage,
     diffEntries: filteredPatch,
     initialLens: 'entity',
     active: open && modalView === 'graph',
   });
+
+  const handleResetFullscreenInspector = useCallback(() => {
+    setFullscreenInspectorOpen(false);
+  }, []);
+
+  const fullscreen = useAtlasFullscreen({
+    enabled: open && modalView === 'graph',
+    showAllLabels: stage.showAllLabels,
+    onShowAllLabelsChange: stage.setShowAllLabels,
+    onRequestFitView: stage.handleFitView,
+    hasOpenSubLayer: hasOpenLiteratureDrawer,
+    onAfterEnter: handleResetFullscreenInspector,
+    onAfterExit: handleResetFullscreenInspector,
+  });
+
+  isFullscreenRef.current = fullscreen.isFullscreen;
+
+  useEffect(() => {
+    if (!open) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !hasOpenLiteratureDrawer && !fullscreen.isFullscreen) {
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [open, hasOpenLiteratureDrawer, fullscreen.isFullscreen, onClose]);
 
   const draftStatusBanner = useMemo(() => {
     if (!stage.activeTerm) return null;
@@ -152,6 +185,22 @@ export const BuilderGraphModal: React.FC<BuilderGraphModalProps> = ({
     privateDraft.merged_bundle.domain_name ||
     activeSession?.domain_id ||
     '当前领域草稿';
+
+  const modalInspectorElement = (
+    <AtlasTermInspector
+      bundle={filteredBundle}
+      domainId={domainId}
+      sessionId={activeSession?.session_id}
+      draftStatusBanner={draftStatusBanner}
+      activeTerm={stage.activeTerm}
+      activeStages={stage.activeStages}
+      termByCode={stage.termByCode}
+      sourceMap={stage.sourceMap}
+      onSelectCode={stage.handleSelectCodeWithAutoUnfold}
+      onOpenLiterature={onOpenLiterature}
+      hasFilteredTerms={stage.filteredTerms.length > 0}
+    />
+  );
 
   return (
     <div
@@ -228,11 +277,11 @@ export const BuilderGraphModal: React.FC<BuilderGraphModalProps> = ({
               yongxinIndex={stage.yongxinIndex}
               activeTerm={stage.activeTerm}
               activeOwnerEntityCode={stage.activeOwnerEntityCode}
+              focusedTreeRootCode={stage.focusedTreeRootCode}
+              onFocusTreeRootChange={stage.setFocusedTreeRootCode}
               filteredEntityCodeSet={stage.filteredEntityCodeSet}
               hasActiveFilter={stage.hasActiveFilter}
               diffOpByCode={stage.diffOpByCode}
-              effectiveRelFilter={stage.effectiveRelFilter}
-              onRelFilterChange={stage.handleRelFilterChange}
               hierarchyForest={stage.hierarchyForest}
               isAtL1={stage.isAtL1}
               isAtL2={stage.isAtL2}
@@ -243,28 +292,25 @@ export const BuilderGraphModal: React.FC<BuilderGraphModalProps> = ({
               expandProperties={stage.expandProperties}
               onExpandPropertiesChange={stage.setExpandProperties}
               showAllLabels={stage.showAllLabels}
-              onShowAllLabelsChange={stage.setShowAllLabels}
+              onShowAllLabelsChange={fullscreen.handleShowAllLabelsChange}
               onFitView={stage.handleFitView}
               onZoomIn={stage.handleZoomIn}
               onZoomOut={stage.handleZoomOut}
               onSelectCodeWithAutoUnfold={stage.handleSelectCodeWithAutoUnfold}
+              onClearSelection={stage.handleClearSelection}
               g6Graph={stage.g6Graph}
               chartHostRef={stage.chartHostRef}
               canvasTestId="builder-modal-graph-canvas"
+              isFullscreen={fullscreen.isFullscreen}
+              onToggleFullscreen={fullscreen.toggleFullscreen}
+              fullscreenInspectorOpen={fullscreenInspectorOpen}
+              onToggleFullscreenInspector={() =>
+                setFullscreenInspectorOpen((prev) => !prev)
+              }
+              fullscreenInspector={modalInspectorElement}
             />
 
-            <AtlasTermInspector
-              bundle={filteredBundle}
-              domainId={domainId}
-              sessionId={activeSession?.session_id}
-              draftStatusBanner={draftStatusBanner}
-              activeTerm={stage.activeTerm}
-              activeStages={stage.activeStages}
-              termByCode={stage.termByCode}
-              sourceMap={stage.sourceMap}
-              onSelectCode={stage.handleSelectCodeWithAutoUnfold}
-              onOpenLiterature={onOpenLiterature}
-            />
+            {!fullscreen.isFullscreen && modalInspectorElement}
           </div>
         ) : (
           <div className="builder-wide-modal-table-body">

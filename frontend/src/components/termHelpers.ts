@@ -76,6 +76,59 @@ export const ATLAS_MODULE_FILTER_LABELS: Record<AtlasModuleFilterId, string> = {
   M8: '观测数据',
 };
 
+const MODULE_ID_RE = /^M([1-8])$/i;
+const LEADING_MODULE_CODE_RE = /^\s*M[1-8](?:\s*[·•:\-—–]\s*|\s+|(?=[\u4e00-\u9fff]))/i;
+const INLINE_MODULE_BEFORE_CJK_RE =
+  /(?<![A-Za-z0-9])M[1-8](?:\s*[·•:\-—–]\s*|\s*)(?=[\u4e00-\u9fff])/gi;
+const SECTION_MODULE_CODE_RE = /§\s*M[1-8]\b/gi;
+const BRACKET_SINGLE_MODULE_RE =
+  /\[M[1-8](?:\s*[·•:\-—–]\s*|\s+|(?=[\u4e00-\u9fff]))([^\]]+)\]/gi;
+const BRACKET_MULTI_MODULE_RE = /\[((?:M[1-8]\s*\+\s*)+M[1-8])([^\]]*)\]/gi;
+const PAREN_RANGE_M_RE = /[（(][^）)]*M[1-8]\s*[–—\-~至到]\s*M[1-8][^）)]*[）)]/gi;
+const INLINE_RANGE_M_RE = /\bM[1-8]\s*[–—\-~]\s*M[1-8]\b\s*/gi;
+
+/**
+ * Strip user-facing `M1`..`M8` internal partition code prefixes from module labels,
+ * legacy ontology module fields, and saved session titles while preserving pure Chinese names.
+ */
+export function stripModulePrefix(raw: string | null | undefined): string {
+  const text = (raw ?? '').trim();
+  if (!text) return '';
+  const exactMatch = MODULE_ID_RE.exec(text);
+  if (exactMatch) {
+    const mid = `M${exactMatch[1]}` as AtlasModuleId;
+    return ATLAS_V1_MODULE_MAP[mid]?.name ?? text;
+  }
+  let cleaned = text.replace(BRACKET_SINGLE_MODULE_RE, (_m, label: string) => `[${label.trim()}]`);
+  cleaned = cleaned.replace(
+    BRACKET_MULTI_MODULE_RE,
+    (_m, codesPart: string, suffix: string) => {
+      const names = codesPart
+        .split('+')
+        .map((c) => {
+          const id = c.trim().toUpperCase() as AtlasModuleId;
+          return ATLAS_V1_MODULE_MAP[id]?.name ?? c.trim();
+        })
+        .join('+');
+      return `[${names}${suffix}]`;
+    },
+  );
+  cleaned = cleaned.replace(PAREN_RANGE_M_RE, '');
+  cleaned = cleaned.replace(INLINE_RANGE_M_RE, '');
+  cleaned = cleaned.replace(SECTION_MODULE_CODE_RE, '');
+  cleaned = cleaned.replace(INLINE_MODULE_BEFORE_CJK_RE, '');
+  cleaned = cleaned.replace(LEADING_MODULE_CODE_RE, '');
+  return cleaned.replace(/\s{2,}/g, ' ').trim();
+}
+
+export function formatModuleDisplayName(
+  raw: string | null | undefined,
+  fallback = '',
+): string {
+  const cleaned = stripModulePrefix(raw);
+  return cleaned || fallback;
+}
+
 export function getAtlasModuleMeta(moduleId: AtlasModuleId): AtlasModuleMeta {
   return ATLAS_V1_MODULE_MAP[moduleId];
 }
@@ -154,7 +207,7 @@ export function summarizeTermObject(
   if (!obj) return '—';
   const parts: string[] = [];
   if (obj.name) parts.push(`名称: ${String(obj.name)}`);
-  if (obj.module) parts.push(`模块: ${String(obj.module)}`);
+  if (obj.module) parts.push(`模块: ${stripModulePrefix(String(obj.module))}`);
   if (obj.parent) parts.push(`父类: ${String(obj.parent)}`);
   if (obj.adoption_status) parts.push(`采纳态: ${String(obj.adoption_status)}`);
   if (obj.lifecycle_status) parts.push(`生命周期: ${String(obj.lifecycle_status)}`);

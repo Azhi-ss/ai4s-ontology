@@ -1,18 +1,22 @@
 import { expect, type Page } from '@playwright/test';
-import { selectAtlasOption } from './atlasSelectHelper';
 
 export async function runPureKnowledgeQaWebSearchAndMultiPageE2E(page: Page) {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
   await page.getByTestId('nav-chat').click();
-  await selectAtlasOption(page, page.getByTestId('domain-selector'), 'steel');
+  const qaCard = page.getByTestId('agent-card-qa');
+  await qaCard.or(page.getByTestId('agent-chat-input')).first().waitFor({ state: 'visible' });
+  if (await qaCard.isVisible()) {
+    await qaCard.click();
+  }
   await page.getByTestId('btn-new-session').click();
+  await page.getByTestId('qa-scope-option-steel').click();
 
   // 1. Verify clean pure-knowledge QA composer: scope selector + Web Search toggle ON by default + zero upload/slash clutter
   const webToggle = page.getByTestId('qa-web-search-toggle');
   await expect(webToggle).toBeVisible();
   await expect(webToggle).toHaveAttribute('aria-pressed', 'true');
-  await expect(webToggle).toContainText('联网补充：开');
+  await expect(webToggle).toContainText('联网补充');
   await expect(page.getByTestId('qa-slash-menu')).toHaveCount(0);
   await expect(page.getByTestId('builder-upload-input')).toHaveCount(0);
 
@@ -23,7 +27,7 @@ export async function runPureKnowledgeQaWebSearchAndMultiPageE2E(page: Page) {
   // 2. Unindexed domain question with Web Search OFF -> strict library-only refusal & empty citation sidebar
   await webToggle.click();
   await expect(webToggle).toHaveAttribute('aria-pressed', 'false');
-  await expect(webToggle).toContainText('联网补充：关');
+  await expect(webToggle).toContainText('仅查馆藏');
 
   await page
     .getByTestId('agent-chat-input')
@@ -33,13 +37,16 @@ export async function runPureKnowledgeQaWebSearchAndMultiPageE2E(page: Page) {
   await expect(page.getByTestId('agent-answer-body').last()).toContainText('入库文献未涉及');
   await expect(page.getByTestId('btn-import-session-draft')).toHaveCount(0);
   await expect(page.getByTestId('btn-bridge-to-builder')).toHaveCount(0);
+  if ((await page.getByTestId('btn-toggle-qa-canvas').getAttribute('aria-expanded')) !== 'true') {
+    await page.getByTestId('btn-toggle-qa-canvas').click();
+  }
   await expect(page.getByTestId('chat-evidence-sidebar')).toContainText('本轮引用 (0)');
   await expect(page.getByTestId('qa-citations-empty-state')).toBeVisible();
 
   // 3. Toggle Web Search ON on the same locked session -> retrieves external academic/web cards & clickable `[1]` external link
   await webToggle.click();
   await expect(webToggle).toHaveAttribute('aria-pressed', 'true');
-  await expect(webToggle).toContainText('联网补充：开');
+  await expect(webToggle).toContainText('联网补充');
 
   await page
     .getByTestId('agent-chat-input')
@@ -49,7 +56,7 @@ export async function runPureKnowledgeQaWebSearchAndMultiPageE2E(page: Page) {
   const citationsCol = page.getByTestId('chat-evidence-sidebar');
   const webCard = citationsCol.getByTestId('qa-citation-item-web').first();
   await expect(webCard).toBeVisible();
-  await expect(webCard.getByTestId('qa-badge-web-source')).toHaveText('外部检索');
+  await expect(webCard.getByTestId('qa-badge-web-source')).toHaveText('外部网页 / 学术检索');
   const extLink = webCard.getByTestId('qa-web-citation-link');
   await expect(extLink).toHaveAttribute('target', '_blank');
   await expect(extLink).toHaveAttribute('href', /^https?:\/\//);
@@ -137,6 +144,10 @@ export async function runPureKnowledgeQaWebSearchAndMultiPageE2E(page: Page) {
   await page.unroute('**/api/v1/agent/chat');
 
   // Verify both library cards and external web card render side-by-side with zero ontology concept cards
+  await expect(page.getByTestId('agent-turn-metrics').last()).toBeVisible();
+  if ((await page.getByTestId('btn-toggle-qa-canvas').getAttribute('aria-expanded')) !== 'true') {
+    await page.getByTestId('btn-toggle-qa-canvas').click();
+  }
   await expect(citationsCol.getByTestId('qa-badge-library-source')).toHaveCount(2);
   await expect(citationsCol.getByTestId('qa-badge-web-source')).toHaveCount(1);
   await expect(citationsCol.locator('[data-testid^="btn-locate-in-atlas-"]')).toHaveCount(0);

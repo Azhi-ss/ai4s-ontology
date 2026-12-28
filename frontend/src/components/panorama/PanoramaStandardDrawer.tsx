@@ -98,7 +98,7 @@ export const PanoramaStandardDrawer: React.FC<PanoramaStandardDrawerProps> = ({
               </span>
             ) : (
               <span className="pano-drawer-tag pano-drawer-module-tag">
-                顶层骨架模块 · {moduleId}
+                顶层骨架模块 · {moduleMeta?.name ?? '核心分区'}
               </span>
             )}
             <h3 className="pano-drawer-title">

@@ -1,0 +1,460 @@
+/* ============================================================================
+ * Panorama V1 Standards Architecture, Mounted View & Responsive Overrides
+ * Split from panorama-v1.css to keep stylesheets modular (<= 799 lines).
+ * Scholarly Atlas tokens only — zero hardcoded #hex values.
+ * ========================================================================== */
+
+/* Standards architecture view: a compact 5-over-3 process map. */
+.pano-standards-architecture {
+  gap: 0;
+  padding: 20px;
+}
+
+.pano-standards-architecture .pano-standards-band-head {
+  justify-content: flex-start;
+  margin: 0 0 10px;
+}
+
+.pano-standards-architecture .pano-standards-band-head .pano-band-title {
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 20px;
+  letter-spacing: 0.02em;
+  font-weight: 700;
+}
+
+.pano-standards-architecture .pano-row-ontic {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: clamp(40px, 4.3vw, 64px);
+  align-items: stretch;
+}
+
+.pano-standards-architecture .pano-row-epistemic {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: min(100%, 930px);
+  margin: 0 auto;
+  gap: clamp(44px, 4vw, 64px);
+  align-items: stretch;
+}
+
+.pano-standards-architecture .pano-row-ontic + .pano-standards-band-head {
+  margin-top: 58px;
+}
+
+.pano-standards-architecture .pano-module-box {
+  min-height: 96px;
+  padding: 13px 12px;
+  gap: 8px;
+}
+
+.pano-standards-architecture.is-pure-l0 .pano-module-box {
+  align-items: center;
+  justify-content: flex-start;
+}
+
+.pano-standards-architecture.is-pure-l0 .pano-module-heading {
+  align-items: center;
+  text-align: center;
+}
+
+.pano-standards-architecture .pano-module-title {
+  line-height: 20px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.pano-standards-architecture .pano-module-en {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 17px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.pano-standards-architecture[data-mode='chameo'] .pano-row-ontic {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px 24px;
+}
+
+.pano-standards-architecture[data-mode='chameo'] .pano-row-epistemic {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: min(100%, 920px);
+  gap: 20px 28px;
+}
+
+@media (max-width: 1080px) {
+  .pano-standards-architecture .pano-row-ontic {
+    gap: 16px;
+  }
+
+  .pano-standards-architecture[data-mode='chameo'] .pano-row-ontic {
+    gap: 16px;
+  }
+}
+
+.pano-module-box.is-focus-linked {
+  border-color: var(--accent-border);
+  box-shadow: 0 5px 16px rgba(41, 107, 104, 0.12);
+  transform: translateY(-1px);
+}
+
+.pano-module-box.is-focus-dimmed {
+  opacity: 0.5;
+}
+
+.pano-module-conn-label text {
+  paint-order: stroke fill;
+  stroke: var(--bg-raised);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+
+.pano-std-toolbar {
+  align-items: center;
+  min-height: 40px;
+  padding: 4px 8px;
+  gap: 10px;
+  background: color-mix(in srgb, var(--bg-raised) 72%, transparent);
+  border: 0;
+}
+
+.pano-std-mode-pills {
+  flex: 0 0 auto;
+}
+
+.pano-std-context-note {
+  margin-left: auto;
+  color: var(--text-tertiary);
+  font-size: 11.5px;
+  line-height: 17px;
+}
+
+.pano-std-legend {
+  margin-left: auto;
+  gap: 10px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.pano-legend-item {
+  gap: 5px;
+  font-size: 11px;
+}
+
+.pano-legend-swatch {
+  width: 6px;
+  height: 6px;
+  border-radius: 2px;
+  background: var(--legend-color);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--legend-color) 45%, transparent);
+  flex: 0 0 6px;
+}
+
+.pano-mounted-view .pano-row-ontic {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.pano-mounted-view .pano-row-epistemic {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 22px;
+}
+
+.pano-mounted-view .pano-module-box {
+  align-self: start;
+  background: color-mix(in srgb, var(--bg-subtle) 72%, var(--bg-panel));
+  box-shadow: none;
+}
+
+.pano-mounted-view .pano-module-box.is-unbuilt {
+  border-style: dashed;
+  opacity: 0.72;
+}
+
+.pano-mounted-view .pano-domain-card {
+  border-color: transparent;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.pano-mounted-view .pano-card-metrics {
+  border: 0;
+}
+
+.pano-card-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.pano-card-version {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 1080px) {
+  .pano-mounted-view .pano-row-ontic {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .pano-mounted-view .pano-row-epistemic {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 780px) {
+  .pano-v1-header {
+    padding: 14px;
+  }
+  .pano-canvas-shell {
+    padding: 12px;
+  }
+  .pano-segmented {
+    width: 100%;
+  }
+  .pano-seg-btn {
+    flex: 1 1 auto;
+    min-height: 40px;
+  }
+  .pano-mode-pill {
+    min-height: 40px;
+  }
+  .pano-card-btn,
+  .pano-create-module-btn {
+    min-height: 38px;
+  }
+}
+
+@media (min-width: 781px) and (max-width: 1150px) {
+  .shell-header {
+    flex-wrap: nowrap;
+    min-height: 52px;
+    padding: 0 var(--space-3);
+    gap: var(--space-2);
+  }
+
+  .shell-right,
+  .header-scope-hint {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pano-module-box.is-highlighted,
+  .pano-std-drawer {
+    animation: none;
+  }
+}
+
+/* OW-8 & OW-47 architecture refinement: 3-layer mineral paper tonal hierarchy. */
+.pano-standards-architecture {
+  overflow: hidden;
+  background-color: var(--pano-stage-well);
+  background-image: radial-gradient(
+    color-mix(in srgb, var(--line-strong) 55%, transparent) 1px,
+    transparent 1px
+  );
+  background-size: 20px 20px;
+  border-color: var(--line-strong);
+  padding: 20px;
+  gap: 38px;
+}
+
+.pano-std-band-well {
+  position: relative;
+  border-radius: 12px;
+  padding: 14px 18px 18px;
+  border: 1px solid var(--line-strong);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.pano-std-band-well.is-ontic {
+  background-color: var(--pano-ontic-band-bg);
+  border-color: var(--pano-ontic-band-border);
+}
+
+.pano-std-band-well.is-epistemic {
+  background-color: var(--pano-epistemic-band-bg);
+  border-color: var(--pano-epistemic-band-border);
+}
+
+.pano-standards-architecture .pano-standards-band-head {
+  justify-content: space-between;
+  align-items: center;
+  margin: 0;
+  padding-bottom: 8px;
+  border-bottom: 1px solid color-mix(in srgb, var(--line-strong) 70%, transparent);
+}
+
+.pano-standards-architecture .pano-band-title.is-ontic {
+  color: var(--accent-celadon);
+}
+
+.pano-standards-architecture .pano-band-title.is-epistemic {
+  color: var(--copper-ink);
+}
+
+.pano-band-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.pano-band-dot.is-ontic {
+  background-color: var(--accent-celadon);
+}
+
+.pano-band-dot.is-epistemic {
+  background-color: var(--accent-copper);
+}
+
+.pano-standards-architecture .pano-band-meta {
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.pano-standards-architecture .pano-row-ontic {
+  width: min(100%, 1180px);
+  margin-inline: auto;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: clamp(22px, 2.3vw, 38px);
+}
+
+.pano-standards-architecture .pano-row-epistemic {
+  width: min(100%, 760px);
+  gap: clamp(26px, 2.8vw, 40px);
+}
+
+.pano-standards-architecture .pano-module-box {
+  min-height: 92px;
+  padding: 13px 12px 12px;
+  background-color: var(--bg-elevated);
+  border: 1px solid var(--line-strong);
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--text-primary) 7%, transparent);
+}
+
+.pano-standards-architecture .pano-module-box.is-ontic {
+  border-top: 4px solid var(--accent-celadon);
+}
+
+.pano-standards-architecture .pano-module-box.is-epistemic {
+  border-top: 4px solid var(--accent-copper);
+}
+
+.pano-standards-architecture .pano-module-box:hover {
+  border-color: var(--accent-border);
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--text-primary) 11%, transparent);
+  transform: translateY(-1px);
+}
+
+.pano-standards-architecture .pano-module-box.is-epistemic:hover {
+  border-color: var(--copper-border);
+}
+
+.pano-standards-architecture .pano-module-title {
+  font-size: 15.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+  overflow-wrap: normal;
+  word-break: keep-all;
+}
+
+.pano-standards-architecture .pano-module-en {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  overflow-wrap: normal;
+  word-break: keep-all;
+}
+
+.pano-module-conn-label rect {
+  stroke: var(--line-strong);
+  stroke-width: 0.75;
+  fill: var(--bg-elevated);
+  fill-opacity: 0.98;
+}
+
+.pano-module-conn-label text {
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.pano-standards-architecture .pano-std-toolbar,
+.pano-std-toolbar {
+  background-color: var(--bg-panel);
+  border: var(--border-1);
+  border-radius: 10px;
+  padding: 6px 10px;
+}
+
+@media (max-width: 1100px) and (min-width: 781px) {
+  .pano-standards-architecture .pano-row-ontic {
+    gap: 16px;
+  }
+}
+
+@media (max-width: 780px) {
+  .pano-standards-architecture {
+    padding: 12px;
+    gap: 14px;
+  }
+
+  .pano-std-band-well {
+    padding: 10px;
+    gap: 10px;
+  }
+
+  .pano-standards-architecture .pano-standards-band-head {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
+
+  .pano-standards-architecture .pano-row-ontic,
+  .pano-standards-architecture .pano-row-epistemic,
+  .pano-standards-architecture[data-mode='chameo'] .pano-row-ontic,
+  .pano-standards-architecture[data-mode='chameo'] .pano-row-epistemic {
+    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .pano-standards-architecture .pano-module-box {
+    min-height: 82px;
+    padding: 10px 9px;
+  }
+
+  .pano-standards-architecture .pano-module-head,
+  .pano-standards-architecture .pano-module-heading {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .pano-standards-architecture .pano-module-title,
+  .pano-standards-architecture .pano-module-en {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+
+  .pano-standards-architecture .pano-connections-svg {
+    display: none;
+  }
+}
+
+@media (max-width: 340px) {
+  .pano-standards-architecture .pano-row-ontic,
+  .pano-standards-architecture .pano-row-epistemic,
+  .pano-standards-architecture[data-mode='chameo'] .pano-row-ontic,
+  .pano-standards-architecture[data-mode='chameo'] .pano-row-epistemic {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

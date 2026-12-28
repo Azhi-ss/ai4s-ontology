@@ -16,6 +16,7 @@ import {
   formatBuilderModuleBadge,
   normalizeTargetModuleIds,
 } from './builderTargetHelpers';
+import { stripModulePrefix } from '../termHelpers';
 
 export const SESSION_STATUS_LABELS: Record<string, string> = {
   idle: '待输入议题',
@@ -120,7 +121,9 @@ export const BuilderSessionSidebar: React.FC<BuilderSessionSidebarProps> = ({
                   >
                     <span className="builder-session-title session-title-with-pin">
                       {isPinned && <SessionPinBadge />}
-                      <span className="truncate-text">{s.title || s.session_id}</span>
+                      <span className="truncate-text">
+                        {stripModulePrefix(s.title) || s.session_id}
+                      </span>
                     </span>
                     <span className="builder-session-sub">
                       <span
@@ -152,7 +155,7 @@ export const BuilderSessionSidebar: React.FC<BuilderSessionSidebarProps> = ({
                 {!isRenaming && (
                   <SessionRowActionMenu
                     sessionId={s.session_id}
-                    sessionTitle={s.title || s.session_id}
+                    sessionTitle={stripModulePrefix(s.title) || s.session_id}
                     pinned={isPinned}
                     onTogglePin={onPinSession}
                     onStartRename={(sid) => setRenamingId(sid)}

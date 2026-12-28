@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   AtlasModuleFilterId,
   AtlasModuleId,
@@ -14,6 +14,7 @@ import { AtlasConceptTreePane } from './atlas/AtlasConceptTreePane';
 import { AtlasStudioStagePane } from './atlas/AtlasStudioStagePane';
 import { AtlasTermInspector } from './atlas/AtlasTermInspector';
 import { AtlasTopToolbar } from './atlas/AtlasTopToolbar';
+import { useAtlasFullscreen } from './atlas/useAtlasFullscreen';
 import { useAtlasStageModel } from './atlas/useAtlasStageModel';
 import { LiteratureReaderDrawer } from './LiteratureReaderDrawer';
 
@@ -77,8 +78,10 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
   const [litRequest, setLitRequest] = useState<LiteratureOpenRequest | null>(null);
   const [showTreeCol, setShowTreeCol] = useState(true);
   const [showInspectorCol, setShowInspectorCol] = useState(true);
+  const [fullscreenInspectorOpen, setFullscreenInspectorOpen] = useState(false);
   const [internalModuleFilter, setInternalModuleFilter] =
     useState<AtlasModuleFilterId>('all');
+  const isFullscreenRef = useRef(false);
 
   useEffect(() => {
     setInternalModuleFilter('all');
@@ -95,6 +98,22 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
     }
   };
 
+  const handleSelectCodeFromStage = useCallback(
+    (code: string) => {
+      onSelectCode(code);
+      if (isFullscreenRef.current) {
+        setFullscreenInspectorOpen(true);
+      }
+    },
+    [onSelectCode],
+  );
+
+  const handleSelectionClearedFromStage = useCallback(() => {
+    if (isFullscreenRef.current) {
+      setFullscreenInspectorOpen(false);
+    }
+  }, []);
+
   const stage = useAtlasStageModel({
     bundle,
     domainId,
@@ -106,9 +125,46 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
     atlasModuleCounts,
     atlasModuleFilter: effectiveModuleFilter,
     selectedCode,
-    onSelectCode,
+    onSelectCode: handleSelectCodeFromStage,
+    onSelectionCleared: handleSelectionClearedFromStage,
     diffEntries,
   });
+
+  const handleAfterEnterFullscreen = useCallback(() => {
+    setFullscreenInspectorOpen(false);
+  }, []);
+
+  const handleAfterExitFullscreen = useCallback(() => {
+    setFullscreenInspectorOpen(false);
+  }, []);
+
+  const fullscreen = useAtlasFullscreen({
+    showAllLabels: stage.showAllLabels,
+    onShowAllLabelsChange: stage.setShowAllLabels,
+    onRequestFitView: stage.handleFitView,
+    hasOpenSubLayer: Boolean(litRequest),
+    onAfterEnter: handleAfterEnterFullscreen,
+    onAfterExit: handleAfterExitFullscreen,
+  });
+
+  isFullscreenRef.current = fullscreen.isFullscreen;
+
+  const handleProposeFromInspector = useCallback(
+    (term: UnifiedTermItem, stages: ProcessStageId[]) => {
+      fullscreen.exitFullscreen();
+      onProposeFromNode(term, stages);
+    },
+    [fullscreen, onProposeFromNode],
+  );
+
+  const handleAskFromInspector = useCallback(
+    (term: UnifiedTermItem) => {
+      if (!onAskFromNode) return;
+      fullscreen.exitFullscreen();
+      onAskFromNode(term);
+    },
+    [fullscreen, onAskFromNode],
+  );
 
   if (loading && !bundle) {
     return (
@@ -137,6 +193,25 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
   if (!bundle) {
     return null;
   }
+
+  const inspectorElement = (
+    <AtlasTermInspector
+      bundle={bundle}
+      domainId={domainId}
+      activeTerm={stage.activeTerm}
+      activeStages={stage.activeStages}
+      primaryAtlasModule={stage.activePrimaryAtlasModule}
+      assignedAtlasModules={stage.activeAtlasModules}
+      moduleMaturity={moduleMaturity}
+      termByCode={stage.termByCode}
+      sourceMap={stage.sourceMap}
+      onSelectCode={stage.handleSelectCodeWithAutoUnfold}
+      onProposeFromNode={handleProposeFromInspector}
+      onAskFromNode={onAskFromNode ? handleAskFromInspector : undefined}
+      onOpenLiterature={setLitRequest}
+      hasFilteredTerms={stage.filteredTerms.length > 0}
+    />
+  );
 
   return (
     <section
@@ -194,7 +269,7 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
             searchQuery={stage.searchQuery}
             stageFilter={stageFilter}
             atlasModuleFilter={effectiveModuleFilter}
-            onSelectCode={stage.handleSelectCodeWithAutoUnfold}
+            onSelectCode={stage.handleSelectCodeFromConceptTree}
             onToggleCollapse={stage.toggleCollapse}
           />
         )}
@@ -206,11 +281,11 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
           yongxinIndex={stage.yongxinIndex}
           activeTerm={stage.activeTerm}
           activeOwnerEntityCode={stage.activeOwnerEntityCode}
+          focusedTreeRootCode={stage.focusedTreeRootCode}
+          onFocusTreeRootChange={stage.setFocusedTreeRootCode}
           filteredEntityCodeSet={stage.filteredEntityCodeSet}
           hasActiveFilter={stage.hasActiveFilter}
           diffOpByCode={stage.diffOpByCode}
-          effectiveRelFilter={stage.effectiveRelFilter}
-          onRelFilterChange={stage.handleRelFilterChange}
           hierarchyForest={stage.hierarchyForest}
           isAtL1={stage.isAtL1}
           isAtL2={stage.isAtL2}
@@ -221,32 +296,24 @@ export const AtlasCanvas: React.FC<AtlasCanvasProps> = ({
           expandProperties={stage.expandProperties}
           onExpandPropertiesChange={stage.setExpandProperties}
           showAllLabels={stage.showAllLabels}
-          onShowAllLabelsChange={stage.setShowAllLabels}
+          onShowAllLabelsChange={fullscreen.handleShowAllLabelsChange}
           onFitView={stage.handleFitView}
           onZoomIn={stage.handleZoomIn}
           onZoomOut={stage.handleZoomOut}
           onSelectCodeWithAutoUnfold={stage.handleSelectCodeWithAutoUnfold}
+          onClearSelection={stage.handleClearSelection}
           g6Graph={stage.g6Graph}
           chartHostRef={stage.chartHostRef}
+          isFullscreen={fullscreen.isFullscreen}
+          onToggleFullscreen={fullscreen.toggleFullscreen}
+          fullscreenInspectorOpen={fullscreenInspectorOpen}
+          onToggleFullscreenInspector={() =>
+            setFullscreenInspectorOpen((prev) => !prev)
+          }
+          fullscreenInspector={inspectorElement}
         />
 
-        {showInspectorCol && (
-          <AtlasTermInspector
-            bundle={bundle}
-            domainId={domainId}
-            activeTerm={stage.activeTerm}
-            activeStages={stage.activeStages}
-            primaryAtlasModule={stage.activePrimaryAtlasModule}
-            assignedAtlasModules={stage.activeAtlasModules}
-            moduleMaturity={moduleMaturity}
-            termByCode={stage.termByCode}
-            sourceMap={stage.sourceMap}
-            onSelectCode={stage.handleSelectCodeWithAutoUnfold}
-            onProposeFromNode={onProposeFromNode}
-            onAskFromNode={onAskFromNode}
-            onOpenLiterature={setLitRequest}
-          />
-        )}
+        {!fullscreen.isFullscreen && showInspectorCol && inspectorElement}
       </div>
 
       <LiteratureReaderDrawer

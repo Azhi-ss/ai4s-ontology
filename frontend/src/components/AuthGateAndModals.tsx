@@ -434,35 +434,62 @@ export const AccountAndTeamModal: React.FC<AccountAndTeamModalProps> = ({
             >
               <div className="field-label">手动新建成员账号</div>
               <div className="account-create-grid">
-                <input
-                  type="text"
-                  placeholder="用户名（如 lisi）"
-                  value={newUsername}
-                  onChange={(e) => setNewUsername(e.target.value)}
-                  required
-                />
-                <input
-                  type="text"
-                  placeholder="显示姓名（如 李四）"
-                  value={newDisplayName}
-                  onChange={(e) => setNewDisplayName(e.target.value)}
-                  required
-                />
-                <input
-                  type="password"
-                  placeholder="初始密码（至少 8 位）"
-                  value={newUserPass}
-                  onChange={(e) => setNewUserPass(e.target.value)}
-                  minLength={8}
-                  required
-                />
-                <select
-                  value={newUserRole}
-                  onChange={(e) => setNewUserRole(e.target.value as 'member' | 'admin')}
-                >
-                  <option value="member">成员（问答 / 建本体 / 提草案）</option>
-                  <option value="admin">领域负责人（含模型配置、治理与发版审批）</option>
-                </select>
+                <div className="field-group">
+                  <label className="field-label" htmlFor="account-create-username">
+                    用户名
+                  </label>
+                  <input
+                    id="account-create-username"
+                    type="text"
+                    placeholder="用户名（如 lisi）"
+                    autoComplete="username"
+                    value={newUsername}
+                    onChange={(e) => setNewUsername(e.target.value)}
+                    required
+                  />
+                </div>
+                <div className="field-group">
+                  <label className="field-label" htmlFor="account-create-display-name">
+                    显示姓名
+                  </label>
+                  <input
+                    id="account-create-display-name"
+                    type="text"
+                    placeholder="显示姓名（如 李四）"
+                    autoComplete="name"
+                    value={newDisplayName}
+                    onChange={(e) => setNewDisplayName(e.target.value)}
+                    required
+                  />
+                </div>
+                <div className="field-group">
+                  <label className="field-label" htmlFor="account-create-password">
+                    初始密码
+                  </label>
+                  <input
+                    id="account-create-password"
+                    type="password"
+                    placeholder="初始密码（至少 8 位）"
+                    autoComplete="new-password"
+                    value={newUserPass}
+                    onChange={(e) => setNewUserPass(e.target.value)}
+                    minLength={8}
+                    required
+                  />
+                </div>
+                <div className="field-group">
+                  <label className="field-label" htmlFor="account-create-role">
+                    账号角色
+                  </label>
+                  <select
+                    id="account-create-role"
+                    value={newUserRole}
+                    onChange={(e) => setNewUserRole(e.target.value as 'member' | 'admin')}
+                  >
+                    <option value="member">成员（问答 / 建本体 / 提草案）</option>
+                    <option value="admin">领域负责人（含模型配置、治理与发版审批）</option>
+                  </select>
+                </div>
               </div>
               <button type="submit" className="btn-primary" disabled={creating}>
                 {creating ? '创建中…' : '创建账号'}

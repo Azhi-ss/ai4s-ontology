@@ -60,6 +60,8 @@
 .lifecycle-overview {
   margin: 0 0 22px;
   padding: 22px 24px 24px;
+  min-width: 0;
+  max-width: 100%;
   background: var(--bg-canvas);
   border: 1px solid var(--line);
   border-radius: 16px;
@@ -70,6 +72,8 @@
   align-items: flex-end;
   justify-content: space-between;
   gap: 24px;
+  min-width: 0;
+  max-width: 100%;
   margin-bottom: 18px;
 }
 
@@ -305,8 +309,22 @@
 }
 @media (max-width: 680px) {
   .lifecycle-overview { padding: 18px 16px; }
-  .lifecycle-filter-tabs { width: 100%; overflow-x: auto; flex-wrap: nowrap; }
-  .lifecycle-filter-tabs button { flex: 0 0 auto; }
+  .lifecycle-filter-tabs {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    gap: 2px;
+    padding: 3px;
+  }
+  .lifecycle-filter-tabs button {
+    flex: 0 0 auto;
+    min-height: 36px;
+    padding: 6px 8px;
+    font-size: 12px;
+  }
   .lifecycle-item { grid-template-columns: auto minmax(0, 1fr); }
   .lifecycle-item-version { grid-column: 2; }
   .lifecycle-detail-facts { grid-template-columns: 1fr; }

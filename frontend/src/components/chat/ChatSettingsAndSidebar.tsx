@@ -14,6 +14,7 @@ import {
   SessionPinBadge,
   SessionRowActionMenu,
 } from '../common/SessionRowActionMenu';
+import { stripModulePrefix } from '../termHelpers';
 import type {
   AgentConfigStatus,
   AgentScope,
@@ -437,7 +438,7 @@ export const ChatSessionSidebar: React.FC<ChatSessionSidebarProps> = ({
                           style={{ fontWeight: selected ? 600 : 400 }}
                         >
                           {isPinned && <SessionPinBadge />}
-                          <span>{s.title || s.session_id}</span>
+                          <span>{stripModulePrefix(s.title) || s.session_id}</span>
                         </span>
                         {isRunning && (
                           <span
@@ -467,7 +468,7 @@ export const ChatSessionSidebar: React.FC<ChatSessionSidebarProps> = ({
                 {!isRenaming && (
                   <SessionRowActionMenu
                     sessionId={s.session_id}
-                    sessionTitle={s.title || s.session_id}
+                    sessionTitle={stripModulePrefix(s.title) || s.session_id}
                     pinned={isPinned}
                     onTogglePin={onPinSession}
                     onStartRename={(sid) => setRenamingId(sid)}
