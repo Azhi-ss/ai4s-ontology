@@ -114,3 +114,9 @@ make test && make e2e        # Run backend contract tests & isolated-port Playwr
 <br/><br/>
 <sub>Deep Dives → <a href="./GLOSSARY.md">Glossary</a> · <a href="./docs/ARCHITECTURE.md">Architecture Blueprint</a> · <a href="./docs/EXTRACTION-SPEC.md">Extraction &amp; Verbatim Gate Spec</a> · <a href="./docs/UI-SPEC.md">UI Spec</a> · <a href="./docs/DEPLOYMENT.md">Docker Deployment</a> · <a href="./docs/adr/">ADR 0001–0016</a> · <a href="./CHANGELOG.md">Changelog (v1.1.0)</a></sub>
 </div>
+
+## License
+
+This **code repository** (`ai4s-ontology`) is licensed under **AGPL-3.0-only** (GNU Affero General Public License v3.0); the verbatim text is in [`LICENSE`](./LICENSE). Original licenses of bundled third-party components, and the parts whose re-licensing is not confirmed, are listed in [`NOTICE`](./NOTICE).
+
+**Ontology data, source papers and extraction snapshots are not covered by this code license**: they are not part of this repository, and are governed separately by the independent ontology-asset data repository (`ai4s-ontology-data`) and the read-only out-of-Git corpus directory (`ai4s-ontology-corpus`).

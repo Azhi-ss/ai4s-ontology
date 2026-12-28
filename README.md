@@ -114,3 +114,9 @@ make test && make e2e        # 运行后端契约测试与独立端口 Playwrigh
 <br/><br/>
 <sub>翻底稿 → <a href="./GLOSSARY.md">领域词汇表 (GLOSSARY)</a> · <a href="./docs/ARCHITECTURE.md">系统架构蓝图</a> · <a href="./docs/EXTRACTION-SPEC.md">抽取与逐字核验规范</a> · <a href="./docs/UI-SPEC.md">前端视觉规范</a> · <a href="./docs/DEPLOYMENT.md">Docker 部署指南</a> · <a href="./docs/adr/">ADR 0001–0016</a> · <a href="./CHANGELOG.md">变更日志 (v1.1.0)</a></sub>
 </div>
+
+## 许可证
+
+本**代码仓**（`ai4s-ontology`）自有代码按 **AGPL-3.0-only**（GNU Affero General Public License v3.0）开源，逐字全文见 [`LICENSE`](./LICENSE)；其中第三方组件的原始许可证与未确认再授权的部分见 [`NOTICE`](./NOTICE)。
+
+**本体数据、论文原文与抽取快照不在这份代码许可证之内**：它们不在本仓，随独立的领域资产数据仓（`ai4s-ontology-data`）与 Git 外只读论文库（`ai4s-ontology-corpus`）单独管理与授权。
