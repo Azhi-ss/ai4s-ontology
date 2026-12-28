@@ -31,23 +31,17 @@ texts are left byte-for-byte unchanged.
    - License: Apache-2.0 — verbatim text in `ECHARTS-LICENSE.txt`, attribution
      in `ECHARTS-NOTICE.txt` in the same directory
 
-3. **GSAP 3.13.0** — bundled animation library
-   - Path: `backend/workbench/plugin_host/skills/materials-kg-method/assets/steel-reference-app/static/vendor/gsap-3.13.0.min.js`
-   - License: GreenSock standard "no charge" license
-     (<https://gsap.com/standard-license>), stated in the file header and in
-     `static/vendor/GSAP-README.md`
-
 Re-licensing **not** confirmed: vendored ontology-construction skills
 ---------------------------------------------------------------------
 
 Path: `backend/workbench/plugin_host/skills/`
 
-The 83 files vendored verbatim from the upstream materials package (see the
+The 46 files vendored verbatim from the upstream materials package (see the
 per-file SHA-256 provenance table in `backend/workbench/plugin_host/skills/VENDORED.md`)
 carry no `LICENSE` file, no copyright header and no written authorization
-covering the skill content itself. A full read-only scan of all 83 files found
-copyright/license notices only in the bundled third-party libraries listed in
-items 2 and 3 above.
+covering the skill content itself. A full read-only scan of all 46 files found
+copyright/license notices only in the bundled third-party library listed in
+item 2 above.
 
 Because no license evidence exists for the skill content, its re-licensing under
 AGPL-3.0-only is **not confirmed** and these files are **out of scope** of this

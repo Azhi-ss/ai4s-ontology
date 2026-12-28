@@ -116,7 +116,7 @@ def test_vendored_three_skills_integrity_and_zero_domain_rules() -> None:
         for p in DOMAIN_ONTOLOGY_STUDIO_DIR.rglob("*")
         if p.is_file() and "__pycache__" not in p.parts
     ]
-    assert len(m_files) == 63
+    assert len(m_files) == 26
     assert len(d_files) == 2
     assert len(s_files) == 18
 
