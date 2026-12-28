@@ -253,7 +253,10 @@ export function useQaWorkspaceController({
         }
         if (targetId && rows.some((r) => r.session_id === targetId)) {
           const det = await apiClient.getAgentSession(targetId);
-          applyLoadedSession(det.session);
+          const latestSid = getAgentRunSnapshot().qaView.activeSessionId;
+          if (!latestSid || latestSid === targetId) {
+            applyLoadedSession(det.session);
+          }
         } else if (
           !preferSessionId &&
           rows.length > 0 &&
@@ -262,7 +265,9 @@ export function useQaWorkspaceController({
           !skipAutoSelectRef.current
         ) {
           const det = await apiClient.getAgentSession(rows[0].session_id);
-          if (!skipAutoSelectRef.current) applyLoadedSession(det.session);
+          if (!skipAutoSelectRef.current && !getAgentRunSnapshot().qaView.activeSessionId) {
+            applyLoadedSession(det.session);
+          }
         }
       } catch {
         // Ignore session list failure

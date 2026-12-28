@@ -395,5 +395,27 @@ button.chrome-ghost-action:disabled {
     order: 2;
     width: 100%;
   }
+
+  button.chrome-icon-btn,
+  .page-surface button.chrome-icon-btn,
+  .atlas-toolbar button.chrome-icon-btn,
+  .atlas-scholarly-surface button.chrome-icon-btn,
+  .builder-clean-root button.chrome-icon-btn,
+  .agent-hub-shell button.chrome-icon-btn,
+  .modal-card button.chrome-icon-btn,
+  .drawer-panel button.chrome-icon-btn,
+  .pano-drawer button.chrome-icon-btn,
+  button.chrome-icon-btn.is-sm,
+  .page-surface button.chrome-icon-btn.is-sm,
+  .atlas-scholarly-surface button.chrome-icon-btn.is-sm,
+  .builder-clean-root button.chrome-icon-btn.is-sm,
+  .agent-hub-shell button.chrome-icon-btn.is-sm,
+  .modal-card button.chrome-icon-btn.is-sm,
+  .drawer-panel button.chrome-icon-btn.is-sm {
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
+    min-height: 36px;
+  }
 }
 

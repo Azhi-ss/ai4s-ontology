@@ -222,8 +222,11 @@ export const GapDrawer: React.FC<GapDrawerProps> = ({
         {showAddForm && (
           <form className="subtle-region form-grid" onSubmit={handleCreateGap}>
             <div className="field-group">
-              <label className="field-label">缺口摘要 *</label>
+              <label className="field-label" htmlFor="gap-create-summary">
+                缺口摘要 *
+              </label>
               <input
+                id="gap-create-summary"
                 type="text"
                 required
                 value={newSummary}
@@ -233,8 +236,11 @@ export const GapDrawer: React.FC<GapDrawerProps> = ({
             </div>
             <div className="row-wrap">
               <div className="field-group" style={{ flex: '1 1 160px' }}>
-                <label className="field-label">关联编码（可选）</label>
+                <label className="field-label" htmlFor="gap-create-target-code">
+                  关联编码（可选）
+                </label>
                 <input
+                  id="gap-create-target-code"
                   type="text"
                   value={newTargetCode}
                   onChange={(e) => setNewTargetCode(e.target.value)}
@@ -242,8 +248,11 @@ export const GapDrawer: React.FC<GapDrawerProps> = ({
                 />
               </div>
               <div className="field-group" style={{ flex: '1 1 160px' }}>
-                <label className="field-label">归属全景模块（可选）</label>
+                <label className="field-label" htmlFor="gap-create-module">
+                  归属全景模块（可选）
+                </label>
                 <select
+                  id="gap-create-module"
                   data-testid="gap-module-select"
                   value={newModuleId}
                   onChange={(e) => setNewModuleId(e.target.value)}
@@ -258,8 +267,11 @@ export const GapDrawer: React.FC<GapDrawerProps> = ({
               </div>
             </div>
             <div className="field-group">
-              <label className="field-label">核查细节与依据</label>
+              <label className="field-label" htmlFor="gap-create-detail">
+                核查细节与依据
+              </label>
               <textarea
+                id="gap-create-detail"
                 rows={2}
                 value={newDetail}
                 onChange={(e) => setNewDetail(e.target.value)}

@@ -1,19 +1,24 @@
 import type { EdgeData, NodeData } from '@antv/g6';
 import type {
+  AtlasModuleId,
   EntityType,
   OntologyBundle,
   PatchEntry,
   PropertyDef,
   UnifiedTermItem,
 } from '../../types/ontology';
+import { getSpiralStagePalette } from '../../styles/themeTokens';
 import {
   VIRTUAL_MODULE_PREFIX,
   projectForestToVisibleGraph,
   type HierarchyForest,
 } from '../atlasHierarchyFolding';
+import { stripModulePrefix } from '../termHelpers';
 import {
-  ATLAS_FONT_SANS,
-  YONGXIN_PALETTE,
+  computeSpiralPartitionLayout,
+  type SpiralNodePlacement,
+} from './atlasSpiralClusterLayout';
+import {
   diffBadgeForOp,
   diffFillForOp,
   diffStrokeForOp,
@@ -26,249 +31,148 @@ import {
 } from './atlasYongxinTypesAndIndex';
 
 /**
- * Pure-inheritance organic Celadon cluster layout for Lens 3 (`实体类型`).
- * Zero cross-tree business edges enter the physics simulation so entities
- * naturally separate into untangled celadon sub-clusters with >= 25px circle clearance.
+ * Legacy-compatible layout accessor backed by the 8-partition 360-degree steady spiral layout.
  */
-const celadonLayoutCache = new WeakMap<
-  EntityType[],
-  {
-    posById: Map<string, { x: number; y: number }>;
-    bounds: { minX: number; maxX: number; minY: number; maxY: number };
-  }
->();
-
 export function getPureInheritanceCeladonLayout(
-  entities: EntityType[],
+  _entities: EntityType[],
   forest: HierarchyForest,
 ): {
   posById: Map<string, { x: number; y: number }>;
   bounds: { minX: number; maxX: number; minY: number; maxY: number };
 } {
-  if (entities.length > 0 && celadonLayoutCache.has(entities)) {
-    return celadonLayoutCache.get(entities)!;
-  }
-
+  const entries = Array.from(forest.nodesById.values()).map((node) => ({
+    node,
+    isCollapsed: false,
+    hiddenEntityCount: 0,
+  }));
+  const res = computeSpiralPartitionLayout({
+    visibleEntries: entries,
+    forest,
+    showAllLabels: false,
+  });
   const posById = new Map<string, { x: number; y: number }>();
-  const allIds: string[] = [];
-  const edges: Array<{ s: string; t: string; idealLen: number }> = [];
+  for (const [id, pl] of res.placements.entries()) {
+    posById.set(id, { x: pl.x, y: pl.y });
+  }
+  return { posById, bounds: res.masterBounds };
+}
 
-  let seed = 0x51a7beef;
-  const rand = (): number => {
-    seed |= 0;
-    seed = (seed + 0x6d2b79f5) | 0;
-    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
+type LabelPlacement = 'bottom' | 'top' | 'right' | 'left';
+interface LabelBoxCfg {
+  placement: LabelPlacement;
+  offsetX: number;
+  offsetY: number;
+}
+interface BoxRect {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
 
-  const roots = forest.rootIds;
-  const rootCount = Math.max(1, roots.length);
+function boxesOverlap(a: BoxRect, b: BoxRect, pad = 2): boolean {
+  return !(
+    a.x1 + pad < b.x0 ||
+    a.x0 > b.x1 + pad ||
+    a.y1 + pad < b.y0 ||
+    a.y0 > b.y1 + pad
+  );
+}
 
-  roots.forEach((rootId, idx) => {
-    const angle = (2 * Math.PI * idx) / rootCount - Math.PI / 2;
-    const baseR = rootCount <= 5 ? 165 : 225;
-    const rx = Math.cos(angle) * baseR;
-    const ry = Math.sin(angle) * baseR * 0.84;
-    posById.set(rootId, { x: rx, y: ry });
-    allIds.push(rootId);
-
-    const placeChildren = (parentId: string, baseAngle: number, depth: number): void => {
-      const node = forest.nodesById.get(parentId);
-      if (!node || node.childIds.length === 0) return;
-      const pPos = posById.get(parentId)!;
-      const count = node.childIds.length;
-      const spread = depth === 1 ? Math.PI * 1.15 : Math.PI * 0.82;
-      const stepR = depth === 1 ? 76 : 52;
-
-      node.childIds.forEach((cid, cIdx) => {
-        const frac = count === 1 ? 0 : cIdx / (count - 1) - 0.5;
-        const a = baseAngle + frac * spread + (rand() - 0.5) * 0.24;
-        const r = stepR + (cIdx % 3) * 14;
-        posById.set(cid, {
-          x: pPos.x + Math.cos(a) * r,
-          y: pPos.y + Math.sin(a) * r,
-        });
-        allIds.push(cid);
-        edges.push({
-          s: parentId,
-          t: cid,
-          idealLen:
-            cid.startsWith(VIRTUAL_MODULE_PREFIX) ||
-            parentId.startsWith(VIRTUAL_MODULE_PREFIX)
-              ? 56
-              : depth === 1
-                ? 66
-                : 46,
-        });
-        placeChildren(cid, a, depth + 1);
-      });
+function makeLabelBox(
+  pos: { x: number; y: number },
+  r: number,
+  w: number,
+  h: number,
+  cfg: LabelBoxCfg,
+): BoxRect {
+  if (cfg.placement === 'bottom') {
+    return {
+      x0: pos.x + cfg.offsetX - w / 2,
+      y0: pos.y + r + cfg.offsetY,
+      x1: pos.x + cfg.offsetX + w / 2,
+      y1: pos.y + r + cfg.offsetY + h,
     };
-
-    placeChildren(rootId, angle, 1);
-  });
-
-  for (const e of entities) {
-    if (!posById.has(e.code)) {
-      const a = rand() * Math.PI * 2;
-      posById.set(e.code, { x: Math.cos(a) * 180, y: Math.sin(a) * 150 });
-      allIds.push(e.code);
-    }
   }
-
-  const n = allIds.length;
-  const xs = new Float64Array(n);
-  const ys = new Float64Array(n);
-  const vx = new Float64Array(n);
-  const vy = new Float64Array(n);
-  const idxById = new Map<string, number>();
-  allIds.forEach((id, i) => {
-    idxById.set(id, i);
-    const p = posById.get(id)!;
-    xs[i] = p.x;
-    ys[i] = p.y;
-  });
-
-  const edgePairs = edges
-    .map((e) => ({
-      si: idxById.get(e.s) ?? -1,
-      ti: idxById.get(e.t) ?? -1,
-      len: e.idealLen,
-    }))
-    .filter((e) => e.si >= 0 && e.ti >= 0);
-
-  const steps = 240;
-  for (let step = 0; step < steps; step += 1) {
-    const alpha = (1 - step / steps) * 0.85;
-    vx.fill(0);
-    vy.fill(0);
-
-    for (let i = 0; i < n; i += 1) {
-      for (let j = i + 1; j < n; j += 1) {
-        let dx = xs[j] - xs[i];
-        let dy = ys[j] - ys[i];
-        const d2 = dx * dx + dy * dy + 1;
-        const d = Math.sqrt(d2);
-        if (d > 420) continue;
-        const rep = (1550 / d2) * alpha;
-        dx /= d;
-        dy /= d;
-        vx[i] -= dx * rep;
-        vy[i] -= dy * rep;
-        vx[j] += dx * rep;
-        vy[j] += dy * rep;
-      }
-    }
-
-    for (const ep of edgePairs) {
-      const dx = xs[ep.ti] - xs[ep.si];
-      const dy = ys[ep.ti] - ys[ep.si];
-      const d = Math.sqrt(dx * dx + dy * dy) || 1;
-      const force = (d - ep.len) * 0.09 * alpha;
-      const fx = (dx / d) * force;
-      const fy = (dy / d) * force;
-      vx[ep.si] += fx;
-      vy[ep.si] += fy;
-      vx[ep.ti] -= fx;
-      vy[ep.ti] -= fy;
-    }
-
-    for (let i = 0; i < n; i += 1) {
-      vx[i] -= xs[i] * 0.009 * alpha;
-      vy[i] -= ys[i] * 0.011 * alpha;
-      xs[i] += Math.max(-16, Math.min(16, vx[i]));
-      ys[i] += Math.max(-16, Math.min(16, vy[i]));
-    }
+  if (cfg.placement === 'top') {
+    return {
+      x0: pos.x + cfg.offsetX - w / 2,
+      y0: pos.y - r - cfg.offsetY - h,
+      x1: pos.x + cfg.offsetX + w / 2,
+      y1: pos.y - r - cfg.offsetY,
+    };
   }
-
-  let rawMinX = Infinity;
-  let rawMaxX = -Infinity;
-  let rawMinY = Infinity;
-  let rawMaxY = -Infinity;
-  for (let i = 0; i < n; i += 1) {
-    if (xs[i] < rawMinX) rawMinX = xs[i];
-    if (xs[i] > rawMaxX) rawMaxX = xs[i];
-    if (ys[i] < rawMinY) rawMinY = ys[i];
-    if (ys[i] > rawMaxY) rawMaxY = ys[i];
+  if (cfg.placement === 'right') {
+    return {
+      x0: pos.x + r + cfg.offsetX,
+      y0: pos.y + cfg.offsetY - h / 2,
+      x1: pos.x + r + cfg.offsetX + w,
+      y1: pos.y + cfg.offsetY + h / 2,
+    };
   }
-  const spanX = Math.max(1, rawMaxX - rawMinX);
-  const spanY = Math.max(1, rawMaxY - rawMinY);
-  const cx = (rawMinX + rawMaxX) / 2;
-  const cy = (rawMinY + rawMaxY) / 2;
-  const targetScale = Math.min(640 / spanX, 475 / spanY, 1.0);
-  for (let i = 0; i < n; i += 1) {
-    xs[i] = (xs[i] - cx) * targetScale;
-    ys[i] = (ys[i] - cy) * targetScale;
-  }
-
-  const minDist = 25;
-  for (let pass = 0; pass < 24; pass += 1) {
-    let moved = false;
-    for (let i = 0; i < n; i += 1) {
-      for (let j = i + 1; j < n; j += 1) {
-        const dx = xs[j] - xs[i];
-        const dy = ys[j] - ys[i];
-        const d = Math.hypot(dx, dy) || 0.01;
-        if (d < minDist) {
-          const push = (minDist - d) * 0.52;
-          const ux = dx / d;
-          const uy = dy / d;
-          xs[i] -= ux * push;
-          ys[i] -= uy * push;
-          xs[j] += ux * push;
-          ys[j] += uy * push;
-          moved = true;
-        }
-      }
-    }
-    if (!moved) break;
-  }
-
-  let minX = Infinity;
-  let maxX = -Infinity;
-  let minY = Infinity;
-  let maxY = -Infinity;
-  for (let i = 0; i < n; i += 1) {
-    const x = Math.round(xs[i] * 10) / 10;
-    const y = Math.round(ys[i] * 10) / 10;
-    posById.set(allIds[i], { x, y });
-    if (x < minX) minX = x;
-    if (x > maxX) maxX = x;
-    if (y < minY) minY = y;
-    if (y > maxY) maxY = y;
-  }
-  if (!Number.isFinite(minX)) {
-    minX = -260;
-    maxX = 260;
-    minY = -200;
-    maxY = 200;
-  }
-
-  const res = {
-    posById,
-    bounds: {
-      minX: minX - 42,
-      maxX: maxX + 42,
-      minY: minY - 36,
-      maxY: maxY + 36,
-    },
+  return {
+    x0: pos.x - r - cfg.offsetX - w,
+    y0: pos.y + cfg.offsetY - h / 2,
+    x1: pos.x - r - cfg.offsetX,
+    y1: pos.y + cfg.offsetY + h / 2,
   };
-  if (entities.length > 0) {
-    celadonLayoutCache.set(entities, res);
+}
+
+function preferredOutwardCandidates(pl: SpiralNodePlacement): LabelBoxCfg[] {
+  if (pl.tier === 0) {
+    return [
+      { placement: 'bottom', offsetX: 0, offsetY: 5 },
+      { placement: 'top', offsetX: 0, offsetY: 5 },
+    ];
   }
-  return res;
+  const cosA = Math.cos(pl.angleFromCore);
+  const sinA = Math.sin(pl.angleFromCore);
+  const ordered: LabelBoxCfg[] = [];
+
+  if (Math.abs(cosA) > 0.52) {
+    const primary: LabelPlacement = cosA > 0 ? 'right' : 'left';
+    const secondary: LabelPlacement = sinA >= 0 ? 'bottom' : 'top';
+    const tertiary: LabelPlacement = sinA >= 0 ? 'top' : 'bottom';
+    const opposite: LabelPlacement = cosA > 0 ? 'left' : 'right';
+    ordered.push(
+      { placement: primary, offsetX: 6, offsetY: 0 },
+      { placement: secondary, offsetX: 0, offsetY: 4 },
+      { placement: tertiary, offsetX: 0, offsetY: 4 },
+      { placement: primary, offsetX: 8, offsetY: sinA >= 0 ? 15 : -15 },
+      { placement: primary, offsetX: 8, offsetY: sinA >= 0 ? -15 : 15 },
+      { placement: secondary, offsetX: 0, offsetY: 20 },
+      { placement: opposite, offsetX: 6, offsetY: 0 },
+      { placement: tertiary, offsetX: 0, offsetY: 20 },
+    );
+  } else {
+    const primary: LabelPlacement = sinA >= 0 ? 'bottom' : 'top';
+    const secondary: LabelPlacement = cosA >= 0 ? 'right' : 'left';
+    const tertiary: LabelPlacement = cosA >= 0 ? 'left' : 'right';
+    const opposite: LabelPlacement = sinA >= 0 ? 'top' : 'bottom';
+    ordered.push(
+      { placement: primary, offsetX: 0, offsetY: 4 },
+      { placement: secondary, offsetX: 6, offsetY: 0 },
+      { placement: tertiary, offsetX: 6, offsetY: 0 },
+      { placement: primary, offsetX: 0, offsetY: 20 },
+      { placement: secondary, offsetX: 8, offsetY: sinA >= 0 ? 14 : -14 },
+      { placement: tertiary, offsetX: 8, offsetY: sinA >= 0 ? 14 : -14 },
+      { placement: opposite, offsetX: 0, offsetY: 4 },
+      { placement: primary, offsetX: 0, offsetY: 34 },
+    );
+  }
+  return ordered;
 }
 
 /**
- * Build Lens 3 (`实体类型`) G6 GraphData:
- * Pure-inheritance Celadon circles (`22px / 27px / 36px` + `4px #bf9d5c` gold selection ring)
- * with `L1 / L2 / 全量` zero-drift folding, optional cross-tree business relation arcs,
- * optional lavender property satellites, and red/green Diff badges.
+ * Build Lens 3 (`实体类型`) G6 GraphData using the 8-partition 360-degree steady spiral layout:
+ * - Zero cross-partition tugging: nodes stay symmetrically anchored around their own partition core.
+ * - Ontic partitions use celadon tokens; Epistemic partitions use warm copper tokens.
+ * - Zero hardcoded #hex colors: 100% resolved from tokens.css CSS variables.
  */
 export function buildAtlasCeladonEntityGraph(params: {
   bundle: OntologyBundle | null;
   index: YongxinOntologyIndex;
-  filteredEntities: Array<UnifiedTermItem & { kind: 'entity' }>;
+  filteredEntities: EntityType[];
   activeTerm: UnifiedTermItem | null;
   expandProperties: boolean;
   overlayRelations: boolean;
@@ -278,6 +182,7 @@ export function buildAtlasCeladonEntityGraph(params: {
   forest: HierarchyForest;
   collapsedIds: ReadonlySet<string>;
   draggedPositions?: ReadonlyMap<string, { x: number; y: number }>;
+  termToPrimary?: ReadonlyMap<string, AtlasModuleId>;
 }): AtlasG6GraphResult {
   const {
     bundle,
@@ -292,9 +197,10 @@ export function buildAtlasCeladonEntityGraph(params: {
     forest,
     collapsedIds,
     draggedPositions,
+    termToPrimary,
   } = params;
 
-  const layout = getPureInheritanceCeladonLayout(index.entities, forest);
+  const palette = getSpiralStagePalette();
   const filteredEntityCodes = new Set(filteredEntities.map((e) => e.code));
 
   const projection = projectForestToVisibleGraph({
@@ -306,100 +212,61 @@ export function buildAtlasCeladonEntityGraph(params: {
   });
 
   const visibleEntries = projection.visibleNodes;
-  const visibleSet = projection.visibleIdSet;
-
   const selectedEntityCode =
     activeTerm?.kind === 'entity' ? activeTerm.code : null;
 
-  const spreadFactor = showAllLabels ? 1.35 : 1.0;
-  const resolvePos = (id: string): { x: number; y: number } => {
-    const dragged = draggedPositions?.get(id);
-    if (dragged) return dragged;
-    const base = layout.posById.get(id) ?? { x: 0, y: 0 };
-    if (spreadFactor === 1.0) return base;
-    return {
-      x: Math.round(base.x * spreadFactor * 10) / 10,
-      y: Math.round(base.y * spreadFactor * 10) / 10,
-    };
-  };
+  const spiralLayout = computeSpiralPartitionLayout({
+    visibleEntries,
+    forest,
+    termToPrimary,
+    showAllLabels,
+    draggedPositions,
+  });
 
-  type LabelPlacement = 'bottom' | 'top' | 'right' | 'left';
-  interface LabelBoxCfg {
-    placement: LabelPlacement;
-    offsetX: number;
-    offsetY: number;
-  }
   const labelPlacementById = new Map<string, LabelBoxCfg>();
   const labelVisibleIds = new Set<string>();
-  const placedBoxes: Array<{ x0: number; y0: number; x1: number; y1: number }> = [];
+  const placedBoxes: BoxRect[] = [];
+
   const prioritized = [...visibleEntries].sort((a, b) => {
     if (a.node.id === selectedEntityCode) return -1;
     if (b.node.id === selectedEntityCode) return 1;
     const diffA = diffOpByCode.has(a.node.id) ? 1 : 0;
     const diffB = diffOpByCode.has(b.node.id) ? 1 : 0;
     if (diffA !== diffB) return diffB - diffA;
-    const rootA = a.node.level <= 1 ? 1 : 0;
-    const rootB = b.node.level <= 1 ? 1 : 0;
-    if (rootA !== rootB) return rootB - rootA;
+    const tierA = spiralLayout.placements.get(a.node.id)?.tier ?? 2;
+    const tierB = spiralLayout.placements.get(b.node.id)?.tier ?? 2;
+    if (tierA !== tierB) return tierA - tierB;
     const colA = a.isCollapsed ? 1 : 0;
     const colB = b.isCollapsed ? 1 : 0;
     if (colA !== colB) return colB - colA;
     return b.node.totalEntityDescendants - a.node.totalEntityDescendants;
   });
 
-  if (showAllLabels) {
-    const boxesOverlap = (
-      a: { x0: number; y0: number; x1: number; y1: number },
-      b: { x0: number; y0: number; x1: number; y1: number },
-    ) => !(a.x1 + 2 < b.x0 || a.x0 > b.x1 + 2 || a.y1 + 2 < b.y0 || a.y0 > b.y1 + 2);
-    const makeBox = (
-      pos: { x: number; y: number },
-      r: number,
-      w: number,
-      h: number,
-      placement: LabelPlacement,
-      offX: number,
-      offY: number,
-    ) => {
-      if (placement === 'bottom') {
-        return { x0: pos.x + offX - w / 2, y0: pos.y + r + offY, x1: pos.x + offX + w / 2, y1: pos.y + r + offY + h };
-      }
-      if (placement === 'top') {
-        return { x0: pos.x + offX - w / 2, y0: pos.y - r - offY - h, x1: pos.x + offX + w / 2, y1: pos.y - r - offY };
-      }
-      if (placement === 'right') {
-        return { x0: pos.x + r + offX, y0: pos.y + offY - h / 2, x1: pos.x + r + offX + w, y1: pos.y + offY + h / 2 };
-      }
-      return { x0: pos.x - r - offX - w, y0: pos.y + offY - h / 2, x1: pos.x - r - offX, y1: pos.y + offY + h / 2 };
-    };
-    const candidates: LabelBoxCfg[] = [
-      { placement: 'bottom', offsetX: 0, offsetY: 4 },
-      { placement: 'top', offsetX: 0, offsetY: 4 },
-      { placement: 'right', offsetX: 5, offsetY: 0 },
-      { placement: 'left', offsetX: 5, offsetY: 0 },
-      { placement: 'bottom', offsetX: 0, offsetY: 22 },
-      { placement: 'top', offsetX: 0, offsetY: 22 },
-      { placement: 'right', offsetX: 8, offsetY: 18 },
-      { placement: 'left', offsetX: 8, offsetY: 18 },
-      { placement: 'right', offsetX: 8, offsetY: -18 },
-      { placement: 'left', offsetX: 8, offsetY: -18 },
-      { placement: 'bottom', offsetX: 0, offsetY: 40 },
-      { placement: 'top', offsetX: 0, offsetY: 40 },
-    ];
-    for (const entry of prioritized) {
-      const fNode = entry.node;
-      const pos = resolvePos(fNode.id);
-      const isSel = fNode.id === selectedEntityCode;
-      const hiddenCount = entry.hiddenEntityCount;
-      const label = hiddenCount > 0 ? `${fNode.name} (+${hiddenCount})` : fNode.name;
-      const w = estimateTextWidth(truncateText(label, 14), isSel ? 13 : 11.5) + 8;
-      const h = 16;
-      const r = isSel ? 18 : hiddenCount > 0 ? 13.5 : 11;
+  for (const entry of prioritized) {
+    const fNode = entry.node;
+    const pl = spiralLayout.placements.get(fNode.id);
+    if (!pl) continue;
+    const isSel = fNode.id === selectedEntityCode;
+    const isDiff = diffOpByCode.has(fNode.id);
+    const isCore = pl.tier === 0;
+    const directHiddenCount = entry.hiddenDirectChildCount;
+    const cleanName = stripModulePrefix(fNode.name) || fNode.name;
+    const label =
+      directHiddenCount > 0
+        ? `${truncateText(cleanName, 12)} (+${directHiddenCount})`
+        : truncateText(cleanName, 13);
+    const fs = isCore ? 12.5 : isSel ? 12.5 : pl.tier === 1 ? 11.5 : 10.5;
+    const w = estimateTextWidth(label, fs) + 12;
+    const h = fs + 7;
+    const r = isSel ? 17 : isCore ? 15 : pl.tier === 1 ? 11.5 : 8.5;
+    const candidates = preferredOutwardCandidates(pl);
+
+    if (showAllLabels) {
       let chosen = candidates[0];
-      let chosenBox = makeBox(pos, r, w, h, chosen.placement, chosen.offsetX, chosen.offsetY);
+      let chosenBox = makeLabelBox(pl, r, w, h, chosen);
       for (const cand of candidates) {
-        const box = makeBox(pos, r, w, h, cand.placement, cand.offsetX, cand.offsetY);
-        if (!placedBoxes.some((b) => boxesOverlap(box, b))) {
+        const box = makeLabelBox(pl, r, w, h, cand);
+        if (!placedBoxes.some((b) => boxesOverlap(box, b, 2))) {
           chosen = cand;
           chosenBox = box;
           break;
@@ -408,30 +275,27 @@ export function buildAtlasCeladonEntityGraph(params: {
       labelPlacementById.set(fNode.id, chosen);
       labelVisibleIds.add(fNode.id);
       placedBoxes.push(chosenBox);
-    }
-  } else {
-    for (const entry of prioritized) {
-      const fNode = entry.node;
-      const pos = resolvePos(fNode.id);
-      const isSel = fNode.id === selectedEntityCode;
-      const isDiff = diffOpByCode.has(fNode.id);
-      const hiddenCount = entry.hiddenEntityCount;
-      const label = hiddenCount > 0 ? `${fNode.name} (+${hiddenCount})` : fNode.name;
-      const w = estimateTextWidth(truncateText(label, 14), isSel ? 13 : 11.5) + 6;
-      const h = 16;
-      const r = isSel ? 18 : hiddenCount > 0 ? 13.5 : 11;
-      const box = {
-        x0: pos.x - w / 2,
-        y0: pos.y + r + 2,
-        x1: pos.x + w / 2,
-        y1: pos.y + r + 2 + h,
-      };
-      const overlaps = placedBoxes.some(
-        (b) => !(box.x1 < b.x0 || box.x0 > b.x1 || box.y1 < b.y0 || box.y0 > b.y1),
-      );
-      if (isSel || isDiff || !overlaps) {
+    } else {
+      let placedCfg: LabelBoxCfg | null = null;
+      let placedBox: BoxRect | null = null;
+      for (const cand of candidates.slice(0, isCore ? 2 : 4)) {
+        const box = makeLabelBox(pl, r, w, h, cand);
+        if (!placedBoxes.some((b) => boxesOverlap(box, b, 3))) {
+          placedCfg = cand;
+          placedBox = box;
+          break;
+        }
+      }
+      if (isSel || isDiff || isCore) {
+        const finalCfg = placedCfg ?? candidates[0];
+        const finalBox = placedBox ?? makeLabelBox(pl, r, w, h, finalCfg);
+        labelPlacementById.set(fNode.id, finalCfg);
         labelVisibleIds.add(fNode.id);
-        placedBoxes.push(box);
+        placedBoxes.push(finalBox);
+      } else if (placedCfg && placedBox) {
+        labelPlacementById.set(fNode.id, placedCfg);
+        labelVisibleIds.add(fNode.id);
+        placedBoxes.push(placedBox);
       }
     }
   }
@@ -440,72 +304,107 @@ export function buildAtlasCeladonEntityGraph(params: {
   const edges: EdgeData[] = [];
   const nodeMetaById = new Map<string, AtlasG6NodeMeta>();
   const edgeMetaById = new Map<string, AtlasG6EdgeMeta>();
-
+  const renderedNodeIds = new Set<string>();
+  let renderedRealEntityCount = 0;
+  let renderedVirtualModCount = 0;
   let propertyNodeCount = 0;
+  const masterBounds = { ...spiralLayout.masterBounds };
 
   for (const entry of visibleEntries) {
     const fNode = entry.node;
     const id = fNode.id;
-    const pos = resolvePos(id);
+    const pl = spiralLayout.placements.get(id);
+    if (!pl) continue;
+
     const isSelected = id === selectedEntityCode;
+    const isCore = pl.tier === 0;
+    const isEpistemic = pl.domain === 'epistemic';
     const diffOp = diffOpByCode.get(id);
     const hiddenCount = entry.hiddenEntityCount;
+    const directHiddenCount = entry.hiddenDirectChildCount;
     const hasFoldable = fNode.childIds.length > 0;
     const isCollapsed = entry.isCollapsed;
     const showLabel = labelVisibleIds.has(id);
     const lblCfg = labelPlacementById.get(id);
 
+    const cleanName = stripModulePrefix(fNode.name) || fNode.name;
+    const cleanModule = stripModulePrefix(fNode.module);
+
     const size = isSelected
-      ? 36
-      : fNode.isVirtualModule
-        ? 30
-        : isCollapsed && hiddenCount > 0
-          ? 27
-          : 22;
+      ? 30
+      : isCore
+        ? 26
+        : isCollapsed && directHiddenCount > 0
+          ? 22
+          : pl.tier === 1
+            ? 18
+            : 13;
 
     const labelStr =
-      isCollapsed && hiddenCount > 0
-        ? `${truncateText(fNode.name, 12)} (+${hiddenCount})`
-        : truncateText(fNode.name, 13);
+      isCollapsed && directHiddenCount > 0
+        ? `${truncateText(cleanName, 12)} (+${directHiddenCount})`
+        : truncateText(cleanName, 13);
+
+    const domainBaseFill = isEpistemic
+      ? isCore
+        ? palette.epistemicCore
+        : pl.tier === 1
+          ? palette.epistemicHub
+          : palette.epistemicLeaf
+      : isCore
+        ? palette.onticCore
+        : pl.tier === 1
+          ? palette.onticHub
+          : palette.onticLeaf;
+
+    const coreAccentText = isEpistemic ? palette.epistemicCore : palette.onticCore;
+    const coreBorderCol = isEpistemic ? palette.epistemicBorder : palette.onticBorder;
 
     nodeMetaById.set(id, {
       id,
       code: id,
-      name: fNode.name,
+      name: cleanName,
       kind: fNode.isVirtualModule ? 'virtual_module' : 'entity',
-      module: fNode.module,
+      module: cleanModule,
+      partitionId: pl.partitionId,
       isVirtualModule: fNode.isVirtualModule,
       hasFoldableChildren: hasFoldable,
       isCollapsed,
       hiddenDescendantCount: hiddenCount,
+      hiddenDirectChildCount: directHiddenCount,
       diffOp,
     });
+
+    renderedNodeIds.add(id);
+    if (fNode.isVirtualModule) {
+      renderedVirtualModCount += 1;
+    } else {
+      renderedRealEntityCount += 1;
+    }
 
     nodes.push({
       id,
       type: 'circle',
       states: [],
       style: {
-        x: pos.x,
-        y: pos.y,
+        x: pl.x,
+        y: pl.y,
         size,
-        fill: fNode.isVirtualModule
-          ? YONGXIN_PALETTE.accent
-          : diffFillForOp(diffOp, YONGXIN_PALETTE.entity),
+        fill: diffFillForOp(diffOp, domainBaseFill),
         stroke: isSelected
-          ? YONGXIN_PALETTE.selectedGold
+          ? palette.selectedGold
           : diffOp
-            ? '#fffdf7'
-            : isCollapsed && hiddenCount > 0
-              ? YONGXIN_PALETTE.accent
-              : YONGXIN_PALETTE.entityBorder,
-        lineWidth: isSelected ? 4 : isCollapsed && hiddenCount > 0 ? 2.4 : 1.8,
-        shadowColor: isSelected
-          ? 'rgba(191, 157, 92, 0.36)'
-          : 'rgba(54, 45, 32, 0.08)',
-        shadowBlur: isSelected ? 14 : 5,
+            ? palette.bgRaised
+            : isCore
+              ? palette.bgRaised
+              : palette.bgRaised,
+        lineWidth: isSelected ? 3.5 : isCore ? 2.2 : 1.5,
+        halo: isSelected || isCore,
+        haloStroke: isSelected ? palette.selectedGold : coreBorderCol,
+        haloLineWidth: isSelected ? 6 : 4,
+        haloStrokeOpacity: isSelected ? 0.34 : 0.28,
         cursor: 'pointer',
-        zIndex: isSelected ? 30 : isCollapsed ? 18 : 10,
+        zIndex: isSelected ? 32 : isCore ? 22 : isCollapsed ? 18 : 10,
         labelText: showLabel ? labelStr : '',
         labelPlacement: lblCfg?.placement ?? 'bottom',
         labelOffsetX:
@@ -517,17 +416,22 @@ export function buildAtlasCeladonEntityGraph(params: {
             ? -lblCfg.offsetY
             : lblCfg?.offsetY ?? 4,
         labelFill: isSelected
-          ? '#1d3c38'
+          ? palette.ink
           : diffOp
-            ? diffStrokeForOp(diffOp, YONGXIN_PALETTE.ink)
-            : YONGXIN_PALETTE.ink,
-        labelFontSize: isSelected ? 13 : 11.5,
-        labelFontWeight: isSelected || isCollapsed || Boolean(diffOp) ? 700 : 500,
-        labelFontFamily: ATLAS_FONT_SANS,
+            ? diffStrokeForOp(diffOp, palette.ink)
+            : isCore
+              ? coreAccentText
+              : palette.ink,
+        labelFontSize: isCore ? 12.5 : isSelected ? 12.5 : pl.tier === 1 ? 11.5 : 10.5,
+        labelFontWeight: isCore || isSelected || isCollapsed || Boolean(diffOp) ? 700 : 500,
+        labelFontFamily: palette.fontSans,
         labelBackground: showLabel,
-        labelBackgroundFill: YONGXIN_PALETTE.labelBackdrop,
+        labelBackgroundFill: palette.bgRaised,
+        labelBackgroundFillOpacity: isCore ? 0.96 : 0.9,
+        labelBackgroundStroke: isCore ? coreBorderCol : palette.line,
+        labelBackgroundLineWidth: isCore ? 1 : 0.75,
         labelBackgroundRadius: 5,
-        labelPadding: [1, 5],
+        labelPadding: isCore ? [2, 6] : [1, 5],
         badges: diffBadgeForOp(diffOp),
         badgeFontSize: 9,
         badgePadding: [1, 4],
@@ -536,13 +440,20 @@ export function buildAtlasCeladonEntityGraph(params: {
   }
 
   for (const link of projection.structuralLinks) {
-    if (!visibleSet.has(link.sourceId) || !visibleSet.has(link.targetId)) continue;
+    if (!renderedNodeIds.has(link.sourceId) || !renderedNodeIds.has(link.targetId)) continue;
+    const srcPl = spiralLayout.placements.get(link.sourceId);
+    const tgtPl = spiralLayout.placements.get(link.targetId);
+    const samePartition =
+      srcPl && tgtPl && srcPl.partitionId === tgtPl.partitionId;
+    const isEpistemic = (tgtPl ?? srcPl)?.domain === 'epistemic';
+    const spin = (tgtPl ?? srcPl)?.spin ?? 1;
+
     const edgeId = `inh::${link.key}`;
     edgeMetaById.set(edgeId, {
       id: edgeId,
       source: link.sourceId,
       target: link.targetId,
-      label: link.isVirtualModuleLink ? '模块分组 → 根实体' : '上位类 → 子类',
+      label: link.isVirtualModuleLink ? '分区主核 → 核心类' : '上位类 → 子类',
       kind: 'inherit',
       isRollup: false,
     });
@@ -553,13 +464,12 @@ export function buildAtlasCeladonEntityGraph(params: {
       type: 'quadratic',
       states: [],
       style: {
-        stroke: YONGXIN_PALETTE.inheritEdge,
-        lineWidth: 1.2,
-        lineDash: link.isVirtualModuleLink ? [4, 3] : undefined,
-        strokeOpacity: 0.76,
-        curveOffset: 8,
+        stroke: isEpistemic ? palette.epistemicEdge : palette.onticEdge,
+        lineWidth: link.isVirtualModuleLink ? 1.45 : 1.1,
+        strokeOpacity: samePartition ? (link.isVirtualModuleLink ? 0.52 : 0.38) : 0.22,
+        curveOffset: samePartition ? spin * 14 : 30,
         endArrow: true,
-        endArrowSize: 5,
+        endArrowSize: 4.5,
         endArrowType: 'vee',
         zIndex: 3,
       },
@@ -568,8 +478,13 @@ export function buildAtlasCeladonEntityGraph(params: {
 
   if (overlayRelations) {
     for (const d of projection.directRelationEdges) {
-      if (!visibleSet.has(d.sourceCode) || !visibleSet.has(d.targetCode)) continue;
+      if (!renderedNodeIds.has(d.sourceCode) || !renderedNodeIds.has(d.targetCode)) continue;
       if (d.sourceCode === d.targetCode) continue;
+      const srcPl = spiralLayout.placements.get(d.sourceCode);
+      const tgtPl = spiralLayout.placements.get(d.targetCode);
+      const isCrossPartition =
+        !srcPl || !tgtPl || srcPl.partitionId !== tgtPl.partitionId;
+
       const edgeId = `rel::${d.key}`;
       edgeMetaById.set(edgeId, {
         id: edgeId,
@@ -586,12 +501,12 @@ export function buildAtlasCeladonEntityGraph(params: {
         type: 'quadratic',
         states: [],
         style: {
-          stroke: YONGXIN_PALETTE.copperEdge,
-          lineWidth: 1.35,
-          strokeOpacity: 0.56,
-          curveOffset: 22,
+          stroke: palette.crossArc,
+          lineWidth: isCrossPartition ? 1.15 : 1.3,
+          strokeOpacity: isCrossPartition ? 0.24 : 0.42,
+          curveOffset: isCrossPartition ? 36 : 20,
           endArrow: true,
-          endArrowSize: 5.5,
+          endArrowSize: 5,
           endArrowType: 'vee',
           zIndex: 4,
         },
@@ -599,7 +514,7 @@ export function buildAtlasCeladonEntityGraph(params: {
     }
 
     for (const r of projection.rolledUpEdges) {
-      if (!visibleSet.has(r.sourceId) || !visibleSet.has(r.targetId)) continue;
+      if (!renderedNodeIds.has(r.sourceId) || !renderedNodeIds.has(r.targetId)) continue;
       const edgeId = `roll::${r.key}`;
       edgeMetaById.set(edgeId, {
         id: edgeId,
@@ -617,19 +532,19 @@ export function buildAtlasCeladonEntityGraph(params: {
         type: 'quadratic',
         states: [],
         style: {
-          stroke: YONGXIN_PALETTE.copperEdge,
-          lineWidth: Math.min(2.6, 1.35 + Math.log2(r.count + 1) * 0.4),
+          stroke: palette.crossArc,
+          lineWidth: Math.min(2.4, 1.2 + Math.log2(r.count + 1) * 0.38),
           lineDash: [5, 4],
-          strokeOpacity: 0.64,
-          curveOffset: 28,
+          strokeOpacity: 0.34,
+          curveOffset: 34,
           endArrow: true,
-          endArrowSize: 6,
+          endArrowSize: 5.5,
           endArrowType: 'vee',
           labelText: r.count > 1 ? `×${r.count}` : '',
           labelFontSize: 10,
-          labelFill: '#69452c',
+          labelFill: palette.epistemicCore,
           labelBackground: r.count > 1,
-          labelBackgroundFill: YONGXIN_PALETTE.pillBackdrop,
+          labelBackgroundFill: palette.bgPanel,
           labelBackgroundRadius: 6,
           labelPadding: [1, 4],
           zIndex: 5,
@@ -647,7 +562,10 @@ export function buildAtlasCeladonEntityGraph(params: {
 
     for (const p of allProps) {
       const visOwners = (p.owners ?? []).filter(
-        (dom) => visibleSet.has(dom) && !dom.startsWith(VIRTUAL_MODULE_PREFIX),
+        (dom) =>
+          renderedNodeIds.has(dom) &&
+          spiralLayout.placements.has(dom) &&
+          !dom.startsWith(VIRTUAL_MODULE_PREFIX),
       );
       if (visOwners.length === 0) continue;
       includedProps.add(p.code);
@@ -672,10 +590,10 @@ export function buildAtlasCeladonEntityGraph(params: {
           type: 'line',
           states: [],
           style: {
-            stroke: YONGXIN_PALETTE.attribute,
+            stroke: palette.attribute,
             lineWidth: 1,
             lineDash: [3, 3],
-            strokeOpacity: 0.62,
+            strokeOpacity: 0.56,
             zIndex: 2,
           },
         });
@@ -685,21 +603,30 @@ export function buildAtlasCeladonEntityGraph(params: {
     propertyNodeCount = includedProps.size;
 
     for (const [ownerCode, props] of propAttachments.entries()) {
-      const ownerPos = resolvePos(ownerCode);
+      const ownerPos = spiralLayout.placements.get(ownerCode);
+      if (!ownerPos) continue;
       props.forEach((p, idx) => {
-        const angle = (2 * Math.PI * idx) / Math.max(1, props.length) - Math.PI / 3;
-        const dist = 26 + (idx % 2) * 9;
+        const angle =
+          ownerPos.angleFromCore +
+          ((idx - (props.length - 1) / 2) * 0.55);
+        const dist = 24 + (idx % 2) * 8;
         const px = Math.round((ownerPos.x + Math.cos(angle) * dist) * 10) / 10;
         const py = Math.round((ownerPos.y + Math.sin(angle) * dist) * 10) / 10;
+        if (px - 36 < masterBounds.minX) masterBounds.minX = px - 36;
+        if (px + 36 > masterBounds.maxX) masterBounds.maxX = px + 36;
+        if (py - 24 < masterBounds.minY) masterBounds.minY = py - 24;
+        if (py + 24 > masterBounds.maxY) masterBounds.maxY = py + 24;
         const isSel = activeTerm?.code === p.code;
         const diffOp = diffOpByCode.get(p.code);
 
+        renderedNodeIds.add(p.code);
         nodeMetaById.set(p.code, {
           id: p.code,
           code: p.code,
           name: p.name,
           kind: 'attribute',
-          module: p.module ?? '',
+          module: stripModulePrefix(p.module),
+          partitionId: ownerPos.partitionId,
           isVirtualModule: false,
           hasFoldableChildren: false,
           isCollapsed: false,
@@ -714,20 +641,20 @@ export function buildAtlasCeladonEntityGraph(params: {
           style: {
             x: px,
             y: py,
-            size: isSel ? 18 : 11,
-            fill: diffFillForOp(diffOp, YONGXIN_PALETTE.attribute),
-            stroke: isSel ? YONGXIN_PALETTE.selectedGold : YONGXIN_PALETTE.entityBorder,
-            lineWidth: isSel ? 3 : 1.4,
+            size: isSel ? 16 : 10,
+            fill: diffFillForOp(diffOp, palette.attribute),
+            stroke: isSel ? palette.selectedGold : palette.bgRaised,
+            lineWidth: isSel ? 2.8 : 1.3,
             cursor: 'pointer',
             zIndex: isSel ? 28 : 8,
             labelText: isSel || showAllLabels ? truncateText(p.name, 10) : '',
             labelPlacement: 'bottom',
             labelOffsetY: 2,
-            labelFill: YONGXIN_PALETTE.inkSoft,
-            labelFontSize: 10.5,
-            labelFontFamily: ATLAS_FONT_SANS,
+            labelFill: palette.inkSoft,
+            labelFontSize: 10,
+            labelFontFamily: palette.fontSans,
             labelBackground: isSel || showAllLabels,
-            labelBackgroundFill: YONGXIN_PALETTE.labelBackdrop,
+            labelBackgroundFill: palette.bgRaised,
             labelBackgroundRadius: 4,
             labelPadding: [1, 4],
           },
@@ -736,38 +663,39 @@ export function buildAtlasCeladonEntityGraph(params: {
     }
   }
 
+  const safeEdges = edges.filter(
+    (e) => renderedNodeIds.has(String(e.source)) && renderedNodeIds.has(String(e.target)),
+  );
+
   const totalPool = filteredEntities.length;
-  const visibleRealEntityCount = projection.visibleRealEntityCount;
-  const virtualModCount = visibleEntries.filter((e) => e.node.isVirtualModule).length;
-  const hiddenCount = projection.hiddenRealEntityCount;
+  const visibleRealEntityCount = renderedRealEntityCount;
+  const virtualModCount = renderedVirtualModCount;
+  const hiddenCount = Math.max(0, totalPool - visibleRealEntityCount);
   const propClause = propertyNodeCount > 0 ? ` + ${propertyNodeCount} 属性` : '';
   const foldClause = hiddenCount > 0 ? `（已收起 ${hiddenCount} 个下层实体）` : '';
 
+  const totalDirectNextLayer = visibleEntries.reduce(
+    (sum, entry) => sum + (entry.isCollapsed ? entry.hiddenDirectChildCount : 0),
+    0,
+  );
   const summaryText =
     visibleRealEntityCount === 0 && virtualModCount > 0
-      ? `实体类型 · ${virtualModCount} 个模块簇（已收起 ${hiddenCount} / ${totalPool} 实体，双击模块原地散开）`
-      : `实体类型 · ${visibleRealEntityCount} / ${totalPool} 实体${propClause}（${edges.length} 连线）${foldClause}`;
+      ? `实体类型 · ${virtualModCount} 个分区主核（直属下一层实体 ${totalDirectNextLayer} 个，共 ${totalPool} 实体，双击展开下一层）`
+      : `实体类型 · ${visibleRealEntityCount} / ${totalPool} 实体${propClause}（${safeEdges.length} 连线）${foldClause}`;
 
   return {
     mode: 'entity',
-    data: { nodes, edges },
+    data: { nodes, edges: safeEdges },
     focusCode: selectedEntityCode,
     focusTermName: activeTerm?.name ?? '',
     entityNodeCount: visibleRealEntityCount,
     hiddenEntityCount: hiddenCount,
     propertyNodeCount,
     totalEntityPoolCount: totalPool,
-    edgeCount: edges.length,
+    edgeCount: safeEdges.length,
     summaryText,
-    masterBounds:
-      spreadFactor === 1.0
-        ? layout.bounds
-        : {
-            minX: layout.bounds.minX * spreadFactor,
-            maxX: layout.bounds.maxX * spreadFactor,
-            minY: layout.bounds.minY * spreadFactor,
-            maxY: layout.bounds.maxY * spreadFactor,
-          },
+    masterBounds,
+    clusterBoundsByNodeId: spiralLayout.clusterBoundsByNodeId,
     nodeMetaById,
     edgeMetaById,
   };

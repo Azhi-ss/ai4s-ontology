@@ -311,6 +311,15 @@
   .page-context-bar .atlas-select-trigger.header-select {
     flex: 1 1 0;
     max-width: none;
+    min-height: 36px;
+    height: auto;
+  }
+
+  .atlas-select-trigger.is-sm,
+  .atlas-scholarly-surface .atlas-select-trigger.atlas-rel-select {
+    min-height: 36px;
+    height: auto;
+    padding: 5px 8px 5px 10px;
   }
 }
 

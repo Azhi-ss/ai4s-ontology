@@ -405,11 +405,14 @@ def _build_draft_detail_payload(
 ) -> dict[str, Any]:
     meta = ensure_domain_exists(data_dir, domain_id)
     draft, patch, gate_report = read_draft_artifacts(data_dir, domain_id, draft_id)
-    baseline = read_release_bundle(data_dir, domain_id, draft.baseline_version)
+    head_ver = str(meta.get("head_version") or draft.baseline_version)
+    try:
+        baseline = read_release_bundle(data_dir, domain_id, draft.baseline_version)
+    except FileNotFoundError:
+        baseline = read_release_bundle(data_dir, domain_id, head_ver)
     computed_patch, merged = compute_patch(baseline, draft)
     effective_patch = patch or computed_patch
     spec = read_stage_mapping(data_dir, domain_id)
-    head_ver = str(meta.get("head_version") or draft.baseline_version)
     stale = draft.baseline_version != head_ver and draft.status not in (
         "approved_released",
         "rejected",

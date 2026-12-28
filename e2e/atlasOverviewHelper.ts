@@ -17,35 +17,21 @@ export async function runAtlasFullOverviewAndFocusE2E(page: Page) {
 
   const graphPanel = page.locator('.atlas-graph-panel');
   const treeLensBtn = page.getByTestId('btn-atlas-lens-tree');
-  const relLensBtn = page.getByTestId('btn-atlas-focus-selected');
   const entityLensBtn = page.getByTestId('btn-atlas-mode-full');
 
-  // 1. Default lens is Lens 1 (`继承与属性树` orthogonal property cards)
+  // 1. Only 2 top view tabs exist (`继承与属性树` & `实体类型`); removed `实体关系图` tab is absent
+  await expect(page.getByTestId('btn-atlas-focus-selected')).toHaveCount(0);
   await expect(treeLensBtn).toHaveAttribute('aria-pressed', 'true');
-  await expect(relLensBtn).toHaveAttribute('aria-pressed', 'false');
   await expect(entityLensBtn).toHaveAttribute('aria-pressed', 'false');
   await expect(page.getByTestId('atlas-orthogonal-tree-view')).toBeVisible();
   await expect(graphPanel).toContainText('父类 · 子类 · 后代 · 属性');
 
-  // 2. Switch to Lens 2 (`实体关系图` celadon rounded-rect capsules for active entity)
-  await page.getByTestId('atlas-search-input').fill('工艺执行');
-  await page.getByTestId('atlas-tree').getByText('工艺执行', { exact: true }).first().click();
-  await page.getByTestId('atlas-search-input').fill('');
-
-  await relLensBtn.click();
-  await expect(relLensBtn).toHaveAttribute('aria-pressed', 'true');
+  // 2. Switch to Lens 2 (`实体类型` 8-partition spiral with L1 / L2 / 全量 presets + cross-tree relation overlay)
+  await entityLensBtn.click();
+  await expect(entityLensBtn).toHaveAttribute('aria-pressed', 'true');
   const graphCanvas = page.getByTestId('atlas-echarts-canvas');
   await expect(graphCanvas).toBeVisible();
   await expect(graphCanvas).toHaveAttribute('data-engine', 'antv-g6');
-  await expect(graphCanvas).toHaveAttribute('data-mode', 'connections');
-  const capsuleCount = Number(await graphCanvas.getAttribute('data-entity-count'));
-  expect(capsuleCount).toBeGreaterThan(1);
-  expect(capsuleCount).toBeLessThan(40);
-  await expect(graphPanel).toContainText('围绕「工艺执行」');
-
-  // 3. Switch to Lens 3 (`实体类型` pure-inheritance celadon cluster with L1 / L2 / 全量 presets)
-  await entityLensBtn.click();
-  await expect(entityLensBtn).toHaveAttribute('aria-pressed', 'true');
   await expect(graphCanvas).toHaveAttribute('data-mode', 'entity');
 
   // Click `全量` -> all active entities, pure inheritance edges (<= active count, NOT hairball)

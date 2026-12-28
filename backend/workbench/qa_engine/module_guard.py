@@ -73,7 +73,7 @@ def build_module_lock_prompt_rules(
     ]
     mat_label = "、".join(dict.fromkeys(dnames)) or "当前材料"
     return (
-        f"- 同材料全域贯通（{mat_label}）：该材料下 M1–M8 分区与全部入库馆藏文献已全域打通，严禁按模块拒答、要求切换模块或输出 `qa-module-redirect`；直接检索本材料全部馆藏文献连贯作答。\n"
+        f"- 同材料全域贯通（{mat_label}）：该材料下八大分区与全部入库馆藏文献已全域打通，严禁按模块拒答、要求切换模块或输出 `qa-module-redirect`；直接检索本材料全部馆藏文献连贯作答，提及分区时使用中文名称且勿输出 `M1`–`M8` 内部代号。\n"
     )
 
 

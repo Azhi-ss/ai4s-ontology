@@ -1,4 +1,5 @@
 import type { TermKind, UnifiedTermItem } from '../../types/ontology';
+import { stripModulePrefix } from '../termHelpers';
 import type {
   AtlasG6EdgeMeta,
   AtlasG6GraphResult,
@@ -29,12 +30,16 @@ export function renderAtlasTooltipHtml(
 
   const nodeMeta: AtlasG6NodeMeta | undefined = graphResult.nodeMetaById.get(elementId);
   if (nodeMeta) {
+    const cleanName = stripModulePrefix(nodeMeta.name) || nodeMeta.name;
+    const cleanModule = stripModulePrefix(nodeMeta.module);
+    const directCount =
+      nodeMeta.hiddenDirectChildCount ?? nodeMeta.hiddenDescendantCount;
     if (nodeMeta.isVirtualModule) {
       const hint = nodeMeta.isCollapsed
-        ? `已收起 ${nodeMeta.hiddenDescendantCount} 个模块内实体（双击原地散开）`
-        : '双击可收起整个模块分支';
+        ? `直属下一层实体 ${directCount} 个（双击原地展开）`
+        : '单击聚焦本分区 · 双击收起下层节点';
       return `
-        <div style="font-weight:700;margin-bottom:2px;">模块簇 · ${escapeHtml(nodeMeta.name)}</div>
+        <div style="font-weight:700;margin-bottom:2px;">分区主核 · ${escapeHtml(cleanName)}</div>
         <div style="font-size:12px;color:var(--accent);">${escapeHtml(hint)}</div>
       `;
     }
@@ -48,12 +53,12 @@ export function renderAtlasTooltipHtml(
     const foldHint =
       graphResult.mode === 'entity' && nodeMeta.hasFoldableChildren
         ? nodeMeta.isCollapsed
-          ? `<div style="margin-top:4px;font-size:11.5px;color:var(--accent);font-weight:600;">已收起 ${nodeMeta.hiddenDescendantCount} 个下层实体 · 双击展开下一层</div>`
+          ? `<div style="margin-top:4px;font-size:11.5px;color:var(--accent);font-weight:600;">直属下一层实体 ${directCount} 个 · 双击展开下一层</div>`
           : `<div style="margin-top:4px;font-size:11.5px;color:var(--text-tertiary);">双击可收起下属子类</div>`
         : '';
     return `
-      <div style="font-weight:700;color:var(--text-primary);margin-bottom:2px;">${escapeHtml(nodeMeta.name)}</div>
-      <div style="font-size:11.5px;color:var(--text-tertiary);">${escapeHtml(kindText)} · ${escapeHtml(nodeMeta.code)}${nodeMeta.module ? ` · ${escapeHtml(nodeMeta.module)}` : ''}</div>
+      <div style="font-weight:700;color:var(--text-primary);margin-bottom:2px;">${escapeHtml(cleanName)}</div>
+      <div style="font-size:11.5px;color:var(--text-tertiary);">${escapeHtml(kindText)} · ${escapeHtml(nodeMeta.code)}${cleanModule ? ` · ${escapeHtml(cleanModule)}` : ''}</div>
       ${defText ? `<div style="margin-top:4px;font-size:12px;color:var(--text-secondary);line-height:1.45;">${escapeHtml(defText)}</div>` : ''}
       ${foldHint}
     `;

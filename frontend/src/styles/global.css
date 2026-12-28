@@ -12,8 +12,10 @@
 @import "./qa-research-canvas-widgets.css";
 @import "./qa-split-resizer.css";
 @import "./panorama-v1.css";
+@import "./panorama-v1-standards.css";
 @import "./panorama-narrow-inline.css";
 @import "./qa-module-redirect.css";
 @import "./agent-hub-frame.css";
 @import "./chrome-icon-buttons.css";
 @import "./atlas-select.css";
+@import "./atlas-fullscreen.css";

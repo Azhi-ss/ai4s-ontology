@@ -119,6 +119,72 @@ export interface ScholarlyAtlasChartPalette {
   fontNum: string;
 }
 
+export interface SpiralStagePalette {
+  bgCanvas: string;
+  bgPanel: string;
+  bgRaised: string;
+  line: string;
+  lineStrong: string;
+  ink: string;
+  inkSoft: string;
+  muted: string;
+  onticCore: string;
+  onticHub: string;
+  onticLeaf: string;
+  onticEdge: string;
+  onticBorder: string;
+  epistemicCore: string;
+  epistemicHub: string;
+  epistemicLeaf: string;
+  epistemicEdge: string;
+  epistemicBorder: string;
+  selectedGold: string;
+  crossArc: string;
+  attribute: string;
+  diffAdd: string;
+  diffMod: string;
+  diffDep: string;
+  fontSans: string;
+}
+
+export function getSpiralStagePalette(): SpiralStagePalette {
+  const styles =
+    typeof window !== 'undefined' && typeof document !== 'undefined'
+      ? window.getComputedStyle(document.documentElement)
+      : null;
+
+  const pick = (varName: string, fallbackVar?: string): string =>
+    readVar(styles, varName) || (fallbackVar ? readVar(styles, fallbackVar) : '') || 'currentColor';
+
+  return {
+    bgCanvas: pick('--bg-canvas'),
+    bgPanel: pick('--bg-panel'),
+    bgRaised: pick('--bg-raised', '--bg-panel'),
+    line: pick('--line'),
+    lineStrong: pick('--line-strong', '--line'),
+    ink: pick('--text-primary'),
+    inkSoft: pick('--text-secondary'),
+    muted: pick('--text-tertiary'),
+    onticCore: pick('--accent'),
+    onticHub: pick('--graph-entity'),
+    onticLeaf: pick('--atlas-std-sosa-border', '--graph-entity'),
+    onticEdge: pick('--graph-edge'),
+    onticBorder: pick('--accent-border'),
+    epistemicCore: pick('--copper-ink'),
+    epistemicHub: pick('--copper'),
+    epistemicLeaf: pick('--pano-relation', '--copper'),
+    epistemicEdge: pick('--pano-relation', '--copper'),
+    epistemicBorder: pick('--copper-border'),
+    selectedGold: pick('--pano-selected', '--copper'),
+    crossArc: pick('--pano-explicit', '--copper'),
+    attribute: pick('--graph-attribute'),
+    diffAdd: pick('--diff-add'),
+    diffMod: pick('--diff-modify'),
+    diffDep: pick('--diff-delete'),
+    fontSans: pick('--font-sans'),
+  };
+}
+
 export function getScholarlyAtlasChartPalette(): ScholarlyAtlasChartPalette {
   const styles =
     typeof window !== 'undefined' && typeof document !== 'undefined'

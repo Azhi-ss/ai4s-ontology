@@ -4,6 +4,7 @@ import type {
   AtlasModuleId,
   DraftModuleSummaryItem,
 } from '../../types/ontology';
+import { stripModulePrefix } from '../termHelpers';
 
 interface DraftModuleReviewPanelProps {
   moduleSummary: DraftModuleSummaryItem[];
@@ -47,7 +48,7 @@ export const DraftModuleReviewPanel: React.FC<DraftModuleReviewPanelProps> = ({
       <div className="release-module-review-head">
         <div>
           <strong style={{ fontSize: '14px' }}>
-            按模块分工审定与分区成熟度（同一材料统一大图 M1–M8）
+            按模块分工审定与分区成熟度（同一材料统一大图八分区）
           </strong>
           <p className="meta-text">
             各学科/产线专家可按职责筛选并独立标记所负责分区的审定结论；已审定变更分区{' '}
@@ -90,7 +91,7 @@ export const DraftModuleReviewPanel: React.FC<DraftModuleReviewPanelProps> = ({
                     onSelectModuleFilter(isSelected ? 'all' : item.module_id)
                   }
                 >
-                  {item.module_id} {item.module_name}
+                  {item.module_name}
                 </button>
                 <span
                   className={REVIEW_BADGE_CLASS[item.review_status]}
@@ -110,7 +111,7 @@ export const DraftModuleReviewPanel: React.FC<DraftModuleReviewPanelProps> = ({
               {item.reviewer && (
                 <div className="release-mod-cell-meta">
                   审定人：{item.reviewer}
-                  {item.comment ? `（${item.comment}）` : ''}
+                  {item.comment ? `（${stripModulePrefix(item.comment)}）` : ''}
                 </div>
               )}
 

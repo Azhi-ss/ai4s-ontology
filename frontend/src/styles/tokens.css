@@ -7,12 +7,20 @@
   --bg-canvas: #f4f1ea;
   --bg-panel: #fffcf6;
   --bg-raised: #fffdf7;
+  --bg-elevated: #fffdf8;
   --bg-subtle: #f6f2e8;
   --bg-hover: #edf3ed;
   --bg-selected: #e4efec;
   --bg-bubble: #efece2;
   --line: #dddcd2;
   --line-strong: #cfc9bc;
+
+  /* Panorama Standards 3-Layer Mineral Wells */
+  --pano-stage-well: #ece6da;
+  --pano-ontic-band-bg: #e4eeea;
+  --pano-ontic-band-border: #bdd2cb;
+  --pano-epistemic-band-bg: #f3e7d9;
+  --pano-epistemic-band-border: #dcc2a7;
 
   /* Warm Ink Typography Colors */
   --text-primary: #263b3a;
@@ -22,13 +30,15 @@
 
   /* Primary Celadon Accent */
   --accent: #296b68;
+  --accent-celadon: var(--accent);
   --accent-hover: #215855;
   --accent-soft: #e4efec;
   --accent-border: #9ec2bd;
 
   /* Copper / Terracotta Emphasis */
   --copper: #b57750;
-  --copper-ink: #965c39;
+  --accent-copper: var(--copper);
+  --copper-ink: #8a512e;
   --copper-soft: #fbf4ea;
   --copper-border: #dfc5aa;
   --copper-focus: rgba(181, 119, 80, 0.4);

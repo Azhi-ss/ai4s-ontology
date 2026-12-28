@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { ChromeIconButton, CloseModalIcon } from '../common/ChromeIconButtons';
+import { stripModulePrefix } from '../termHelpers';
 import type {
   DraftDetailResponse,
   ReleaseResponse,
@@ -295,7 +296,7 @@ export const ReleaseHistoryTimeline: React.FC<ReleaseHistoryTimelineProps> = ({
                   </strong>
                   <span className="meta-text">
                     {rel.released_by ? `${String(rel.released_by)}` : ''}
-                    {rel.release_notes ? ` · ${String(rel.release_notes)}` : ''}
+                    {rel.release_notes ? ` · ${stripModulePrefix(String(rel.release_notes))}` : ''}
                   </span>
                 </div>
               ))}
@@ -312,7 +313,7 @@ export const ReleaseHistoryTimeline: React.FC<ReleaseHistoryTimelineProps> = ({
                   {ev.entity_type ? `${String(ev.entity_type)}:` : ''}
                   {ev.entity_id ? String(ev.entity_id) : String(ev.draft_id ?? '')}
                   {ev.actor_name ? ` · ${String(ev.actor_name)}` : ''}
-                  {ev.comment ? ` · ${String(ev.comment)}` : ''}
+                  {ev.comment ? ` · ${stripModulePrefix(String(ev.comment))}` : ''}
                 </div>
               ))}
             </div>
@@ -524,8 +525,11 @@ export const DraftImportModal: React.FC<DraftImportModalProps> = ({
         ) : (
           <form className="form-grid" onSubmit={onSubmitArchive}>
             <div className="field-group">
-              <label className="field-label">草稿名称（可选）</label>
+              <label className="field-label" htmlFor="modal-draft-archive-title">
+                草稿名称（可选）
+              </label>
               <input
+                id="modal-draft-archive-title"
                 type="text"
                 value={importTitle}
                 onChange={(e) => onChangeImportTitle(e.target.value)}
@@ -533,8 +537,11 @@ export const DraftImportModal: React.FC<DraftImportModalProps> = ({
               />
             </div>
             <div className="field-group">
-              <label className="field-label">选择导出包 (.zip / .json)</label>
+              <label className="field-label" htmlFor="modal-draft-archive-file">
+                选择导出包 (.zip / .json)
+              </label>
               <input
+                id="modal-draft-archive-file"
                 type="file"
                 accept=".zip,.json"
                 onChange={(e) => onChangeArchiveFile(e.target.files?.[0] ?? null)}

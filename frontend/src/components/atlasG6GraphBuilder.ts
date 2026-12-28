@@ -14,7 +14,6 @@ export {
 } from './atlas/atlasYongxinTypesAndIndex';
 
 export {
-  buildAtlasCapsuleGraph,
   layoutOrthogonalTreeCards,
 } from './atlas/atlasOrthogonalAndCapsuleBuilders';
 

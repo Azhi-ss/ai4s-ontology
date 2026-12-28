@@ -14,7 +14,7 @@ import {
   SidebarRightIcon,
 } from '../common/ChromeIconButtons';
 import { AtlasSelect } from '../common/AtlasSelect';
-import { ATLAS_MODULE_FILTER_LABELS } from '../termHelpers';
+import { ATLAS_MODULE_FILTER_LABELS, stripModulePrefix } from '../termHelpers';
 
 interface AtlasTopToolbarProps {
   domainId: string;
@@ -258,7 +258,7 @@ export const AtlasTopToolbar: React.FC<AtlasTopToolbarProps> = ({
               value={moduleFilter}
               options={[
                 { value: 'all', label: `全部子模块 (${modules.length})` },
-                ...modules.map((m) => ({ value: m, label: m })),
+                ...modules.map((m) => ({ value: m, label: stripModulePrefix(m) || m })),
               ]}
               onChange={onModuleFilterChange}
             />

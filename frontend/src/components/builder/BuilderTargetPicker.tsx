@@ -353,15 +353,13 @@ export const BuilderTargetPicker: React.FC<BuilderTargetPickerProps> = ({
           </summary>
           {selectedMetas.map((meta) => (
             <div key={meta.id} className="builder-boundary-row">
-              <strong>
-                {meta.id} {meta.name}：
-              </strong>
+              <strong>{meta.name}：</strong>
               <span>{meta.boundarySummary}</span>
             </div>
           ))}
           {selectedMetas.length > 1 && (
             <span className="meta-text">
-              多分区协同：允许在以上 {selectedMetas.length} 个分区内同步建模，并建立跨分区语义连线（如 M1→M2→M3→M4→M5 及 M6–M8 观测连线）。
+              多分区协同：允许在以上 {selectedMetas.length} 个分区内同步建模，并建立跨分区语义连线（如 成分与配方→制备与工艺→多尺度结构→本征性能→服役表现 及观测域连线）。
             </span>
           )}
         </details>

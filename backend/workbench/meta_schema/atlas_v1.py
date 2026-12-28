@@ -32,7 +32,7 @@ ATLAS_MODULES: tuple[dict[str, Any], ...] = (
         "coordinate": "Composition",
         "short_desc": "纯物质、牌号、前驱体与化学配方体系",
         "boundary_summary": "聚焦材料本身的名义成分、配比体系、化学分子/相组成与原料牌号标识。",
-        "negative_boundary": "不包含制备工艺路线、设备参数（M2）、微观形貌（M3）及表征实验记录（M6–M8）。",
+        "negative_boundary": "不包含制备工艺路线、设备参数、微观形貌及表征实验记录。",
         "reuse": ("chebi:ChemicalEntity", "chebi:Role"),
         "standard_anchors": ("ChEBI / IOF MaterialEntity", "chebi:ChemicalEntity", "chebi:Role"),
         "blank_summary": "工业多组分配方 / 掺杂配比 / 前驱体体系 / 牌号成分区间",
@@ -45,7 +45,7 @@ ATLAS_MODULES: tuple[dict[str, Any], ...] = (
         "coordinate": "Process",
         "short_desc": "合成、加工、制造步骤与工况控制参数",
         "boundary_summary": "聚焦材料合成、加工与制造路线、工序顺序、工况条件（温压气氛时间）及工装动作。",
-        "negative_boundary": "不包含化学配方本体（M1）、成品晶体微观结构（M3）、服役失效表现（M5）及表征检测仪器/测试过程/观测数据（M6–M8）。",
+        "negative_boundary": "不包含化学配方本体、成品晶体微观结构、服役失效表现及表征检测仪器/测试过程/观测数据。",
         "reuse": ("iof:ManufacturingProcess",),
         "standard_anchors": ("IOF ManufacturingProcess", "QUDT Parameter"),
         "blank_summary": "材料物化工艺参数（温区曲线 / 气氛 / 热加工制度）",
@@ -58,7 +58,7 @@ ATLAS_MODULES: tuple[dict[str, Any], ...] = (
         "coordinate": "Structure",
         "short_desc": "晶格相变、晶粒尺度、孔隙率、界面相与微观组织",
         "boundary_summary": "聚焦原子/分子、晶体相、微米晶粒组织、界面形貌与宏观构件的多尺度空间构型。",
-        "negative_boundary": "不包含如何制备该结构（M2）、宏观本征性能指标（M4）或表征设备本身（M6）。",
+        "negative_boundary": "不包含如何制备该结构、宏观本征性能指标或表征设备本身。",
         "reuse": ("cif:CrystalStructure", "cif:UnitCell", "cif:SpaceGroup", "cif:AtomSite"),
         "standard_anchors": ("CIF CrystalStructure", "cif:UnitCell", "cif:SpaceGroup", "cif:AtomSite"),
         "blank_summary": "微观/介观组织（金相 / 晶粒度 / 粒径形貌 / 孔隙率 / 界面）",
@@ -71,7 +71,7 @@ ATLAS_MODULES: tuple[dict[str, Any], ...] = (
         "coordinate": "Property",
         "short_desc": "材料在标准态下的固有物理化学与力学能力",
         "boundary_summary": "聚焦材料在标准态下的物理、化学、力学、电磁、热学等本征可量化能力。",
-        "negative_boundary": "不包含实际终端服役耐久退化（M5）、测试步骤（M7）及原始测试曲线数据集（M8）。",
+        "negative_boundary": "不包含实际终端服役耐久退化、测试步骤及原始测试曲线数据集。",
         "reuse": ("qudt:QuantityKind",),
         "standard_anchors": ("QUDT QuantityKind", "EMMO Property"),
         "blank_summary": "工程复合性能指标（需领域自建构效规则与指标体系）",
@@ -84,7 +84,7 @@ ATLAS_MODULES: tuple[dict[str, Any], ...] = (
         "coordinate": "Performance",
         "short_desc": "实际终端服役工况下的耐久、蠕变、循环寿命与失效事件",
         "boundary_summary": "聚焦材料进入零件/器件实际服役环境后的寿命衰减、疲劳失效、工况安全边际与服役归因。",
-        "negative_boundary": "不包含实验室标准态本征物理常数（M4）、配方（M1）或单纯实验室检测流程与常规质量判定（M7/M8）。",
+        "negative_boundary": "不包含实验室标准态本征物理常数、配方或单纯实验室检测流程与常规质量判定。",
         "reuse": (),
         "standard_anchors": ("L0 纯净留白核心区（行业标准极少覆盖服役因果）",),
         "blank_summary": "服役工况响应 / 衰减与失效演化（行业空白，需完全自建）",
@@ -97,7 +97,7 @@ ATLAS_MODULES: tuple[dict[str, Any], ...] = (
         "coordinate": "CharacterizationInstrument/Method",
         "short_desc": "表征测量仪器装置、传感器与计算分析方法/模型",
         "boundary_summary": "聚焦用于观测、检测或计算模拟材料的软硬件手段、传感器、谱仪、显微设备与理论模型。",
-        "negative_boundary": "不包含被测材料本身（M1–M5）、一次具体的实验执行事件（M7）或产出的原始谱图数据（M8）。",
+        "negative_boundary": "不包含被测材料本身、一次具体的实验执行事件或产出的原始谱图数据。",
         "reuse": (
             "CHAMEO:CharacterizationInstrument",
             "CHAMEO:CharacterizationMethod",
@@ -119,7 +119,7 @@ ATLAS_MODULES: tuple[dict[str, Any], ...] = (
         "coordinate": "CharacterizationMeasurementProcess",
         "short_desc": "具体的表征测试、仿真计算、测量采样与检验活动",
         "boundary_summary": "聚焦在特定时间、操作者、样品与仪器参与下实施的测量、表征或数值计算行为（带时空与溯源）。",
-        "negative_boundary": "不包含制备加工材料本身的工艺步骤（M2）、仪器设备静态定义（M6）及输出文件/结果（M8）。",
+        "negative_boundary": "不包含制备加工材料本身的工艺步骤、仪器设备静态定义及输出文件/结果。",
         "reuse": (
             "CHAMEO:Sample",
             "CHAMEO:SamplePreparation",
@@ -144,7 +144,7 @@ ATLAS_MODULES: tuple[dict[str, Any], ...] = (
         "coordinate": "QuantityValue/RawData",
         "short_desc": "原始谱图文件、测量结果、标量带单位数值与合规判定报告",
         "boundary_summary": "聚焦认知活动产出的数值结果、单位量纲、谱图/表格数据集、检验证书与质量合格判定记录。",
-        "negative_boundary": "不包含材料客观结构与性能定义（M3/M4）、测定流程本身（M7）及测量仪器硬件（M6）。",
+        "negative_boundary": "不包含材料客观结构与性能定义、测定流程本身及测量仪器硬件。",
         "reuse": (
             "qudt:QuantityValue",
             "qudt:Unit",
@@ -257,15 +257,23 @@ _GENERIC_PARAMETER_RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
 
 
 def normalize_module_id(value: str | None) -> str | None:
-    """Accept `M1`..`M8` (case-insensitive), `M2 制备与工艺`, or bare `1`..`8`; else None."""
+    """Accept `M1`..`M8` (case-insensitive), `M2 制备与工艺`, pure Chinese name `制备与工艺`, or bare `1`..`8`; else None."""
     if not value or not str(value).strip():
         return None
-    raw = str(value).strip().upper()
+    stripped = str(value).strip()
+    raw = stripped.upper()
     if raw.startswith("M") and len(raw) >= 2 and raw[1] in "12345678":
-        if len(raw) == 2 or raw[2] in (" ", "·", "-", "_", ":"):
+        if (
+            len(raw) == 2
+            or raw[2] in (" ", "·", "-", "_", ":")
+            or "\u4e00" <= stripped[2] <= "\u9fff"
+        ):
             return f"M{raw[1]}"
     if raw in {"1", "2", "3", "4", "5", "6", "7", "8"}:
         return f"M{raw}"
+    for mod in ATLAS_MODULES:
+        if stripped == mod["name"]:
+            return str(mod["id"])
     return None
 
 
@@ -339,7 +347,7 @@ def module_tag(module_id: str) -> str:
     mid = normalize_module_id(module_id)
     if not mid:
         return ""
-    return f"[{mid} {module_label(mid)}]"
+    return f"[{module_label(mid)}]"
 
 
 def module_definitions() -> list[dict[str, Any]]:

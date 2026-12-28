@@ -4,7 +4,7 @@ import {
   type ChangeProposal,
   type DraftSummary,
 } from '../../types/ontology';
-import { DRAFT_STATUS_LABELS, SOURCE_MODE_LABELS } from '../termHelpers';
+import { DRAFT_STATUS_LABELS, SOURCE_MODE_LABELS, stripModulePrefix } from '../termHelpers';
 import { formatDisplayVersion, formatVersionTitle } from '../../utils/versionFormat';
 import { getProposalStatusTone, PROPOSAL_STATUS_LABELS } from './ProposalDetailPanel';
 
@@ -74,7 +74,9 @@ export const ReleaseQueueSidebar: React.FC<ReleaseQueueSidebarProps> = ({
           className="row-wrap"
           style={{ width: '100%', justifyContent: 'space-between' }}
         >
-          <strong className="wrap-anywhere">{d.title}</strong>
+          <strong className="wrap-anywhere">
+            {stripModulePrefix(d.title) || d.title}
+          </strong>
           <span className={`tag ${statusTone}`}>
             {DRAFT_STATUS_LABELS[d.status] ?? d.status}
           </span>
@@ -106,7 +108,9 @@ export const ReleaseQueueSidebar: React.FC<ReleaseQueueSidebarProps> = ({
           className="row-wrap"
           style={{ width: '100%', justifyContent: 'space-between' }}
         >
-          <strong className="wrap-anywhere">{prop.title}</strong>
+          <strong className="wrap-anywhere">
+            {stripModulePrefix(prop.title) || prop.title}
+          </strong>
           <span className={`tag ${getProposalStatusTone(prop.status)}`}>
             {PROPOSAL_STATUS_LABELS[prop.status] ?? prop.status}
           </span>

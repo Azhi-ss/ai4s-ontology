@@ -16,6 +16,7 @@ import {
   OP_LABELS,
   SOURCE_MODE_LABELS,
   extractFirstEmpiricalAnchor,
+  stripModulePrefix,
   summarizeTermObject,
 } from '../termHelpers';
 import { formatDisplayVersion, formatVersionTitle } from '../../utils/versionFormat';
@@ -83,7 +84,9 @@ export const DraftGateAndDiffSection: React.FC<DraftGateAndDiffSectionProps> = (
       <section className="flow-stage" aria-label="草稿来源与说明">
         <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
           <div>
-            <h3 style={{ fontSize: '16px', fontWeight: 700 }}>{detail.draft.title}</h3>
+            <h3 style={{ fontSize: '16px', fontWeight: 700 }}>
+              {stripModulePrefix(detail.draft.title) || detail.draft.title}
+            </h3>
             <p
               className="meta-text wrap-anywhere"
               title={formatVersionTitle(detail.draft.baseline_version)}
@@ -144,7 +147,9 @@ export const DraftGateAndDiffSection: React.FC<DraftGateAndDiffSectionProps> = (
               </button>
             </div>
             {detail.draft.topic_description && (
-              <p className="prose-measure">{detail.draft.topic_description}</p>
+              <p className="prose-measure">
+                {stripModulePrefix(detail.draft.topic_description)}
+              </p>
             )}
             {textSamples.length > 0 && (
               <div className="stack-sm">
@@ -179,7 +184,7 @@ export const DraftGateAndDiffSection: React.FC<DraftGateAndDiffSectionProps> = (
             <div className="subtle-region stack-sm">
               <span className="field-label">建模范围与议题摘要</span>
               <p className="prose-measure wrap-anywhere">
-                {detail.draft.topic_description}
+                {stripModulePrefix(detail.draft.topic_description)}
               </p>
             </div>
           )}
@@ -188,7 +193,7 @@ export const DraftGateAndDiffSection: React.FC<DraftGateAndDiffSectionProps> = (
           <div className="subtle-region">
             <span className="field-label">最近审阅记录</span>
             <p className="meta-text" style={{ color: 'var(--text-primary)' }}>
-              {detail.draft.review_comment}
+              {stripModulePrefix(detail.draft.review_comment)}
               {detail.draft.reviewed_by ? ` — ${detail.draft.reviewed_by}` : ''}
             </p>
           </div>

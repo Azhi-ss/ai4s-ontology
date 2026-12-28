@@ -29,6 +29,7 @@ import { ReleaseQueueSidebar } from './releases/ReleaseQueueSidebar';
 import { LifecycleOverview } from './releases/LifecycleOverview';
 import { useReleaseCenterActions } from './releases/useReleaseCenterActions';
 import { formatDisplayVersion, formatVersionTitle } from '../utils/versionFormat';
+import { stripModulePrefix } from './termHelpers';
 import '../styles/release-center-clean.css';
 
 interface ReviewReleaseCenterProps {
@@ -351,11 +352,11 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
   const moduleSelectOptions = useMemo(() => {
     const summaryByMod = new Map((detail?.module_summary ?? []).map((m) => [m.module_id, m]));
     return [
-      { value: 'all', label: '全部模块分区（M1–M8）' },
+      { value: 'all', label: '全部模块分区' },
       ...ATLAS_V1_MODULES.map((m) => {
         const s = summaryByMod.get(m.id);
         const suffix = s && s.touched_count > 0 ? ` (+${s.touched_count})` : '';
-        return { value: m.id, label: `${m.id} ${m.name}${suffix}` };
+        return { value: m.id, label: `${m.name}${suffix}` };
       }),
     ];
   }, [detail?.module_summary]);
@@ -446,9 +447,9 @@ export const ReviewReleaseCenter: React.FC<ReviewReleaseCenterProps> = ({
               <section className="release-summary-card" aria-label="变更摘要">
                 <div className="release-summary-copy">
                   <span className="release-eyebrow">待审变更</span>
-                  <h3>{detail.draft.title}</h3>
+                  <h3>{stripModulePrefix(detail.draft.title) || detail.draft.title}</h3>
                   <p>
-                    {detail.draft.topic_description ||
+                    {stripModulePrefix(detail.draft.topic_description) ||
                       '这份草稿准备将一组词项变更融合进该材料统一知识图谱。'}
                   </p>
                 </div>

@@ -125,9 +125,9 @@ def build_builder_workspace_context(
     mids = normalize_module_ids(target_module_ids, target_module_id)
     target_lines: list[str] = []
     if mids:
-        selected_desc = "、".join(f"{m} {module_label(m)}" for m in mids)
+        selected_desc = "、".join(module_label(m) for m in mids)
         target_lines.append(
-            f"- **目标建模分区（{len(mids)}/8）**：`{selected_desc}`（已挂载 `TARGET.md`；新增词项 `module` 请按实际语义填为已勾选分区，如 `{mids[0]} {module_label(mids[0])}`）"
+            f"- **目标建模分区（{len(mids)}/8）**：`{selected_desc}`（已挂载 `TARGET.md`；新增词项 `module` 请按实际语义填为已勾选分区，如 `{module_label(mids[0])}`；对用户回复时直接称呼中文分区名，严禁向用户输出内部代号 `M1`–`M8`）"
         )
         if len(mids) == 1:
             mod = ATLAS_MODULE_BY_ID[mids[0]]
@@ -141,17 +141,17 @@ def build_builder_workspace_context(
             )
         elif len(mids) < len(ATLAS_MODULE_IDS):
             unselected = "、".join(
-                f"{m} {module_label(m)}" for m in ATLAS_MODULE_IDS if m not in set(mids)
+                module_label(m) for m in ATLAS_MODULE_IDS if m not in set(mids)
             )
             target_lines.extend(
                 [
-                    "  - **多分区融合建图**：允许在已勾选的多个分区内同步建模，并建立跨分区语义关联边（如 `M1 成分 → M2 工艺 → M3 结构 → M4 性能 → M5 服役` 及 `M6–M8` 观测连线）。",
+                    "  - **多分区融合建图**：允许在已勾选的多个分区内同步建模，并建立跨分区语义关联边（如 `成分与配方 → 制备与工艺 → 多尺度结构 → 本征性能 → 服役表现` 及观测域连线）。",
                     f"  - 未勾选分区红线（`G12_MODULE_BOUNDARY` 拦截）：禁止越界写入未勾选分区（{unselected}）。",
                 ]
             )
         else:
             target_lines.append(
-                "  - **全 8 模块 World Model**：C-PSPP 与认知观测域全开放，请为该材料构建一张连通的八分区统一大图，各词项标注对应 `M1`..`M8` `module` 字段。"
+                "  - **全 8 模块 World Model**：C-PSPP 与认知观测域全开放，请为该材料构建一张连通的八分区统一大图，各词项按中文分区名填写 `module` 字段。"
             )
     if mode == "incremental":
         target_lines.append(

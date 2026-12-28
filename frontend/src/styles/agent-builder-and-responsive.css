@@ -369,7 +369,7 @@
 
 @media (max-width: 920px) {
   .atlas-grid {
-    grid-template-columns: minmax(195px, 230px) minmax(0, 1fr);
+    grid-template-columns: minmax(185px, 215px) minmax(0, 1fr);
   }
   .atlas-grid.no-tree {
     grid-template-columns: minmax(0, 1fr) minmax(250px, 300px);
@@ -377,19 +377,20 @@
   .atlas-grid.no-tree.no-inspector {
     grid-template-columns: minmax(0, 1fr);
   }
+  .atlas-grid:not(.no-tree) .atlas-graph-panel {
+    border-right: 0;
+  }
   .atlas-grid:not(.no-tree) .atlas-detail-panel {
-    position: absolute;
-    top: 0;
-    right: 0;
-    bottom: 0;
-    width: min(350px, calc(100% - 24px));
+    grid-column: 1 / -1;
+    position: static;
+    width: 100%;
     max-width: 100%;
-    z-index: 25;
-    background: var(--bg-raised);
-    border-left: 1px solid var(--line-strong);
-    border-top: 0;
-    box-shadow: var(--shadow-drawer);
-    overflow-y: auto;
+    border-left: 0;
+    border-top: var(--border-1);
+    box-shadow: none;
+  }
+  .atlas-grid:not(.no-tree) .atlas-detail-panel .detail-scroll {
+    max-height: 360px;
   }
 }
 

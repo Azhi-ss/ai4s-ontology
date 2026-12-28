@@ -70,18 +70,31 @@ def test_real_legacy_bundles_atlas_v1_classification_and_m5_zero() -> None:
     assert [m["module_id"] for m in cov["modules"]] == list(ATLAS_MODULE_IDS)
 
     matrix = cov["mounted_matrix"]
+    lfp_overview = next(
+        (d for d in cov.get("domains_overview", []) if d.get("domain_id") == "lfp"),
+        None,
+    )
+    lfp_is_legacy_7mod = bool(
+        lfp_overview and str(lfp_overview.get("version") or "").startswith("1.0.0+import.")
+    )
+    expected_m5_mounted = 0
     for did in ("steel", "alu", "lfp"):
         assert did in matrix
         row = matrix[did]
-        # M5 MUST strictly remain 0 / unbuilt for all three legacy comprehensive bundles
-        assert row["M5"] == 0, f"{did} must have M5==0, got {row}"
+        if did in ("steel", "alu") or lfp_is_legacy_7mod:
+            # M5 MUST strictly remain 0 / unbuilt for legacy 7-module bundles
+            assert row["M5"] == 0, f"{did} must have M5==0, got {row}"
+        else:
+            # Rebuilt 8-partition LFP 1.0 bundle mounts M5 ServicePerformance
+            assert row["M5"] > 0, f"{did} rebuilt 8-partition bundle must have M5>0, got {row}"
+            expected_m5_mounted += 1
         for mid in ("M1", "M2", "M3", "M4", "M6", "M7", "M8"):
             assert row[mid] > 0, f"{did} expected non-empty {mid}, got {row}"
 
     m5 = next(m for m in cov["modules"] if m["module_id"] == "M5")
-    assert m5["is_unbuilt"] is True
-    assert m5["mounted_count"] == 0
-    assert m5["cards"] == []
+    assert m5["mounted_count"] == expected_m5_mounted
+    assert m5["is_unbuilt"] is (expected_m5_mounted == 0)
+    assert len(m5["cards"]) == expected_m5_mounted
 
     # Verify unique (domain_id, module_id) coordinate per card & matrix consistency
     seen_coords: set[tuple[str, str]] = set()
@@ -192,7 +205,7 @@ def test_builder_sqlite_migration_legacy_session_and_target_module_lock(tmp_path
     sess = create_resp.json()["session"]
     sid = sess["session_id"]
     assert sess["target_module_id"] == "M2"
-    assert "[M2 制备与工艺]" in sess["title"]
+    assert "[制备与工艺]" in sess["title"]
 
     # Reject missing, empty, or invalid module id with HTTP 422
     assert client.post(
@@ -230,7 +243,7 @@ def test_builder_sqlite_migration_legacy_session_and_target_module_lock(tmp_path
         )
         dirs = get_extraction_session_dirs(data_dir, sid)
         target_md = (dirs["session_dir"] / "TARGET.md").read_text(encoding="utf-8")
-        assert "[M2 制备与工艺]" in target_md
+        assert "[制备与工艺]" in target_md
         assert "G12_MODULE_BOUNDARY" in target_md
         assert "IOF ManufacturingProcess" in target_md
 
@@ -590,3 +603,18 @@ def test_declarative_atlas_v1_mapping_json_override(tmp_path: Path) -> None:
     assert gov_map == qa_map
     assert gov_map["CustomNodeAlpha"] == ["M4"]
     assert gov_map["CustomNodeBeta"] == ["M1"]
+
+
+def test_normalize_module_id_nospace_cjk_and_safe_guards() -> None:
+    """P2: normalize_module_id accepts no-space CJK forms while never matching M10 / MCP."""
+    from workbench.meta_schema.atlas_v1 import normalize_module_id
+
+    assert normalize_module_id("M1 成分与配方") == "M1"
+    assert normalize_module_id("M1成分与配方") == "M1"
+    assert normalize_module_id("M2·制备与工艺") == "M2"
+    assert normalize_module_id("M3多尺度结构") == "M3"
+    assert normalize_module_id("服役表现") == "M5"
+    assert normalize_module_id("M10") is None
+    assert normalize_module_id("M10螺栓") is None
+    assert normalize_module_id("MCP") is None
+    assert normalize_module_id("M42高速钢") is None

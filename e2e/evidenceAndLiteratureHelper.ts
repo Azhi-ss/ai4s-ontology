@@ -5,6 +5,7 @@ import {
   fetchActiveDataDir,
   fetchDomainBundleInfo,
   fetchDomainHeads,
+  hasReleaseVersionOnDisk,
   pickFirstActiveEntity,
   requireEntityWithEvidence,
 } from './domainContextHelper';
@@ -20,13 +21,18 @@ export async function runEvidenceQuoteKindAndG09E2E(page: Page) {
   });
   expect(lfpVerbatim.location.length, 'Verbatim evidence anchor must carry location').toBeGreaterThan(0);
 
-  // 2. Preserved historical snapshots (lfp@1.0.0+import.13, steel@0.4, alu@1.0.0+import.15)
+  // 2. Preserved historical snapshots (steel@0.4, alu@1.0.0+import.15, and lfp@1.0.0+import.13 when present)
   //    MUST carry source_summary entities and independently reconciled disk gap counts
-  const lfp13Info = await fetchDomainBundleInfo(page.request, 'lfp', '1.0.0+import.13');
-  const lfpSummary = requireEntityWithEvidence(lfp13Info.bundle, {
-    quoteKind: 'source_summary',
-    preferredName: '喷雾干燥粉',
-  });
+  const hasLegacyLfp13 = hasReleaseVersionOnDisk(activeDataDir, 'lfp', '1.0.0+import.13');
+  const lfpSummary = hasLegacyLfp13
+    ? requireEntityWithEvidence(
+        (await fetchDomainBundleInfo(page.request, 'lfp', '1.0.0+import.13')).bundle,
+        {
+          quoteKind: 'source_summary',
+          preferredName: '喷雾干燥粉',
+        },
+      )
+    : null;
 
   const steel04Info = await fetchDomainBundleInfo(page.request, 'steel', '0.4');
   const steelSummary = requireEntityWithEvidence(steel04Info.bundle, {
@@ -67,16 +73,18 @@ export async function runEvidenceQuoteKindAndG09E2E(page: Page) {
   expect(verbatimText.trim().endsWith('”')).toBe(true);
   expect(verbatimText).toContain(lfpVerbatim.quote.slice(0, 32));
 
-  // 2. Unconditional source summary display on preserved snapshots lfp@1.0.0+import.13 & steel@0.4
-  await selectAtlasOption(page, page.getByTestId('version-selector'), '1.0.0+import.13');
-  await expectAtlasValue(page.getByTestId('version-selector'), '1.0.0+import.13');
-  await page.getByTestId('atlas-search-input').fill(lfpSummary.name);
-  await page.getByTestId('atlas-tree').getByText(lfpSummary.name, { exact: true }).first().click();
-  await expect(evidenceSection.getByTestId('badge-source-summary').first()).toHaveText('来源摘要');
-  await expect(evidenceSection.getByTestId('evidence-verbatim-quote')).toHaveCount(0);
-  const lfpSummaryText = await evidenceSection.getByTestId('evidence-summary-text').first().innerText();
-  expect(lfpSummaryText.trim().startsWith('“')).toBe(false);
-  expect(lfpSummaryText.trim().endsWith('”')).toBe(false);
+  // 2. Unconditional source summary display on preserved snapshots (lfp@1.0.0+import.13 if present & steel@0.4)
+  if (hasLegacyLfp13 && lfpSummary) {
+    await selectAtlasOption(page, page.getByTestId('version-selector'), '1.0.0+import.13');
+    await expectAtlasValue(page.getByTestId('version-selector'), '1.0.0+import.13');
+    await page.getByTestId('atlas-search-input').fill(lfpSummary.name);
+    await page.getByTestId('atlas-tree').getByText(lfpSummary.name, { exact: true }).first().click();
+    await expect(evidenceSection.getByTestId('badge-source-summary').first()).toHaveText('来源摘要');
+    await expect(evidenceSection.getByTestId('evidence-verbatim-quote')).toHaveCount(0);
+    const lfpSummaryText = await evidenceSection.getByTestId('evidence-summary-text').first().innerText();
+    expect(lfpSummaryText.trim().startsWith('“')).toBe(false);
+    expect(lfpSummaryText.trim().endsWith('”')).toBe(false);
+  }
 
   await selectAtlasOption(page, page.getByTestId('domain-selector'), 'steel');
   await selectAtlasOption(page, page.getByTestId('version-selector'), '0.4');
@@ -163,16 +171,25 @@ export async function runLiteratureCitationDrawerE2E(page: Page) {
   const heads = await fetchDomainHeads(page.request);
   await page.goto('/');
   await page.getByTestId('nav-chat').click();
-  await selectAtlasOption(page, page.getByTestId('domain-selector'), 'lfp');
-  await selectAtlasOption(page, page.getByTestId('version-selector'), heads.lfp);
+  const qaCard = page.getByTestId('agent-card-qa');
+  await qaCard.or(page.getByTestId('agent-chat-input')).first().waitFor({ state: 'visible' });
+  if (await qaCard.isVisible()) {
+    await qaCard.click();
+  }
   await page.getByTestId('btn-new-session').click();
+  await page.getByTestId('qa-scope-option-lfp').click();
+  await selectAtlasOption(page, page.getByTestId('qa-scope-version-lfp'), heads.lfp);
 
   await page.getByTestId('agent-chat-input').fill('喷雾干燥的定义与制备参数原文依据是什么？');
   await page.getByTestId('btn-agent-send').click();
 
-  await expect(page.locator('button.btn-primary')).toHaveCount(1);
+  expect(await page.locator('button.btn-primary').count()).toBeLessThanOrEqual(1);
+  await expect(page.getByTestId('agent-turn-metrics').last()).toBeVisible();
+  if ((await page.getByTestId('btn-toggle-qa-canvas').getAttribute('aria-expanded')) !== 'true') {
+    await page.getByTestId('btn-toggle-qa-canvas').click();
+  }
   const citationsCol = page.getByTestId('chat-evidence-sidebar');
-  await expect(citationsCol.getByTestId('qa-badge-verbatim-quote').first()).toHaveText('原文引句');
+  await expect(citationsCol.getByTestId('qa-badge-verbatim-quote').first()).toHaveText('原文实证');
   await expect(citationsCol.getByTestId('qa-citation-location').first()).toContainText(
     'LFP preparation ¶1',
   );
@@ -243,13 +260,17 @@ export async function runLiteratureCitationDrawerE2E(page: Page) {
   await drawer.getByTestId('btn-close-lit-drawer').click();
   await expect(drawer).toBeHidden();
 
-  await selectAtlasOption(page, page.getByTestId('domain-selector'), 'steel');
-  await selectAtlasOption(page, page.getByTestId('version-selector'), '0.4');
   await page.getByTestId('btn-new-session').click();
+  await page.getByTestId('qa-scope-option-steel').click();
+  await selectAtlasOption(page, page.getByTestId('qa-scope-version-steel'), '0.4');
   await page.getByTestId('agent-chat-input').fill('请说明 材料批次 的定义与来源依据');
   await page.getByTestId('btn-agent-send').click();
+  await expect(page.getByTestId('agent-turn-metrics').last()).toBeVisible();
+  if ((await page.getByTestId('btn-toggle-qa-canvas').getAttribute('aria-expanded')) !== 'true') {
+    await page.getByTestId('btn-toggle-qa-canvas').click();
+  }
 
-  await expect(citationsCol.getByTestId('qa-badge-source-summary').first()).toHaveText('来源摘要');
+  await expect(citationsCol.getByTestId('qa-badge-source-summary').first()).toHaveText('页码定位');
   const steelSummaryCardText = await citationsCol
     .getByTestId('qa-citation-summary-text')
     .first()

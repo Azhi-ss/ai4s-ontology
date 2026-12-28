@@ -57,7 +57,7 @@ export const YONGXIN_PALETTE = {
 export const ATLAS_FONT_SANS =
   '"PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif';
 
-export type AtlasLensMode = 'tree' | 'connections' | 'entity';
+export type AtlasLensMode = 'tree' | 'entity';
 
 export interface ResolvedAttributeItem {
   code: string;
@@ -133,10 +133,12 @@ export interface AtlasG6NodeMeta {
   name: string;
   kind: TermKind | 'virtual_module';
   module: string;
+  partitionId?: string;
   isVirtualModule: boolean;
   hasFoldableChildren: boolean;
   isCollapsed: boolean;
   hiddenDescendantCount: number;
+  hiddenDirectChildCount?: number;
   diffOp?: PatchEntry['op'];
 }
 
@@ -152,7 +154,7 @@ export interface AtlasG6EdgeMeta {
 }
 
 export interface AtlasG6GraphResult {
-  mode: 'connections' | 'entity';
+  mode: 'entity';
   data: GraphData;
   focusCode: string | null;
   focusTermName: string;
@@ -163,6 +165,10 @@ export interface AtlasG6GraphResult {
   edgeCount: number;
   summaryText: string;
   masterBounds: { minX: number; maxX: number; minY: number; maxY: number };
+  clusterBoundsByNodeId?: Map<
+    string,
+    { minX: number; maxX: number; minY: number; maxY: number }
+  >;
   nodeMetaById: Map<string, AtlasG6NodeMeta>;
   edgeMetaById: Map<string, AtlasG6EdgeMeta>;
 }

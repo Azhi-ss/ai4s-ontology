@@ -157,6 +157,17 @@ export function countHistoricalAuditGapsFromDisk(dataDir: string, domainId: stri
   return count;
 }
 
+/** Return true when a specific domain release bundle exists on disk. */
+export function hasReleaseVersionOnDisk(
+  dataDir: string,
+  domainId: string,
+  version: string,
+): boolean {
+  return fs.existsSync(
+    path.join(dataDir, 'domains', domainId, 'releases', version, 'bundle.json'),
+  );
+}
+
 /** Independently compute gap counts directly from disk releases/<ver>/bundle.json + evidence-annotations/<ver>.json + history-audits (zero API echo). */
 export function computeIndependentDiskGapCounts(
   dataDir: string,

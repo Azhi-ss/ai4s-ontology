@@ -147,6 +147,11 @@ export async function runConcurrentIsolatedSessionsE2E(page: Page): Promise<void
 
   await page.goto('/');
   await page.getByTestId('nav-chat').click();
+  const qaCard = page.getByTestId('agent-card-qa');
+  await qaCard.or(page.getByTestId('agent-chat-input')).first().waitFor({ state: 'visible' });
+  if (await qaCard.isVisible()) {
+    await qaCard.click();
+  }
   await expect(page.getByTestId('agent-chat-input')).toBeVisible();
 
   // 1. Start QA Session A (stays streaming mid-flight)
@@ -167,15 +172,17 @@ export async function runConcurrentIsolatedSessionsE2E(page: Page): Promise<void
     await page.getByTestId('btn-toggle-session-col').click();
   }
   await expect(page.getByTestId('btn-new-session')).toBeEnabled();
-  await expect(page.getByTestId('agent-switch-builder')).toBeEnabled();
+  await expect(page.getByTestId('btn-back-to-agents')).toBeEnabled();
   await expect(page.getByTestId('qa-session-running-e2e_qa_sess_a')).toBeVisible();
   await expect(page.getByTestId('qa-session-running-e2e_qa_sess_a')).toContainText('回答中');
 
   // 3. Switch to 建本体 while QA Session A is still streaming, then switch back to 知识问答
-  await page.getByTestId('agent-switch-builder').click();
+  await page.getByTestId('btn-back-to-agents').click();
+  await page.getByTestId('agent-card-builder').click();
   await expect(page.getByTestId('ontology-builder-workspace')).toBeVisible();
-  await expect(page.getByTestId('agent-switch-qa')).toBeEnabled();
-  await page.getByTestId('agent-switch-qa').click();
+  await expect(page.getByTestId('btn-back-to-agents')).toBeEnabled();
+  await page.getByTestId('btn-back-to-agents').click();
+  await page.getByTestId('agent-card-qa').click();
 
   // Session A must still be streaming and retain its live output
   await expect(page.getByTestId('btn-agent-stop')).toBeVisible();
@@ -184,6 +191,9 @@ export async function runConcurrentIsolatedSessionsE2E(page: Page): Promise<void
   // 4. Click 新建对话切换知识库 to start Session B concurrently
   await page.getByTestId('btn-new-chat-switch-scope').click();
   await expect(page.getByTestId('agent-chat-input')).toBeEnabled();
+  if ((await page.getByTestId('btn-toggle-session-col').getAttribute('aria-expanded')) !== 'true') {
+    await page.getByTestId('btn-toggle-session-col').click();
+  }
   await expect(page.getByTestId('qa-session-running-e2e_qa_sess_a')).toBeVisible();
 
   await page.getByTestId('agent-chat-input').fill('并发会话B：铝合金挤压温度？');
@@ -215,10 +225,8 @@ export async function runConcurrentIsolatedSessionsE2E(page: Page): Promise<void
   await expect(page.getByText('会话B独立回答完成。')).toBeVisible();
 
   // 7. Verify Builder mode buttons are also non-blocking across sessions
-  if ((await page.getByTestId('btn-toggle-session-col').getAttribute('aria-expanded')) !== 'true') {
-    await page.getByTestId('btn-toggle-session-col').click();
-  }
-  await page.getByTestId('agent-switch-builder').click();
+  await page.getByTestId('btn-back-to-agents').click();
+  await page.getByTestId('agent-card-builder').click();
   await expect(page.getByTestId('btn-new-builder-session')).toBeEnabled();
-  await expect(page.getByTestId('agent-switch-qa')).toBeEnabled();
+  await expect(page.getByTestId('btn-back-to-agents')).toBeEnabled();
 }
