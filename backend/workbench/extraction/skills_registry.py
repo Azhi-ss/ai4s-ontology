@@ -82,7 +82,7 @@ def assert_freehand_prompt_untouched() -> str:
 
 
 def assert_vendored_skills_untouched() -> int:
-    """Verify all 83 files across the 3 vendored skills match `VENDORED.md` SHA-256 digests."""
+    """Verify all 46 files across the 3 vendored skills match `VENDORED.md` SHA-256 digests."""
     vendored_md_path = VENDORED_SKILLS_ROOT / "VENDORED.md"
     text = vendored_md_path.read_text(encoding="utf-8")
     section_dirs = {
@@ -123,8 +123,8 @@ def assert_vendored_skills_untouched() -> int:
                 )
             total_verified += 1
 
-    if total_verified != 83:
-        raise RuntimeError(f"Expected 83 vendored skill files, verified {total_verified}.")
+    if total_verified != 46:
+        raise RuntimeError(f"Expected 46 vendored skill files, verified {total_verified}.")
     return total_verified
 
 

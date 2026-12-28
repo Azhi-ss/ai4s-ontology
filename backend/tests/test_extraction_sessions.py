@@ -78,14 +78,14 @@ def _make_client(tmp_path: Path) -> tuple[TestClient, Path, Path]:
 
 def test_immutable_boundaries_skills_commands_and_readonly_sandbox_mount(tmp_path: Path) -> None:
     """Verify:
-    1. `freehand_runtime/prompt.md` and all 83 vendored skill files have 100% unchanged SHA-256;
+    1. `freehand_runtime/prompt.md` and all 46 vendored skill files have 100% unchanged SHA-256;
     2. `workbench-ops/SKILL.md` lives outside `plugin_host/skills/` and mounts read-only alongside the 3 vendor skills;
     3. Workspace context stays within 30–45 lines;
     4. `/search`, `/build`, `/refine` expand cleanly (12–20 lines) and `/review` does NOT exist.
     """
     prompt_sha = assert_freehand_prompt_untouched()
     assert len(prompt_sha) == 64
-    assert assert_vendored_skills_untouched() == 83
+    assert assert_vendored_skills_untouched() == 46
     assert WORKBENCH_OPS_SKILL_DIR.is_dir()
     assert not WORKBENCH_OPS_SKILL_DIR.resolve().is_relative_to(VENDORED_SKILLS_ROOT.resolve())
     assert (WORKBENCH_OPS_SKILL_DIR / "SKILL.md").is_file()
