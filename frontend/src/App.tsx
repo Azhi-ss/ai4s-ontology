@@ -9,6 +9,7 @@ import {
   LazyGapDrawer,
   LazyReviewReleaseCenter,
   LazyWorkspaceBoundary,
+  preloadAtlasCanvas,
 } from './components/LazyWorkspaces';
 import type { LegacyBuilderBridgeRequest } from './components/OntologyBuilderWorkspace';
 import { TopLayerPanorama } from './components/TopLayerPanorama';
@@ -92,6 +93,13 @@ export const App: React.FC = () => {
 
   const canLoadData =
     !authChecking && (!authState?.auth_enabled || Boolean(authState?.authenticated));
+
+  // Fetch the graph route and its G6 dependency while the panorama is visible.
+  // The lazy boundary still controls rendering, so this changes only when bytes
+  // are fetched and avoids a blank graph while the user switches tabs.
+  useEffect(() => {
+    if (canLoadData && activeNav !== 'atlas') preloadAtlasCanvas();
+  }, [activeNav, canLoadData]);
 
   const handleDomainReset = useCallback(() => {
     const preservedCode = pendingSelectedCodeRef.current;

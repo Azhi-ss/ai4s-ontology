@@ -1,8 +1,20 @@
 import React, { Suspense } from 'react';
 
+// Keep one import promise so route prefetching and the lazy boundary share the
+// same network request and module evaluation.
+let atlasCanvasImport: Promise<typeof import('./AtlasCanvas')> | null = null;
+const loadAtlasCanvas = () => {
+  atlasCanvasImport ??= import('./AtlasCanvas');
+  return atlasCanvasImport;
+};
+
 export const LazyAtlasCanvas = React.lazy(() =>
-  import('./AtlasCanvas').then((m) => ({ default: m.AtlasCanvas })),
+  loadAtlasCanvas().then((m) => ({ default: m.AtlasCanvas })),
 );
+
+export const preloadAtlasCanvas = (): void => {
+  void loadAtlasCanvas();
+};
 
 export const LazyAgentHubWorkspace = React.lazy(() =>
   import('./AgentHubWorkspace').then((m) => ({ default: m.AgentHubWorkspace })),
