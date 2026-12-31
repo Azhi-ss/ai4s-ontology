@@ -51,6 +51,7 @@ export function useDomainWorkspaceData({
 
   const loadedBundleKeyRef = useRef<string | null>(null);
   const inflightBundleKeyRef = useRef<string | null>(null);
+  const bundleCacheRef = useRef(new Map<string, BundleResponse>());
   const loadedGapsDomainRef = useRef<string | null>(null);
   const inflightGapsDomainRef = useRef<string | null>(null);
   const loadedReleasesDomainRef = useRef<string | null>(null);
@@ -68,6 +69,7 @@ export function useDomainWorkspaceData({
     releasesReqIdRef.current += 1;
     loadedBundleKeyRef.current = null;
     inflightBundleKeyRef.current = null;
+    bundleCacheRef.current.clear();
     loadedGapsDomainRef.current = null;
     inflightGapsDomainRef.current = null;
     loadedReleasesDomainRef.current = null;
@@ -238,6 +240,14 @@ export function useDomainWorkspaceData({
     if (!domainId || !version) return;
     const reqId = ++bundleReqIdRef.current;
     const key = `${domainId}@${version}`;
+    const cached = bundleCacheRef.current.get(key);
+    if (cached) {
+      setBundleData(cached);
+      loadedBundleKeyRef.current = key;
+      setBundleLoading(false);
+      setBundleError(null);
+      return;
+    }
     inflightBundleKeyRef.current = key;
     setBundleLoading(true);
     setBundleError(null);
@@ -245,6 +255,7 @@ export function useDomainWorkspaceData({
       const res = await apiClient.getDomainBundle(domainId, version);
       if (bundleReqIdRef.current !== reqId) return;
       setBundleData(res);
+      bundleCacheRef.current.set(key, res);
       loadedBundleKeyRef.current = key;
     } catch (err) {
       if (bundleReqIdRef.current !== reqId) return;
@@ -286,10 +297,13 @@ export function useDomainWorkspaceData({
     onDomainResetRef.current?.();
   }, [selectedDomainId]);
 
-  // Lazy-fetch domain bundle only when entering Atlas or Agent workspace.
+  // Start the bundle request during the panorama so Atlas can render without a
+  // second network round trip after navigation. The cache retains bundles when
+  // switching domains or versions during the same authenticated session.
   useEffect(() => {
     if (!canLoad || !selectedDomainId || !selectedVersion) return;
-    const needsBundle = activeNav === 'atlas' || activeNav === 'chat';
+    const needsBundle =
+      activeNav === 'panorama' || activeNav === 'atlas' || activeNav === 'chat';
     if (!needsBundle) return;
     const key = `${selectedDomainId}@${selectedVersion}`;
     if (loadedBundleKeyRef.current === key || inflightBundleKeyRef.current === key) return;

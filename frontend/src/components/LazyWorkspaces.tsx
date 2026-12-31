@@ -1,8 +1,25 @@
 import React, { Suspense } from 'react';
 
+// Keep one import promise so route prefetching and the lazy boundary share the
+// same network request and module evaluation.
+let atlasCanvasImport: Promise<typeof import('./AtlasCanvas')> | null = null;
+const loadAtlasCanvas = () => {
+  atlasCanvasImport ??= import('./AtlasCanvas');
+  return atlasCanvasImport;
+};
+
 export const LazyAtlasCanvas = React.lazy(() =>
-  import('./AtlasCanvas').then((m) => ({ default: m.AtlasCanvas })),
+  loadAtlasCanvas().then((m) => ({ default: m.AtlasCanvas })),
 );
+
+export const preloadAtlasCanvas = (): void => {
+  const pending = loadAtlasCanvas();
+  void pending.catch(() => {
+    // A transient chunk failure must not poison the shared promise forever.
+    // Keep a newer successful/retried import intact if one has already begun.
+    if (atlasCanvasImport === pending) atlasCanvasImport = null;
+  });
+};
 
 export const LazyAgentHubWorkspace = React.lazy(() =>
   import('./AgentHubWorkspace').then((m) => ({ default: m.AgentHubWorkspace })),
