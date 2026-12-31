@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { apiClient } from '../api/client';
+import { BundleRequestCoordinator } from './bundleRequestCoordinator';
 import type { NavTabId } from '../components/DomainShell';
 import type {
   BundleResponse,
@@ -49,9 +50,7 @@ export function useDomainWorkspaceData({
   const [releasesLoadedDomain, setReleasesLoadedDomain] = useState<string | null>(null);
   const [pendingSyncedDomain, setPendingSyncedDomain] = useState<string | null>(null);
 
-  const loadedBundleKeyRef = useRef<string | null>(null);
-  const inflightBundleKeyRef = useRef<string | null>(null);
-  const bundleCacheRef = useRef(new Map<string, BundleResponse>());
+  const bundleCoordinatorRef = useRef(new BundleRequestCoordinator<BundleResponse>());
   const loadedGapsDomainRef = useRef<string | null>(null);
   const inflightGapsDomainRef = useRef<string | null>(null);
   const loadedReleasesDomainRef = useRef<string | null>(null);
@@ -67,9 +66,7 @@ export function useDomainWorkspaceData({
     bundleReqIdRef.current += 1;
     gapsReqIdRef.current += 1;
     releasesReqIdRef.current += 1;
-    loadedBundleKeyRef.current = null;
-    inflightBundleKeyRef.current = null;
-    bundleCacheRef.current.clear();
+    bundleCoordinatorRef.current.reset();
     loadedGapsDomainRef.current = null;
     inflightGapsDomainRef.current = null;
     loadedReleasesDomainRef.current = null;
@@ -238,34 +235,28 @@ export function useDomainWorkspaceData({
 
   const refreshBundle = useCallback(async (domainId: string, version: string) => {
     if (!domainId || !version) return;
-    const reqId = ++bundleReqIdRef.current;
     const key = `${domainId}@${version}`;
-    const cached = bundleCacheRef.current.get(key);
-    if (cached) {
-      // This request supersedes any older in-flight version request. Clear its
-      // marker so a later switch back can issue a fresh request if needed.
-      inflightBundleKeyRef.current = null;
-      setBundleData(cached);
-      loadedBundleKeyRef.current = key;
+    const decision = bundleCoordinatorRef.current.begin(key);
+    if (decision.kind === 'cache') {
+      setBundleData(decision.value);
       setBundleLoading(false);
       setBundleError(null);
       return;
     }
-    inflightBundleKeyRef.current = key;
+    if (decision.kind === 'skip') return;
+    const reqId = decision.requestId;
     setBundleLoading(true);
     setBundleError(null);
     try {
       const res = await apiClient.getDomainBundle(domainId, version);
-      if (bundleReqIdRef.current !== reqId) return;
+      if (!bundleCoordinatorRef.current.resolve(reqId, key, res)) return;
       setBundleData(res);
-      bundleCacheRef.current.set(key, res);
-      loadedBundleKeyRef.current = key;
     } catch (err) {
-      if (bundleReqIdRef.current !== reqId) return;
+      if (!bundleCoordinatorRef.current.isInflight(key)) return;
       setBundleError(err instanceof Error ? err.message : '加载本体包失败');
     } finally {
       if (bundleReqIdRef.current === reqId) {
-        inflightBundleKeyRef.current = null;
+        bundleCoordinatorRef.current.reject(reqId);
         setBundleLoading(false);
       }
     }
@@ -278,8 +269,7 @@ export function useDomainWorkspaceData({
       bundleReqIdRef.current += 1;
       gapsReqIdRef.current += 1;
       releasesReqIdRef.current += 1;
-      loadedBundleKeyRef.current = null;
-      inflightBundleKeyRef.current = null;
+      bundleCoordinatorRef.current.reset();
       loadedGapsDomainRef.current = null;
       inflightGapsDomainRef.current = null;
       loadedReleasesDomainRef.current = null;
@@ -309,7 +299,7 @@ export function useDomainWorkspaceData({
       activeNav === 'panorama' || activeNav === 'atlas' || activeNav === 'chat';
     if (!needsBundle) return;
     const key = `${selectedDomainId}@${selectedVersion}`;
-    if (loadedBundleKeyRef.current === key || inflightBundleKeyRef.current === key) return;
+    if (bundleCoordinatorRef.current.isLoaded(key) || bundleCoordinatorRef.current.isInflight(key)) return;
     void refreshBundle(selectedDomainId, selectedVersion);
   }, [canLoad, activeNav, selectedDomainId, selectedVersion, refreshBundle]);
 
