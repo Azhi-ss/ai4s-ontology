@@ -13,7 +13,12 @@ export const LazyAtlasCanvas = React.lazy(() =>
 );
 
 export const preloadAtlasCanvas = (): void => {
-  void loadAtlasCanvas();
+  const pending = loadAtlasCanvas();
+  void pending.catch(() => {
+    // A transient chunk failure must not poison the shared promise forever.
+    // Keep a newer successful/retried import intact if one has already begun.
+    if (atlasCanvasImport === pending) atlasCanvasImport = null;
+  });
 };
 
 export const LazyAgentHubWorkspace = React.lazy(() =>
