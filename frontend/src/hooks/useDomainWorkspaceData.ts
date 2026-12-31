@@ -249,6 +249,7 @@ export function useDomainWorkspaceData({
       const res = await apiClient.getDomainBundle(domainId, version);
       if (!bundleCoordinatorRef.current.resolve(reqId, key, res)) return;
       setBundleData(res);
+      setBundleError(null);
     } catch (err) {
       if (!bundleCoordinatorRef.current.isInflight(key)) return;
       setBundleError(err instanceof Error ? err.message : '加载本体包失败');
@@ -266,7 +267,7 @@ export function useDomainWorkspaceData({
     if (prevDomainIdRef.current && prevDomainIdRef.current !== selectedDomainId) {
       gapsReqIdRef.current += 1;
       releasesReqIdRef.current += 1;
-      bundleCoordinatorRef.current.reset();
+      bundleCoordinatorRef.current.clearCurrentRequest();
       loadedGapsDomainRef.current = null;
       inflightGapsDomainRef.current = null;
       loadedReleasesDomainRef.current = null;

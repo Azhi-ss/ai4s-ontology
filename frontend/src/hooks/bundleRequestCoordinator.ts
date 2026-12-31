@@ -10,8 +10,12 @@ export class BundleRequestCoordinator<T> {
   private loadedKey: string | null = null;
 
   reset(): void {
-    this.requestId += 1;
+    this.clearCurrentRequest();
     this.cache.clear();
+  }
+
+  clearCurrentRequest(): void {
+    this.requestId += 1;
     this.inflightKey = null;
     this.loadedKey = null;
   }

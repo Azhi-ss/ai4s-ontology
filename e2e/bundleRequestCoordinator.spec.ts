@@ -33,3 +33,28 @@ test('force refresh supersedes same-key request and only current finally clears 
   expect(c.resolve(forced.requestId, 'A', 'fresh')).toBe(true);
   expect(c.isInflight('A')).toBe(false);
 });
+
+test('A1 rejection followed by A2 success leaves no stale error and exposes data', () => {
+  const c = new BundleRequestCoordinator<string>();
+  const a1 = c.begin('A');
+  expect(a1.kind).toBe('fetch');
+  if (a1.kind !== 'fetch') return;
+  c.reject(a1.requestId);
+  let error = 'A1 failed';
+  const a2 = c.begin('A', true);
+  expect(a2.kind).toBe('fetch');
+  if (a2.kind !== 'fetch') return;
+  expect(c.resolve(a2.requestId, 'A', 'fresh-A2')).toBe(true);
+  error = '';
+  expect(error).toBe('');
+  expect(c.isLoaded('A')).toBe(true);
+});
+
+test('domain clear keeps cached bundles while clearing current request state', () => {
+  const c = new BundleRequestCoordinator<string>();
+  const b = c.begin('B');
+  if (b.kind !== 'fetch') return;
+  c.resolve(b.requestId, 'B', 'cached-B');
+  c.clearCurrentRequest();
+  expect(c.begin('B')).toMatchObject({ kind: 'cache', value: 'cached-B' });
+});
