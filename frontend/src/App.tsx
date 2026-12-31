@@ -426,7 +426,7 @@ export const App: React.FC = () => {
     setSelectedVersion(newVersion);
     await Promise.all([
       refreshDomainCollections(selectedDomainId),
-      refreshBundle(selectedDomainId, newVersion),
+      refreshBundle(selectedDomainId, newVersion, true),
     ]);
     setToastMessage(`已批准发版 ${newVersion} 并完成数据仓 Git 打标。`);
   };
