@@ -55,7 +55,6 @@ export function useDomainWorkspaceData({
   const inflightGapsDomainRef = useRef<string | null>(null);
   const loadedReleasesDomainRef = useRef<string | null>(null);
   const inflightReleasesDomainRef = useRef<string | null>(null);
-  const bundleReqIdRef = useRef(0);
   const gapsReqIdRef = useRef(0);
   const releasesReqIdRef = useRef(0);
   const prevDomainIdRef = useRef<string>('');
@@ -63,7 +62,6 @@ export function useDomainWorkspaceData({
   onDomainResetRef.current = onDomainReset;
 
   const resetWorkspaceData = useCallback(() => {
-    bundleReqIdRef.current += 1;
     gapsReqIdRef.current += 1;
     releasesReqIdRef.current += 1;
     bundleCoordinatorRef.current.reset();
@@ -233,10 +231,10 @@ export function useDomainWorkspaceData({
     [refreshGaps, refreshReleasesCollections],
   );
 
-  const refreshBundle = useCallback(async (domainId: string, version: string) => {
+  const refreshBundle = useCallback(async (domainId: string, version: string, force = false) => {
     if (!domainId || !version) return;
     const key = `${domainId}@${version}`;
-    const decision = bundleCoordinatorRef.current.begin(key);
+    const decision = bundleCoordinatorRef.current.begin(key, force);
     if (decision.kind === 'cache') {
       setBundleData(decision.value);
       setBundleLoading(false);
@@ -255,7 +253,7 @@ export function useDomainWorkspaceData({
       if (!bundleCoordinatorRef.current.isInflight(key)) return;
       setBundleError(err instanceof Error ? err.message : '加载本体包失败');
     } finally {
-      if (bundleReqIdRef.current === reqId) {
+      if (bundleCoordinatorRef.current.isCurrent(reqId)) {
         bundleCoordinatorRef.current.reject(reqId);
         setBundleLoading(false);
       }
@@ -266,7 +264,6 @@ export function useDomainWorkspaceData({
   useEffect(() => {
     if (!selectedDomainId) return;
     if (prevDomainIdRef.current && prevDomainIdRef.current !== selectedDomainId) {
-      bundleReqIdRef.current += 1;
       gapsReqIdRef.current += 1;
       releasesReqIdRef.current += 1;
       bundleCoordinatorRef.current.reset();

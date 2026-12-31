@@ -18,3 +18,18 @@ test('bundle coordinator drops late A1 and applies A2 after cached B supersedes 
   expect(c.resolve(a1.requestId, 'A', 'stale-A1')).toBe(false);
   expect(c.resolve(a2.requestId, 'A', 'bundle-A2')).toBe(true);
 });
+
+test('force refresh supersedes same-key request and only current finally clears loading', () => {
+  const c = new BundleRequestCoordinator<string>();
+  const first = c.begin('A');
+  expect(first.kind).toBe('fetch');
+  if (first.kind !== 'fetch') return;
+  const forced = c.begin('A', true);
+  expect(forced.kind).toBe('fetch');
+  if (forced.kind !== 'fetch') return;
+  expect(c.isCurrent(forced.requestId)).toBe(true);
+  c.reject(first.requestId);
+  expect(c.isInflight('A')).toBe(true);
+  expect(c.resolve(forced.requestId, 'A', 'fresh')).toBe(true);
+  expect(c.isInflight('A')).toBe(false);
+});

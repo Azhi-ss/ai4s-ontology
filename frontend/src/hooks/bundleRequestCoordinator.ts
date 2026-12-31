@@ -18,8 +18,9 @@ export class BundleRequestCoordinator<T> {
 
   isLoaded(key: string): boolean { return this.loadedKey === key; }
   isInflight(key: string): boolean { return this.inflightKey === key; }
+  isCurrent(requestId: number): boolean { return this.requestId === requestId; }
 
-  begin(key: string): BundleRequestDecision<T> {
+  begin(key: string, force = false): BundleRequestDecision<T> {
     const requestId = ++this.requestId;
     const cached = this.cache.get(key);
     if (cached !== undefined) {
@@ -27,7 +28,7 @@ export class BundleRequestCoordinator<T> {
       this.loadedKey = key;
       return { kind: 'cache', value: cached, requestId };
     }
-    if (this.inflightKey === key) return { kind: 'skip' };
+    if (!force && this.inflightKey === key) return { kind: 'skip' };
     this.inflightKey = key;
     return { kind: 'fetch', requestId, key };
   }
