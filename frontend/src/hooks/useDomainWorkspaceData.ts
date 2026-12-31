@@ -251,7 +251,7 @@ export function useDomainWorkspaceData({
       setBundleData(res);
       setBundleError(null);
     } catch (err) {
-      if (!bundleCoordinatorRef.current.isInflight(key)) return;
+      if (!bundleCoordinatorRef.current.isCurrent(reqId)) return;
       setBundleError(err instanceof Error ? err.message : '加载本体包失败');
     } finally {
       if (bundleCoordinatorRef.current.isCurrent(reqId)) {

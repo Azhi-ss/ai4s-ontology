@@ -58,3 +58,20 @@ test('domain clear keeps cached bundles while clearing current request state', (
   c.clearCurrentRequest();
   expect(c.begin('B')).toMatchObject({ kind: 'cache', value: 'cached-B' });
 });
+
+test('force bypasses a cached value and old same-key rejection cannot clear A2', () => {
+  const c = new BundleRequestCoordinator<string>();
+  const seed = c.begin('A');
+  if (seed.kind !== 'fetch') return;
+  c.resolve(seed.requestId, 'A', 'cached-A');
+  const a1 = c.begin('A', true);
+  expect(a1.kind).toBe('fetch');
+  if (a1.kind !== 'fetch') return;
+  const a2 = c.begin('A', true);
+  expect(a2.kind).toBe('fetch');
+  if (a2.kind !== 'fetch') return;
+  c.reject(a1.requestId);
+  expect(c.isCurrent(a2.requestId)).toBe(true);
+  expect(c.isInflight('A')).toBe(true);
+  expect(c.resolve(a2.requestId, 'A', 'fresh-A2')).toBe(true);
+});

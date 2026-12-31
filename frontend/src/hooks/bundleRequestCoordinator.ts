@@ -27,7 +27,7 @@ export class BundleRequestCoordinator<T> {
   begin(key: string, force = false): BundleRequestDecision<T> {
     const requestId = ++this.requestId;
     const cached = this.cache.get(key);
-    if (cached !== undefined) {
+    if (!force && cached !== undefined) {
       this.inflightKey = null;
       this.loadedKey = key;
       return { kind: 'cache', value: cached, requestId };
