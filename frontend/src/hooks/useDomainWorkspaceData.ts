@@ -242,6 +242,9 @@ export function useDomainWorkspaceData({
     const key = `${domainId}@${version}`;
     const cached = bundleCacheRef.current.get(key);
     if (cached) {
+      // This request supersedes any older in-flight version request. Clear its
+      // marker so a later switch back can issue a fresh request if needed.
+      inflightBundleKeyRef.current = null;
       setBundleData(cached);
       loadedBundleKeyRef.current = key;
       setBundleLoading(false);
